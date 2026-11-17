@@ -10,12 +10,18 @@ const ServerEnv = z.object({
   RATE_LIMIT_PER_MIN: z.coerce.number().int().min(30).max(10_000).default(600),
   /** Request log level; default info in production, debug otherwise. ./sayt.sh uses warn (quiet terminal). */
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
-  /** First-run setup code (`npm run dev` passes one so it can open the setup page); otherwise random. */
-  M28_SETUP_CODE: z
-    .string()
-    .trim()
-    .regex(/^\d{4}-?\d{4}$/, 'sakkiz raqam, masalan 4821-7365')
-    .optional(),
+  /**
+   * First-run setup code (`npm run dev` passes one so it can open the setup page); otherwise random.
+   * Empty (`M28_SETUP_CODE=` in .env, or passed empty by docker-compose.yml) means not set.
+   */
+  M28_SETUP_CODE: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z
+      .string()
+      .trim()
+      .regex(/^\d{4}-?\d{4}$/, 'sakkiz raqam, masalan 4821-7365')
+      .optional(),
+  ),
   /**
    * The director (chief administrator), applied at every start: created when missing, password set
    * when DIRECTOR_PASSWORD has a new value (@m28/core/services/director.ts). Unset = /setup as before.
