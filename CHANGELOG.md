@@ -4,6 +4,29 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-18 — serverga (VPS) o‘rnatish va ma’lumotlarni ko‘chirish
+
+Sabab: mobil ilova `https://28maktab.uz` ga ulanadi, lekin server faqat kompyuterda ishlardi.
+
+### Qo‘shildi
+- `deploy/ornatish.sh` — Ubuntu VPS’ga bitta buyruq: Docker, `.env` (bot tokenlari `bot/.env` dan, AI kalitlari
+  `server/.env` dan — ekranga chiqmaydi; baza paroli va webhook siri tasodifiy), kichik serverda swap, DNS va portlar,
+  `docker compose up`, sog‘liq tekshiruvi.
+- `deploy/kochirish.sh` — kompyuterdagi zaxira yangi bazaga tiklanadi (qatorlar soni solishtiriladi), fayllar qo‘shiladi,
+  so‘ng asosiy baza bo‘ladi; oldingi baza o‘chirilmaydi.
+- `docs/VPS.md` — Windows’dan qadamma-qadam qo‘llanma.
+- `.github/workflows/server-docker.yml` — o‘rnatish, kirish (sayt va ilova tokeni), zaxira va ko‘chirish GitHub’da Docker bilan.
+
+### O‘zgardi
+- Docker: PostgreSQL **18** (`npm run dev` bazasi bilan bir xil), sayt image’ida `postgresql18-client`, `PG_BIN_DIR`;
+  compose botga `TELEGRAM_ADMIN_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`, `GROQ_*`, saytga `SUPER_ADMIN_*`, `M28_SETUP_CODE` ni uzatadi.
+
+### Tuzatildi
+- Tiklangan bazada `m28_app` huquqlari yo‘q edi → sayt har ishga tushishda ularni beradi (KI-37).
+- `npm run backup -- --restore` RLS’da baza yarata olmasdi (KI-38).
+- Bo‘sh `M28_SETUP_CODE` saytni to‘xtatardi.
+- `student-accounts.ts` formatlash (PR #2; avvalgi hisobotdagi «lint o‘tdi» shu fayl o‘zgarishidan oldin olingan edi).
+
 ## 2026-11-17 (tun, 2) — o‘quvchilar: `ism.familiya` loginlar va umumiy boshlang‘ich parol
 
 ### Qo‘shildi

@@ -121,6 +121,7 @@ Batafsil: `CHANGELOG.md` (2026-11-12), `FEATURE_STATUS.md`, `TEST_REPORT.md` §9
 | Ilova yopiq bo‘lsa ham joylashuv (o‘quvchi yoqadi, doimiy bildirishnoma, sessiya oxirida to‘xtaydi) | IMPLEMENTED — haqiqiy telefonda sinalmagan (KI-30) |
 | Mobil ilovani GitHub Actions’da yig‘ish (Android APK/AAB; iOS — EAS) — `.github/workflows/ilova-build.yml`, `mobile/README.md`; kod — `jahongir1111/28-maktab` (`main`, PR #1 qo‘shilgan) | **VERIFIED** (2026-11-17: GitHub’da APK yig‘ildi — run #2 va `main` dagi avtomatik run #5) — telefonda o‘rnatib sinalmagan; `main` ga push → APK avtomatik |
 | O‘quvchilar hisoblari: login qoidasi `familiya.ism` / `ism.familiya`, umumiy boshlang‘ich parol (faqat xesh, vaqtinchalik), hali kirmaganlarga qo‘llash — «Maktab va sozlamalar»; migratsiya 0030 | **VERIFIED** (2026-11-17: `student-accounts.test.ts` 4/4, e2e live +16 tekshiruv) |
+| Serverga (VPS) o‘rnatish: `deploy/ornatish.sh`, ko‘chirish `deploy/kochirish.sh`, qo‘llanma `docs/VPS.md`; Docker PostgreSQL 18 | **VERIFIED** GitHub Docker sinovida (2026-11-18, run #3) — haqiqiy VPS va domen hali sinalmagan; mobil ilova shu serverga (`https://28maktab.uz`) ulanadi |
 | Guruh arxivi, chat, push, ovozli AI, parolni o‘zi tiklash, 2FA, Face ID | NOT IMPLEMENTED |
 
 ## 5. Testlar (oxirgi natijalar)

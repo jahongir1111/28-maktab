@@ -875,10 +875,26 @@ haqiqiy Telegram serverlari va haqiqiy Claude API bilan bu muhitda sinalmagan �
 
 ## Serverga joylash (Docker)
 
-Bitta VPS: `docker-compose.yml` **PostgreSQL**, **sayt** (`site`), **bot** (`bot`) va **Caddy**ni (Let’s Encrypt orqali avtomatik HTTPS)
-ko‘taradi. Sayt va bot — alohida konteynerlar, umumiy baza va `uploads` volume.
+Bitta VPS: `docker-compose.yml` **PostgreSQL 18**, **sayt** (`site`), **bot** (`bot`) va **Caddy**ni (Let’s Encrypt orqali
+avtomatik HTTPS) ko‘taradi. Sayt va bot — alohida konteynerlar, umumiy baza va `uploads` volume. Mobil ilova ham shu
+serverga (`https://DOMEN`) ulanadi.
 
 Kerak: Ubuntu 22.04/24.04 (≥ 2 GB RAM, 20 GB disk), domen va uning **A yozuvi** server IP’siga; 80 va 443 portlar ochiq.
+
+**Eng oson yo‘l — bitta buyruq** (Windows’dan qadamma-qadam: [docs/VPS.md](docs/VPS.md)):
+
+```bash
+unzip -o 28-maktab-hammasi.zip && cd 28-maktab && bash deploy/ornatish.sh   # Docker, .env, yig‘ish, ishga tushirish
+bash deploy/kochirish.sh /root/zaxira/maktab28-YYYYMMDD-HHMMSS.json          # kompyuterdagi ma’lumotlarni ko‘chirish
+```
+
+`ornatish.sh` bot tokenlarini `bot/.env` dan, AI kalitlarini `server/.env` dan oladi (ekranga chiqarmaydi), baza paroli va
+webhook sirini tasodifiy yaratadi, kichik serverda swap qo‘shadi, DNS’ni tekshiradi. `kochirish.sh` kompyuterda olingan zaxirani
+(«Tizim monitoringi → Hozir zaxira nusxa olish» yoki `npm run backup`) yangi bazaga tiklaydi, qatorlar sonini solishtiradi,
+fayllarni qo‘shadi va uni asosiy baza qiladi; serverdagi oldingi baza o‘chirilmaydi. Ikkalasi GitHub Actions’da Docker bilan
+sinaladi (`.github/workflows/server-docker.yml`).
+
+Qo‘lda (xuddi shu narsa):
 
 ```bash
 curl -fsSL https://get.docker.com | sh                          # 1) Docker (bir marta)
@@ -919,9 +935,11 @@ baza va fayllar papkasiga hech narsa yozilmaydi. Holat — direktor sahifasida: 
 («Hozir zaxira nusxa olish» tugmasi ham shu yerda).
 
 **Talab:** serverda `pg_dump` va `pg_restore` (PostgreSQL mijoz dasturlari), versiyasi bazanikidan **eski emas**.
-Docker image’ida bor (PostgreSQL 16). Docker’siz: PostgreSQL o‘rnatilgan bo‘lsa — PATH’da; bo‘lmasa
-`PG_BIN_DIR=C:/Program Files/PostgreSQL/16/bin`. `npm run dev` ichki bazasi PostgreSQL 18 — unga 18-versiya mijoz
-dasturlari kerak. Sinov bazasini yaratish uchun baza foydalanuvchisida `CREATEDB` huquqi bo‘lishi kerak (Docker’dagida bor).
+Docker image’ida bor (PostgreSQL 18 — `npm run dev` ichki bazasi bilan bir xil versiya, shuning uchun kompyuterdagi nusxa
+serverga to‘g‘ridan-to‘g‘ri tiklanadi). Docker’siz: PostgreSQL o‘rnatilgan bo‘lsa — PATH’da; Windows’da
+`C:\Program Files\PostgreSQL\<versiya>\bin` o‘zi topiladi (faqat «Command Line Tools» ni o‘rnatish yetadi); boshqa joyda —
+`PG_BIN_DIR`. `npm run dev` ichki bazasi PostgreSQL 18 — unga 18-versiya mijoz dasturlari kerak. Tiklangan bazada ilova roli
+(`m28_app`) huquqlari nusxada bo‘lmaydi — sayt keyingi ishga tushishda ularni o‘zi beradi. Sinov bazasini yaratish uchun baza foydalanuvchisida `CREATEDB` huquqi bo‘lishi kerak (Docker’dagida bor).
 `npm run tekshir` buni ham tekshiradi.
 
 ```bash

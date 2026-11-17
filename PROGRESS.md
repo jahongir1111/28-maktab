@@ -3,6 +3,23 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-18 00:30, serverga (VPS) o‘rnatish va ko‘chirish — VERIFIED (GitHub Docker), haqiqiy VPS kutilmoqda
+
+- Muammo: telefondagi APK «The page could not be found» — ilova `https://28maktab.uz` ga ulanadi, u yerda server yo‘q
+  (boshqa xosting javob beradi; serverimiz 404 da «Topilmadi» deydi). Server faqat kompyuterda (`npm run dev`).
+- Foydalanuvchi tanlovi: **VPS**. Unga VPS (Ubuntu 24.04, 2–4 GB) va DNS (A yozuvi) haqida aytildi; «tayyor» deb
+  yozishi kutilmoqda (IP va parolni yubormaslik aytildi).
+- Kod (branch `claude/vps-deploy`, PR #3 → main, PR #2 ni ham o‘z ichiga oladi): `deploy/ornatish.sh`, `deploy/kochirish.sh`,
+  `docs/VPS.md`, `.github/workflows/server-docker.yml`; Docker PostgreSQL 18; compose sozlamalari; tuzatishlar KI-37/38/39.
+- Tekshiruvlar: GitHub «Server — Docker sinovi» run #3 — **success** (o‘rnatish 6/6, direktor kirishi, ilova tokeni,
+  zaxira 74 jadval/50 qator + tiklash sinovi, ko‘chirish 5/5, keyin: ma’lumot nusxadan, eski baza saqlangan, huquqlar
+  joyida). Run #1 (bo‘sh M28_SETUP_CODE) va #2 (restore RLS’da) — xatolar topilib tuzatildi. Mahalliy: `npm test`
+  416/416 (core 145, server 209, bot 62), `restore-grants.test.ts` (tuzatishsiz yiqiladi — tekshirildi), CLI backup →
+  restore RLS rejimida, actionlint + shellcheck toza, lint, typecheck.
+- **Keyingi aniq vazifa:** foydalanuvchi «tayyor» desa — docs/VPS.md bo‘yicha boshqarish: kompyuterda zaxira (PostgreSQL 18
+  Command Line Tools + «Hozir zaxira nusxa olish»), `scp`, `bash deploy/ornatish.sh`, `bash deploy/kochirish.sh …`,
+  so‘ng sayt/ilova/botlarni haqiqiy domen bilan tekshirish; xato chiqsa — `docker compose logs` dan tuzatish.
+
 ## CHECKPOINT — 2026-11-17 23:40, o‘quvchilar: `ism.familiya` loginlar va umumiy boshlang‘ich parol — VERIFIED
 
 - Foydalanuvchi so‘rovi: «o‘quvchilarning hammasining paroli bir xil bo‘lsin, logini `rustam.esanov` kabi».

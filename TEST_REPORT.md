@@ -417,3 +417,16 @@ daraxti (`git archive`) alohida papkada tekshirildi.
 | e2e smoke / modules / live / import / phase4 / bots / web | 97 / 172 / **96** (+16 yangi) / 37 / 26 / 31 / 119 — muammo 0 |
 | e2e live yangi qismi: karta (kompyuter va telefon, gorizontal toshish yo‘q), `ism.familiya` tanlash, parolni saqlash (sahifada ko‘rinmaydi), «Ularga qo‘llash», ro‘yxat; o‘quvchi telefonda umumiy parol bilan kiradi → faqat parol almashtirish, umumiy parolni qoldira olmaydi, o‘zinikini qo‘yib kiradi | o‘tdi |
 | Mobil ilova, Telegram botlar | o‘zgarmadi — alohida sinalmadi |
+
+## 19. Serverga (VPS) o‘rnatish va ma’lumotlarni ko‘chirish (2026-11-18, 00:00–00:30)
+
+| Tekshiruv | Natija |
+|---|---|
+| GitHub Actions «Server — Docker sinovi» run #1 | **failure** — sayt ishga tushmadi: compose bo‘sh `M28_SETUP_CODE` uzatadi, sozlama uni xato derdi → tuzatildi |
+| run #2 | **failure** — o‘rnatish, kirish, zaxira o‘tdi; `backup.js --restore` RLS’da «permission denied to create database» → tuzatildi (`asPlatform`) |
+| run #3 (`724f0a2`) | **success** (2 daq 19 s): `deploy/ornatish.sh` 6/6 (Docker 29.4, PostgreSQL 18.7, Caddy HTTPS); direktor saytga kiradi, `/api/admin/users` (m28_app huquqlari); mobil ilova kabi token bilan `/api/auth/me`; zaxira 74 jadval / 50 qator + tiklash sinovi; `deploy/kochirish.sh` 5/5 (qatorlar soni mos, eski baza `maktab28_eski_…` saqlangan); keyin: zaxiradan keyingi yozuv yo‘q, eski bazada bor, loglarda «permission denied» yo‘q |
+| `server/src/test/restore-grants.test.ts` | o‘tdi; tuzatish o‘chirilganda **yiqiladi** (sinov to‘g‘ri ekani tekshirildi) |
+| Mahalliy CLI: `backup.ts` → zaxira + tiklash sinovi → `--restore --into … --files-into …` (RLS rejimi, PostgreSQL 16) | o‘tdi (74 jadval, 37 qator, 1 fayl) |
+| `npm test` | **416/416** (core 145, server 209, bot 62) |
+| `actionlint` (ikkala workflow), `shellcheck` (`ornatish.sh`, `kochirish.sh`), `npx biome check .`, `npm run typecheck` | toza / o‘tdi |
+| Haqiqiy VPS, haqiqiy domen (Let’s Encrypt), Telegram webhook, Windows’dagi zaxira (PostgreSQL 18 Command Line Tools) | **sinalmagan** — foydalanuvchi VPS’ni tayyorlagach |
