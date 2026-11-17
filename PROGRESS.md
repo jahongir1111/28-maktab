@@ -3,6 +3,19 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-17 22:25, foydalanuvchi ZIP’i → GitHub `main`
+
+- Foydalanuvchi o‘z kompyuteridagi papkani yubordi («28-maktab-hammasi (2).zip», 30 620 fayl, 619 MB) va «yuklab ber»
+  dedi. Tarkibi: `node_modules` 530 MB (Windows), `data/` 74 MB (lokal baza), `bot/.env`, `server/.env`, tashqi papkada
+  `28-maktab-launcher` package.json.
+- GitHub’dagi branch bilan solishtirildi (`.gitignore` qo‘llangan holda): **605 manba fayl — ro‘yxat bir xil**; mazmunda
+  faqat 2 farq: `package-lock.json` (npm metama’lumoti: 26 ta `@esbuild/*` da `peer` belgisi; versiyalar o‘zgarmagan) va
+  `server/.env.example` — **4 ta AI kaliti haqiqiy qiymat bilan yozilgan** (ANTHROPIC/OPENAI/GEMINI/GROQ). Ikkalasi ham
+  yuklanmadi: `.env.example` bo‘sh qiymatlarda qoldi, foydalanuvchiga kalitlarni `server/.env` ga ko‘chirish aytildi.
+- GitHub’ga yuklanmaydi (ataylab): `node_modules`, `data/` (maktab ma’lumotlari), `.env` fayllar (tokenlar, kalitlar).
+- PR #1 foydalanuvchi so‘rovi bilan `main` ga merge qilindi → `main` ga push — APK avtomatik yig‘ilishi boshlanadi.
+- **Keyingi aniq vazifa:** `main` dagi avtomatik APK ishining natijasini tekshirish; APK’ni telefonda sinash.
+
 ## CHECKPOINT — 2026-11-17 18:10, GitHub’ga yuklash va birinchi APK yig‘ish — VERIFIED (telefon — sinalmagan)
 
 - Foydalanuvchi so‘rovi: «git hubda ishga tushurib ber, apk avtomatik ishga tushur».

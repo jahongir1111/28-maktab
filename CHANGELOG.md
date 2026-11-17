@@ -4,6 +4,12 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-17 (tun) — loyiha GitHub `main` da
+
+### Jarayon
+- Foydalanuvchi yuborgan papka GitHub nusxasi bilan solishtirildi: kod bir xil (605 fayl). Faqat `server/.env.example`
+  dagi haqiqiy AI kalitlari va `package-lock.json` metama’lumoti farq qildi — yuklanmadi. PR #1 `main` ga qo‘shildi.
+
 ## 2026-11-17 (kech) — GitHub’ga yuklash va APK’ni avtomatik yig‘ish
 
 ### O‘zgardi
