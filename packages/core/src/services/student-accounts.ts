@@ -144,11 +144,7 @@ export async function applyToWaitingStudents(actorId: string, opts: { password: 
   const style: LoginStyle = isLoginStyle(styleRaw) ? styleRaw : 'familiya.ism';
   const other: LoginStyle = style === 'familiya.ism' ? 'ism.familiya' : 'familiya.ism';
 
-  const students = await db
-    .select({ id: users.id, fullName: users.fullName, login: users.login })
-    .from(users)
-    .where(waiting(schoolId))
-    .orderBy(asc(users.fullName), asc(users.createdAt));
+  const students = await db.select({ id: users.id, fullName: users.fullName, login: users.login }).from(users).where(waiting(schoolId)).orderBy(asc(users.fullName), asc(users.createdAt));
   if (students.length === 0) return { students: 0, passwords: 0, logins: [] };
 
   // Logins are unique on the whole platform: every school's accounts count.
