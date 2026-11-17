@@ -3,6 +3,26 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-17 23:40, o‘quvchilar: `ism.familiya` loginlar va umumiy boshlang‘ich parol — VERIFIED
+
+- Foydalanuvchi so‘rovi: «o‘quvchilarning hammasining paroli bir xil bo‘lsin, logini `rustam.esanov` kabi».
+- Qaror: parol kodga yozilmadi (CLAUDE.md) — administrator saytda o‘zi kiritadi, serverda faqat xesh. Login qoidasi
+  **maktab sozlamasi** (ko‘p maktabli platforma: boshqa maktablar `familiya.ism` da qoladi). Umumiy parol — vaqtinchalik:
+  birinchi kirishda almashtirish majburiy, `TEMP_PASSWORD_DAYS` kun, o‘ziniki qilib bo‘lmaydi. «Ularga qo‘llash» faqat
+  hali kirmagan o‘quvchilarga; o‘z parolini qo‘yganlar va qo‘lda yozilgan loginlar o‘zgarmaydi (xavfsizlik).
+- Kod: `packages/core/src/services/student-accounts.ts` (yangi), `lib/text.ts` (`loginFromName(fullName, style)`),
+  `services/school.ts` (getterlar), `services/users.ts`, `import/plan.ts`, `services/imports.ts`, `services/pdf.ts`,
+  `services/audit.ts`; `server/src/routes/admin.ts`, `routes/auth.ts`; `web/src/pages/admin/School.jsx` (karta),
+  `Users.jsx`; `drizzle/0030_student_accounts.sql`; testlar `server/src/test/student-accounts.test.ts`, `units.test.ts`,
+  `e2e/live.mjs`.
+- Tekshiruvlar: `npm test` 415/415 (core 145, server 208, bot 62); typecheck, build, lint (472 fayl) — o‘tdi; drift yo‘q;
+  eski reliz bazasi → 0030 zaxira+tiklash bilan 17/17; RLS bitta maktab rejimi 5/5; e2e smoke 97, modules 172, live 96
+  (+16 yangi: kompyuter va telefon), import 37, phase4 26, bots 31, web 119.
+- Mobil ilova va Telegram botlar o‘zgarmadi (ilova xatoni serverdan o‘zi ko‘rsatadi; bot login varaqasi PDF’i yangi
+  holatni ham chiqaradi).
+- **Keyingi aniq vazifa:** foydalanuvchi yangi ZIP’ni o‘rnatadi (`server/.env`, `data/` saqlanadi; migratsiya 0030 o‘zi
+  ishlaydi), saytda `ism.familiya` ni tanlaydi, umumiy parolni kiritadi va «Ularga qo‘llash» ni bosadi; GitHub — PR.
+
 ## CHECKPOINT — 2026-11-17 22:25, foydalanuvchi ZIP’i → GitHub `main`
 
 - Foydalanuvchi o‘z kompyuteridagi papkani yubordi («28-maktab-hammasi (2).zip», 30 620 fayl, 619 MB) va «yuklab ber»
@@ -13,8 +33,10 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
   `server/.env.example` — **4 ta AI kaliti haqiqiy qiymat bilan yozilgan** (ANTHROPIC/OPENAI/GEMINI/GROQ). Ikkalasi ham
   yuklanmadi: `.env.example` bo‘sh qiymatlarda qoldi, foydalanuvchiga kalitlarni `server/.env` ga ko‘chirish aytildi.
 - GitHub’ga yuklanmaydi (ataylab): `node_modules`, `data/` (maktab ma’lumotlari), `.env` fayllar (tokenlar, kalitlar).
-- PR #1 foydalanuvchi so‘rovi bilan `main` ga merge qilindi → `main` ga push — APK avtomatik yig‘ilishi boshlanadi.
-- **Keyingi aniq vazifa:** `main` dagi avtomatik APK ishining natijasini tekshirish; APK’ni telefonda sinash.
+- PR #1 foydalanuvchi so‘rovi bilan `main` ga merge qilindi (e19bd35) → `main` ga push — APK avtomatik yig‘ildi:
+  run #5 (push, `main`) **success** — `BUILD SUCCESSFUL in 33m 51s`, `28-maktab-0.1.0-5-sinov.apk` (64,9 MB), artifact
+  `28-maktab-android-5` (2026-12-17 gacha). PR tekshiruvi #4 — success.
+- **Keyingi aniq vazifa:** APK’ni telefonda sinash; Google Play uchun imzo kaliti secret’lari.
 
 ## CHECKPOINT — 2026-11-17 18:10, GitHub’ga yuklash va birinchi APK yig‘ish — VERIFIED (telefon — sinalmagan)
 

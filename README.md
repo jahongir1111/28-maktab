@@ -687,9 +687,22 @@ Tasdiqlamaguningizcha hech narsa saqlanmaydi; saqlash bitta tranzaksiyada (xato 
 
 ## Loginlar va vaqtinchalik parollar
 
-- **Login qoidasi:** `familiya.ism`, lotin harflarida (kirill va «ʻ/‘» o‘giriladi: «Gʻaniyev Oʻtkir» → `ganiyev.otkir`).
-  Band bo‘lsa — `familiya.ism2`, `familiya.ism3`… Bazada noyob indeks bor: ikki hisob bitta loginni ololmaydi, bir
-  vaqtda yaratilsa ham (sinalgan). Ruxsat etilgan belgilar: 3–40 ta `a-z`, `0-9`, `.`, `_`, `-`.
+- **Login qoidasi:** `familiya.ism` (standart) yoki `ism.familiya` — maktab tanlaydi: Ma’muriyat → «Maktab va sozlamalar» →
+  «O‘quvchilar: login va boshlang‘ich parol» («Esanov Rustam» → `esanov.rustam` yoki `rustam.esanov`). Lotin harflarida
+  (kirill va «ʻ/‘» o‘giriladi: «Gʻaniyev Oʻtkir» → `ganiyev.otkir` / `otkir.ganiyev`). Band bo‘lsa — `…2`, `…3`… Qoida
+  o‘quvchi, o‘qituvchi va ota-onalarning **yangi** hisoblariga qo‘llanadi; mavjud loginlar o‘z-o‘zidan o‘zgarmaydi. Bazada noyob
+  indeks bor: ikki hisob bitta loginni ololmaydi, bir vaqtda yaratilsa ham (sinalgan). Ruxsat etilgan belgilar: 3–40 ta
+  `a-z`, `0-9`, `.`, `_`, `-`.
+- **O‘quvchilar uchun umumiy boshlang‘ich parol** (ixtiyoriy, o‘sha sahifada): administrator bitta parol yozadi — serverda
+  faqat uning scrypt xeshi saqlanadi (parolning o‘zi, logi, audit yozuvi yo‘q; keyin uni hech kim ko‘ra olmaydi). Yangi
+  o‘quvchilar (import va qo‘lda) shu parolni **vaqtinchalik parol** sifatida oladi: birinchi kirishda o‘z parolini qo‘yishi
+  shart (server boshqa hech narsaga ruxsat bermaydi), umumiy parol `TEMP_PASSWORD_DAYS` kun amal qiladi va uni o‘ziniki qilib
+  qoldirib bo‘lmaydi (`common_password`). Login varaqasi va CSV’da parol o‘rnida «maktabning umumiy boshlang‘ich paroli»
+  yoziladi. Xavf: bir xil parolni bilgan kishi hali kirmagan o‘quvchi nomidan kira oladi — o‘quvchilar tezroq kirib, parolini
+  almashtirsin. O‘chirilsa, yangi o‘quvchilarga yana alohida tasodifiy parol beriladi.
+- **«Ularga qo‘llash»** — hali kirmagan (o‘z parolini qo‘ymagan, faol) o‘quvchilarga: umumiy parol beriladi va/yoki avtomatik
+  yaratilgan loginlari maktab qoidasiga o‘tkaziladi (`esanov.rustam` → `rustam.esanov`). O‘z parolini qo‘ygan o‘quvchilar va
+  qo‘lda yozilgan loginlar o‘zgarmaydi; o‘zgargan loginlar ro‘yxati ekranda va CSV’da; har o‘zgarish auditda.
 - **Qo‘lda yaratish** («Foydalanuvchilar» → «Yangi foydalanuvchi»): login ixtiyoriy — bo‘sh qolsa shu qoida bilan
   beriladi va forma saqlashdan oldin qaysi login berilishini ko‘rsatadi. Qo‘lda yozilgan login band bo‘lsa rad etiladi —
   mavjud hisob hech qachon qayta ishlatilmaydi yoki ustiga yozilmaydi.
@@ -971,8 +984,9 @@ birinchi ishga tushirishda chiqqan xabarni yuboring.
   qadamlari esa lokal ravishda bir xil buyruqlar bilan sinaldi.
 
 **Hali qilinmagan:**
-- Direktor paneli: login yaratish usulini tanlash (hozir bitta qoida: `familiya.ism`). (Bor: qo‘shish, tahrirlash, sinfini
-  almashtirish, faolsizlantirish/tiklash, ishlatilmagan hisobni o‘chirish, parolni tiklash, o‘quvchilar ro‘yxati PDF.)
+- Direktor paneli: login usuli tanlanadi (`familiya.ism` / `ism.familiya`, 2026-11-17). (Bor: qo‘shish, tahrirlash, sinfini
+  almashtirish, faolsizlantirish/tiklash, ishlatilmagan hisobni o‘chirish, parolni tiklash, o‘quvchilar ro‘yxati PDF,
+  o‘quvchilar uchun umumiy boshlang‘ich parol.)
 - PDF’dan import: o‘xshash ismli o‘quvchilarni alohida ko‘rib chiqish ro‘yxati (hozir — xato/ogohlantirish qatorlarida).
   Asl fayl ataylab saqlanmaydi (shaxsiy ma’lumot), shuning uchun «asl PDF versiyalari» yo‘q.
 - Bosh administrator (direktor) va boshqa administratorlarga tanlangan huquqlar.

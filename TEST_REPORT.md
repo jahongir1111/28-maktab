@@ -403,3 +403,17 @@ daraxti (`git archive`) alohida papkada tekshirildi.
 | Teg push `ilova-v0.1.0` (Release uchun) | **bu muhitdan rad etildi** — sessiyaning git proksisi HTTP 403; aylanib o‘tilmadi |
 | Artifact’ni bu yerga yuklab olish | **rad etildi** — `*.blob.core.windows.net` proksi orqali 403; APK fayli shu sababli chatga yuborilmadi |
 | APK’ni haqiqiy telefonda o‘rnatish | **sinalmagan** (qurilma yo‘q) |
+
+## 18. O‘quvchilar: `ism.familiya` loginlar va umumiy boshlang‘ich parol (2026-11-17, 23:00–23:40)
+
+| Tekshiruv | Natija |
+|---|---|
+| `server/src/test/student-accounts.test.ts` — qoida tanlash (taklif, qo‘lda, import, mavjudlari o‘zgarmaydi); faqat administrator; umumiy parol (faqat xesh, javob/audit’da yo‘q, qo‘lda va importda beriladi, varaqa/CSV yozuvi, birinchi kirishda majburiy almashtirish, o‘ziniki qilib bo‘lmaydi, muddati o‘tadi, o‘chirilganda yana tasodifiy); hali kirmaganlarga qo‘llash (adashlar 2/3, boshqa maktabdagi band login, qo‘lda yozilgan login, o‘z paroli bor va faolsiz o‘quvchi tegilmaydi, audit) | **4/4** |
+| `packages/core/src/test/units.test.ts` — `loginFromName` ikki ko‘rinishda (kirill, apostrof, bir so‘zli ism) | o‘tdi |
+| `npm test` | **415/415** (core 145, server 208, bot 62) |
+| `npm run typecheck`, `npm run build`, `npx biome check .` (472 fayl), drizzle drift | o‘tdi; drift yo‘q |
+| Eski reliz bazasi (0000–0025 + ma’lumot) → zaxira → tiklash → migratsiya 0030 | **17/17** (barcha qatorlar saqlandi; `login_style = familiya.ism`, parol xeshi yo‘q) |
+| RLS: bitta maktab rejimi (past huquqli foydalanuvchi) | 5/5 |
+| e2e smoke / modules / live / import / phase4 / bots / web | 97 / 172 / **96** (+16 yangi) / 37 / 26 / 31 / 119 — muammo 0 |
+| e2e live yangi qismi: karta (kompyuter va telefon, gorizontal toshish yo‘q), `ism.familiya` tanlash, parolni saqlash (sahifada ko‘rinmaydi), «Ularga qo‘llash», ro‘yxat; o‘quvchi telefonda umumiy parol bilan kiradi → faqat parol almashtirish, umumiy parolni qoldira olmaydi, o‘zinikini qo‘yib kiradi | o‘tdi |
+| Mobil ilova, Telegram botlar | o‘zgarmadi — alohida sinalmadi |

@@ -98,10 +98,19 @@ export function loginPart(s: string): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
-/** Login suggestion "familiya.ism" from "Familiya Ism Otasining ismi". */
-export function loginFromName(fullName: string): string {
-  const parts = fullName.split(/\s+/).map(loginPart).filter(Boolean);
-  const base = parts.slice(0, 2).join('.').slice(0, 36);
+/** How a school makes new logins from «Familiya Ism Otasining ismi» (school_settings.login_style). */
+export const LOGIN_STYLES = ['familiya.ism', 'ism.familiya'] as const;
+export type LoginStyle = (typeof LOGIN_STYLES)[number];
+export const isLoginStyle = (v: unknown): v is LoginStyle => typeof v === 'string' && (LOGIN_STYLES as readonly string[]).includes(v);
+
+/**
+ * Login suggestion from "Familiya Ism Otasining ismi": «familiya.ism» ("Esanov Rustam" → esanov.rustam) or,
+ * when the school chose it, «ism.familiya» (→ rustam.esanov). A one-word name gives that word alone.
+ */
+export function loginFromName(fullName: string, style: LoginStyle = 'familiya.ism'): string {
+  const pair = fullName.split(/\s+/).map(loginPart).filter(Boolean).slice(0, 2);
+  if (style === 'ism.familiya') pair.reverse();
+  const base = pair.join('.').slice(0, 36);
   return base.length >= 3 ? base : `user${base}`;
 }
 

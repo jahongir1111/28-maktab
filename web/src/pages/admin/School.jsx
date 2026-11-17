@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Radio, Save, Timer } from 'lucide-react';
-import { Async, Button, Field, PageHeader, errorText } from '../../components/ui';
+import { Download, ExternalLink, KeyRound, Radio, Save, Timer, Trash2, UserCheck } from 'lucide-react';
+import { Async, Button, Field, Modal, PageHeader, errorText } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import { useToast } from '../../lib/toast';
+import { passwordProblem } from '../ChangePassword';
+import { PasswordInput } from '../Login';
 
 const toForm = (s) => ({
   name: s.name,
@@ -37,9 +39,243 @@ export default function AdminSchool() {
       <section className="card enter enter-1" style={{ maxWidth: 860 }}>
         <Async q={q}>{(s) => <SchoolForm initial={s} />}</Async>
       </section>
+      <StudentAccounts />
       <ExamDefaults />
       <RecordingSettings />
     </>
+  );
+}
+
+const STYLES = [
+  { v: 'familiya.ism', t: 'familiya.ism' },
+  { v: 'ism.familiya', t: 'ism.familiya' },
+];
+
+/** The renamed logins as a CSV file (Excel opens it) — to tell students their new logins. */
+function downloadLogins(rows) {
+  const cell = (v) => `"${String(v).replace(/"/g, '""')}"`;
+  const csv = ['F.I.Sh.;Eski login;Yangi login', ...rows.map((r) => [r.fullName, r.from, r.to].map(cell).join(';'))].join('\r\n');
+  const url = URL.createObjectURL(new Blob([`\uFEFF${csv}\r\n`], { type: 'text/csv;charset=utf-8' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: 'yangi-loginlar.csv' });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Students' accounts: how new logins look («familiya.ism» / «ism.familiya»), a common first password for
+ * students (the server keeps only its hash; it is a temporary password changed at the first sign-in) and
+ * applying both to students who have not signed in yet.
+ */
+function StudentAccounts() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const q = useQuery({ queryKey: ['admin-student-accounts'], queryFn: () => api.get('/api/admin/settings/student-accounts') });
+  const [password, setPassword] = useState('');
+  const [opts, setOpts] = useState({ password: true, logins: true });
+  const [asking, setAsking] = useState(false);
+  const [result, setResult] = useState(null);
+  const update = (d) => qc.setQueryData(['admin-student-accounts'], d);
+  const style = useMutation({
+    mutationFn: (loginStyle) => api.put('/api/admin/settings/student-accounts/login-style', { loginStyle }),
+    onSuccess: (d) => {
+      update(d);
+      toast(`Yangi loginlar endi «${d.example}» ko‘rinishida`);
+    },
+  });
+  const save = useMutation({
+    mutationFn: () => api.put('/api/admin/settings/student-accounts/password', { password }),
+    onSuccess: (d) => {
+      update(d);
+      setPassword('');
+      toast('Umumiy boshlang‘ich parol saqlandi');
+    },
+  });
+  const clear = useMutation({
+    mutationFn: () => api.del('/api/admin/settings/student-accounts/password'),
+    onSuccess: (d) => {
+      update(d);
+      toast('Umumiy parol o‘chirildi — yangi o‘quvchilarga yana alohida parol beriladi');
+    },
+  });
+  const apply = useMutation({
+    mutationFn: (body) => api.post('/api/admin/settings/student-accounts/apply', body),
+    onSuccess: (r) => {
+      setAsking(false);
+      setResult(r);
+      void qc.invalidateQueries({ queryKey: ['admin-student-accounts'] });
+      void qc.invalidateQueries({ queryKey: ['users'] });
+      toast(`${r.students} ta o‘quvchiga qo‘llandi`);
+    },
+  });
+  const problem = password ? passwordProblem(password) : null;
+  const error = style.error ?? save.error ?? clear.error;
+  return (
+    <section className="card enter enter-2" style={{ maxWidth: 860, marginTop: 16 }} aria-labelledby="student-accounts-title">
+      <h2 id="student-accounts-title" className="icon-text">
+        <KeyRound size={18} aria-hidden /> O‘quvchilar: login va boshlang‘ich parol
+      </h2>
+      <Async q={q}>
+        {(d) => {
+          const body = { password: opts.password && d.commonPassword, logins: opts.logins };
+          return (
+            <div className="stack">
+              <fieldset className="choice-group">
+                <legend>Yangi loginlar ko‘rinishi</legend>
+                <div className="seg" role="group" aria-label="Yangi loginlar ko‘rinishi">
+                  {STYLES.map((o) => (
+                    <button type="button" key={o.v} aria-pressed={d.loginStyle === o.v} disabled={style.isPending} onClick={() => d.loginStyle !== o.v && style.mutate(o.v)}>
+                      {o.t}
+                    </button>
+                  ))}
+                </div>
+                <p className="small" style={{ margin: 0 }}>
+                  Masalan, «Esanov Rustam» → <b>{d.example}</b>. Shunday ism bor bo‘lsa — {d.example}2, {d.example}3… Bu qoida o‘quvchi, o‘qituvchi va ota-onalarning yangi hisoblariga qo‘llanadi;
+                  mavjud loginlar o‘z-o‘zidan o‘zgarmaydi.
+                </p>
+              </fieldset>
+
+              <fieldset className="choice-group">
+                <legend>Umumiy boshlang‘ich parol (o‘quvchilar uchun)</legend>
+                <p className="small" style={{ margin: 0 }}>
+                  Holati:{' '}
+                  {d.commonPassword ? (
+                    <span className="badge badge-green">o‘rnatilgan{d.commonPasswordSetAt ? ` · ${fmtDateTime(d.commonPasswordSetAt)}` : ''}</span>
+                  ) : (
+                    <span className="badge badge-orange">yo‘q — har o‘quvchiga alohida tasodifiy parol beriladi</span>
+                  )}
+                </p>
+                <form
+                  className="row-between"
+                  style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (password && !problem) save.mutate();
+                  }}
+                  noValidate
+                >
+                  <Field label={d.commonPassword ? 'Yangi umumiy parol' : 'Umumiy parol'} htmlFor="student-pass" hint="Kamida 8 belgi, harf va raqam" error={problem ?? undefined}>
+                    <PasswordInput id="student-pass" value={password} onChange={setPassword} autoComplete="new-password" invalid={Boolean(problem)} />
+                  </Field>
+                  <div className="row" style={{ gap: 8 }}>
+                    <Button type="submit" variant="primary" loading={save.isPending} icon={<Save size={18} />} disabled={!password || Boolean(problem)}>
+                      Parolni saqlash
+                    </Button>
+                    {d.commonPassword && (
+                      <Button type="button" loading={clear.isPending} icon={<Trash2 size={18} />} onClick={() => clear.mutate()}>
+                        O‘chirish
+                      </Button>
+                    )}
+                  </div>
+                </form>
+                <div className="alert alert-gold small" role="note">
+                  Bir xil parolni bilgan har kim hali kirmagan o‘quvchi nomidan kira oladi. Shuning uchun: o‘quvchi birinchi kirishda o‘z parolini qo‘yadi (umumiy parolni o‘ziniki qilib qoldira
+                  olmaydi), umumiy parol {d.validDays} kun amal qiladi. O‘quvchilarga tezroq kirib, parolini almashtirishni ayting. Parol serverda saqlanmaydi (faqat tekshirish uchun xeshi) — uni
+                  keyin hech kim ko‘ra olmaydi, eslab qoling.
+                </div>
+              </fieldset>
+
+              <fieldset className="choice-group">
+                <legend>Hali kirmagan o‘quvchilar: {d.waitingStudents} ta</legend>
+                <p className="small" style={{ margin: 0 }}>
+                  O‘z parolini qo‘yib bo‘lgan o‘quvchilarga tegilmaydi. Qo‘lda yozilgan loginlar ham o‘zgarmaydi.
+                </p>
+                <label className="row small" style={{ gap: 8 }}>
+                  <input type="checkbox" checked={opts.password && d.commonPassword} disabled={!d.commonPassword} onChange={(e) => setOpts((o) => ({ ...o, password: e.target.checked }))} />
+                  Umumiy boshlang‘ich parolni berish{!d.commonPassword && ' (avval parolni saqlang)'}
+                </label>
+                <label className="row small" style={{ gap: 8 }}>
+                  <input type="checkbox" checked={opts.logins} onChange={(e) => setOpts((o) => ({ ...o, logins: e.target.checked }))} />
+                  Avtomatik loginlarini «{d.example}» ko‘rinishiga o‘tkazish
+                </label>
+                <div>
+                  <Button type="button" variant="primary" icon={<UserCheck size={18} />} disabled={d.waitingStudents === 0 || (!body.password && !body.logins)} onClick={() => setAsking(true)}>
+                    Ularga qo‘llash
+                  </Button>
+                </div>
+                {result && (
+                  <div className="stack" aria-live="polite">
+                    <p className="small" style={{ margin: 0 }}>
+                      {result.students} ta o‘quvchi: {result.passwords ? `${result.passwords} tasiga umumiy parol berildi` : 'parol o‘zgarmadi'}
+                      {`, ${result.logins.length} ta login o‘zgardi.`}
+                    </p>
+                    {result.logins.length > 0 && (
+                      <>
+                        <div className="table-wrap" style={{ maxHeight: 280, overflow: 'auto' }}>
+                          <table className="table">
+                            <thead>
+                              <tr>
+                                <th scope="col">F.I.Sh.</th>
+                                <th scope="col">Eski login</th>
+                                <th scope="col">Yangi login</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {result.logins.slice(0, 200).map((r) => (
+                                <tr key={r.userId}>
+                                  <td>{r.fullName}</td>
+                                  <td className="muted">{r.from}</td>
+                                  <td>
+                                    <b>{r.to}</b>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div>
+                          <Button type="button" size="sm" icon={<Download size={16} />} onClick={() => downloadLogins(result.logins)}>
+                            Yangi loginlar ro‘yxati (CSV)
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </fieldset>
+
+              {error && (
+                <div className="alert alert-error" role="alert">
+                  {errorText(error)}
+                </div>
+              )}
+              {asking && (
+                <Modal
+                  title="Hali kirmagan o‘quvchilarga qo‘llansinmi?"
+                  onClose={() => setAsking(false)}
+                  footer={
+                    <>
+                      <Button type="button" onClick={() => setAsking(false)}>
+                        Bekor qilish
+                      </Button>
+                      <Button type="button" variant="primary" loading={apply.isPending} onClick={() => apply.mutate(body)}>
+                        Qo‘llash
+                      </Button>
+                    </>
+                  }
+                >
+                  <p style={{ marginTop: 0 }}>
+                    {d.waitingStudents} ta o‘quvchiga:
+                    {body.password && ' umumiy boshlang‘ich parol beriladi (oldingi vaqtinchalik paroli ishlamay qoladi)'}
+                    {body.password && body.logins && ';'}
+                    {body.logins && ` avtomatik loginlari «${d.example}» ko‘rinishiga o‘tkaziladi`}.
+                  </p>
+                  <p className="small muted" style={{ marginBottom: 0 }}>
+                    O‘z parolini qo‘ygan o‘quvchilar va qo‘lda yozilgan loginlar o‘zgarmaydi.
+                  </p>
+                  {apply.error && (
+                    <div className="alert alert-error" role="alert">
+                      {errorText(apply.error)}
+                    </div>
+                  )}
+                </Modal>
+              )}
+            </div>
+          );
+        }}
+      </Async>
+    </section>
   );
 }
 

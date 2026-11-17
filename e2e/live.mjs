@@ -32,6 +32,9 @@ if (!ADMIN_LOGIN || !ADMIN_PASSWORD || !SMS || !LK) throw new Error('Set E2E_ADM
 mkdirSync(OUT, { recursive: true });
 
 const NEW_PASSWORD = 'QaLive2026';
+/** TEST-ONLY: the school's common first password for students, and a student's own password after it. */
+const COMMON_PASSWORD = 'TestOnly-Umumiy-2026';
+const OWN_PASSWORD = 'TestOnly-Shaxsiy-77';
 const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 } },
   mobile: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
@@ -481,6 +484,65 @@ try {
   await admin.getByRole('button', { name: 'Muddatlarni saqlash' }).click();
   check(await seen(admin, 'Yozuvlarni saqlash muddati yangilandi'), 'administrator: recordings of lessons kept 30 days from now on');
   await shot(admin, 'admin-live-settings-desktop');
+
+  // ======================================================== the administrator: students' logins and the common first password
+  const jasurA = await must(admin, 'POST', '/api/admin/users', { role: 'student', fullName: 'Qobilov Jasur Anvarovich' });
+  const jasurB = await must(admin, 'POST', '/api/admin/users', { role: 'student', fullName: 'Qobilov Jasur' });
+  check(
+    jasurA.user.login === 'qobilov.jasur' && jasurB.user.login === 'qobilov.jasur2',
+    'namesakes get «familiya.ism» logins until the school chooses otherwise',
+    `${jasurA.user.login}, ${jasurB.user.login}`,
+  );
+  await admin.reload();
+  await settle(admin);
+  check(await admin.locator('#student-accounts-title').isVisible(), 'administrator: «O‘quvchilar: login va boshlang‘ich parol» card');
+  await admin.getByRole('button', { name: 'ism.familiya', exact: true }).click();
+  check(await seen(admin, 'Yangi loginlar endi «rustam.esanov» ko‘rinishida'), 'administrator: new logins become «ism.familiya»');
+  await admin.fill('#student-pass', COMMON_PASSWORD);
+  await admin.getByRole('button', { name: 'Parolni saqlash' }).click();
+  check(await seen(admin, 'Umumiy boshlang‘ich parol saqlandi'), 'administrator: the common first password is saved');
+  check(await seen(admin, 'o‘rnatilgan'), 'the card shows it as set');
+  check(!(await admin.content()).includes(COMMON_PASSWORD), 'the page never shows the password once saved');
+  await admin.getByRole('button', { name: 'Ularga qo‘llash' }).click();
+  await admin.getByRole('dialog').getByRole('button', { name: 'Qo‘llash' }).click();
+  check(await seen(admin, 'ta o‘quvchiga qo‘llandi'), 'administrator: applied to the students who have not signed in yet');
+  check(await seen(admin, 'jasur.qobilov2'), 'the renamed logins are listed (the namesake gets 2)');
+  await shot(admin, 'admin-student-accounts-desktop');
+  const adminPhone = await newPage('mobile');
+  await login(adminPhone, ADMIN_LOGIN, ADMIN_PASSWORD);
+  await adminPhone.goto(`${BASE}/app/school`);
+  await settle(adminPhone);
+  await adminPhone.locator('#student-accounts-title').scrollIntoViewIfNeeded();
+  check(await adminPhone.getByRole('button', { name: 'Ularga qo‘llash' }).isVisible(), 'administrator (phone): the card fits and works on a phone');
+  await shot(adminPhone, 'admin-student-accounts-mobile');
+  await adminPhone.context().close();
+  const jasur = (await must(admin, 'GET', '/api/admin/users?q=Qobilov&role=student')).items.find((u) => u.fullName === 'Qobilov Jasur');
+  check(/^jasur\.qobilov2?$/.test(jasur?.login ?? ''), 'the student’s login is now «ism.familiya»', jasur?.login);
+
+  const first = await newPage('mobile');
+  await first.goto(`${BASE}/login`);
+  await first.fill('#login', jasur.login);
+  await first.fill('#password', COMMON_PASSWORD);
+  await first.click('form button[type=submit]');
+  await first.waitForURL(/change-password/, { timeout: 15_000 });
+  check(first.url().includes('change-password'), 'student: the common password opens only the password change');
+  first.__expect4xx = true;
+  await first.fill('#cur', COMMON_PASSWORD);
+  await first.fill('#new', COMMON_PASSWORD);
+  await first.fill('#rep', COMMON_PASSWORD);
+  await first.click('form button[type=submit]');
+  check(await seen(first, 'Yangi parol eskisidan farq qilishi kerak'), 'student: cannot keep the common password as their own');
+  first.__expect4xx = false;
+  await first.fill('#new', OWN_PASSWORD);
+  await first.fill('#rep', OWN_PASSWORD);
+  await first.click('form button[type=submit]');
+  await first.waitForURL(/\/app$/, { timeout: 15_000 });
+  check(first.url().endsWith('/app'), 'student: sets their own password and enters');
+  await shot(first, 'student-first-sign-in-mobile');
+  await first.context().close();
+  // Back to the defaults.
+  await must(admin, 'DELETE', '/api/admin/settings/student-accounts/password');
+  await must(admin, 'PUT', '/api/admin/settings/student-accounts/login-style', { loginStyle: 'familiya.ism' });
 } catch (e) {
   problems.push(`crash: ${e?.stack ?? e}`);
   console.error(e);

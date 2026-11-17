@@ -21,6 +21,8 @@ import { extractionAvailable } from '@m28/core/ai/extract.js';
 import { readBotStatus } from '@m28/core/services/bots.js';
 import { aiOverview } from '@m28/core/services/ai-monitor.js';
 import { getExamDefaultMinutes, getRecordingRetention, getSchoolProfile, setExamDefaultMinutes, setRecordingRetention, updateSchoolProfile } from '@m28/core/services/school.js';
+import { applyToWaitingStudents, clearStudentPassword, getStudentAccountSettings, setLoginStyle, setStudentPassword } from '@m28/core/services/student-accounts.js';
+import { LOGIN_STYLES } from '@m28/core/lib/text.js';
 import { liveHealth } from '@m28/core/services/live.js';
 import { ffmpegAvailable } from '@m28/core/services/live-recordings.js';
 import { WEEKDAYS_UZ } from '@m28/core/lib/time.js';
@@ -142,6 +144,32 @@ export async function adminRoutes(app: FastifyInstance) {
     return setRecordingRetention(me.id, body);
   });
 
+  // ---- Students' accounts: the login style of new accounts, a common first password, applying them ----
+  app.get('/api/admin/settings/student-accounts', async (request) => {
+    requireRole(request, 'admin');
+    return getStudentAccountSettings();
+  });
+  app.put('/api/admin/settings/student-accounts/login-style', async (request) => {
+    const me = requireRole(request, 'admin');
+    const body = parse(z.object({ loginStyle: z.enum(LOGIN_STYLES) }), request.body);
+    return setLoginStyle(me.id, body.loginStyle);
+  });
+  // The password is hashed at once; it is never stored, logged, audited or sent back.
+  app.put('/api/admin/settings/student-accounts/password', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request) => {
+    const me = requireRole(request, 'admin');
+    const body = parse(z.object({ password: z.string().min(1, 'Parolni kiriting').max(128) }), request.body);
+    return setStudentPassword(me.id, body.password);
+  });
+  app.delete('/api/admin/settings/student-accounts/password', async (request) => {
+    const me = requireRole(request, 'admin');
+    return clearStudentPassword(me.id);
+  });
+  app.post('/api/admin/settings/student-accounts/apply', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request) => {
+    const me = requireRole(request, 'admin');
+    const body = parse(z.object({ password: z.boolean(), logins: z.boolean() }), request.body);
+    return applyToWaitingStudents(me.id, body);
+  });
+
   // ---- Users ----
   app.get('/api/admin/users', async (request) => {
     requireRole(request, 'admin');
@@ -149,7 +177,8 @@ export async function adminRoutes(app: FastifyInstance) {
     return listUsers({ ...q, q: q.q || undefined });
   });
 
-  // The login the form shows before saving (the next free «familiya.ism»); creating without a login uses the same rule.
+  // The login the form shows before saving (the next free one in the school's style — «familiya.ism» or
+  // «ism.familiya»); creating without a login uses the same rule.
   app.get('/api/admin/users/login-suggestion', async (request) => {
     requireRole(request, 'admin');
     const { fullName } = parse(z.object({ fullName: text(3, 120) }), request.query);

@@ -24,6 +24,9 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | Birinchi administrator brauzerda (`/setup`) | VERIFIED | `setup.test.ts`, `npm run dev` E2E |
 | Direktor sozlamadan (ichki parolsiz) | TESTED | `director.test.ts` |
 | Login qoidasi `familiya.ism`, takrorlanmasligi (import va qo‘lda, bir vaqtda ham) | VERIFIED | `credentials.test.ts`, `e2e:phase4` |
+| Maktab login qoidasini tanlaydi: `familiya.ism` / `ism.familiya` (import, qo‘lda, taklif; mavjudlari o‘zgarmaydi) | VERIFIED | `student-accounts.test.ts`, `units.test.ts`, `e2e` live |
+| O‘quvchilar uchun umumiy boshlang‘ich parol: faqat xesh, vaqtinchalik, birinchi kirishda almashtiriladi, o‘ziniki qilib bo‘lmaydi; varaqa/CSV’da «umumiy parol» | VERIFIED | `student-accounts.test.ts`, `e2e` live (sayt: administrator kompyuter + telefon, o‘quvchi telefon) |
+| Hali kirmagan o‘quvchilarga qo‘llash: umumiy parol + avtomatik loginlarni yangi qoidaga o‘tkazish (o‘z paroli va qo‘lda yozilgan login tegilmaydi; platforma bo‘yicha noyob) | VERIFIED | `student-accounts.test.ts`, `e2e` live |
 | Vaqtinchalik parol: tasodifiy, faqat scrypt xeshi, bir marta ko‘rsatiladi | VERIFIED | `credentials.test.ts`, `e2e:phase4` |
 | Birinchi kirishda parolni almashtirish (serverda majburiy) | VERIFIED | `credentials.test.ts`, `e2e:web` |
 | Vaqtinchalik parol muddati (`TEMP_PASSWORD_DAYS`) | VERIFIED | `credentials.test.ts`, `e2e:phase4` (telefon, tungi rejim) |

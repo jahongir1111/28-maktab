@@ -4,6 +4,25 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-17 (tun, 2) — o‘quvchilar: `ism.familiya` loginlar va umumiy boshlang‘ich parol
+
+### Qo‘shildi
+- Ma’muriyat → «Maktab va sozlamalar» → **«O‘quvchilar: login va boshlang‘ich parol»**:
+  - yangi loginlar ko‘rinishi — `familiya.ism` (standart) yoki `ism.familiya` («Esanov Rustam» → `rustam.esanov`); import,
+    qo‘lda yaratish va login taklifi shu qoidaga amal qiladi; mavjud loginlar o‘z-o‘zidan o‘zgarmaydi;
+  - **o‘quvchilar uchun umumiy boshlang‘ich parol** — faqat scrypt xeshi saqlanadi; yangi o‘quvchilarga vaqtinchalik parol
+    sifatida beriladi (birinchi kirishda almashtiriladi, `TEMP_PASSWORD_DAYS` kun amal qiladi, o‘ziniki qilib bo‘lmaydi);
+    login varaqasi/CSV’da parol o‘rnida «maktabning umumiy boshlang‘ich paroli»;
+  - **«Ularga qo‘llash»** — hali kirmagan o‘quvchilarga umumiy parol va/yoki avtomatik loginlarni yangi qoidaga o‘tkazish;
+    o‘zgargan loginlar ro‘yxati (ekran + CSV), har o‘zgarish auditda.
+- API: `GET/PUT /api/admin/settings/student-accounts…`, `POST …/apply`; `change-password` → 400 `common_password`.
+- Migratsiya `0030_student_accounts.sql` (faqat qo‘shuvchi): `school_settings.login_style`, `student_password_hash`,
+  `student_password_set_at`.
+
+### Tekshirildi
+- `student-accounts.test.ts` (4), `units.test.ts`; `npm test` 415/415; e2e: smoke 97, modules 172, live 96, import 37,
+  phase4 26, bots 31, web 119; eski reliz bazasi → 0030 (zaxira + tiklash) 17/17.
+
 ## 2026-11-17 (tun) — loyiha GitHub `main` da
 
 ### Jarayon
