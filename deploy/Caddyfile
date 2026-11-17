@@ -1,0 +1,23 @@
+# HTTPS certificate is issued automatically for $DOMAIN (its DNS A record must point to this server).
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Telegram webhooks go to the separate bot container (TELEGRAM_MODE=webhook).
+	handle /api/telegram/webhook/* {
+		reverse_proxy bot:4100
+	}
+
+	# Everything else: the website and its API. The app sets its own security headers.
+	handle {
+		reverse_proxy site:4000 {
+			# Streaming AI replies (Server-Sent Events) must not be buffered.
+			flush_interval -1
+		}
+	}
+}
+
+# Live lessons and parents' meetings: the LiveKit service (docker compose --profile live), its WebSocket
+# signalling and API over HTTPS. LIVE_DOMAIN needs its own DNS A record to this server (docs/LIVE.md).
+{$LIVE_DOMAIN} {
+	reverse_proxy livekit:7880
+}

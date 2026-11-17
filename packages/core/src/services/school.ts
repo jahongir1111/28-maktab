@@ -1,0 +1,121 @@
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { db, requireSchoolId } from '../db/index.js';
+import { announcements, schoolSettings } from '../db/schema.js';
+import { badRequest } from '../lib/errors.js';
+import { audit } from './audit.js';
+
+export type SchoolProfile = {
+  name: string;
+  officialName: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  telegramChannel: string | null;
+  workingHours: string | null;
+  about: string | null;
+  updatedAt: string | null;
+};
+
+const EMPTY: SchoolProfile = {
+  name: '28-MAKTAB',
+  officialName: null,
+  address: null,
+  phone: null,
+  email: null,
+  website: null,
+  telegramChannel: null,
+  workingHours: null,
+  about: null,
+  updatedAt: null,
+};
+
+/** The school's public profile. Fields stay null until an admin fills them in — nothing is invented. */
+export async function getSchoolProfile(): Promise<SchoolProfile> {
+  const row = await db.query.schoolSettings.findFirst({ where: eq(schoolSettings.schoolId, requireSchoolId()) });
+  if (!row) return EMPTY;
+  return {
+    name: row.name,
+    officialName: row.officialName,
+    address: row.address,
+    phone: row.phone,
+    email: row.email,
+    website: row.website,
+    telegramChannel: row.telegramChannel,
+    workingHours: row.workingHours,
+    about: row.about,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export type SchoolPatch = Partial<Omit<SchoolProfile, 'updatedAt'>>;
+
+export async function updateSchoolProfile(actorId: string, patch: SchoolPatch): Promise<SchoolProfile> {
+  const values = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as SchoolPatch;
+  const schoolId = requireSchoolId();
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(schoolSettings)
+      .values({ schoolId, ...values, name: values.name ?? EMPTY.name, updatedBy: actorId, updatedAt: new Date() })
+      .onConflictDoUpdate({ target: schoolSettings.schoolId, set: { ...values, updatedBy: actorId, updatedAt: sql`now()` } });
+    await audit(tx, actorId, 'school.update', 'school', schoolId, { fields: Object.keys(values) });
+  });
+  return getSchoolProfile();
+}
+
+/** Announcements an admin chose to publish on the public website. No author names. */
+export async function publicNews(limit: number) {
+  return db
+    .select({ id: announcements.id, title: announcements.title, body: announcements.body, createdAt: announcements.createdAt })
+    .from(announcements)
+    .where(and(eq(announcements.isPublic, true)))
+    .orderBy(desc(announcements.createdAt))
+    .limit(limit);
+}
+
+/** A test's length when its file does not say: the administrator's choice, 30 minutes until set. */
+export const EXAM_MINUTES_FALLBACK = 30;
+
+export async function getExamDefaultMinutes(): Promise<number> {
+  const row = await db.query.schoolSettings.findFirst({ columns: { examDefaultMinutes: true }, where: eq(schoolSettings.schoolId, requireSchoolId()) });
+  return row?.examDefaultMinutes ?? EXAM_MINUTES_FALLBACK;
+}
+
+export async function setExamDefaultMinutes(actorId: string, minutes: number): Promise<number> {
+  if (!(Number.isInteger(minutes) && minutes >= 5 && minutes <= 300)) throw badRequest('Standart davomiylik 5–300 daqiqa bo‘lishi kerak', 'bad_minutes');
+  const schoolId = requireSchoolId();
+  await db.transaction(async (tx) => {
+    const before = await tx.query.schoolSettings.findFirst({ columns: { examDefaultMinutes: true }, where: eq(schoolSettings.schoolId, schoolId) });
+    await tx
+      .insert(schoolSettings)
+      .values({ schoolId, examDefaultMinutes: minutes, updatedBy: actorId, updatedAt: new Date() })
+      .onConflictDoUpdate({ target: schoolSettings.schoolId, set: { examDefaultMinutes: minutes, updatedBy: actorId, updatedAt: sql`now()` } });
+    await audit(tx, actorId, 'school.exam_defaults', 'school', schoolId, { from: before?.examDefaultMinutes ?? EXAM_MINUTES_FALLBACK, to: minutes });
+  });
+  return minutes;
+}
+
+/** How long live-lesson and meeting recordings are kept (days, each 1–365; school settings). */
+export async function getRecordingRetention(): Promise<{ lessonDays: number; meetingDays: number }> {
+  const row = await db.query.schoolSettings.findFirst({ columns: { lessonRecordingDays: true, meetingRecordingDays: true }, where: eq(schoolSettings.schoolId, requireSchoolId()) });
+  return { lessonDays: row?.lessonRecordingDays ?? 90, meetingDays: row?.meetingRecordingDays ?? 60 };
+}
+
+/** A new period applies to recordings saved from now on (those already kept keep their own end date). */
+export async function setRecordingRetention(actorId: string, input: { lessonDays: number; meetingDays: number }) {
+  for (const n of [input.lessonDays, input.meetingDays]) if (!(Number.isInteger(n) && n >= 1 && n <= 365)) throw badRequest('Saqlash muddati 1–365 kun bo‘lishi kerak', 'bad_days');
+  const schoolId = requireSchoolId();
+  await db.transaction(async (tx) => {
+    const before = await tx.query.schoolSettings.findFirst({ columns: { lessonRecordingDays: true, meetingRecordingDays: true }, where: eq(schoolSettings.schoolId, schoolId) });
+    const set = { lessonRecordingDays: input.lessonDays, meetingRecordingDays: input.meetingDays };
+    await tx
+      .insert(schoolSettings)
+      .values({ schoolId, ...set, updatedBy: actorId, updatedAt: new Date() })
+      .onConflictDoUpdate({ target: schoolSettings.schoolId, set: { ...set, updatedBy: actorId, updatedAt: sql`now()` } });
+    await audit(tx, actorId, 'school.recording_retention', 'school', schoolId, {
+      from: `${before?.lessonRecordingDays ?? 90}/${before?.meetingRecordingDays ?? 60}`,
+      to: `${input.lessonDays}/${input.meetingDays}`,
+    });
+  });
+  return getRecordingRetention();
+}

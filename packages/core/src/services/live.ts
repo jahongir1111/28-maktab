@@ -1,0 +1,163 @@
+/**
+ * Live video rooms (docs/LIVE.md). The platform's own live lessons and parents' meetings run on a
+ * LiveKit server — an open-source WebRTC SFU: each viewer receives the quality their connection carries
+ * (simulcast), it works in phone and computer browsers, and its TURN relay gets through school networks.
+ *
+ * This module decides on the server who may enter which room and with which rights, and signs the
+ * short-lived token the browser joins with; the key and the secret never leave the server. It also keeps
+ * who was in a room (heartbeats from the open room and, when LiveKit's webhook is set up, its events).
+ * Nothing here pretends to be on air: without a configured server the pages say live video is off.
+ */
+import { AccessToken, RoomServiceClient, TrackSource, WebhookReceiver } from 'livekit-server-sdk';
+import { and, eq, sql } from 'drizzle-orm';
+import { env } from '../config.js';
+import { db, withSchool } from '../db/index.js';
+import { liveAttendance } from '../db/schema.js';
+import { AppError } from '../lib/errors.js';
+
+export type LiveKind = 'lesson' | 'meeting';
+/** host — speaks, shows the camera or the screen, records; speaker — microphone and camera; viewer — watches and listens. */
+export type LiveRole = 'host' | 'speaker' | 'viewer';
+
+export function liveConfigured(): boolean {
+  return Boolean(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET);
+}
+
+export const LIVE_OFF_MESSAGE = 'Jonli efir serveri hali sozlanmagan (LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET). Maktab ma’muriyatiga xabar bering.';
+
+function assertConfigured() {
+  if (!liveConfigured()) throw new AppError(503, 'live_not_configured', LIVE_OFF_MESSAGE);
+}
+
+/** One room per lesson or meeting; the name carries the school so the webhook knows where to write. */
+export function roomName(schoolId: string, kind: LiveKind, refId: string): string {
+  return `m28.${schoolId}.${kind}.${refId}`;
+}
+
+const ROOM_RE = /^m28\.([0-9a-f-]{36})\.(lesson|meeting)\.([0-9a-f-]{36})$/;
+export function parseRoomName(name: string): { schoolId: string; kind: LiveKind; refId: string } | null {
+  const m = ROOM_RE.exec(name);
+  return m ? { schoolId: m[1]!, kind: m[2] as LiveKind, refId: m[3]! } : null;
+}
+
+const SOURCES: Record<LiveRole, TrackSource[]> = {
+  host: [TrackSource.CAMERA, TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO],
+  speaker: [TrackSource.MICROPHONE, TrackSource.CAMERA],
+  viewer: [],
+};
+
+export type JoinInfo = { url: string; token: string; room: string; identity: string; role: LiveRole; expiresInSeconds: number };
+
+/**
+ * The token one person joins one room with — only after the caller checked they may (services
+ * online-lessons.ts / meetings.ts). Valid for 2 hours (LiveKit renews it inside an open session).
+ */
+export async function joinToken(input: {
+  schoolId: string;
+  kind: LiveKind;
+  refId: string;
+  user: { id: string; fullName: string; role: string };
+  liveRole: LiveRole;
+  /** Meetings: the person agreed to the announced recording. */
+  consent?: boolean;
+}): Promise<JoinInfo> {
+  assertConfigured();
+  const room = roomName(input.schoolId, input.kind, input.refId);
+  const ttl = 2 * 3600;
+  const at = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, {
+    identity: input.user.id,
+    name: input.user.fullName,
+    ttl,
+    metadata: JSON.stringify({ role: input.user.role, liveRole: input.liveRole, consent: Boolean(input.consent) }),
+  });
+  at.addGrant({
+    room,
+    roomJoin: true,
+    canSubscribe: true,
+    // The chat (questions to the teacher) travels as room data messages.
+    canPublishData: true,
+    canPublish: input.liveRole !== 'viewer',
+    canPublishSources: SOURCES[input.liveRole],
+    canUpdateOwnMetadata: false,
+    roomAdmin: input.liveRole === 'host',
+  });
+  return { url: env.LIVEKIT_URL!, token: await at.toJwt(), room, identity: input.user.id, role: input.liveRole, expiresInSeconds: ttl };
+}
+
+function apiUrl(): string {
+  if (env.LIVEKIT_API_URL) return env.LIVEKIT_API_URL;
+  return env.LIVEKIT_URL!.replace(/^ws(s?):\/\//, 'http$1://');
+}
+
+const service = () => new RoomServiceClient(apiUrl(), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
+
+/** Ends a room for everyone in it (the lesson or the meeting ended). A room that is not open is fine. */
+export async function closeRoom(schoolId: string, kind: LiveKind, refId: string): Promise<void> {
+  if (!liveConfigured()) return;
+  try {
+    await service().deleteRoom(roomName(schoolId, kind, refId));
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/not.?found|404/i.test(msg)) console.error('[live] room not closed:', msg.slice(0, 200));
+  }
+}
+
+/**
+ * Monitoring: 'off' (not configured), 'ok' (LiveKit answered with the configured keys), 'error' — a real
+ * call, never assumed.
+ */
+export async function liveHealth(timeoutMs = 5000): Promise<{ state: 'off' | 'ok' | 'error'; detail?: string }> {
+  if (!liveConfigured()) return { state: 'off' };
+  try {
+    await Promise.race([service().listRooms(), new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs))]);
+    return { state: 'ok' };
+  } catch (err) {
+    return { state: 'error', detail: (err instanceof Error ? err.message : String(err)).slice(0, 160) };
+  }
+}
+
+// ---------------------------------------------------------------- who was there
+
+/**
+ * A heartbeat from an open room (about every 20 s): the first one records the arrival; time counts only
+ * between heartbeats less than a minute apart (a closed tab stops counting).
+ */
+export async function markPresence(kind: LiveKind, refId: string, userId: string, now = new Date()): Promise<void> {
+  await db
+    .insert(liveAttendance)
+    .values({ kind, refId, userId, firstJoinedAt: now, lastSeenAt: now, seconds: 0 })
+    .onConflictDoUpdate({
+      target: [liveAttendance.kind, liveAttendance.refId, liveAttendance.userId],
+      set: {
+        seconds: sql`${liveAttendance.seconds} + case when ${now}::timestamptz - ${liveAttendance.lastSeenAt} <= interval '60 seconds' then greatest(0, extract(epoch from (${now}::timestamptz - ${liveAttendance.lastSeenAt}))::int) else 0 end`,
+        lastSeenAt: now,
+      },
+    });
+}
+
+export async function attendanceOf(kind: LiveKind, refId: string) {
+  return db
+    .select({ userId: liveAttendance.userId, firstJoinedAt: liveAttendance.firstJoinedAt, lastSeenAt: liveAttendance.lastSeenAt, seconds: liveAttendance.seconds })
+    .from(liveAttendance)
+    .where(and(eq(liveAttendance.kind, kind), eq(liveAttendance.refId, refId)));
+}
+
+/**
+ * LiveKit's webhook (optional; set its URL to /api/live/webhook): the signature is checked with the API
+ * secret; participants joining are recorded in the room's school.
+ */
+export async function handleLiveWebhook(body: string, authorization: string | undefined): Promise<{ ok: true; event: string | null }> {
+  assertConfigured();
+  let event: Awaited<ReturnType<WebhookReceiver['receive']>>;
+  try {
+    event = await new WebhookReceiver(env.LIVEKIT_API_KEY!, env.LIVEKIT_API_SECRET!).receive(body, authorization);
+  } catch {
+    throw new AppError(401, 'bad_signature', 'Imzo noto‘g‘ri');
+  }
+  const room = event.room?.name ? parseRoomName(event.room.name) : null;
+  const who = event.participant?.identity;
+  if (room && who && /^[0-9a-f-]{36}$/.test(who) && (event.event === 'participant_joined' || event.event === 'participant_left')) {
+    await withSchool(room.schoolId, () => markPresence(room.kind, room.refId, who));
+  }
+  return { ok: true, event: event.event ?? null };
+}

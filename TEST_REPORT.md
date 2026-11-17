@@ -1,0 +1,405 @@
+# Test hisoboti (TEST_REPORT)
+
+Sana: 2026-yil 4-noyabr (oxirgi bo‘lim — 16, 2026-11-17). **Bu yerda faqat haqiqatan ishga tushirilgan testlar** — raqamlar dastur chiqishidan olingan.
+Ishga tushirilmagan yoki tashqi sabab bilan to‘silgan sinovlar alohida bo‘limda.
+
+Muhit: Linux (2 yadroli virtual mashina), Node.js 22, PostgreSQL 16.15 (testlar), ichki PostgreSQL 18.4 (`npm run dev`),
+Chromium (Playwright). Tashqi servislar (Telegram, Claude/ChatGPT/Gemini, Eskiz, Payme, Click) o‘rnida — ularning API
+formatini aynan gapiradigan lokal o‘rinbosarlar va TEST-ONLY kalitlar. Haqiqiy talaba ma’lumoti ishlatilmagan.
+
+## 1. Yakuniy kod ustida (ishchi nusxa, commit oldidan)
+
+| Tekshiruv | Buyruq | Natija |
+|---|---|---|
+| Unit — core | `npm test` | **44/44** (4 fayl; shundan `ai-extract.test.ts` 8) |
+| API — server (alohida TEST bazasi) | `npm test` | **134/134** (19 fayl; `credentials` 5, `student-export` 4, `features` 12) |
+| Bot (soxta Telegram API) | `npm test` | **30/30** |
+| Typecheck | `npm run typecheck` + `mobile: tsc --noEmit` | o‘tdi (tokens, core, server, bot, mobil) |
+| Lint + format | `npx biome check .` | 0 xato (335 fayl) |
+| Production build | `npm run build` | o‘tdi |
+| 4-bosqich brauzer E2E | `npm run e2e:phase4` | **26/26** |
+| Bot + sayt alohida jarayonlar | `npm run e2e:bots` | **28/28** |
+| `npm run tekshir:pdf` (lokal o‘rinbosarga qarshi) | qo‘lda | Claude — kalit xatosi aniq sabab bilan, ChatGPT va Gemini — 2 qatordan; kalitsiz, PDF bo‘lmagan fayl, noto‘g‘ri `--tur` — tushunarli xabar |
+
+## 2. To‘liq regressiya (yangilangan nusxada, 2026-11-04, 03:38–03:51 UTC)
+
+Ishchi nusxa alohida papkaga ko‘chirildi (`npm install` bilan — lock fayl o‘zgargan), ketma-ket:
+
+| Bosqich | Natija |
+|---|---|
+| Production build | o‘tdi |
+| `npm run dev` noldan (oddiy foydalanuvchi, psevdo-terminal, ichki PostgreSQL 18, 0016 migratsiyasi) | **23/23** |
+| Bot + sayt E2E (`e2e:bots`) | **28/28** |
+| AI «Ziyo» E2E (`e2e:ai`, 3 provayder o‘rinbosari) | **17/17** |
+| Sayt brauzer E2E (`e2e:web`) | **119/119** |
+| Guruhlar brauzer E2E (`e2e:groups`) | **114/114** |
+| Import: tuzatish va orqaga qaytarish (`e2e:import`) | **37/37** |
+| 4-bosqich (`e2e:phase4`) | **26/26** |
+| Barcha rollar smoke | **96 tekshiruv, 0 muammo** |
+| Premium (SMS, Payme, Click, joylashuv) | **54/54** |
+| Yuklama (`e2e:load`, 60 foydalanuvchi) | xatosiz — pastda |
+
+Yuklama natijasi (shu mashinada server, PostgreSQL va sinov dasturi birga): doimiy 240 so‘rov/s — p50 6,3 ms, p95
+25,9 ms, p99 57,3 ms, hammasi 200; 60 ta parallel × 5 — p50 196 ms, p95 302 ms; baho 60/60 ochiq sahifaga 31 ms ichida
+yetdi; 60 sahifa bir zumda qayta yuklanganda p95 344 ms, 0–2 s ga yoyilganda p95 13 ms.
+
+Regressiyadan keyin o‘zgargan kod (AI o‘qish modullarini sof modulga ajratish, `tekshir:pdf`, bot matni, hujjatlar)
+uchun 1-bo‘limdagi testlar yakuniy kodda **qayta** ishga tushirildi.
+
+## 3. 4-bosqich testlari nimani tekshiradi
+
+- `ai-extract.test.ts` (8): Claude PDF’ni `document` sifatida o‘qiydi; Claude xato → ChatGPT (`input_file`, qat’iy JSON
+  sxema, `store: false`); Claude va ChatGPT xato → Gemini rasmni `inlineData` bilan; rasm Claude’ga `image` blok,
+  ChatGPT’ga `input_image`; xato sabablari ma’muriyat tilida; hammasi xato — har birining sababi; provayder yo‘q —
+  aniq xabar; xavfsizlik filtri rad etgan javob ma’lumot sifatida o‘tmaydi; JSON bo‘lmagan javob — xato, bo‘sh qator emas.
+- `features.test.ts`: AI import tasdiqsiz — 409 `ai_review_required`, tasdiq bilan saqlanadi; hisobotda provayder va
+  xatolar.
+- `credentials.test.ts` (5): 12 adash → noyob loginlar, transliteratsiya, band login — 409, qayta import 0 ta yangi;
+  qo‘lda yaratishda avtomatik login (adash — `…2`, bir vaqtda 5 ta — 5 xil, faqat administrator); parol shakli, scrypt,
+  ochiq parol hech qayerda yo‘q; birinchi kirishda almashtirish; muddat tugashi (403 faqat to‘g‘ri parolda), tiklash;
+  ota-ona login ko‘radi, parol — yo‘q, tiklash/varaqalar — 403.
+- `student-export.test.ts` (4): sinf, guruh, qidiruv, butun maktab, faolsizlar; o‘zbek harflari, sana, sahifa raqami;
+  parol yo‘q, faqat administrator, noma’lum ustun — 400, audit ismsiz; 1 200 o‘quvchi — 20+ sahifa, sarlavha har
+  sahifada, 20 s dan kam.
+- `e2e:phase4` (26): brauzerda AI PDF import (Claude xato → ChatGPT), tasdiqsiz saqlab bo‘lmaydi, tarix holati
+  yangilanadi, saqlandi; PDF ro‘yxat (fayl nomi, ustunlar, harflar, parolsiz); qo‘lda hisob yaratish — avtomatik login
+  oldindan ko‘rinadi, parol bir marta; ishlatilmagan hisob o‘chdi, ishlatilgani sababi bilan qoldi; muddati o‘tgan parol
+  (320 px, tungi rejim); telefonda eksport oynasi va yuklab olish; har bir ekran kengligi tekshirildi.
+
+## 4. Ishga tushirilmagan / to‘silgan sinovlar
+
+| Sinov | Holat | Sabab |
+|---|---|---|
+| PDF/rasmni haqiqiy Claude, ChatGPT, Gemini bilan o‘qish | **BLOCKED** | bu muhitda AI kaliti yo‘q; `api.openai.com` va `generativelanguage.googleapis.com` tarmoqda yopiq (`CONNECT 403`). O‘z kompyuteringizda: `npm run tekshir:pdf -- hujjat.pdf` |
+| Haqiqiy Telegram, Eskiz, Payme, Click | BLOCKED | token va kassa yo‘q (lokal o‘rinbosarlar bilan sinalgan) |
+| Haqiqiy telefon (Expo ilova) | BLOCKED | qurilma yo‘q; mobil kod `tsc` bilan tekshirildi |
+| Haqiqiy Windows + Git Bash | BLOCKED | Windows yo‘q |
+| Docker image’larini yig‘ish | BLOCKED | Docker Hub’ga ulanib bo‘lmaydi; `docker compose config` o‘tadi |
+| Jonli efirning haqiqiy video/ovoz oqimi (LiveKit, WebRTC) — 2026-11-17 | BLOCKED | LiveKit binari (GitHub releases) va image (Docker Hub) yuklab bo‘lmaydi; token, xona, yozuv zanjiri o‘rinbosar bilan sinalgan (§14). Qo‘lda: `docs/LIVE.md` §9 |
+
+## 5. `.env` va ishga tushirishni tuzatish (2026-11-04, kech)
+
+| Tekshiruv | Natija |
+|---|---|
+| Unit + API (`npm test`) | 208/208 (core 44, server 134, bot 30) |
+| Typecheck, lint, build | o‘tdi |
+| `npm run dev` E2E (psevdo-terminal, oddiy foydalanuvchi, ichki PostgreSQL 18) | **23/23** |
+| `npm run dev` foydalanuvchi sozlamasi bilan (ildizdagi `.env` da namuna `DATABASE_URL`, 5 bot tokeni, 3 AI kaliti — TEST-ONLY, lokal o‘rinbosarlar) | **7/7**: namuna qatori nomi bilan aytildi va e’tiborsiz qoldirildi; API `/api/health`, sayt, `/setup`; 4 rol boti polling’da `/start` ga javob berdi; bot 3 AI kalitini oldi; Claude «mablag‘ tugagan» → ChatGPT/Gemini ✓, server to‘xtamadi; terminalda kalit/token yo‘q |
+| `./bot.sh` (psevdo-terminal) | bitta umumiy token 6/6, rollar bo‘yicha botlarga o‘tish 2/2, bazasiz `bot/.env` 1/1 |
+| `./sayt.sh` namuna `DATABASE_URL` bilan | 1/1 — PostgreSQL so‘raldi, boshqa sozlamalar saqlandi, sayt ishga tushdi |
+| Xotira (`npm run dev`, shu mashina) | jami ~0,9–1,2 GB (API ~220–300 MB, bot ~210–320 MB, sayt ~180–200 MB, PostgreSQL ~180–390 MB, ishga tushiruvchi ~70 MB); 6 000 so‘rovdan keyin o‘sish yo‘q, xato 0 |
+| `npm run doctor` haqiqiy kalitlar bilan | Claude: kalit qabul qilindi, javob — «credit balance is too low» (mablag‘ yo‘q). ChatGPT, Gemini, Telegram: **BLOCKED** — bu muhitdan ularga tarmoq yopiq (ENOTFOUND) |
+
+## 6. NEXT-GEN P0 — barqarorlik (2026-11-04, kechqurun)
+
+Yakuniy kod ustida (ishchi nusxa):
+
+| Tekshiruv | Natija |
+|---|---|
+| Unit + API + bot (`npm test`) | **229/229** — core 61 (`env-docs` 6, `env-merge` 11 yangi), server 135, bot 33 (`polling-lock` 3 yangi) |
+| Typecheck (`npm run typecheck`, mobil `tsc`, skriptlar `tsc`) | o‘tdi |
+| Lint + format (`npx biome check .`) | 0 xato (342 fayl) |
+| Production build | o‘tdi |
+
+Regressiya (alohida nusxalarda, 14:03–18:21 UTC; kod o‘zgargan joylar qayta ishga tushirilgan):
+
+| Bosqich | Natija |
+|---|---|
+| `npm run dev` noldan (psevdo-terminal, oddiy foydalanuvchi) | **23/23** — botlar uchun qulf qo‘shilgandan keyin ham qayta: 23/23 |
+| `npm run dev`: 4000 va 5173 portlarini boshqa dastur egallagan | **3/3** — bo‘sh portlar tanlandi, sayt, API va proksi javob berdi, Ctrl+C |
+| Bot + sayt E2E (`e2e:bots`) | **29/29** — yangi: shu bazadagi ikkinchi bot jarayoni kutadi, «Tizim holati» buzilmaydi, birinchisi to‘xtasa o‘zi ulanadi |
+| AI «Ziyo» E2E (`e2e:ai`) | **17/17** (tuzatishdan keyin 3 marta) — tuzatishdan oldin 7 ishga tushirishdan 5 tasida ota-ona bosqichi yiqilgan; sabab va tuzatish pastda |
+| Sayt brauzer E2E (`e2e:web`) | **119/119** (tuzatishdan keyin ham) |
+| Guruhlar (`e2e:groups`) | **114/114** |
+| Import (`e2e:import`) | **37/37** |
+| 4-bosqich (`e2e:phase4`) | **26/26** |
+| Server ishlamaganda (`e2e:resilience`) | **18/18** — `/app` va `/login` tushunarli xabar, 320 px, server qaytsa o‘zi tiklanadi, ochiq oqim bilan SIGTERM — exit 0 |
+| Barcha rollar smoke | **97 tekshiruv, 0 muammo** (yangi: monitoringdagi fon vazifalari va kirish holati) |
+| Premium (SMS, Payme, Click, joylashuv) | **54/54** |
+| Yuklama (`e2e:load`, bo‘sh mashinada) | 240 so‘rov/s — p50 5,7 ms, p95 22,2 ms, p99 80,4 ms, hammasi 200; 60 parallel — p50 175 ms, p95 243 ms; baho 60/60 sahifaga 20 ms ichida |
+| `npm run tekshir` TEST-ONLY zid `.env` fayllari bilan | sayt va bot boshqa bazada — ✗ xato; `TZ_SCHOOL` farqi — ✗; `PORT` ikki faylda — ogohlantirish (qaysi biri ishlatilishi bilan); `ANTROPIC_API_KEY` — noma’lum nom; qiymatlar chiqmadi |
+| `npm run dev` va E2E loglari | kutilmagan xato (`TypeError`, `unhandled`, `fatal`…) topilmadi — faqat testlar ataylab yaratgan holatlar |
+
+Yuklama haqida: shu sinov boshqa testlar bilan bir vaqtda ham ishga tushirilgan (p95 101,5 ms) — mashina band bo‘lgani
+sababli; yuqoridagi raqamlar mashinada boshqa ish yo‘q paytda o‘lchangan.
+
+**Topilgan va tuzatilgan xato (AI E2E orqali):** yangi suhbatning birinchi savolida «Ziyo» javobi qayta yuklanmaguncha
+ko‘rinmay qolardi. Server loglari va bazadan aniqlandi: suhbatning birinchi yuklanishi (`GET /api/ai/conversations/:id`)
+javob saqlanishidan 11 ms oldin bajarilgan, javobdan keyingi yangilash esa hali kelmagan o‘sha so‘rovni kutib qolgan
+(TanStack Query ma’lumotsiz so‘rovni bekor qilmaydi). Tuzatish: javob tugagach avval o‘sha so‘rov bekor qilinadi, keyin
+suhbat qayta so‘raladi (sayt va mobil ilova). E2E endi shu holatni ataylab yaratadi (model 0,7 s o‘ylaydi, suhbat
+javobi 1,5 s kechikadi): tuzatishsiz — yiqildi, tuzatish bilan — 3/3 o‘tdi.
+
+Ishga tushirilmagan / to‘silgan: 4-bo‘limdagidek (haqiqiy Telegram, Claude/ChatGPT/Gemini, Eskiz, Payme, Click,
+telefon, Windows + Git Bash, Docker image). Mobil ilovadagi tuzatish — faqat `tsc` bilan tekshirildi.
+
+## 7. Bepul AI kaliti, `./kalit.sh`, `npm run hammasi`, 5-bot (2026-11-05)
+
+Yakuniy kod ustida (ishchi nusxa):
+
+| Tekshiruv | Natija |
+|---|---|
+| Unit + API + bot (`npm test`) | **277/277** — core 99 (`ai.test.ts` 17 → 37: Groq, Google bepul limitlari, zaxira model, mamlakat; `kalit.test.ts` 17 yangi; `ai-extract` +1), server 140 (faqat bepul kalitlar bilan sayt — 5 yangi), bot 38 (yordam boti — 5 yangi) |
+| Typecheck (`npm run typecheck`, mobil `tsc`, skriptlar `tsc`) | o‘tdi |
+| Lint + format (`npx biome check .`) | 0 xato |
+| `shellcheck` (`kalit.sh`, `bot.sh`, `sayt.sh`, `ilova.sh`, `scripts/launcher.sh`) | 0 ogohlantirish |
+| Production build | o‘tdi |
+
+Regressiya va yangi E2E (alohida nusxalarda, 2026-11-05):
+
+| Bosqich | Natija |
+|---|---|
+| `./kalit.sh` + `npm run hammasi` (psevdo-terminal, oddiy foydalanuvchi, TEST-ONLY kalit/tokenlar, lokal Telegram va AI o‘rinbosarlari) | **8/8** — Groq kaliti xizmatda tekshirilib `server/.env` ga; 5 token Telegram getMe bilan tekshirilib `bot/.env` ga; bitta buyruqda baza + API + sayt + 4 rol boti + yordam boti + «Groq ✓» + Expo; QR kod `exp://IP:8081` ga dekodlandi; API Wi-Fi manzilida javob berdi; Expo manifest `hostUri` to‘g‘ri, Android bundle (7,4 MB) ichida API manzili; yordam boti `/start`, `/botlar` (4 havola); Ctrl+C — hammasi to‘xtadi, portlar bo‘sh. Mobil kutubxonalar birinchi marta o‘zi o‘rnatildi (24 s) |
+| `./sayt-bot.sh` — `28-maktab-sayt-va-bot.zip` noldan ochilib (bo‘sh joyli papkada, oddiy foydalanuvchi) | **3/3** — Node.js tekshirildi, kutubxonalar o‘zi o‘rnatildi (`npm ci`), bitta oynada ichki baza + API + sayt + 4 rol boti + yordam boti ✓, Ctrl+C — hammasi to‘xtadi, portlar bo‘sh |
+| `./hammasi.sh` — to‘liq loyihada | **4/4** — yuqoridagilar + mobil ilova `exp://IP:8081` (QR), Ctrl+C |
+| Oyna xatoda yopilib ketmaydi (Explorer’dan ikki marta bosish holati) | xato → «Oynani yopish uchun Enter bosing», Ctrl+C bilan oddiy to‘xtash — so‘ramaydi |
+| ZIP’lar: `28-maktab-hammasi`, `28-maktab-sayt-va-bot`, `28-maktab-sayt`, `28-maktab-bot`, `28-maktab-ilova` | yig‘ildi, sir/ortiqcha fayl skaneri toza; yonma-yon ochilganda bot va ilova sayt sozlamalarini topdi (Extract All qo‘shaloq papkasi bilan ham) |
+| Bot + sayt E2E (`e2e:bots`) — besh bot | **30/30** — yangi: yordam boti ishga tushadi, saytdagi ulash kodini ota-ona botiga o‘sha kod bilan yo‘naltiradi, ota-ona boti shu kod bilan ulaydi |
+| AI «Ziyo» E2E (`e2e:ai`) | **21/21** — yangi 5-bo‘lim: sayt faqat Gemini + Groq kalitlari bilan; sozlamalar sahifasida kalit qayerdan olinishi, nimasi bepul, shartlar; Gemini bepul limiti → zaxira bepul model javob berdi (kartada aytildi); ikkala Gemini modeli kunlik limitda → Groq javob berdi; hammasi limitda → «bugungi limiti tugadi — ertaga» |
+| `npm run dev` noldan | **23/23** |
+| `npm run dev`: band portlar | **3/3** |
+| Sayt brauzer E2E (`e2e:web`) | **119/119** |
+| Guruhlar (`e2e:groups`) | **114/114** |
+| Import (`e2e:import`) | **37/37** |
+| 4-bosqich (`e2e:phase4`) | **26/26** |
+| Server ishlamaganda (`e2e:resilience`) | **18/18** |
+| Barcha rollar smoke | **97 tekshiruv, 0 muammo** |
+| Premium (SMS, Payme, Click, joylashuv) | **54/54** |
+| Yuklama (`e2e:load`) | 240 so‘rov/s — p50 5,3 ms, p95 19,4 ms, p99 67 ms, hammasi 200; 60 parallel — p50 161 ms, p95 214 ms; baho 60/60 sahifaga ~21 ms ichida |
+| `npm run tekshir` bepul kalitlar bilan (lokal o‘rinbosar) | Gemini: «haqiqiy javob keldi» + «javob zaxira bepul modeldan keldi»; Groq kunlik limitda: «Bepul tarif limiti (kunlik) tugadi — 8 daqiqadan so‘ng tiklanadi…»; kalitlar faqat yashirilgan |
+| Sizning 5 ta tokeningiz (maxfiy paket) | format to‘g‘ri, 5 tasi har xil; `./kalit.sh bot PAPKA` bilan vaqtinchalik loyiha nusxasiga yozildi (Windows «Extract All» joylashuvi bilan ham); ekranga token chiqmadi. Telegram’da tekshirish — **BLOCKED** (bu muhitdan api.telegram.org yopiq) |
+
+**Topilgan va tuzatilgan xatolar:**
+- Google’ning bepul limit javobi uzun: «bu model bepul tarifda yo‘q» izohi 400 belgilik tafsilot oxiriga qo‘shilib, kesilib
+  ketardi — shu sababli zaxira bepul modelga o‘tish ishlamasdi. Endi bu alohida belgi va tafsilot boshida (test yiqildi →
+  tuzatildi → o‘tdi).
+- `scripts/check-pdf.ts`: Groq kaliti bo‘lsa uni Gemini o‘rnida hujjat o‘qitardi (`tsc` topdi).
+- Mobil ilova paketi (`28-maktab-mobil-ilova.zip`): `launcher.mjs` endi `keys.mjs` va `env-merge.mjs` ni ham yuklaydi —
+  paket ro‘yxatiga qo‘shilmaganida `./ilova.sh` u paketda ishlamay qolardi. Qo‘shildi; paketlar qayta yig‘ilib tekshirildi.
+- `npm run tekshir` bepul limit xatosini umumiy «so‘rovlar limiti» deb ko‘rsatardi — endi aniq izoh.
+
+Ishga tushirilmagan / to‘silgan: haqiqiy Telegram (5 ta tokeningiz), haqiqiy Gemini va Groq bepul kalitlari (bu muhitdan
+Google va Groq serverlari yopiq), haqiqiy telefon (Expo Go), Windows + Git Bash — bularni o‘z kompyuteringizda
+`npm run tekshir` va `npm run hammasi` ko‘rsatadi. Claude, ChatGPT, Eskiz, Payme, Click, Docker image — 4-bo‘limdagidek.
+
+## 8. To‘liq audit va birinchi xavfsiz tuzatishlar (2026-11-11)
+
+O‘zgartirishdan oldin (HEAD `d97abd4`): build ✓, typecheck ✓, lint 0 xato, `npm test` **277/277**. Shu bosqichda: to‘liq
+`/health`, kirish auditi, Groq kalitini niqoblash, robots.txt/sitemap.xml/Open Graph, hosting Secret nomlari
+(`PROGRESS.md`).
+
+Yakuniy kod ustida (ishchi nusxa):
+
+| Tekshiruv | Natija |
+|---|---|
+| Unit + API + bot (`npm test`) | **284/284** — core 100 (+1: Secret nomlari), server 146 (+6: `health.test.ts`; `realtime.test.ts` da Groq kaliti holati), bot 38 |
+| Typecheck (`npm run typecheck`, skriptlar `tsc`) | o‘tdi |
+| Lint + format (Biome, 349 fayl) | 0 xato |
+| Production build | o‘tdi |
+| Tuzatishsiz sinov | `monitoring.ts` dan `GROQ_API_KEY` olib tashlanganda `realtime.test.ts` yiqiladi (kalit monitoringga ochiq yozilardi) — tuzatish qaytarilgach o‘tadi |
+
+Regressiya (alohida nusxalarda, 2026-11-11, 12:21–12:46 UTC):
+
+| Bosqich | Natija |
+|---|---|
+| `npm run dev` noldan (pty) / band portlar | **23/23** · **3/3** |
+| Bot + sayt E2E (`e2e:bots`, besh bot) | **30/30** |
+| AI «Ziyo» E2E (`e2e:ai`) | **21/21** |
+| Sayt brauzer E2E (`e2e:web`) | **119/119** (ikki marta: kirish auditi o‘zgarishidan oldin va keyin) |
+| Guruhlar / Import / 4-bosqich / Server ishlamaganda | **114/114** · **37/37** · **26/26** · **18/18** |
+| Barcha rollar smoke | **97 tekshiruv, 0 muammo** (ikki marta) |
+| Premium (SMS, Payme, Click, joylashuv) | **54/54** |
+| Yuklama (`e2e:load`), mashina bo‘sh | 240 so‘rov/s — p50 7,9 ms, p95 38,1 ms, p99 89 ms, hammasi 200; 60 parallel — p50 242 ms, p95 338 ms; baho 60/60 sahifaga ~31 ms ichida |
+| Yuklama — eski kod (HEAD) shu muhitda, solishtirish uchun | 1-marta: p50 10 ms, p95 57 ms; 2-marta: p50 14,5 ms, p95 103 ms; 60 parallel p95 294–324 ms. Xulosa: o‘zgarishlar sekinlashtirmagan; bu muhit 11-05 dagidan sekinroq va o‘zgaruvchan |
+
+Ishga tushirilmagan / to‘silgan: 4-bo‘limdagidek (haqiqiy Telegram, AI kalitlari, Eskiz, Payme, Click, telefon, Windows,
+Docker image) + Replit (sozlanmagan).
+
+## 9. ULTIMATE COMPLETE MASTER PROMPT — yangi modullar (2026-11-12)
+
+Yakuniy kod ustida (ishchi nusxa):
+
+| Tekshiruv | Natija |
+|---|---|
+| Unit + API + bot (`npm test`) | **304/304** — core 100, server 157 (`modules.test.ts`: testlar, kutubxona va 2 daqiqalik havola, karta to‘lovi, bog‘lash arizasi, SUPER_ADMIN, baho turlari, davomat izohi, onlayn darslar, sozlamalar, QR, tarif tahriri, eksport), bot 47 (`platform-bot.test.ts` 4, `modules-bot.test.ts` 5) |
+| Typecheck (`npm run typecheck`, `mobile: tsc --noEmit`) | o‘tdi |
+| Lint + format (Biome) | 0 xato |
+| Production build; `expo export` (android, web) | o‘tdi |
+| `e2e:modules` (yangi modullar, 1440/768/375, yorug‘/qorong‘i; har ekranda kenglik, «NaN/undefined/null» va bosilgan tugma kontrasti) | **138/138** |
+| `e2e:mobile` (Expo web eksporti, 390×844 telefon o‘lchami — telefon emas) | **67/67** |
+| QR kod | yaratilgan SVG OpenCV bilan dekodlandi — havola aynan chiqdi |
+| Migratsiyalar mavjud bazada | 0016 dagi bazaga ma’lumot yozib, 0017–0019 qo‘llandi: foydalanuvchi, baho (`lesson`), davomat, ota-ona bog‘lanishi (`code`) saqlandi; mavjud sertifikatlarga 1001, 1002 raqam berildi, yangisi davom etdi |
+| Tuzatishsiz sinovlar | platforma botining ikki marta javob berishi — yangi bot testi yiqildi, tuzatish bilan o‘tdi; bosilgan tugma kontrasti — tuzatishsiz 2 xato (1,0:1), tuzatish bilan 0 |
+
+To‘liq regressiya (alohida nusxada, 2026-11-12, 08:06–08:35 UTC):
+
+| Bosqich | Natija |
+|---|---|
+| `npm run dev` noldan (pty) / band portlar | **23/23** · **3/3** |
+| Bot + sayt E2E (`e2e:bots`, besh bot) | **30/30** |
+| AI «Ziyo» E2E (`e2e:ai`) | **21/21** |
+| Sayt brauzer E2E (`e2e:web`) | **119/119** (ikki marta) + uslub tuzatishlaridan keyin yana **119/119** |
+| Guruhlar (`e2e:groups`) | regressiyada **95 + 1 xato** (320 px’da «Guruhlar» oynasi ochilmadi — `preserve-3d`), tuzatishdan keyin **114/114** |
+| Import / 4-bosqich / Server ishlamaganda | **37/37** · **26/26** · **18/18** |
+| Barcha rollar smoke | **97 tekshiruv, 0 muammo** (ikki marta) |
+| Premium (SMS, Payme, Click, joylashuv) | **54/54** |
+| Yangi modullar / mobil (nusxada) | **111/111** · **67/67** |
+| Yuklama (`e2e:load`) | ~237–240 so‘rov/s, hammasi 200; 60 parallel p95 288–301 ms; baho 60/60 sahifaga ~33–38 ms ichida |
+
+Ishga tushirilmagan / to‘silgan: haqiqiy Telegram, AI kalitlari, Eskiz, Payme, Click, haqiqiy telefon va native yig‘ma
+(EAS), Windows, Docker image, Replit. Telegram botlari va to‘lov tizimlari — ularning API’sini aynan gapiradigan lokal
+o‘rinbosarlar bilan.
+
+## 10. «TELEGRAM BOTLAR, PREMIUM, ONLAYN DARSLAR VA TESTLAR» — 3-bosqich: onlayn darslar (2026-11-13)
+
+Yakuniy kod ustida (ishchi nusxa; har E2E o‘z bir martalik `…_e2e` bazasida):
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build`, `npm run typecheck`, `npm run lint` (406 fayl), mobil `tsc`, `expo export --platform web` | o‘tdi |
+| `npm test` | **325/325** — core 102, server 170 (`online-lessons.test.ts` 9: havola va ism, holat qoidalari, joy chegarasi, xabar shabloni, ko‘rinish va guruh, video yuklash + Range + havola + almashtirish, kechikkan e’lon, materiallar va makros; `backup.test.ts` — videolar arxivga kirmaydi), bot 53 |
+| `e2e:modules` | **156/156** — o‘qituvchi saytdan jonli darsni va video darsni (haqiqiy 4 soniyalik WebM) joylaydi, o‘quvchi pleerda o‘ynatadi (vaqt yuradi), video 206 bilan bo‘laklab keladi, ota-ona ko‘radi, tahrirlovchi va ro‘yxat maketi |
+| `e2e:mobile` | **91/91** — ilova dars sahifasida video havola orqali yuklanadi, «Darsga kirish» jonli havolani ochadi, «ONLAYN DARS» bildirishnomasi «Ochish» bilan dars sahifasini ochadi |
+| `e2e:bots` | **31/31** — saytda joylangan video dars o‘quvchi va ota-onaga `sendVideo` bilan (karta qatorlari tekshiriladi), YouTube darsi xabar + havola bilan; bildirishnoma ro‘yxatida dars havolasi |
+| `e2e:web` / `e2e:groups` / `e2e:import` / `e2e:phase4` / `e2e:resilience` | **119/119** · **114/114** · **37/37** · **26/26** · **18/18** |
+| `e2e:ai` / `e2e:smoke` / `e2e:load` | **21/21** · **97 tekshiruv, 0 muammo** · hamma so‘rov 2xx |
+| `e2e:premium` / `e2e:telegram` | **74/74** · **13/13** |
+| Migratsiya ma’lumotli bazada 0021 → 0022 | **10/10** — hamma yozuv saqlandi, eski darslar (havola, holat, izoh, vaqt) o‘zgarmadi, `notified_at = created_at` (qayta xabar yo‘q), yangi ustunlar bo‘sh, video yozish mumkin, boshqa fayl turlari hamon rad |
+
+Ishga tushirilmagan / to‘silgan: haqiqiy Telegram (`api.telegram.org` yopiq — Bot API o‘rinbosari), haqiqiy telefonda
+`expo-video` va YouTube WebView (Expo web eksportida sinalgan), iPhone Safari’da WebM.
+
+## 11. 4-bosqich (testlar fayldan) va «Premium, ID orqali boshqaruv, barcha botlar» (2026-11-16)
+
+Yakuniy kod ustida (ishchi nusxa; har E2E o‘z bir martalik `…_e2e` bazasida; Telegram — Bot API’ni aynan gapiradigan
+lokal o‘rinbosar, to‘lov — test arizalari, haqiqiy pul yo‘q):
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build`, `npm run typecheck`, `npm run lint` (427 fayl, 0 xato), mobil `tsc`, `expo export --platform web` | o‘tdi |
+| `npm test` | **349/349** — core 110 (`test-file.test.ts` 8: matn ko‘rinishlari, kirill, kalit qatori, xatolar ro‘yxati, 100 savol chegarasi, DOCX raqamlash/formatlash/rasm, PDF va skanerlangan PDF (AI o‘rinbosari, har javob tasdiqqa), Excel/CSV, yaroqsiz fayllar), server 181 (`exam-import.test.ts` 3, `premium-admin.test.ts` 8: ID qoidalari va username rad etilishi, muddat va sana tahlili, bepul berish — to‘lovsiz, API `source: free`, bildirishnoma va Telegram navbati; uzaytirish — tugash sanasiga qo‘shiladi, ketma-ket va **bir vaqtda** ikki marta bosish bir marta hisoblanadi; to‘lovdan keyin uzaytirish; muddatni uzaytirish/qisqartirish/o‘tgan sana/o‘sha sana; bekor qilish to‘lovni saqlaydi; tarix va audit; rol cheklovi), bot 58 (`premium-admin-bot.test.ts` 5: panelning barcha oqimlari, ro‘yxatlar, narxlar, karta, kirish nazorati, `PAID` tarixi; `premium-bot.test.ts` — «💎 Premium obuna olish», ID qatori, PIN/CVV/SMS ogohlantirishi) |
+| `e2e:all-bots` (yangi) | **13/13** — 6 bot (4 rol boti, @user28_cod_bot, @super_adminuz_bot) ishlab chiqarish buildida, sayt/API alohida jarayon: har bot `getMe` + polling, `/health` da har biri «running»; har biri `/start` ga javob beradi (o‘lchangan javob vaqti: 4–11 ms, lokal o‘rinbosar bilan); tasdiqlash kodi Telegram’da keladi, noto‘g‘ri kod sanaladi, kod ikkinchi marta ishlamaydi, bog‘lanish sayt (cookie) va ilova (Bearer) uchun bir xil; egasi saytdan kod olib Super Admin botini ulaydi; «💎 Premium obuna olish» → «Necha muddatga…» → 25 000 / 45 000 / 240 000 / 600 000 → buyurtma va karta → chek → `receipt_submitted`, chekning o‘zi Premium bermaydi → Super Admin’ga keladi → tasdiq → sayt va ilovada faol, to‘lovli, 25 000 → to‘lovchiga xabar → qayta tasdiq «allaqachon ko‘rib chiqilgan», 1 to‘lov va 1 `PAID`; ichki ID bilan topish (username rad etiladi), karta maydonlari, bepul 1 oy (`1 oy (bepul)`, to‘lov yo‘q, odamga xabar); Telegram ID bilan topib +2 oy (eski tugash sanasiga qo‘shildi), ikkinchi bosish «Bu amal allaqachon bajarilgan»; muddatni qisqartirish (ochiq aytiladi) va sababli bekor qilish — sayt va ilova darhol; tarix va audit (kim, qanday topilgan, sabab); sababli rad; statistika (to‘lovli 1, bepul 0; tasdiqlangan 1, rad etilgan 1), «Tasdiqlangan» ro‘yxati, «Botlar holati»da har bot «ishlayapti»; bot jarayoni SIGTERM bilan toza to‘xtaydi (exit 0) va qayta ishga tushib 6 bot yana javob beradi; loglarda token yo‘q |
+| `npm run dev` hayot sikli (loyiha nusxasida, oddiy foydalanuvchi, psevdo-terminal, TEST-ONLY `.env`, Telegram o‘rinbosari) | **40/40** — ikki marta: «28-MAKTAB ishlayapti» ramkasida 6 botning har biri `✓ @…` alohida qatorda (Premium va Super Admin boti, tasdiqlash kodlari boti, 4 rol boti); API `/api/health` va sayt javob beradi; har bot `/start` ga javob beradi; terminalda token yo‘q; **Ctrl+C** 1 soniyada hammasini to‘xtatadi — port ochiq qolmaydi, jarayon qolmaydi (botlar, API, sayt, ichki PostgreSQL), `dev.lock` va `postmaster.pid` bo‘shaydi; birinchi ishga tushish 9 soniya (yangi ichki baza va migratsiyalar bilan), ikkinchisi 5 soniyada xuddi shunday |
+| Migratsiya ma’lumotli bazada 0022 → 0024 | **16/16** — 25 migratsiya; hamma yozuv saqlandi; eski Premium davrlari (tarif, to‘lov, boshlanish, tugash) o‘zgarmadi va `source = payment`; to‘lov arizalari (kutilayotgan chek ham) o‘zgarmadi; tariflar 25 000 / 45 000 / 240 000 / 600 000; test savollari o‘zgarmadi, rasm yo‘q; `exam_image` turi; `premium_events` bo‘sh; savol rasmi va bepul davr yoziladi; bir xil tasdiq kaliti ikkinchi marta yozilmaydi; **yangi kod eski ma’lumotda**: eski xaridorning Premium’i faol va to‘lovli, bepul oy to‘lovli davr tugagach qo‘shiladi |
+| `e2e:exam-files` (yangi) | **60/60** — haqiqiy brauzerda DOCX (rasm bilan) yuklash, tekshirish va tuzatish, rejalashtirish, boshlanguncha yopiq, vaqtida ochiladi, tugaganda yopiladi, rasm faqat ruxsati borga |
+| `e2e:premium` | **79/79** — oldingi tekshiruvlar + Premium sahifasida o‘z ID’si (`data-testid="user-id"`) va nusxalash tugmasi; Super Admin bekor qilgan to‘lovli oy to‘lovini saqlaydi; bepul oy «1 oy (bepul) — administrator bergan (to‘lovsiz)» |
+| `e2e:mobile` | **112/112** — oflayn test javoblari, natija xabari urinish sahifasini ochadi; Premium ekranida o‘z ID’si va «Nusxalash»; bepul Premium «Bepul — administrator bergan» |
+| `e2e:modules` / `e2e:bots` / `e2e:web` / `e2e:groups` | **156/156** · **31/31** · **119/119** · **114/114** |
+| `e2e:import` / `e2e:phase4` / `e2e:resilience` / `e2e:ai` / `e2e:telegram` | **37/37** · **26/26** · **18/18** · **21/21** · **13/13** |
+| `e2e:smoke` / `e2e:load` | **97 tekshiruv, 0 muammo** · hamma so‘rov 2xx (masalan `GET /api/notifications` p95 12,6 ms) |
+
+Jarayonda topilib tuzatilganlar: 4–5 xonali (eski) Telegram ID «ID tanilmadi» deb rad etilardi; faqat
+`TELEGRAM_ADMIN_BOT_TOKEN` yozilganda `npm run dev` bot jarayonini ishga tushirmasdi; saytdagi Premium holatida tugash
+sanasi oldidagi belgi alohida qatorga tushardi; ikki lint ogohlantirishi. Oxirgi kichik CSS tuzatishi (tugash sanasi
+qatori) dan keyin `e2e:premium` va `e2e:mobile` qayta ishga tushirildi; qolgan E2E’lar shu tuzatishdan oldingi buildda
+o‘tgan (tuzatish faqat Premium sahifasidagi bitta qatorga tegadi).
+
+Ishga tushirilmagan / to‘silgan: haqiqiy Telegram (`api.telegram.org` bu muhitdan yopiq — Bot API o‘rinbosari), haqiqiy
+to‘lov (test arizalari), haqiqiy AI bilan skanerlangan PDF (AI o‘rinbosari), Windows’ning o‘zida `npm run dev` va Ctrl+C
+(Linux psevdo-terminalida sinalgan), haqiqiy telefon (Expo web eksportida sinalgan).
+
+## 12. ULTIMATE prompt, 1-bosqich (2026-11-16)
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build`, `npm run typecheck`, `npm run lint` (430 fayl, 0 xato) | o‘tdi |
+| `npm test` | **353/353** — core 110, server 185 (yangi `exam-notices-premium-web.test.ts` 4: standart davomiylikni faqat ADMIN o‘zgartiradi (5–300), audit `from 30 → to 45`, fayldan davomiylik yo‘q — standart taklif qilinadi, davomiyliksiz rejalashtirilgan test 45 daqiqa; «Test boshlandi» — ochilishdan oldin 0, ochilganda sinfdagi 2 o‘quvchiga, qayta 0, boshqa sinf va o‘qituvchiga yo‘q, 3 soat kechikkan server eskirgan xabar yubormaydi; eslatma — 30 daqiqalik testda 10 daqiqa qolganda, topshirgan o‘quvchiga yo‘q, bir marta; Premium saytda — o‘qituvchi va o‘quvchiga 403, ism/ID bo‘yicha topish, qisqa sabab 400, berish → qayta bosish `already`, uzaytirish +10 kun (bir marta), muddatni qisqartirish, bekor qilish, 4 voqea `found_by = name`, to‘lov yozuvi yo‘q, o‘qituvchiga berib bo‘lmaydi), bot 58 |
+| `e2e:all-bots` | **16/16** — oldingi 13 + **ikki bot modeli**: rol botlari tokensiz qayta ishga tushirilganda hamma rol @user28_cod_bot’da, rol botlariga birorta so‘rov yo‘q; bog‘langan o‘quvchi va ota-ona `/start` → o‘z menyusi; «Botlar holati»da «Tasdiqlash kodlari va rollar boti (…) — ishlayapti», «o‘chiq» yo‘q; yangi o‘quvchining tasdiqlash kodi va menyusi; test sinfga: «YANGI TEST REJALASHTIRILDI», ochilish daqiqasida «TEST BOSHLANDI» (fan, sinf, test havolasi), 6 daqiqa qolganda «TESTNING TUGASHIGA 6 DAQIQA QOLDI» — ikkala o‘quvchiga, ota-onaga hech narsa |
+| `npm run dev` ikki bot bilan (loyiha nusxasi, oddiy foydalanuvchi, psevdo-terminal) | **13/13** — ramkada «✓ @… — Premium va Super Admin boti» va «✓ @… — tasdiqlash kodlari va rollar boti (Ma’muriyat, O‘qituvchi, O‘quvchi, Ota-ona)», «o‘chiq» yo‘q; ikkala bot `/start` ga javob beradi; terminalda token yo‘q; Ctrl+C 1 soniyada hammasini to‘xtatadi, jarayon va port qolmaydi |
+| `e2e:premium` | **97/97** — oldingi 79 + «Premium boshqaruvi»: login bilan topish, kartada ichki ID, maxsus 10 kun uzaytirish → yakuniy tasdiq matni → «Premium uzaytirildi» → tugash sanasi +10 kun, tarixda sabab; o‘quvchiga API 403; telefon (tungi rejim) ko‘rinishi; «Test sozlamalari» 40 daqiqa; `/register` sahifasi (kirish va ariza havolalari); har sahifada gorizontal toshib chiqish yo‘q |
+| Migratsiya 0024 → 0025 ma’lumotli bazada | **4/4** — 26 migratsiya; maktab sozlamalari qatori (nom, manzil, karta) o‘zgarmadi; standart davomiylik 30; 5–300 dan tashqari qiymatni baza rad etadi |
+| Yangi ZIP toza nusxada | `npm ci`, `npm run build`, `npm run typecheck`, `npm run lint` — o‘tdi; sir skani — 0 |
+| Qolgan E2E | smoke **97** (0 muammo), modules **156/156**, mobile **112/112**, bots **31/31**, web **119/119**, groups **114/114**, import **37/37**, phase4 **26/26**, resilience **18/18**, ai **21/21**, telegram **13/13**, exam-files **60/60**, load (hammasi 2xx) |
+
+Jarayonda topilib tuzatilganlar: ikki bot modelida @user28_cod_bot `npm run dev` va Super Admin panelida «o‘chiq» deb
+ko‘rinardi; Premium kartasida «(bepul)» ikki marta chiqardi; «Maktab va sozlamalar» sahifasida ikkita bir xil «Saqlash»
+tugmasi (ikkinchisi — «Davomiylikni saqlash», smoke testi aniq nom bilan izlaydi).
+
+Ishga tushirilmagan / to‘silgan: haqiqiy Telegram va haqiqiy to‘lov (o‘rinbosar va test arizalari), haqiqiy telefon.
+
+## 13. Ko‘p maktabli tizim (2026-11-16 … 17)
+
+| Tekshiruv | Natija |
+|---|---|
+| `multi-school.test.ts` (server) | **5/5** — API va baza darajasida izolyatsiya (boshqa maktab qatorini o‘qish va yozish rad), to‘xtatilgan maktabga kirish rad va sessiyalar o‘chadi, faollashtirish birinchi ADMIN bilan, ariza → maktab |
+| `multi-school-bot.test.ts` (bot) | o‘tdi — rol botlari yuboruvchining maktabida, to‘xtatilgan maktabga rad |
+| Migratsiya 0025 → 0028 ma’lumotli bazada (`/tmp/m28-run2/migr27.mts`) | **16/16** — 29 migratsiya, bitta maktab 28-MAKTAB (`active`, sozlamadagi nom), **57 jadval** RLS ostida, boshqa maktab yoki maktabsiz ulanish hech narsa ko‘rmaydi, boshqa maktabga yozish rad, migratsiyani qayta ishga tushirish hech narsani o‘zgartirmaydi |
+| Huquqi past baza foydalanuvchisi (`migr27-lowpriv.mts`) | **5/5** — `m28_app` roli yaratilmasa bitta maktab rejimi; bitta faol maktab bilan server ishga tushadi; izolyatsiyasiz ikki faol maktab bilan ishga tushmaydi |
+| `drizzle-kit generate` (sxema ↔ migratsiya) | «No schema changes» |
+| E2E | `e2e:modules` («Maktablar» sahifasi, yangi maktab ADMIN’i faqat o‘zini ko‘radi) va butun regressiya (§14) |
+
+## 14. Jonli efir, ota-onalar majlisi, yozuvlar, Premium sinov, joylashuv sessiyasi (2026-11-17)
+
+Hammasi bitta yakuniy nusxada ishga tushirildi (09:16–09:43, Asia/Tashkent; «Muddatlarni saqlash» tuzatishidan keyin
+smoke, live va exam-files qayta ishga tushirildi). Media server o‘rnida — tokenni
+tekshiradigan lokal o‘rinbosar (`packages/core/src/testing/fake-livekit.ts`); haqiqiy video/ovoz oqimi — §4 va
+`KNOWN_ISSUES.md` KI-29.
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build`, `npm run typecheck`, `npm run lint` (466 fayl, 0 xato), mobil `tsc --noEmit`, `expo export --platform web` | o‘tdi |
+| `npm test` | **408/408** — core 145, server 201 (yangi `live.test.ts` 11: sozlanmagan holat ochiq aytiladi; token huquqlari (host/speaker/viewer) va boshqa sinfga rad; haqiqiy VP8/Opus webm bo‘laklari → ffmpeg MP4 + 360p → byte-range; bir vaqtda bitta yozuv, eskirgan yozuv; majlis taklifi, RSVP, rozilik va rollar; yozib olish faqat oldindan aytilganda, ko‘rmaguncha kunlik eslatma, ko‘rgach to‘xtash; bekor qilish va avtomatik yopish; 3 kunlik sinov (bir marta, ogohlantirish); joylashuv sessiyasi; ilova chiptasi bir marta; imzolangan webhook. `location.test.ts` 4 — so‘rov matni «Ota-onam joylashuvimni ko‘rishiga ruxsat berish», bildirishnoma havolasi), bot 62 (yangi `meetings-bot.test.ts` 3; joylashuv so‘rovi matni) |
+| Migratsiya sinovlari | 16/16, 5/5 (§13) |
+| `e2e:live` (yangi, Chromium soxta kamera/mikrofon bilan, kompyuter va telefon o‘lchami) | **80/80** — «Jonli efir» menyusi va bo‘limi, «Jonli efir rejalashtirish» (platforma efiri, videosiz), 10-A + 10-B, boshqa sinf ko‘rmaydi; kutish holati; host tokeni (publish, room admin) va o‘quvchi tokeni (viewer) LiveKit manziliga beriladi, xona «ulanib bo‘lmadi» deb ochiq aytadi; ochiq sahifa efirga o‘zi o‘tadi; brauzerda haqiqiy yozib olish → bo‘laklab yuklash → ffmpeg → ijro; Premiumsiz — 360p, sinov boshlangach yuqori sifat va «Saqlab olish»; majlis: taklif matni (sinf, vaqt, mavzu), «Qatnashaman» serverda, boshlanganda avtomatik ochilish, rozilik bilan gapirish; joylashuv: har sahifada so‘rov chizig‘i, profil kartasida so‘rov, rozilik, 30 daqiqalik sessiya, yuborilgan nuqta kartada, banner boshqa sahifalarda, ota-ona jonli nuqtani ko‘radi, to‘xtatish → nuqta o‘chadi, o‘qituvchiga 403; ADMIN — server holati va saqlash muddati |
+| `e2e:mobile` (ilova, Expo web eksport, telefon o‘lchami) | **169/169** — oldingi bo‘limlar + sinf rahbari ilovada majlis belgilaydi (1 ota-onaga taklif), media server yo‘qligi ochiq aytiladi, taklif matni, o‘quvchi majlisni ocha olmaydi (404), ota-ona «Qatnashaman» → «Bandman» (serverda), host sahifasida javob, bekor qilish tasdiq bilan va ota-onaga xabar; «Jonli efir» menyusi; joylashuv: so‘rov chizig‘i har ekranda → «Joylashuv» ekrani, rozilik, GPS/internet/ruxsat holati, 15 daqiqalik sessiya, telefon geolokatsiyasi serverga «app» manbasi bilan, ota-ona jonli nuqtani ko‘radi, o‘qituvchiga 403, to‘xtatish, sessiyadan tashqari nuqta 409, rozilikni bekor qilish → nuqta yo‘q; Premium sinov — bir bosishda, 3 kun, ikkinchi marta 409 |
+| Qolgan E2E (o‘sha nusxada) | smoke **97** (0 muammo), modules **172/172**, bots **31/31**, web **119/119**, groups **114/114**, import **37/37**, phase4 **26/26**, resilience **18/18**, ai **21/21**, premium **97/97**, telegram **13/13**, exam-files **60/60**, all-bots **16/16**, load (4802 + 300 + 60 + 120 so‘rov, hammasi 2xx, jonli yangilanish 60/60) |
+
+Jarayonda topilib tuzatilganlar: «Maktab va sozlamalar»da ikkinchi «Saqlash» tugmasi (smoke yiqildi) — «Muddatlarni
+saqlash»; ulashish boshlangach profil kartasi va ilova ekrani «joylashuv yuborilmagan» deb qolardi; ilovada media server
+sozlanmagan majlisni bekor qilib bo‘lmasdi; ilovada majlis va joylashuv bildirishnomasi hech narsa ochmasdi; o‘quvchiga
+so‘rov aniq «Ota-onam joylashuvimni ko‘rishiga ruxsat berish» deb ko‘rsatilmasdi; o‘qituvchi menyusida alohida «Jonli
+efir» bo‘limi yo‘q edi; telefon o‘lchamidagi xarita sinovi kesilgan plitkalarni «toshib chiqdi» deb hisoblardi (sinov
+tuzatildi); `exam-files` rasm tekshiruvi dangasa yuklanadigan rasmni bir marta ko‘rardi (endi yuklanishini 10 soniyagacha
+kutadi; birinchi yugurishda 59/60, qayta 60/60).
+
+Ishga tushirilmagan / to‘silgan: **haqiqiy LiveKit bilan video va ovoz** (server binari va image yuklab bo‘lmadi —
+`docs/LIVE.md` §9 bo‘yicha qo‘lda), haqiqiy telefon (GPS, kamera, WebView), haqiqiy Telegram.
+
+## 15. Davomi: eslatmalar, ilovada efir rejalashtirish, ilova yopiq bo‘lsa ham joylashuv (2026-11-17, 16:00–16:25)
+
+Yakuniy nusxada (fon tokeni va migratsiya 0029 bilan) hammasi qayta ishga tushirildi. Ertalabki fon regressiyasi muhit
+to‘xtaganda (10:30 dan keyin) yarim yo‘lda qolgan edi — shu sababli qism-qism, har biri oldingi ekranda, qaytadan.
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build`, `npm run typecheck`, `npm run lint` (469 fayl, 0 xato), mobil `tsc --noEmit`, `expo export --platform web` (web to‘plamida `expo-task-manager` yo‘q — `.web.ts` o‘rinbosari) | o‘tdi |
+| `npm test` | **411/411** — core 145, server 204 (yangi: jonli dars 10 daqiqa va majlis 15 daqiqa oldin eslatma — bir marta, faqat boshlanishdan oldin, yangi belgilangani va «Bandman» deganlarga yo‘q; fon tokeni — faqat ilova sessiyasi uchun, faqat joylashuv, bazada faqat xesh, soxta/bo‘sh token 401, imkon o‘chirilsa/muddat tugasa/yangi sessiya/«To‘xtatish» — ishlamaydi), bot 62 |
+| Migratsiya 0025 → 0029 ma’lumotli bazada | **16/16** — 30 migratsiya, 57 RLS jadval; bitta maktab rejimi **5/5**; sxema farqi yo‘q |
+| `expo config --type introspect` | iOS `UIBackgroundModes: location`, «Har doim» ruxsati matni; Android `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE_LOCATION` |
+| E2E | smoke **97** (0 muammo), modules **172/172**, live **80/80**, mobile **179/179** (yangi: o‘qituvchi ilovada efir rejalashtiradi — sinf, nom, mavzu, ertangi 09:00; server — platforma efiri; o‘quvchi ko‘radi; dars sahifasi kutadi; tasdiq bilan bekor qilish va o‘quvchiga xabar), load (hammasi 2xx), bots 31/31, web 119/119, groups 114/114, import 37/37, phase4 26/26, resilience 18/18, ai 21/21, premium 97/97, telegram 13/13, exam-files 60/60, all-bots 16/16 |
+
+Ishga tushirilmagan / to‘silgan: ilova yopiq bo‘lsa ham joylashuv — **haqiqiy telefonda** (native yig‘ma kerak; web
+eksportda bu imkon yo‘q); haqiqiy LiveKit bilan video va ovoz (KI-29: `proxy.golang.org`, `sum.golang.org` — proxy
+siyosati 403, GitHub release fayllari va Docker Hub yopiq).
+
+## 16. Mobil ilovani GitHub Actions’da yig‘ish (2026-11-17, 17:00–17:20)
+
+| Tekshiruv | Natija |
+|---|---|
+| `actionlint` 1.7.12 + `shellcheck` 0.11.0 (`.github/workflows/ilova-build.yml`) | toza (bitta SC2035 tuzatildi) |
+| Android ishining qobiq qadamlari, soxta `gradlew`/`sdkmanager` bilan (`/tmp/m28-wf/simulate.py`) | **6/6**: kalitsiz apk → `assembleRelease`, `28-maktab-0.1.0-7-sinov.apk`; kalitsiz aab → aniq xato; kalitsiz ikkalasi → faqat APK; teg `ilova-v1.2.0` + kalit → `assembleRelease bundleRelease`, `28-maktab-1.2.0-7.apk/.aab`; kalit bor, parol yo‘q → xato; noto‘g‘ri teg → xato |
+| `expo prebuild --platform android` (`M28_VERSION_CODE=42`, `M28_APP_VERSION=1.2.0`) | `versionCode 42`, `versionName "1.2.0"`, `signingConfigs.release` (muhitdan) va `release` turi kalit bo‘lsa unga, bo‘lmasa debug’ga |
+| `expo export --platform android` | Hermes to‘plami (3,7 MB) yig‘ildi |
+| `keytool` (README’dagi buyruq) + base64 qaytarish | o‘tdi |
+| Mobil `tsc`, `expo export --platform web`, `e2e:mobile` | o‘tdi, **179/179** |
+| Gradle (APK/AAB) | **ishga tushirilmadi** — Android SDK yo‘q, Google Maven / Maven Central — 403 (KI-34); birinchi haqiqiy yig‘ish GitHub’da |
+
+
+## 17. GitHub’ga yuklash va birinchi haqiqiy APK yig‘ish (2026-11-17, 17:20–18:10)
+
+Kod: `jahongir1111/28-maktab` (private), branch `claude/ilova-build`, PR #1 → `main`. Yuklashdan oldin aynan shu commit
+daraxti (`git archive`) alohida papkada tekshirildi.
+
+| Tekshiruv | Natija |
+|---|---|
+| Sir skaneri (605 fayl, index): foydalanuvchining 6 ta bot tokeni, bot raqamlari, tokenlarning maxfiy qismi, egasining chat ID’si, eski 28maktab-uz commit’idagi qiymatlar; umumiy sir shakllari | **0** topildi; bitta sir shaklidagi satr — `packages/core/src/test/ai.test.ts` (asl sintetik test qiymati); `.env`, kalit, `data/` — yo‘q |
+| Ildiz: `npm ci`, `npm run build`, `npm run typecheck`, `npm run lint` (Biome, 471 fayl) | o‘tdi |
+| `npm test` (`maktab28_test`, `maktab28_bot_test`) | **411/411** (core 145, server 204, bot 62) |
+| `mobile/`: `npm ci`, `tsc --noEmit`, `expo export --platform android`, `expo prebuild --platform android` | o‘tdi (Hermes to‘plami 3,8 MB; imzo bloki, ruxsatlar joyida) |
+| `actionlint` + `shellcheck`; qobiq qadamlari simulyatsiyasi | toza; **6/6** |
+| GitHub run #1 — `pull_request` (tekshiruv ishi) | **success** (1 daq 16 s) |
+| GitHub run #2 — Run workflow (`android: apk`) | **success**: tekshiruv 1 daq 16 s; Android 32 daq 06 s — Gradle 9.3.1, NDK 27.1.12297006 o‘zi o‘rnatildi, `BUILD SUCCESSFUL in 31m 10s`; `28-maktab-0.1.0-2-sinov.apk` 64 850 558 bayt + `SHA256SUMS.txt`; artifact `28-maktab-android-2` (36,5 MB, 2026-12-17 gacha) |
+| GitHub izohlari (annotations) | ogohlantirishlar: «Imzo kaliti yo‘q» (kutilgan); `upload-artifact@v4`, `setup-gradle@v4` — Node 20 → Node 24 da ishga tushirildi; bitta Java deprecation (kutubxona ichida). Xato yo‘q |
+| Teg push `ilova-v0.1.0` (Release uchun) | **bu muhitdan rad etildi** — sessiyaning git proksisi HTTP 403; aylanib o‘tilmadi |
+| Artifact’ni bu yerga yuklab olish | **rad etildi** — `*.blob.core.windows.net` proksi orqali 403; APK fayli shu sababli chatga yuborilmadi |
+| APK’ni haqiqiy telefonda o‘rnatish | **sinalmagan** (qurilma yo‘q) |

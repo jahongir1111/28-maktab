@@ -1,0 +1,163 @@
+# Jonli efir, ota-onalar majlisi, yozuvlar, Premium sinov va jonli joylashuv
+
+Holat (2026-11-17): **kodda to‘liq, testlangan** — server, baza, sayt, mobil ilova va Telegram bot. Bitta istisno:
+**haqiqiy video/ovoz oqimi (WebRTC media) bu ishlab chiqish muhitida tekshirilmagan** — LiveKit serverini yuklab bo‘lmadi
+(GitHub releases yopiq). Media yo‘li haqiqiy LiveKit server bilan quyidagi «Qo‘lda tekshirish» bo‘yicha sinaladi.
+Tekshiruvlar ro‘yxati — `TEST_REPORT.md` §14.
+
+## 1. Texnologiya
+
+- **LiveKit** (ochiq kodli WebRTC SFU, o‘zimizning serverda; yoki LiveKit Cloud). Soxta video oynasi yo‘q: brauzer va
+  ilova LiveKit’ga to‘g‘ridan-to‘g‘ri ulanadi, server faqat **2 soatlik imzolangan token** beradi (kalit va sir faqat
+  serverda, brauzerga yuborilmaydi).
+- Sifat internetga qarab o‘zi moslashadi: `adaptiveStream` + `dynacast`, kamera **simulcast** (180p / 360p / 720p),
+  ekran ulashish 1080p 15 fps. Ulanish uzilsa — qayta ulanish, holat ko‘rsatiladi («Ulanmoqda…», «Qayta ulanmoqda…»).
+- Xona nomi: `m28.<maktab_id>.<lesson|meeting>.<id>` — maktablar aralashmaydi.
+- Rollar (token ichida): **host** (o‘qituvchi / majlis o‘tkazuvchi: mikrofon, kamera, ekran, xona admini), **speaker**
+  (majlisda rozilik bergan ota-ona), **viewer** (o‘quvchi jonli darsda; rozilik bermagan ota-ona — faqat tinglaydi).
+- Boshqaruv: mikrofon, kamera, ovoz (balandlik / o‘chirish), to‘liq ekran, ekran ulashish (host), ulanish holati,
+  ishtirokchilar soni, efirni tugatish (host). Telefon, planshet va kompyuter brauzerlarida; mobil ilovada — xona WebView
+  ichida (pastga qarang).
+
+## 2. Ishga tushirish (production)
+
+1. `.env` (yoki `deploy/production.env`):
+   ```
+   LIVE_DOMAIN=live.28maktab.uz
+   LIVEKIT_URL=wss://live.28maktab.uz
+   LIVEKIT_API_KEY=<o‘zingiz yarating>
+   LIVEKIT_API_SECRET=<kamida 32 belgi, o‘zingiz yarating>
+   # RECORDING_MAX_MB=1800
+   ```
+   Kalit va sirni hech qayerga (chat, Telegram, log) yubormang. `LIVEKIT_API_URL` — Docker ichida `http://livekit:7880`
+   (compose o‘zi qo‘yadi).
+2. DNS: `LIVE_DOMAIN` uchun alohida A yozuv shu serverga.
+3. Firewall: **UDP 7882** (media), **TCP 7881** (UDP yopiq tarmoqlar uchun), **UDP 3478** (TURN). 80/443 — Caddy.
+4. `docker compose --profile live up -d` — `livekit` xizmati (`livekit/livekit-server:v1.13`) va Caddy’da
+   `wss://LIVE_DOMAIN` (sertifikat avtomatik). Webhook: LiveKit → `http://site:4000/hooks/livekit` (imzosi tekshiriladi).
+5. Tekshirish: «Maktab va sozlamalar» → «Jonli efir va yozuvlar» — «Jonli efir serveri: sozlangan». `GET /api/live/status`.
+
+Sozlanmagan bo‘lsa sahifalar buni ochiq aytadi («Jonli efir serveri hali sozlanmagan…»), ishlamaydigan tugma ko‘rsatilmaydi.
+Yozuvlarni MP4 ga aylantirish uchun serverda **ffmpeg** kerak (Docker image’da bor).
+
+## 3. O‘qituvchi: «Jonli efir»
+
+- Menyu: **Jonli efir** (`/app/live`; mobil ilovada «Boshqa» → «Jonli efir»). «Jonli efir rejalashtirish» — dars
+  muharriri «Platformada jonli efir» rejimida ochiladi: sinf (fan biriktiruvi), **yana qaysi sinflar/guruhlar uchun**
+  (8 tagacha, shu o‘qituvchining boshqa sinflari), sana va vaqt (Toshkent), davomiylik, materiallar.
+- Ilovada ham: «Boshqa» → «Jonli efir» → «Jonli efir rejalashtirish» (sinf, qo‘shimcha sinf/guruhlar, nom, mavzu, sana,
+  vaqt, davomiylik, ota-onalarga xabar); dars ekranida «Efirni boshlash» va tasdiq bilan «Efirni bekor qilish».
+- Efirni faqat tanlangan sinf(lar) o‘quvchilari ko‘radi (server tekshiradi; boshqa sinf — 403). O‘quvchiga va ota-onaga
+  sayt, ilova va Telegram orqali xabar boradi. **Boshlanishidan 10 daqiqa oldin** o‘quvchilar va o‘qituvchiga eslatma
+  («Jonli dars 10 daqiqadan keyin», Telegram’da «🔴 Jonli darsga kirish») — bir marta; dars hozirgina belgilangan bo‘lsa
+  (10 daqiqa ichida) yoki efir boshlangan bo‘lsa — yuborilmaydi.
+- «Efirni boshlash» — boshlanishidan 1 soat oldindan. Efir boshlanganda o‘quvchilarning ochiq sahifasi o‘zi xonaga o‘tadi,
+  Telegram’da «Jonli darsga kirish» tugmasi keladi. «Efirni tugatish» — hamma uchun.
+- Ishtirok: kim, qachon kirdi/chiqdi, jami vaqti — dars sahifasida «Efirda qatnashganlar».
+
+## 4. Yozib olish
+
+- Host brauzerida: kanvasda kompozitsiya (ekran yoki kamera + burchakda kamera), ovozlar aralashmasi, MediaRecorder —
+  5 soniyalik bo‘laklar. Bo‘laklar ketma-ket yuklanadi (`PUT /api/recordings/:id/chunks/:seq`, 16 MB gacha): takror yuborish
+  zararsiz, tartib buzilsa server `nextSeq` ni aytadi, internet uzilsa navbat saqlanib qayta urinadi.
+- Tugagach server ffmpeg bilan **H.264 MP4 (faststart)** va **360p** nusxa yaratadi. Bitta efirda bir vaqtda bitta yozuv.
+  30 daqiqa yangilanmagan yozuv — bor qismi qayta ishlanadi, bo‘sh bo‘lsa o‘chiriladi.
+- Saqlash: `UPLOAD_DIR` (ommaviy havola yo‘q; fayl faqat sessiya yoki 2 daqiqalik chipta bilan, byte-range bilan beriladi).
+- Saqlash muddati: ADMIN — «Jonli efir va yozuvlar» (standart: dars 90 kun, majlis 60 kun); muddati o‘tgani o‘chiriladi.
+
+**Kim ko‘radi:**
+
+| Yozuv | Kim | Nima |
+|---|---|---|
+| Jonli dars | o‘qituvchi, ADMIN | hammasi, yuklab olish, o‘chirish, ko‘rish tarixi |
+| Jonli dars | Premium yoki sinovdagi o‘quvchi/ota-ona | yuqori sifat + 360p + «Saqlab olish» |
+| Jonli dars | Premiumsiz | 360p, darsdan keyin 3 kun; keyin Premium sahifasi taklif qilinadi (402 `premium_required`) |
+| Majlis | shu majlisga taklif qilingan ota-onalar | ikkala sifat, **Premium shart emas**; yuklab olish yo‘q |
+| Majlis | boshqa sinf ota-onasi, o‘quvchi, boshqa o‘qituvchi | yo‘q (404) |
+
+## 5. Ota-onalar majlisi
+
+- **ADMIN** yoki **sinf rahbari**: «Ota-onalar majlisi» → sinf, sana, boshlanish vaqti, davomiylik, mavzu, kun tartibi,
+  «Majlis yozib olinadi» (ixtiyoriy). Saytda `/app/meetings`, ilovada «Ota-onalar majlisi» → «+», botda «👪 Majlislar».
+- Taklif — sinfning **tizimga bog‘langan (tasdiqlangan)** ota-onalariga: sayt, ilova, Telegram. Matnda sinf, sana, vaqt,
+  davomiylik, mavzu, yozib olinishi (oldindan) va **«Majlisga qo‘shilish»** havolasi; Telegram’da «✅ Qatnashaman» /
+  «🚫 Bandman» tugmalari. Oxirgi javob hisoblanadi; «Bandman» — qatnashmaslik qayd etiladi.
+- O‘zgartirish va bekor qilish ham hammaga xabar qilinadi. **Boshlanishidan 15 daqiqa oldin** eslatma («Majlis 15 daqiqadan
+  keyin») — taklif qilingan ota-onalarga («Bandman» deganlardan tashqari) va o‘tkazuvchiga, bir marta. Majlis boshlanganda
+  ochiq sahifa o‘zi efirga o‘tadi va «Majlis boshlandi» xabari keladi. Majlisga faqat shu sinf ota-onalari kira oladi
+  (token server tomonida tekshiriladi).
+- **Yozib olish faqat oldindan aytilgan bo‘lsa** (`recordingPlanned`). Kirishda rozilik so‘raladi: rozi bo‘lgan — gapira
+  oladi, rozi bo‘lmagan — faqat tinglaydi (mikrofon/kamera huquqi tokenda yo‘q). Rozilik vaqti saqlanadi.
+- Majlisdan keyin: qatnashmagan (10 daqiqadan kam yoki yarmidan kam bo‘lgan) taklif qilingan ota-onalarga yozuv havolasi,
+  keyin **kuniga bir marta** (09:00–20:00) eslatma — yozuvni ko‘rmaguncha yoki yozuv o‘chirilguncha. Ko‘rgach
+  (oxirigacha yoki kamida 1 daqiqa/yarmi) eslatmalar to‘xtaydi. Ko‘rish tarixi (kim, qachon, qancha) — host uchun.
+- Takroriy xabar yo‘q: har xabar `dedupeKey` bilan; yuborilmagan Telegram xabari navbatda qayta urinadi.
+
+## 6. Premium va 3 kunlik bepul sinov
+
+- Har foydalanuvchiga (o‘quvchi, ota-ona) **bir marta** 3 kunlik sinov: Premium sahifasida «Bepul sinovni boshlash».
+  Karta so‘ralmaydi, **pullik obunaga aylanmaydi**, tugashidan 1 kun oldin ogohlantirish (sayt, ilova, Telegram).
+  Faol Premium bo‘lsa sinov boshlanmaydi; ikkinchi marta — rad (409). Bazada qisman noyob indeks (bitta sinov).
+- Tariflar va narxlar — avvalgidek (Premium bot orqali to‘lov, ADMIN tasdiqlaydi). Huquqlar har so‘rovda serverda
+  tekshiriladi (`hasPremium`).
+
+## 7. Jonli joylashuv
+
+- Ota-ona (tasdiqlangan, Premium) farzandi kartasida «Joylashuv» → «Rozilik so‘rash». O‘quvchida so‘rov chiqadi:
+  **«Ota-onam joylashuvimni ko‘rishiga ruxsat berish»** — saytda Profil va har sahifa tepasida, ilovada har ekran tepasida
+  va «Joylashuv» ekranida, Telegram botda «📍 Joylashuv». «Roziman» / «Rad etish»; rozilik istalgan vaqtda bekor qilinadi.
+- Ulashish **sessiya** bilan: o‘quvchi muddat tanlaydi (15 daqiqa – 12 soat) va o‘zi boshlaydi; ulashish davomida qizil
+  chiziq doim ko‘rinadi («Joylashuvingiz ulashilmoqda — 09:11 gacha»), «To‘xtatish» bir bosishda. Sayt yoki ilova ochiq
+  turganda yuboriladi (harakatda — har 15 m/10 s, turganda — daqiqada bir marta); Telegram jonli joylashuvi ham ishlaydi.
+- GPS, internet va telefon ruxsati holati ko‘rsatiladi. Internet/GPS bo‘lmasa yangi nuqta kelmaydi — ota-ona oxirgi
+  yangilanish vaqtini ko‘radi; 10 daqiqadan eski nuqta **jonli deb ko‘rsatilmaydi**.
+- Faqat rozilik bergan, bog‘langan ota-ona ko‘radi (o‘qituvchi, ADMIN, SUPER_ADMIN, boshqa ota-ona — 403). Faqat **oxirgi
+  nuqta** saqlanadi (tarix yo‘q); rozilik bekor qilinsa yoki hech kim ko‘ra olmasa — darhol o‘chiriladi. Sessiyadan
+  tashqari nuqta qabul qilinmaydi (409 `sharing_off`).
+- **Ilova yopiq bo‘lsa ham** (faqat telefon ilovasida, o‘quvchi «Ilova yopiq bo‘lsa ham yuborish» ni alohida yoqsa): telefon
+  joylashuvga «Har doim» ruxsatini so‘raydi (rad etilsa ochiq aytiladi va faqat ilova ochiq turganda yuboriladi). Ishlab
+  turganda telefon buni doim ko‘rsatadi — Android’da «Joylashuv ulashilmoqda» bildirishnomasi (foreground service), iOS’da
+  joylashuv belgisi. Har 25 m / 30 s da yangilanadi; sessiya tugashi, «To‘xtatish», rozilikni bekor qilish, hisobdan
+  chiqish yoki server «ulashish yo‘q» deyishi bilan **o‘zi to‘xtaydi** (`mobile/src/lib/backgroundLocation.ts`). Saytda
+  (brauzerda) bu imkon yo‘q — sahifa ochiq turganda yuboriladi.
+- Fonda telefon hisob tokenini emas, **shu sessiyaning alohida tokenini** ishlatadi (`POST /api/me/location/share/background`
+  beradi, `POST /api/location/push` + `x-m28-share-token` qabul qiladi): u faqat joylashuv yuboradi, faqat shu ilova
+  sessiyasi uchun va muddati tugaguncha; bazada faqat sha256 xeshi (`location_shares.push_token_hash`, migratsiya 0029).
+  Yangi sessiya, «To‘xtatish», imkonni o‘chirish yoki chiqish uni darhol bekor qiladi. Telefonda u Keychain’da «birinchi
+  ochilgandan keyin» darajasida saqlanadi (qulflangan telefonda ham o‘qiladi), hisob tokeni esa qulflanganda o‘qilmaydi.
+
+## 8. Mobil ilova
+
+- Jonli xona: ilova serverdan bir martalik chipta oladi (`POST /api/live/ticket`), WebView `/live/<kind>/<id>?t=…` ni
+  ochadi, chipta 6 soatlik sayt sessiyasiga almashtiriladi (bir marta ishlaydi). Android’da kamera/mikrofon ruxsati
+  gapirishdan oldin so‘raladi; iOS’da `NSCameraUsageDescription`, `NSMicrophoneUsageDescription` matnlari bor.
+- Yozuvlar — ilovaning o‘z pleyeri (expo-video) chipta bilan. Majlislar, RSVP, yangi majlis, efirni rejalashtirish va bekor
+  qilish, Premium sinov, joylashuv — ilovaning o‘z ekranlari. Bildirishnomani bosish majlis/dars/joylashuv ekranini ochadi.
+- **Fon joylashuvi uchun native yig‘ma kerak** (GitHub Actions — `.github/workflows/ilova-build.yml`, yoki EAS Build;
+  Expo Go’da ishlamasligi mumkin). Do‘konlar uchun: Google Play
+  Console’da «Background location» deklaratsiyasi (maqsad: ota-ona so‘rovi va bola roziligi bilan, bola yoqqan muddatli
+  ulashish; video-namoyish talab qilinadi), App Store’da `NSLocationAlwaysAndWhenInUseUsageDescription` matni bor
+  (`app.config.ts`). Bu sozlamalarsiz ham ilova ishlaydi — faqat ilova ochiq turganda yuboradi.
+
+## 9. Qo‘lda tekshirish (haqiqiy LiveKit bilan)
+
+1. Yuqoridagi 2-bo‘lim bo‘yicha LiveKit’ni ishga tushiring; «Jonli efir serveri: sozlangan» chiqsin.
+2. Kompyuterda o‘qituvchi: «Jonli efir» → efir rejalashtiring → «Efirni boshlash» → kamera/mikrofon ruxsati → «Yozib olish».
+3. Telefonda (sayt va ilova) shu sinf o‘quvchisi: efir o‘zi ochiladi, video va ovoz keladi; internetni sekinlashtiring —
+   sifat tushadi, uzilmaydi. Boshqa sinf o‘quvchisi kira olmasligini tekshiring.
+4. Efirni tugating → yozuv «tayyorlanmoqda» → MP4 ijro bo‘ladi; Premiumsiz akkauntda 360p, Premium/sinovda yuqori sifat.
+5. Majlis: rozilik bergan ota-ona gapira oladi, bermagan — faqat tinglaydi; qatnashmagan ota-onaga yozuv havolasi keladi.
+
+## 10. Avtomatik testlar
+
+- `server/src/test/live.test.ts` (14: shu jumladan 10/15 daqiqa oldin eslatmalar va fon tokeni), `location.test.ts` (4),
+  `bot/src/test/meetings-bot.test.ts` (3), bot joylashuv oqimi `bots.test.ts` ichida; migratsiya sinovlari (30 migratsiya,
+  57 RLS jadval).
+- `e2e/live.mjs` (Playwright, soxta kamera/mikrofon, telefon va kompyuter o‘lchamlari): rejalashtirish, kim ko‘radi, efir
+  tokeni (LiveKit o‘rnini bosuvchi imzoni tekshiradi va ulanishni rad etadi — xona «ulanib bo‘lmadi» deb ochiq aytadi),
+  brauzerda haqiqiy yozib olish → bo‘laklab yuklash → ffmpeg → ijro, Premium sinov, majlis (taklif, javob, rozilik,
+  avtomatik ochilish), joylashuv (so‘rov, rozilik, sessiya, banner, to‘xtatish, o‘chirish).
+- `e2e/mobile-web.mjs` — ilova (web eksport): majlis belgilash, RSVP, bekor qilish (tasdiq bilan), «Jonli efir» bo‘limi,
+  efirni rejalashtirish va bekor qilish, joylashuv sessiyasi (brauzer geolokatsiyasi), Premium sinov. Fon joylashuvi web
+  eksportda yo‘q (brauzer) — u faqat native yig‘mada, haqiqiy telefonda tekshiriladi.
+- Media server (`packages/core/src/testing/fake-livekit.ts`) — faqat test uchun: tokenni tekshiradi, media yo‘q.

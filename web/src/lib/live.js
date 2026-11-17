@@ -1,0 +1,93 @@
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useToast } from './toast';
+
+/** Which cached data a notification kind may have changed (react-query refetches only what is on screen). */
+const AFFECTS = [
+  [/^(grade|attendance)/, [['overview'], ['report'], ['student-homework']]],
+  [/^(homework|submission|review)/, [['overview'], ['student-homework'], ['teacher-homework'], ['pending-reviews'], ['homework-detail']]],
+  [/^announcement/, [['announcements']]],
+  [/^certificate/, [['certificates']]],
+  [/^(material|topic)/, [['topics'], ['topic']]],
+  [/^(schedule|timetable)/, [['timetable'], ['schedule'], ['overview']]],
+  [/^(premium|payment_request)/, [['subscription'], ['overview'], ['order'], ['premium-info']]],
+  [/^location/, [['location'], ['my-location']]],
+  [/^lesson\./, [['lessons'], ['lesson']]],
+  [/^meeting\./, [['meetings'], ['meeting']]],
+];
+
+const SPREAD_MS = 2000;
+
+/**
+ * Live updates (Server-Sent Events from /api/events): new notifications, a child's moving point,
+ * a payment confirmed by the payment system — the open page refreshes what changed, no reload.
+ * The browser reconnects by itself; a closed session simply ends the stream.
+ */
+export function useLiveEvents(enabled) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  useEffect(() => {
+    if (!enabled || typeof EventSource === 'undefined') return undefined;
+    const es = new EventSource('/api/events');
+    es.addEventListener('notification', (e) => {
+      let d = {};
+      try {
+        d = JSON.parse(e.data);
+      } catch {}
+      if (d.title && !window.location.pathname.startsWith('/app/notifications')) toast(`🔔 ${d.title}`);
+      // One grade for a class reaches every open page at the same moment: each page reloads its
+      // data after a random 0–2 s, so the server is not hit by all of them at once.
+      setTimeout(() => {
+        void qc.invalidateQueries({ queryKey: ['notifications'] });
+        for (const [re, keys] of AFFECTS) if (re.test(String(d.kind ?? ''))) for (const queryKey of keys) void qc.invalidateQueries({ queryKey });
+      }, Math.random() * SPREAD_MS);
+    });
+    es.addEventListener('location', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        void qc.invalidateQueries({ queryKey: ['location', d.studentId] });
+      } catch {}
+    });
+    // A live lesson or meeting started or ended: open pages switch at once (the meeting page joins by itself).
+    es.addEventListener('live', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        void qc.invalidateQueries({ queryKey: [d.kind === 'meeting' ? 'meeting' : 'lesson', d.id] });
+        void qc.invalidateQueries({ queryKey: [d.kind === 'meeting' ? 'meetings' : 'lessons'] });
+        window.dispatchEvent(new CustomEvent('m28-live', { detail: d }));
+      } catch {}
+    });
+    // Someone answered a meeting invitation: the host's list of answers refreshes.
+    es.addEventListener('meeting', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        void qc.invalidateQueries({ queryKey: ['meeting', d.id] });
+        void qc.invalidateQueries({ queryKey: ['meetings'] });
+      } catch {}
+    });
+    es.addEventListener('payment', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        void qc.invalidateQueries({ queryKey: ['order', d.orderId] });
+        void qc.invalidateQueries({ queryKey: ['subscription'] });
+      } catch {}
+    });
+    return () => es.close();
+  }, [enabled, qc, toast]);
+}
+
+/** navigator.onLine, kept up to date. */
+export function useOnline() {
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  return online;
+}

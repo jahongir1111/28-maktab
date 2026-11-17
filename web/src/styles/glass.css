@@ -1,0 +1,331 @@
+/*
+ * 28-MAKTAB «Liquid Glass» — design system layer over the base styles (tokens: --glass*, --mesh-*).
+ *
+ * Translucent surfaces over a soft color mesh, a light top edge, layered depth and calm motion.
+ * Performance: the mesh is one fixed, composited layer (no repaint on scroll); real blur
+ * (backdrop-filter) is used only on chrome that floats over content — sidebar, top bar, bottom bar,
+ * dialogs, menus, toasts — while cards get their glass look from translucency and edges alone.
+ * Accessibility: «reduce transparency» and missing blur support fall back to opaque surfaces;
+ * «reduce motion» turns hover lifts and sheens off. Text contrast is unchanged (tokens:check).
+ */
+
+/* ---------- Background mesh ---------- */
+body::before {
+  content: "";
+  position: fixed;
+  inset: -10vmax;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38vmax 30vmax at 12% 8%, var(--mesh-a), transparent 70%), radial-gradient(34vmax 28vmax at 92% 6%, var(--mesh-b), transparent 70%),
+    radial-gradient(40vmax 32vmax at 70% 104%, var(--mesh-c), transparent 70%), linear-gradient(180deg, var(--bg-grad-a), var(--bg-grad-b));
+  transform: translateZ(0);
+}
+body,
+.shell {
+  background: transparent;
+}
+
+/* ---------- Glass surfaces (no blur: cheap, even with hundreds of cards) ---------- */
+.card,
+.stat,
+.empty,
+.table-wrap.glass,
+.glass-panel {
+  background: linear-gradient(180deg, var(--glass-strong), var(--glass));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
+:root[data-theme="dark"] .card {
+  background: linear-gradient(180deg, var(--glass-strong), var(--glass));
+}
+.card::before,
+.stat::before {
+  /* the glass edge: a faint light rim at the top */
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 38%);
+  opacity: 0.55;
+  mix-blend-mode: soft-light;
+}
+:root[data-theme="dark"] .card::before,
+:root[data-theme="dark"] .stat::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 40%);
+  opacity: 1;
+  mix-blend-mode: normal;
+}
+
+/* ---------- Depth: lift with a subtle 3D tilt ---------- */
+/*
+ * The tilt stays flat (no `transform-style: preserve-3d`): in a 3D rendering context Chromium hit-tests
+ * the tilted card's plane above its own buttons, so a tap on a button inside a hovered card landed on
+ * the card (found by the groups E2E at 320 px: «Guruhlar» did not open).
+ */
+.card-lift,
+.stat,
+.tile {
+  will-change: auto;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .card-lift:hover,
+  .stat:hover,
+  .tile:hover {
+    transform: perspective(900px) translateY(-4px) rotateX(1.2deg);
+    box-shadow: var(--glass-highlight), var(--shadow-2);
+  }
+}
+
+/* ---------- Chrome that floats over content: real blur ---------- */
+.topbar,
+.bottomnav,
+.modal,
+.menu-pop,
+.toast {
+  background: var(--glass-chrome);
+  border-color: var(--glass-border);
+}
+.modal {
+  background: var(--glass-strong);
+  box-shadow: var(--glass-highlight), var(--shadow-pop);
+}
+.sidebar {
+  background:
+    radial-gradient(420px 300px at 0% 0%, rgba(22, 139, 255, 0.34), transparent 70%), radial-gradient(300px 240px at 100% 100%, rgba(53, 213, 255, 0.12), transparent 70%),
+    linear-gradient(180deg, rgba(10, 32, 69, 0.9) 0%, rgba(6, 21, 46, 0.94) 72%);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topbar,
+  .bottomnav,
+  .modal,
+  .menu-pop,
+  .toast,
+  .sidebar {
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topbar,
+  .bottomnav,
+  .modal,
+  .menu-pop,
+  .toast {
+    background: var(--glass-fallback);
+  }
+}
+
+/* ---------- Navigation ---------- */
+.nav a.active {
+  background: linear-gradient(90deg, rgba(22, 139, 255, 0.38), rgba(53, 213, 255, 0.1));
+  box-shadow:
+    inset 0 0 0 1px rgba(53, 213, 255, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 10px 24px -14px rgba(22, 139, 255, 0.8);
+}
+.bottomnav a.active,
+.bottomnav a[aria-current="page"] {
+  color: var(--primary-text);
+}
+
+/* ---------- Controls ---------- */
+.btn-primary {
+  background: linear-gradient(135deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 70%, var(--accent)) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 10px 24px -12px color-mix(in srgb, var(--primary) 70%, transparent);
+}
+.btn-primary:hover:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    var(--glow);
+}
+.btn:not(.btn-primary):not(.btn-gold):not(.btn-danger):not(.btn-ghost) {
+  background: var(--glass-strong);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-highlight);
+}
+.input,
+.select,
+.textarea {
+  background: var(--glass-strong);
+  box-shadow: var(--glass-highlight);
+}
+.input:focus,
+.select:focus,
+.textarea:focus {
+  background: var(--surface);
+  box-shadow: var(--glow);
+}
+
+/* ---------- Tables ---------- */
+.table th {
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  backdrop-filter: none;
+}
+.table tbody tr {
+  transition: background-color var(--dur-1) ease;
+}
+.table tbody tr:hover {
+  background: color-mix(in srgb, var(--primary) 5%, transparent);
+}
+
+/* ---------- Status chips used by the new modules ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  font-weight: 750;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-strong);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.chip-ok {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 25%, transparent);
+}
+.chip-warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 25%, transparent);
+}
+.chip-bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 25%, transparent);
+}
+.chip-info {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  border-color: color-mix(in srgb, var(--primary) 25%, transparent);
+}
+
+/* ---------- Quick actions and tiles (dashboards) ---------- */
+.tile-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+}
+.tile {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: var(--r-lg);
+  text-decoration: none;
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--glass-strong), var(--glass));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  transition:
+    transform var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) ease;
+}
+.tile:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.tile-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--primary-text);
+  background: var(--primary-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.tile-title {
+  font-weight: 800;
+  font-size: 16px;
+}
+.tile-sub {
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+
+/* ---------- Test taking ---------- */
+.q-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-input);
+  background: var(--glass-strong);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.q-option:hover {
+  border-color: var(--primary);
+}
+.q-option[data-checked="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.q-option[data-result="right"] {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+.q-option[data-result="wrong"] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.timer {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.timer[data-low="true"] {
+  color: var(--danger);
+}
+
+/* ---------- Accessibility fallbacks ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  body::before {
+    background: var(--bg);
+  }
+  .card,
+  .stat,
+  .empty,
+  .tile,
+  .modal,
+  .topbar,
+  .bottomnav,
+  .input,
+  .select,
+  .textarea {
+    background: var(--glass-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-lift:hover,
+  .stat:hover,
+  .tile:hover {
+    transform: none;
+  }
+}
+@media print {
+  body::before {
+    display: none;
+  }
+  .card,
+  .stat {
+    background: #fff;
+    box-shadow: none;
+  }
+}

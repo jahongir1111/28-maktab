@@ -1,0 +1,2 @@
+ALTER TABLE "ai_jobs" ADD COLUMN "context_student_id" uuid;--> statement-breakpoint
+ALTER TABLE "ai_jobs" ADD CONSTRAINT "ai_jobs_context_student_id_users_id_fk" FOREIGN KEY ("context_student_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;

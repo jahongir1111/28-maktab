@@ -1,0 +1,423 @@
+/**
+ * Premium end to end. Premium is bought ONLY in the Premium bot (@super_adminuz_bot): a card
+ * transfer, a receipt, an administrator's approval. Everything a person does on the website runs in
+ * a real browser against the production build; the bots' side runs through the same core calls the
+ * bots make (the bots themselves: bot/src/test/premium-bot.test.ts, account-verify.test.ts).
+ * TEST-ONLY accounts, Telegram ids, card and passwords; a THROWAWAY database (its name contains "e2e").
+ *
+ *   npm run build && E2E_PREMIUM_DB=postgres://…/maktab28_premium_e2e PLAYWRIGHT_MODULE=… npm run e2e:premium
+ *
+ * Checks: the four tariffs at the exact prices; the Premium page asks to link Telegram first and shows
+ * no card number, no upload and no payment gateway; the one-time deep link to the Premium bot (used
+ * once, only by the same Telegram account); the bot's order (number, amount; the card only there);
+ * the receipt → «Chek yuborildi»; one open order at a time; the administrator approves on the website
+ * (Premium on, the bot's message to the payer queued) and rejects with a reason (the payer sees it);
+ * free 3 days vs 3 months of grades; a parent with Premium sees the child's 2 months and asks for the
+ * location; the director's payments (real income, the review count, both bots' honest state) with no
+ * gateway words and no «mark paid»; the removed gateway routes answer 404; desktop and phone layouts;
+ * console errors and unexpected 4xx/5xx.
+ */
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import pg from 'pg';
+import { createHarness } from './lib/harness.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DB = process.env.E2E_PREMIUM_DB ?? 'postgres://postgres@localhost:5432/maktab28_premium_e2e';
+if (!/e2e/.test(new URL(DB).pathname)) throw new Error('E2E_PREMIUM_DB: the database name must contain "e2e" (it is wiped)');
+process.env.DATABASE_URL = DB;
+const PW = 'TEST-ONLY-Prem-Passw0rd!';
+const NEWPW = 'TEST-ONLY-Prem-New-Passw0rd1';
+const OUT = process.env.E2E_OUT ?? resolve(ROOT, 'e2e/shots/premium');
+const CARD = '8600 1234 5678 9012'; // TEST-ONLY
+const TG = { student: 7_302_001, parent: 7_302_002, stranger: 7_302_099 }; // TEST-ONLY Telegram ids
+
+const h = await createHarness({ root: ROOT, db: DB, out: OUT, adminPassword: PW, newPassword: NEWPW });
+await h.start();
+// The core services below write the receipt where the server reads it.
+process.env.UPLOAD_DIR = h.uploads;
+const core = (p) => import(pathToFileURL(resolve(ROOT, 'packages/core/dist', p)).href);
+const tgid = await core('services/telegram-identity.js');
+const pay = await core('services/payment-requests.js');
+await tgid.saveBotProfile('account', 'test_only_cod_bot');
+await tgid.saveBotProfile('premium', 'test_only_premium_bot');
+const sql = new pg.Client({ connectionString: DB });
+await sql.connect();
+
+const tz = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(d);
+const daysAgo = (n) => tz(new Date(Date.now() - n * 86_400_000));
+const flat = (s) => (s ?? '').replace(/\s+/g, ' ');
+const GATEWAYS = /\b(Payme|Click|Uzcard|Humo|Merchant|Service ID|callback|Hali sozlanmagan)\b/i;
+
+/** fetch through the signed-in page; `probe` marks a refusal the test provokes on purpose. */
+const call = (page, method, url, body, probe = false) =>
+  page.evaluate(
+    async ({ method, url, body, probe }) => {
+      const r = await fetch(url, {
+        method,
+        headers: { 'content-type': 'application/json', ...(method !== 'GET' ? { 'x-m28-csrf': '1' } : {}), ...(probe ? { 'x-e2e-probe': '1' } : {}) },
+        body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
+      });
+      return { status: r.status, data: await r.json().catch(() => null) };
+    },
+    { method, url, body, probe },
+  );
+async function must(page, method, url, body) {
+  const r = await call(page, method, url, body);
+  if (r.status >= 300) throw new Error(`${method} ${url} -> ${r.status} ${JSON.stringify(r.data)}`);
+  return r.data;
+}
+const bodyText = (page) => page.evaluate(() => document.body.innerText);
+const seen = (page, text, timeout) => h.visible(page.getByText(text, { exact: false }), timeout);
+async function outboxFor(chatId, re) {
+  const { rows } = await sql.query('select text from telegram_outbox where bot = $1 and chat_id = $2 order by id', ['premium', String(chatId)]);
+  return rows.some((r) => re.test(r.text));
+}
+
+/** Telegram is not reachable from the test machine: t.me opens a stand-in page in the new tab. */
+async function stubTelegram(page) {
+  await page.context().route('https://t.me/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>Telegram (TEST stand-in)</title>' }));
+}
+
+/** «Telegram akkauntini bog‘lash» on the profile page; the account bot's side through core. */
+async function linkTelegram(page, who, tgId, login) {
+  await page.goto(`${h.BASE}/app/profile`);
+  await h.settle(page);
+  const card = page.locator('section[aria-labelledby="tg-identity-title"]');
+  const popup = page
+    .context()
+    .waitForEvent('page', { timeout: 4000 })
+    .catch(() => null);
+  await card.getByRole('button', { name: 'Telegram akkauntini bog‘lash' }).click();
+  const botLink = card.getByRole('link', { name: /test_only_cod_bot ni ochish/ });
+  await botLink.waitFor({ timeout: 10_000 });
+  const href = (await botLink.getAttribute('href')) ?? '';
+  await (await popup)?.close();
+  h.check(href.startsWith('https://t.me/test_only_cod_bot?start=v_'), `${who}: the account bot opens with a one-time link`, href);
+  const claim = await tgid.claimTelegramVerification(href.split('start=v_')[1], { id: tgId, chatId: tgId, username: `test_only_${who}` });
+  const code = await tgid.identifyForVerification(tgId, { kind: 'login', value: login });
+  h.check(claim.ok && code.ok, `${who}: the account bot claims the link and gives a code after the login`, JSON.stringify({ claim, code: code.ok }));
+  await page.fill('#tg-code', code.code);
+  await card.getByRole('button', { name: 'Tasdiqlash' }).click();
+  await card.getByText('Telegram akkaunti muvaffaqiyatli ulandi.').waitFor({ timeout: 10_000 });
+  h.check(true, `${who}: Telegram linked on the website`);
+}
+
+/** «Premium sotib olish» on the website → the one-time link to the Premium bot. */
+async function openPremiumBot(page, planTitle) {
+  await page.goto(`${h.BASE}/app/premium`);
+  await h.settle(page);
+  await page.getByRole('radio', { name: new RegExp(`^${planTitle}`) }).click();
+  const popup = page
+    .context()
+    .waitForEvent('page', { timeout: 4000 })
+    .catch(() => null);
+  const [res] = await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/me/premium/bot-link')), page.getByRole('button', { name: 'Premium sotib olish' }).click()]);
+  const { deepLink } = await res.json();
+  const win = await popup;
+  await win?.waitForLoadState('domcontentloaded').catch(() => undefined);
+  const opened = win?.url() ?? '';
+  await win?.close();
+  return { deepLink, token: deepLink.split('start=p_')[1], opened };
+}
+
+/** The receipt photo the payer sends to the bot: a real JPEG (a screenshot of the page). */
+const receiptOf = async (page) => ({ buffer: await page.screenshot({ type: 'jpeg', quality: 70, clip: { x: 0, y: 0, width: 320, height: 240 } }), originalName: 'chek.jpg' });
+
+const orderRow = (page, number) => page.locator('tbody tr').filter({ has: page.locator('td[data-label="№"]', { hasText: new RegExp(`^\\s*${number}\\s*$`) }) });
+
+async function review(adminPage, number, action, note) {
+  await adminPage.goto(`${h.BASE}/app/payment-requests`);
+  await h.settle(adminPage);
+  await orderRow(adminPage, number).getByRole('button', { name: 'Ko‘rish' }).click();
+  const modal = adminPage.locator('.modal');
+  await modal.getByText(`Buyurtma №${number}`).waitFor({ timeout: 10_000 });
+  h.check(await h.visible(modal.locator('img.receipt-img')), `administrator: order №${number} shows the receipt photo`);
+  if (action === 'approve') {
+    adminPage.once('dialog', (d) => void d.accept());
+    await modal.getByRole('button', { name: /Pul tushdi/ }).click();
+    return seen(adminPage, 'Premium faollashdi');
+  }
+  await modal.locator('textarea').fill(note);
+  await modal.getByRole('button', { name: 'Rad etish' }).click();
+  return seen(adminPage, 'Rad etildi — sababi foydalanuvchiga yuborildi');
+}
+
+try {
+  // ---------------- the director prepares a class, accounts and real grades ----------------
+  const admin = await h.newPage('desktop', 'light');
+  await h.login(admin, 'direktor', PW);
+  const cls = (await must(admin, 'POST', '/api/admin/classes', { name: '9-P', gradeLevel: 9 })).item;
+  const subj = (await must(admin, 'POST', '/api/admin/subjects', { name: 'Fizika' })).item;
+  const teacher = await must(admin, 'POST', '/api/admin/users', { role: 'teacher', login: 'qp-teacher', fullName: 'QP Oqituvchi Sinov' });
+  const student = await must(admin, 'POST', '/api/admin/users', { role: 'student', login: 'qp-student', fullName: 'QP Oquvchi Sinov', classId: cls.id });
+  const parent = await must(admin, 'POST', '/api/admin/users', { role: 'parent', login: 'qp-parent', fullName: 'QP Ota-ona Sinov' });
+  const ta = (await must(admin, 'POST', '/api/admin/assignments', { teacherId: teacher.user.id, classId: cls.id, subjectId: subj.id })).item;
+  // Yesterday (inside the free 3 days), 10 and 45 days ago (Premium only).
+  await must(admin, 'POST', '/api/teacher/grades', { assignmentId: ta.id, gradedOn: daysAgo(1), entries: [{ studentId: student.user.id, value: 5, comment: 'yaqinda' }] });
+  await must(admin, 'POST', '/api/teacher/grades', { assignmentId: ta.id, gradedOn: daysAgo(10), entries: [{ studentId: student.user.id, value: 4, comment: 'o‘n kun oldin' }] });
+  await must(admin, 'POST', '/api/teacher/grades', { assignmentId: ta.id, gradedOn: daysAgo(45), entries: [{ studentId: student.user.id, value: 3, comment: 'qirq besh kun oldin' }] });
+  const { code: parentCode } = await must(admin, 'POST', `/api/admin/students/${student.user.id}/parent-code`);
+
+  // ---------------- the administrator sets the school's card (never shown in full again) ----------------
+  await admin.goto(`${h.BASE}/app/payment-requests`);
+  await h.settle(admin);
+  await admin.getByRole('button', { name: 'O‘zgartirish' }).click();
+  await admin.getByLabel('Karta orqali to‘lov yoqilgan').check();
+  await admin.fill('#cs-n', CARD);
+  await admin.fill('#cs-h', 'TEST-ONLY MAKTAB');
+  await admin.fill('#cs-b', 'Test bank');
+  await admin.getByRole('button', { name: 'Saqlash' }).click();
+  h.check(await seen(admin, '•••• •••• •••• 9012'), 'administrator: the card is saved and shown masked (last 4 digits)');
+  const settings = await must(admin, 'GET', '/api/admin/payment-settings');
+  h.check(settings.cardLast4 === '9012' && !JSON.stringify(settings).includes('8600123456789012'), 'the website API never returns the full card number', JSON.stringify(settings));
+  await h.inspect(admin, 'premium-admin-card-desktop');
+
+  // ---------------- student: free 3 days, Premium needs Telegram first ----------------
+  const st = await h.newPage('desktop', 'light');
+  await stubTelegram(st);
+  await h.firstLogin(st, 'qp-student', student.temporaryPassword);
+  await st.goto(`${h.BASE}/app/grades`);
+  await h.settle(st);
+  h.check(await seen(st, 'yaqinda'), 'grades: the recent grade is shown');
+  h.check(!(await seen(st, 'o‘n kun oldin', 1500)), 'grades: the 10-day-old grade is not in the free 3 days');
+  h.check(await seen(st, 'oxirgi 3 kun'), 'grades: the free period is labelled');
+  await st.goto(`${h.BASE}/app/premium`);
+  await h.settle(st);
+  const prices = flat(await st.locator('.plan-grid').innerText());
+  for (const p of ['25 000', '45 000', '240 000', '600 000']) h.check(prices.includes(p), `tariff shown at ${p} so‘m`, prices);
+  h.check(await h.visible(st.getByRole('link', { name: 'Telegram akkauntini bog‘lash' })), 'not linked: Premium asks to link Telegram first');
+  h.check((await st.getByRole('button', { name: 'Premium sotib olish' }).count()) === 0, 'not linked: no purchase button yet');
+  const page1 = await bodyText(st);
+  h.check(
+    !GATEWAYS.test(page1) && !/8600|9012/.test(page1) && (await st.locator('input[type=file]').count()) === 0,
+    'Premium page: no gateway, no card number, no receipt upload',
+    page1.match(GATEWAYS)?.[0] ?? '',
+  );
+  await h.inspect(st, 'premium-not-linked-desktop');
+
+  await linkTelegram(st, 'student', TG.student, 'qp-student');
+  const info = await must(st, 'GET', '/api/me/payment-requests');
+  h.check(
+    info.telegramLinked === true && info.premiumBot === 'test_only_premium_bot' && !JSON.stringify(info).includes('8600'),
+    'payer API: linked, the Premium bot named, no card data',
+    JSON.stringify(info).slice(0, 300),
+  );
+  const plan1 = info.plans.find((p) => p.months === 1);
+
+  // ---------------- student buys 1 month in the Premium bot ----------------
+  const link1 = await openPremiumBot(st, '1 oy');
+  h.check(/^https:\/\/t\.me\/test_only_premium_bot\?start=p_[A-Za-z0-9_-]{32}$/.test(link1.deepLink), 'deep link to the Premium bot with a one-time token', link1.deepLink);
+  h.check(link1.opened === link1.deepLink, 'the button opens exactly that link in a new tab (Telegram)', link1.opened);
+  const stranger = await pay.premiumBotUser(TG.stranger, (await openPremiumBot(st, '1 oy')).token);
+  h.check(!stranger.ok && stranger.reason === 'link_other_telegram', 'another Telegram account cannot use the student’s link', JSON.stringify(stranger));
+  const who = await pay.premiumBotUser(TG.student, link1.token);
+  h.check(who.ok && who.user.id === student.user.id && who.planId === plan1.id, 'the Premium bot recognises the student and the chosen tariff', JSON.stringify(who));
+  const replay = await pay.premiumBotUser(TG.student, link1.token);
+  h.check(!replay.ok && replay.reason === 'link_invalid', 'the same link does not work twice', JSON.stringify(replay));
+  const order1 = await pay.createBotOrder(who.user, TG.student, who.planId);
+  h.check(
+    flat(order1.amountText) === '25 000 so‘m' && order1.card.number === CARD && order1.number > 0,
+    'bot order: number, 25 000 so‘m and the card (only in the bot)',
+    JSON.stringify({ n: order1.number, a: order1.amountText }),
+  );
+  await st.goto(`${h.BASE}/app/premium`);
+  await h.settle(st);
+  h.check(await seen(st, `Ochiq buyurtma №${order1.number}: Chek kutilmoqda`), 'website follows the bot: «Chek kutilmoqda»');
+  await pay.submitBotReceipt(who.user, await receiptOf(st));
+  const twice = await pay.createBotOrder(who.user, TG.student, who.planId).then(
+    () => null,
+    (e) => e,
+  );
+  h.check(twice?.statusCode === 409, 'one open order at a time: a new order waits for the review', String(twice?.message));
+  await st.reload();
+  await h.settle(st);
+  h.check(await seen(st, 'Administrator tekshirmoqda'), 'after the receipt: the website says the administrator is checking');
+  h.check(flat(await st.locator('section[aria-labelledby="orders-title"]').innerText()).includes('Chek yuborildi'), 'payment history: «Chek yuborildi»');
+  h.check((await must(st, 'GET', '/api/me/subscription')).premium.active === false, 'a receipt is not a payment: Premium is still off');
+  await h.inspect(st, 'premium-receipt-sent-desktop');
+
+  // ---------------- the administrator checks the bank and approves on the website ----------------
+  await admin.goto(`${h.BASE}/app/payment-requests`);
+  await h.settle(admin);
+  h.check(await h.visible(orderRow(admin, order1.number)), 'administrator: the bot’s order is in «Tekshirish kerak»');
+  await h.inspect(admin, 'premium-admin-queue-desktop');
+  h.check(await review(admin, order1.number, 'approve'), 'administrator: «Pul tushdi — tasdiqlash» → Premium on');
+  h.check(await outboxFor(TG.student, /tasdiqlandi/i), 'the Premium bot’s message to the payer is queued (approved)');
+  await st.goto(`${h.BASE}/app/premium`);
+  await h.settle(st);
+  const status1 = flat(await st.locator('section[aria-labelledby="sub-title"]').innerText());
+  h.check(status1.includes('faol') && status1.includes('1 oy') && status1.includes('Tugaydi'), 'student: status «faol», the plan and the end date', status1);
+  h.check(flat(await st.locator('section[aria-labelledby="orders-title"]').innerText()).includes('Tasdiqlandi'), 'payment history: «Tasdiqlandi»');
+  // The person's own ID — what they tell the administration about Premium (never a username).
+  const shownId = (await st.getByTestId('user-id').innerText()).trim();
+  h.check(shownId === student.user.id, 'student: the Premium page shows the person’s own ID', shownId);
+  h.check((await st.getByRole('button', { name: /nusxalash/i }).count()) >= 1, 'student: the ID has a copy button');
+  await h.inspect(st, 'premium-active-desktop');
+  await st.goto(`${h.BASE}/app/grades`);
+  await h.settle(st);
+  h.check(await seen(st, 'qirq besh kun oldin'), 'with Premium the 45-day-old grade appears (3 months)');
+
+  // ---------------- parent (phone, dark): rejected first, approved after ----------------
+  const par = await h.newPage('mobile', 'dark');
+  await stubTelegram(par);
+  await h.firstLogin(par, 'qp-parent', parent.temporaryPassword);
+  // A verified account (here through Telegram) links a child with the school's one-time code.
+  await linkTelegram(par, 'parent', TG.parent, 'qp-parent');
+  await par.goto(`${h.BASE}/app`);
+  await par.fill('#pl-code', parentCode);
+  await par.getByRole('button', { name: 'Bog‘lash' }).click();
+  await par.getByRole('link', { name: /QP Oquvchi Sinov/ }).waitFor({ timeout: 10_000 });
+  h.check(true, 'parent: the child is linked with the one-time code');
+  const linkP = await openPremiumBot(par, '2 oy');
+  const whoP = await pay.premiumBotUser(TG.parent, linkP.token);
+  const orderP = await pay.createBotOrder(whoP.user, TG.parent, whoP.planId);
+  h.check(flat(orderP.amountText) === '45 000 so‘m', 'parent: the bot order for 2 months is 45 000 so‘m', orderP.amountText);
+  await pay.submitBotReceipt(whoP.user, await receiptOf(par));
+  h.check(await review(admin, orderP.number, 'reject', 'Summa kartaga tushmagan (TEST)'), 'administrator: rejects with a reason');
+  h.check(await outboxFor(TG.parent, /rad etildi/i), 'the Premium bot’s message to the payer is queued (rejected, with the reason)');
+  await par.goto(`${h.BASE}/app/premium`);
+  await h.settle(par);
+  const histP = flat(await par.locator('section[aria-labelledby="orders-title"]').innerText());
+  h.check(histP.includes('Rad etildi') && histP.includes('Summa kartaga tushmagan'), 'parent: «Rad etildi» and the reason in the history', histP);
+  h.check((await must(par, 'GET', '/api/me/subscription')).premium.active === false, 'a rejected order adds no Premium');
+  await h.inspect(par, 'premium-rejected-mobile-dark');
+  const orderP2 = await pay.createBotOrder(whoP.user, TG.parent, whoP.planId);
+  await pay.submitBotReceipt(whoP.user, await receiptOf(par));
+  h.check(await review(admin, orderP2.number, 'approve'), 'administrator: the second receipt is approved');
+  await par.goto(`${h.BASE}/app/premium`);
+  await h.settle(par);
+  h.check(flat(await par.locator('section[aria-labelledby="sub-title"]').innerText()).includes('2 oy'), 'parent: Premium 2 oy is active');
+  await h.inspect(par, 'premium-active-mobile-dark');
+
+  const kid = (await must(par, 'GET', '/api/parent/children')).items[0];
+  await par.goto(`${h.BASE}/app/child/${kid.id}`);
+  await h.settle(par);
+  await par.getByRole('tab', { name: 'Baholar' }).click();
+  await par.getByRole('button', { name: '2 oy', exact: true }).click();
+  h.check(await seen(par, 'qirq besh kun oldin'), 'parent with Premium sees the child’s 2-month grades');
+  await par.getByRole('tab', { name: 'Joylashuv' }).click();
+  await par.getByRole('button', { name: 'Rozilik so‘rash' }).click();
+  h.check(await seen(par, 'Farzandingiz o‘z akkauntida rozilik berishi kerak'), 'parent with Premium asks the child for location consent');
+  await h.inspect(par, 'premium-parent-child-mobile-dark');
+
+  // ---------------- the director: payments, subscriptions, bots — no gateway, no «mark paid» ----------------
+  await admin.goto(`${h.BASE}/app/payments`);
+  await h.settle(admin);
+  const income = flat(await admin.locator('.total', { hasText: 'Tushum' }).textContent());
+  h.check(income.includes('70 000'), 'director: real income 70 000 so‘m (25 000 + 45 000)', income);
+  h.check(await seen(admin, 'QP Oquvchi Sinov'), 'director: who paid');
+  h.check(await seen(admin, `№${order1.number}`), 'director: the bot order number next to the payment');
+  h.check((await admin.getByRole('button', { name: /to‘landi|qo‘lda/i }).count()) === 0, 'director: no button marks a payment paid');
+  const payText = [await bodyText(admin)];
+  await h.inspect(admin, 'premium-admin-payments-desktop');
+  await admin.getByRole('tab', { name: 'Obunalar' }).click();
+  await h.settle(admin);
+  h.check(await seen(admin, 'Premium foydalanuvchilar: 2'), 'director: two Premium users');
+  payText.push(await bodyText(admin));
+  await admin.getByRole('tab', { name: 'Botlar va SMS' }).click();
+  await h.settle(admin);
+  const bots = flat(await bodyText(admin));
+  h.check(bots.includes('@test_only_premium_bot') && bots.includes('@test_only_cod_bot'), 'director: both bots by name', bots.slice(0, 300));
+  h.check(!(await h.visible(admin.locator('.integration .badge-green'), 1500)), 'no bot process runs here — nothing is shown as «ishlayapti»');
+  payText.push(bots);
+  await h.inspect(admin, 'premium-admin-bots-desktop');
+  await admin.getByRole('tab', { name: 'Tariflar' }).click();
+  await h.settle(admin);
+  payText.push(await bodyText(admin));
+  const hit = payText.join('\n').match(GATEWAYS);
+  h.check(!hit, 'director’s payment pages: no Payme / Click / Uzcard / Humo / merchant / callback / «Hali sozlanmagan»', hit?.[0] ?? '');
+
+  // ---------------- Premium given free by the platform owner (as @super_adminuz_bot does it) ----------------
+  const premiumAdmin = await core('services/premium-admin.js');
+  const me = await must(admin, 'GET', '/api/auth/me');
+  // The student's paid month is cancelled (the payment stays), then a free month is given: the page says so honestly.
+  await premiumAdmin.adminCancelPremium(me.user.id, { userId: student.user.id, reason: 'E2E — TEST', opKey: 'e2e-web-cancel' });
+  await premiumAdmin.adminGrantPremium(me.user.id, { userId: student.user.id, duration: { months: 1 }, reason: 'E2E — TEST', opKey: 'e2e-web-free', kind: 'grant' });
+  await st.goto(`${h.BASE}/app/premium`);
+  await h.settle(st);
+  const freeText = flat(await st.locator('section[aria-labelledby="sub-title"]').innerText());
+  h.check(
+    freeText.includes('faol') && freeText.includes('1 oy (bepul)') && freeText.includes('administrator bergan (to‘lovsiz)'),
+    'student: a free Premium is shown as «(bepul) — administrator bergan (to‘lovsiz)»',
+    freeText,
+  );
+  h.check(
+    (await must(admin, 'GET', '/api/admin/payments?limit=50')).items.some((x) => x.requestNumber === order1.number && x.userId === student.user.id),
+    'the cancelled paid month keeps its payment',
+  );
+  await h.inspect(st, 'premium-free-desktop');
+
+  // ---------------- the school's administration manages Premium on the website ----------------
+  await admin.goto(`${h.BASE}/app/premium-manage`);
+  await h.settle(admin);
+  h.check(await seen(admin, 'Premium boshqaruvi'), 'admin: «Premium boshqaruvi» page');
+  await admin.getByLabel('Ism, login, ichki ID yoki Telegram ID').fill('qp-student');
+  await admin.getByRole('button', { name: 'Qidirish' }).click();
+  await admin.getByRole('button', { name: /QP Oquvchi Sinov/ }).click();
+  h.check((await admin.getByTestId('pm-user-id').innerText()).trim() === student.user.id, 'admin: the card shows the person’s internal ID');
+  const beforeUntil = (await must(admin, 'GET', `/api/admin/premium/users/${student.user.id}`)).user.premium.until;
+  await admin.getByRole('button', { name: 'Uzaytirish', exact: true }).click();
+  const dlg = admin.getByRole('dialog');
+  await dlg.getByLabel('Muddat').selectOption('custom');
+  await dlg.getByLabel('Necha').fill('10');
+  await dlg.getByLabel('Sabab (majburiy)').fill('Olimpiada g‘olibi — E2E');
+  await dlg.getByRole('button', { name: 'Davom etish' }).click();
+  h.check(await h.visible(dlg.getByText('10 kun qo‘shiladi', { exact: false })), 'admin: the final confirmation says what will happen');
+  await h.inspect(admin, 'premium-manage-confirm-desktop');
+  await dlg.getByRole('button', { name: 'Ha, tasdiqlayman' }).click();
+  h.check(await seen(admin, 'Premium uzaytirildi'), 'admin: «Premium uzaytirildi»');
+  const afterUntil = (await must(admin, 'GET', `/api/admin/premium/users/${student.user.id}`)).user.premium.until;
+  h.check(new Date(afterUntil).getTime() - new Date(beforeUntil).getTime() === 10 * 86_400_000, 'admin: 10 days added to the current end', `${beforeUntil} → ${afterUntil}`);
+  h.check(await h.visible(admin.locator('.pm-history').getByText('sabab: Olimpiada g‘olibi — E2E', { exact: false })), 'admin: the history shows the change with its reason');
+  h.check((await call(st, 'GET', '/api/admin/premium/search?q=qp', undefined, true)).status === 403, 'student: the management API is refused');
+  await h.inspect(admin, 'premium-manage-desktop');
+  const adminPhone = await h.newPage('mobile', 'dark');
+  await h.login(adminPhone, 'direktor', PW);
+  await adminPhone.goto(`${h.BASE}/app/premium-manage`);
+  await h.settle(adminPhone);
+  await adminPhone.getByLabel('Ism, login, ichki ID yoki Telegram ID').fill('QP Oquvchi');
+  await adminPhone.getByRole('button', { name: 'Qidirish' }).click();
+  await adminPhone.getByRole('button', { name: /QP Oquvchi Sinov/ }).click();
+  h.check(await h.visible(adminPhone.locator('.pm-history')), 'admin (phone): card and history open');
+  await h.inspect(adminPhone, 'premium-manage-mobile-dark');
+  await adminPhone.close();
+
+  // ---------------- the administrator's standard test length ----------------
+  await admin.goto(`${h.BASE}/app/school`);
+  await h.settle(admin);
+  await admin.getByLabel('Standart davomiylik (daqiqa)').fill('40');
+  await admin.getByRole('button', { name: 'Davomiylikni saqlash' }).click();
+  h.check(await seen(admin, 'Testning standart davomiyligi: 40 daqiqa'), 'admin: the standard test length is saved');
+  h.check((await must(admin, 'GET', '/api/admin/settings/exams')).examDefaultMinutes === 40, 'API: the standard length is 40 minutes');
+  await h.inspect(admin, 'school-exam-settings-desktop');
+
+  // ---------------- public «Ro‘yxatdan o‘tish» ----------------
+  const visitor = await h.newPage('mobile', 'light');
+  await visitor.goto(`${h.BASE}/register`);
+  await h.settle(visitor);
+  h.check(await h.visible(visitor.getByRole('heading', { name: 'Ro‘yxatdan o‘tish' })), 'public: the «Ro‘yxatdan o‘tish» page');
+  h.check((await visitor.getByRole('link', { name: 'Maktabni ulash arizasi' }).getAttribute('href')) === '/apply', 'public: it leads to the school application');
+  h.check((await visitor.locator('main').getByRole('link', { name: 'Kirish' }).getAttribute('href')) === '/login', 'public: it leads to signing in');
+  await h.inspect(visitor, 'register-mobile');
+  await visitor.close();
+
+  // ---------------- removed routes stay removed ----------------
+  const pid = (await must(admin, 'GET', '/api/admin/payments?limit=1')).items[0].id;
+  for (const [method, url, who2] of [
+    ['POST', `/api/admin/payments/${pid}/paid`, admin],
+    ['POST', '/api/payments/callback/payme', admin],
+    ['POST', '/api/payments/callback/click/prepare', admin],
+    ['POST', '/api/me/subscription/orders', st],
+    ['POST', '/api/me/payment-requests', st],
+  ]) {
+    const r = await call(who2, method, url, {}, true);
+    h.check(r.status === 404, `${method} ${url} → 404 (no such route)`, String(r.status));
+  }
+} catch (err) {
+  h.problems.push(`FATAL: ${err instanceof Error ? err.stack : String(err)}`);
+} finally {
+  await sql.end().catch(() => undefined);
+}
+await h.finish('Premium E2E');
+process.exit(process.exitCode ?? 0);
