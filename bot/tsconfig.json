@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.node.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Type-check and run (tsx, vitest) against the shared core's source; the build uses its dist.
+    "paths": { "@m28/core/*": ["../packages/core/src/*"] }
+  },
+  "include": ["src"]
+}

@@ -1,0 +1,183 @@
+# Funksiyalar holati (FEATURE_STATUS)
+
+Yangilangan: 2026-yil 17-noyabr. Dalillar — `TEST_REPORT.md` dagi haqiqatan ishga tushirilgan testlar. Topshiriq
+bo‘limlari bo‘yicha modullar holati (WORKING / PARTIAL / NOT_IMPLEMENTED): `AUDIT.md`.
+
+| Belgi | Ma’nosi |
+|---|---|
+| **VERIFIED** | avtomatik test **va** brauzer/E2E sinovi bilan tasdiqlangan |
+| **TESTED** | unit/API testi bor va o‘tadi |
+| **IMPLEMENTED** | kod bor, alohida avtomatik testi yo‘q |
+| **PARTIAL** | bir qismi bor |
+| **BLOCKED** | kod tayyor, lekin bu muhitda haqiqiy tashqi servis bilan sinab bo‘lmaydi (kalit/token/kassa yo‘q) |
+| **NOT IMPLEMENTED** | yo‘q |
+
+«Lokal o‘rinbosar» — tashqi servis API’sining formatini aynan gapiradigan test serveri (TEST-ONLY kalitlar bilan).
+U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini tekshiradi, lekin haqiqiy servisning o‘zini emas.
+
+## Kirish, hisoblar, parollar
+
+| Funksiya | Holat | Dalil |
+|---|---|---|
+| Kirish (sayt cookie, mobil bearer token), chiqish | VERIFIED | API testlari, `e2e:web`, smoke |
+| Kirish auditi: kirish (sayt / ilova), mavjud hisobga noto‘g‘ri urinish (login, sabab, IP; javobni kechiktirmaydi); noma’lum login va yozilgan matn saqlanmaydi; «Faollik tarixi», audit jurnalida «Kirish» bo‘limi | TESTED | `health.test.ts` (sign-in audit) |
+| Birinchi administrator brauzerda (`/setup`) | VERIFIED | `setup.test.ts`, `npm run dev` E2E |
+| Direktor sozlamadan (ichki parolsiz) | TESTED | `director.test.ts` |
+| Login qoidasi `familiya.ism`, takrorlanmasligi (import va qo‘lda, bir vaqtda ham) | VERIFIED | `credentials.test.ts`, `e2e:phase4` |
+| Vaqtinchalik parol: tasodifiy, faqat scrypt xeshi, bir marta ko‘rsatiladi | VERIFIED | `credentials.test.ts`, `e2e:phase4` |
+| Birinchi kirishda parolni almashtirish (serverda majburiy) | VERIFIED | `credentials.test.ts`, `e2e:web` |
+| Vaqtinchalik parol muddati (`TEMP_PASSWORD_DAYS`) | VERIFIED | `credentials.test.ts`, `e2e:phase4` (telefon, tungi rejim) |
+| Administrator parolni ko‘rmaydi, faqat tiklaydi (sessiyalar yopiladi) | VERIFIED | `credentials.test.ts`, `e2e:web` |
+| Ota-ona farzandining loginini ko‘radi, parolini — yo‘q | TESTED | `credentials.test.ts` |
+| Ishlatilmagan hisobni o‘chirish; ishlatilganini rad etish | VERIFIED | `import-rollback.test.ts`, `e2e:import`, `e2e:phase4` |
+| SMS bilan tasdiqlash (Eskiz) | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Eskiz) | `verification.test.ts`, `sms.test.ts`, `e2e:premium` |
+| Parolni o‘zi tiklash (SMS/Telegram) | NOT IMPLEMENTED | — |
+| Administratorlar uchun 2 bosqichli kirish | NOT IMPLEMENTED | — |
+| Direktor/administrator huquqlarini ajratish | NOT IMPLEMENTED | — |
+
+## Import va eksport
+
+| Funksiya | Holat | Dalil |
+|---|---|---|
+| Excel/CSV import: oldindan ko‘rish → tasdiqlash, bitta tranzaksiya | VERIFIED | API testlari, `e2e:web`, `e2e:import`, bot E2E |
+| Qatorni tuzatish / chiqarib qo‘yish | VERIFIED | `import-correction.test.ts`, `e2e:import` |
+| Orqaga qaytarish (rollback) | VERIFIED | `import-rollback.test.ts`, `e2e:import` |
+| Guruhlarni import qilish | VERIFIED | `import-groups.test.ts`, `e2e:groups` |
+| PDF/rasm — AI zaxirasi (Claude → ChatGPT → Gemini) | VERIFIED (lokal o‘rinbosar) · **BLOCKED (haqiqiy API — kalit yo‘q)** | `ai-extract.test.ts`, `features.test.ts`, `e2e:phase4` |
+| AI o‘qigan qatorlar faqat «asl hujjat bilan solishtirdim» tasdig‘i bilan saqlanadi | VERIFIED | `features.test.ts` (409), `e2e:phase4`, bot test |
+| Xatolar hisoboti (XLSX/CSV) | VERIFIED | API testlari, `e2e:web` |
+| Login varaqalari (PDF, 1 soat) | VERIFIED | API testlari, `e2e:web` |
+| O‘quvchilar ro‘yxati PDF (sinf/guruh/qidiruv, ustunlar, parolsiz) | VERIFIED | `student-export.test.ts` (1 200 o‘quvchi ham), `e2e:phase4` |
+| Hisobotlar PDF (o‘quvchi, fan, sinf, maktab) | VERIFIED | API testlari, `e2e:web` |
+| Eksport XLSX/CSV: foydalanuvchilar (faqat ma’muriyat, parolsiz), jurnal baholari va davomati (o‘z o‘qituvchisi); formula zararsizlantiriladi; audit | VERIFIED | `modules.test.ts`, `e2e:modules` (yuklab olingan fayl tekshirildi) |
+
+## O‘quv jarayoni
+
+| Funksiya | Holat | Dalil |
+|---|---|---|
+| Sinflar, fanlar, biriktiruvlar | VERIFIED | API testlari, `e2e:web` |
+| Guruhlar va bo‘linishlar (guruh darslari bitta vaqtda) | VERIFIED | `groups.test.ts`, `e2e:groups` |
+| Dars jadvali, qo‘ng‘iroqlar, smenalar, ziddiyatlar | VERIFIED | API testlari, `e2e:web`, `e2e:groups` |
+| Uy vazifasi, javob yuklash (rasm/PDF), tekshirish | VERIFIED | API testlari, `e2e:web`, bot E2E |
+| Baholar, davomat | VERIFIED | API testlari, `e2e:web`, bot E2E |
+| Mavzular va PDF materiallar | VERIFIED | API testlari, `e2e:web` |
+| Sertifikatlar | VERIFIED | API testlari, `e2e:web` |
+| Sertifikat raqami (№1001…) va QR orqali ochiq tekshiruv (`/verify/…`, qisqa ism, ixtiyoriy, to‘xtatiladi) | VERIFIED | `modules.test.ts`, `e2e:modules`; QR kod OpenCV bilan dekodlandi |
+| Onlayn testlar/imtihonlar: 4 xil savol, taymer, avtosaqlash, server baholaydi, qisqa javobni qo‘lda baholash, urinishlar soni | VERIFIED | `modules.test.ts`, `e2e:modules`, `e2e:mobile`, `modules-bot.test.ts` |
+| Testlar fayldan (DOCX/PDF/XLSX/CSV/TXT, 10 MB, 100 savolgacha): format baytlardan aniqlanadi, yaroqsiz fayl aniq sabab bilan rad etiladi, har savol tekshiriladi, ko‘rib chiqish va tuzatish, DOCX rasmlari savolda (faqat ruxsati borga) | VERIFIED | `test-file.test.ts`, `exam-import.test.ts`, `e2e:exam-files` |
+| Skanerlangan PDF (matn qatlamisiz) — AI o‘qiydi, har javob o‘qituvchi tasdig‘ini kutadi | TESTED (AI o‘rinbosari) · BLOCKED (haqiqiy AI kaliti) | `test-file.test.ts` |
+| Testni rejalashtirish: sana, boshlanish vaqti (Toshkent, server vaqti), davomiylik; boshlanguncha yopiq, vaqtida ochiladi, tugaganda o‘zi yopiladi; sinfga xabar, Telegram «YANGI TEST REJALASHTIRILDI» / «TEST VAQTI O‘ZGARDI» | VERIFIED (Telegram — lokal o‘rinbosar) | `exam-import.test.ts`, `e2e:exam-files`, `e2e:modules` |
+| Ilovada test javoblari telefonda saqlanadi (internet uzilsa ham), qayta ulanganda yuboriladi; natija xabari urinish sahifasini ochadi | VERIFIED (Expo web eksporti) | `e2e:mobile` |
+| «Test boshlandi» va tugash oldidan eslatma (topshirmaganlarga) — sayt/ilova va Telegram, faqat test sinfi yoki guruhi, har kishiga bir marta | VERIFIED (Telegram — lokal o‘rinbosar) | `exam-notices-premium-web.test.ts`, `e2e:all-bots` |
+| Testning standart davomiyligi — ADMIN belgilaydi (faylda yozilmagan bo‘lsa ishlatiladi) | VERIFIED | `exam-notices-premium-web.test.ts`, `e2e:premium` |
+| O‘quvchi statistikasi (dinamika) | PARTIAL | o‘rtacha baho va davomat foizi bor |
+| Ma’muriyat davomat statistikasi (dinamika) | PARTIAL | sinflar bo‘yicha foiz (maktab hisoboti) |
+
+## Aloqa, AI, integratsiyalar
+
+| Funksiya | Holat | Dalil |
+|---|---|---|
+| E’lonlar, bildirishnomalar, jonli yangilanish (SSE) | VERIFIED | `realtime.test.ts`, `e2e:web` |
+| Ota-ona ↔ o‘qituvchi xabar almashish | NOT IMPLEMENTED | 5-bosqich, 5.4 |
+| «Ziyo» (Claude, ChatGPT, Gemini, Groq, zaxira, limit) | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy API — bu muhitdan Google va Groq’ga ulanib bo‘lmaydi) | `ai.test.ts`, `ai-admin.test.ts`, `ai-roles.test.ts`, `e2e:ai` |
+| «Ziyo» bepul kalit bilan: Gemini bepul limitlari (daqiqalik/kunlik/«limit: 0») to‘g‘ri xabar bilan, zaxira bepul model, Groq | VERIFIED (lokal o‘rinbosar Google/Groq javob formatida) · BLOCKED (haqiqiy bepul kalit) | `ai.test.ts`, `ai-extract.test.ts`, `ai-admin.test.ts` (faqat bepul kalitlar), `e2e:ai` 5-bo‘lim (brauzer) |
+| Groq: uzun suhbat daqiqalik token limitiga sig‘masa eski xabarlar tashlanadi; qisqa limit kutiladi | TESTED | `ai.test.ts`, `ai-admin.test.ts` |
+| `./kalit.sh`: yashirin kiritish, xizmatda tekshirish, joyida yozish, nusxa, rad etishlar | VERIFIED | `kalit.test.ts` (bash skriptning o‘zi ham), `./kalit.sh` + `npm run hammasi` psevdo-terminal E2E |
+| Telegram bot (hamma rollar, polling/webhook) | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `bots.test.ts`, `e2e:bots`, `e2e:ai` |
+| 5-bot — yordam boti (to‘rttala rol boti bo‘lsa): yordam, hisob, kirish, kodni rol botiga yo‘naltirish | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `bots.test.ts` (5), `e2e:bots` (besh bot), `npm run hammasi` E2E |
+| Bitta bot — bitta polling jarayoni (shu baza): ikkinchisi kutadi, birinchisi to‘xtasa o‘zi ulanadi | VERIFIED | `polling-lock.test.ts`, `e2e:bots` (ikki haqiqiy jarayon) |
+| «Ziyo»: yangi suhbatdagi javob sekin tarmoqda ham darhol ko‘rinadi (sayt) | VERIFIED | `e2e:ai` (sekin tarmoq + sekin model ataylab; tuzatishsiz yiqiladi) |
+| «Ziyo»: xuddi shu tuzatish mobil ilovada | TESTED (kod) · BLOCKED (qurilma) | `tsc`; telefon yo‘q |
+| Telegram orqali tasdiqlash (@user28_cod_bot): bir martalik havola, login/telefon, 6 xonali kod, uzish/almashtirish parol bilan | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `telegram-identity.test.ts`, `account-verify.test.ts`, `e2e:telegram`, `e2e:mobile` |
+| Premium faqat @super_adminuz_bot orqali: buyurtma, karta (faqat botda), chek, ADMIN tasdig‘i / sababli rad; shlyuzlar olib tashlangan | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `payments.test.ts`, `premium-bot.test.ts`, `modules.test.ts`, `e2e:premium`, `e2e:modules`, `e2e:mobile` |
+| Ota-ona uchun jonli joylashuv (rozilik bilan; 2026-11-17 dan sessiya bilan — pastdagi «Jonli efir…» bo‘limi) | VERIFIED | `location.test.ts`, `e2e:premium`, `e2e:live`, `e2e:mobile` |
+| Super Admin paneli (@super_adminuz_bot): foydalanuvchini ichki ID yoki Telegram ID orqali topish (username qabul qilinmaydi), karta, bepul Premium (`ADMIN_GRANTED`), uzaytirish, muddatni o‘zgartirish, sababli bekor qilish, tarix va audit, obunalar, to‘lov arizalari, cheklar, statistika, tariflar, karta, botlar holati | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `premium-admin.test.ts`, `premium-admin-bot.test.ts`, `platform-bot.test.ts`, `e2e:all-bots` |
+| Premium amallari ikki marta bajarilmaydi (bir martalik tasdiq kaliti, qulf, to‘lovni qayta tasdiqlab bo‘lmaydi); har amaldan keyin odamga sayt/ilova va Telegram xabari; sayt va ilova bir xil holat | VERIFIED (lokal o‘rinbosar) | `premium-admin.test.ts` (ketma-ket va bir vaqtda), `e2e:all-bots` |
+| Sayt va ilovada «Sizning ID raqamingiz» (nusxalash), bepul Premium «administrator bergan» deb, to‘lov summasisiz | VERIFIED | `e2e:premium`, `e2e:mobile`, `e2e:all-bots` (API) |
+| ADMIN (va platforma egasi) saytda Premium boshqaradi: topish (ism, login, ichki ID, Telegram ID), berish, uzaytirish, muddatni o‘zgartirish, bekor qilish, tarix; har biri sabab va tasdiq bilan, bir marta | VERIFIED | `exam-notices-premium-web.test.ts`, `e2e:premium` (kompyuter va telefon) |
+| Ikki bot modeli: @user28_cod_bot (kodlar + hamma rollar) va @super_adminuz_bot; holat har joyda to‘g‘ri | VERIFIED (lokal o‘rinbosar) | `e2e:all-bots` (7a–7c), `npm run dev` ikki bot bilan (`TEST_REPORT.md` §12) |
+| Ro‘yxatdan o‘tish sahifasi (`/register`) — haqiqiy yo‘llarga olib boradi | VERIFIED | `e2e:premium` |
+| Barcha 6 bot bitta jarayonda; har birining holati alohida (`/health`, `npm run dev` xulosasi, «🤖 Botlar holati»); tokeni yo‘q bot «o‘chiq» | VERIFIED (lokal o‘rinbosar) | `e2e:all-bots`, `npm run dev` hayot sikli sinovi (`TEST_REPORT.md`) |
+| Zaxira nusxa va tiklash sinovi | TESTED | `backup.test.ts` |
+| Xatolar monitoringi | TESTED | `realtime.test.ts` |
+
+## Jonli efir, ota-onalar majlisi, Premium sinov, jonli joylashuv (2026-11-17, `docs/LIVE.md`)
+
+| Funksiya | Holat | Dalil |
+|---|---|---|
+| Jonli efir texnologiyasi: LiveKit (WebRTC SFU), server imzolagan 2 soatlik token (host / speaker / viewer), xona maktab bo‘yicha, simulcast + adaptiv sifat, qayta ulanish | TESTED (token, huquqlar, webhook imzosi) · **BLOCKED (haqiqiy media)** — LiveKit serverini bu muhitga yuklab bo‘lmadi | `live.test.ts`, `e2e:live` (brauzer o‘rinbosarga imzolangan tokenni beradi, xona «ulanib bo‘lmadi» deb ochiq aytadi) |
+| O‘qituvchi «Jonli efir» bo‘limi (menyu, `/app/live`; ilovada «Boshqa» → «Jonli efir»): efir rejalashtirish (sinf + qo‘shimcha sinf/guruhlar, sana, vaqt) — saytda va ilovada, boshlash, tugatish, tasdiq bilan bekor qilish | VERIFIED | `live.test.ts`, `e2e:live`, `e2e:mobile` |
+| Boshlanishdan oldin eslatma: jonli dars — 10 daqiqa (o‘quvchilar va o‘qituvchi), majlis — 15 daqiqa (ota-onalar, «Bandman» dan tashqari, va o‘tkazuvchi); bir marta, sayt/ilova/Telegram | VERIFIED (Telegram — lokal o‘rinbosar) | `live.test.ts` (2) |
+| Efirni faqat tanlangan sinf(lar) o‘quvchilari ko‘radi va kiradi; boshqa sinf — rad | VERIFIED | `live.test.ts`, `e2e:live` |
+| Efir boshlanganda o‘quvchining ochiq sahifasi o‘zi xonaga o‘tadi; sayt/ilova/Telegram xabari | VERIFIED (Telegram — lokal o‘rinbosar) | `e2e:live`, `bots` testlari |
+| Boshqaruv: mikrofon, kamera, ovoz, to‘liq ekran, ekran ulashish, ulanish holati, «Efirni tugatish» | IMPLEMENTED · BLOCKED (haqiqiy media) | `e2e:live` (xona va xato holati); media server bilan qo‘lda — `docs/LIVE.md` §9 |
+| Efirni yozib olish: brauzerda MediaRecorder → 5 s bo‘laklar → takrorga chidamli yuklash → ffmpeg (H.264 MP4 + 360p) → ijro (byte-range) | VERIFIED | `live.test.ts` (haqiqiy VP8/Opus webm), `e2e:live` (soxta kamera bilan to‘liq zanjir) |
+| Yozuvga kirish: xodimlar — hammasi; Premium/sinov — yuqori sifat va yuklab olish; Premiumsiz — 360p, 3 kun; keyin Premium sahifasi | VERIFIED | `live.test.ts`, `e2e:live` |
+| Yozuvlarni saqlash muddati (ADMIN: dars 90, majlis 60 kun standart), muddati o‘tgani o‘chiriladi; ko‘rish tarixi | VERIFIED | `live.test.ts`, `e2e:live` |
+| Premium: bir martalik 3 kunlik bepul sinov (kartasiz, avtomatik pullikka aylanmaydi, tugashdan 1 kun oldin ogohlantirish), ikkinchi marta — rad | VERIFIED | `live.test.ts`, `e2e:live`, `e2e:mobile` |
+| Ota-onalar majlisi: ADMIN yoki sinf rahbari — sinf, sana, vaqt, mavzu, kun tartibi; taklif faqat sinfning bog‘langan ota-onalariga (sinf, vaqt, mavzu, «Majlisga qo‘shilish»); «Qatnashaman»/«Bandman» (sayt, ilova, Telegram) | VERIFIED (Telegram — lokal o‘rinbosar) | `live.test.ts`, `meetings-bot.test.ts`, `e2e:live`, `e2e:mobile` |
+| Majlis boshlanganda avtomatik ochilish; faqat shu sinf ota-onalari kiradi; o‘zgartirish va bekor qilish xabari | VERIFIED | `live.test.ts`, `e2e:live`, `e2e:mobile` (bekor qilish tasdiq bilan) |
+| Majlisni yozib olish faqat oldindan aytilganda; kirishda rozilik (rozi — gapiradi, rozi emas — tinglaydi) | VERIFIED | `live.test.ts`, `e2e:live` |
+| Qatnashmagan ota-onaga yozuv havolasi, ko‘rmaguncha kuniga bir eslatma, ko‘rgach to‘xtaydi; yozuv faqat shu majlis ota-onalariga, Premium shart emas | VERIFIED | `live.test.ts` |
+| Jonli joylashuv: ota-ona so‘rovi → o‘quvchida «Ota-onam joylashuvimni ko‘rishiga ruxsat berish» (profil, har sahifa/ekran tepasida, Telegram) → rozilik, bekor qilish | VERIFIED (Telegram — lokal o‘rinbosar) | `location.test.ts`, `bots.test.ts`, `e2e:live`, `e2e:mobile` |
+| Ulashish sessiyasi 15 daqiqa – 12 soat, doimiy ko‘rinadigan chiziq, harakatda yangilanish, GPS/internet/ruxsat holati, eski nuqta jonli emas, faqat oxirgi nuqta, sessiyadan tashqari nuqta rad | VERIFIED (brauzer geolokatsiyasi) · BLOCKED (haqiqiy telefon GPS) | `location.test.ts`, `e2e:live`, `e2e:mobile` |
+| Ilova yopiq bo‘lsa ham joylashuv (o‘quvchi alohida yoqadi, «Har doim» ruxsati, doimiy bildirishnoma/belgi, sessiya oxirida o‘zi to‘xtaydi; fonda hisob tokeni emas — sessiyaning faqat joylashuv yuboradigan tokeni) | IMPLEMENTED (server tomoni VERIFIED) · BLOCKED (haqiqiy telefon, native yig‘ma) | `live.test.ts` (fon tokeni), `tsc`, `expo config --type introspect`; web eksportda yo‘q (brauzer) |
+| Mobil ilova: jonli xona (WebView + bir martalik chipta), majlislar, yozuv pleyeri, Premium sinov, joylashuv, kamera/mikrofon ruxsatlari | VERIFIED (Expo web eksport) · BLOCKED (haqiqiy telefon, native yig‘ma) | `tsc`, `expo export`, `e2e:mobile` |
+| Android APK/AAB’ni GitHub Actions’da yig‘ish (`.github/workflows/ilova-build.yml`, imzo kaliti secret’lardan, teg → Release; iOS — EAS orqali) | IMPLEMENTED · **GitHub’da hali ishga tushirilmagan** | `actionlint` + `shellcheck` toza; 6 ta stsenariy (kalitli/kalitsiz, apk/aab/ikkalasi, teg versiyasi) qobiq qadamlarida soxta Gradle bilan; `expo prebuild` (versionCode 42, versionName 1.2.0, imzo bloki) va `expo export --platform android` (Hermes to‘plami) — o‘tdi; Gradle bu muhitda yo‘q (Google Maven / Maven Central — 403) |
+
+## Platforma
+
+| Funksiya | Holat | Dalil |
+|---|---|---|
+| `npm run dev` (ichki PostgreSQL, migratsiyalar, sayt, API, bot) | VERIFIED | `npm run dev` E2E (23 tekshiruv) |
+| `npm run dev`: band portlar (4000, 5173) — bo‘shini o‘zi tanlaydi | VERIFIED | psevdo-terminal E2E (band portlar bilan) |
+| `./sayt-bot.sh` (sayt + botlar bitta oynada), `./hammasi.sh` (+ ilova): Node.js tekshiruvi, kutubxonalarni o‘zi o‘rnatish, Ctrl+C | VERIFIED (bu muhitda) · BLOCKED (Windows’da ikki marta bosish) | psevdo-terminal E2E: `28-maktab-sayt-va-bot` ZIP’i noldan (bo‘sh joyli papkada) va to‘liq loyihada |
+| ZIP’lar: hammasi, sayt-va-bot, sayt, bot, ilova; yonma-yon ochilganda bot va ilova saytni topadi (Extract All qo‘shaloq papkasi bilan ham) | VERIFIED | `npm run package:apps`, sir skaneri, `find-site` yangi va eski nomlar bilan |
+| `npm run hammasi`: sayt + botlar + mobil ilova (Expo) bitta buyruqda, QR kod, ilovaga Wi-Fi’dagi API manzili, Ctrl+C | VERIFIED (bu muhitda) · BLOCKED (haqiqiy telefon) | psevdo-terminal E2E: QR dekodlandi, Expo manifest `hostUri`, Android bundle’da API manzili, API Wi-Fi manzilida javob berdi, Ctrl+C dan keyin portlar bo‘sh |
+| Server ishlamaganda sayt: «Server bilan aloqa yo‘q», qayta urinish, o‘zi tiklanadi | VERIFIED | `e2e:resilience` (kompyuter va 320 px) |
+| API to‘xtashi (SIGTERM, ochiq jonli oqim bilan) — toza, exit 0 | VERIFIED | `e2e:resilience`, `realtime.test.ts` |
+| Health: `/health` va `/api/health` — baza, AI (haqiqiy natijadan), Telegram (bot jarayoni hisobotidan), sozlamalar (faqat nomlar), qiymatlarsiz; baza ishlamasa 503 | TESTED (yangi maydonlar) · VERIFIED (`ok`, `db` — launcher’lar va `npm run dev` E2E) | `health.test.ts` |
+| Monitoring — kirish, fon vazifalari, «Ziyo» navbati, AI, bot | VERIFIED | `realtime.test.ts`, smoke (monitoring sahifasi) |
+| Fon vazifasi ustma-ust ishlamaydi; xato matnlari sirlardan tozalanadi (serverning o‘z kalitlari, Groq ham) | TESTED | `realtime.test.ts` |
+| `robots.txt`, `sitemap.xml` (`PUBLIC_ORIGIN` dan mutlaq manzillar, faqat ochiq sahifalar) | TESTED | `health.test.ts` |
+| Open Graph teglari (sarlavha, tavsif, til); `og:image`/`og:url` — yo‘q | IMPLEMENTED | `web/index.html` |
+| Hosting qo‘llanmalaridagi nomlar: `TELEGRAM_USER_BOT_TOKEN`, `APP_BASE_URL`, `WEBHOOK_SECRET` | TESTED | `ai.test.ts` (settings names) |
+| `.env.example` — har bir sozlama hujjatlangan, sir yo‘q | TESTED | `env-docs.test.ts` |
+| `npm run env:yangila` (qiymatlarni almashtirmasdan olib kirish, nusxa, rad etish) | TESTED | `env-merge.test.ts` (haqiqiy buyruq, vaqtinchalik papkalarda) |
+| `npm run tekshir`: `.env` fayllari orasidagi zid qiymatlar, noma’lum nomlar | TESTED | `env-merge.test.ts`; TEST-ONLY fayllar bilan qo‘lda ishga tushirildi |
+| Migratsiyalar mavjud bazada xavfsiz | VERIFIED | `npm run dev` E2E (0016 qo‘llandi) |
+| Telefon, planshet, kompyuter; kunduzgi/tungi rejim | VERIFIED | brauzer E2E’larda 320–1920 px |
+| Mobil ilova (Expo): asosiy bo‘limlar + testlar, onlayn darslar, kutubxona, karta to‘lovi, farzand testlari, sozlamalar, platforma egasi | VERIFIED (Expo web eksport, telefon o‘lchamidagi Chromium) · BLOCKED (haqiqiy telefon, native yig‘ma) | `tsc`, `expo export` (android, web), `e2e:mobile` |
+| Mobil ilovada javob yuklash, sertifikatlar, mavzular | NOT IMPLEMENTED | 5-bosqich, 5.6 |
+| Docker image’lari | BLOCKED | Docker Hub’ga ulanib bo‘lmaydi; `docker compose config` o‘tadi |
+| Haqiqiy Windows + Git Bash | BLOCKED | bu muhitda Windows yo‘q |
+
+## ULTIMATE prompt modullari (2026-11-12)
+
+| Funksiya | Holat | Dalil |
+|---|---|---|
+| Kutubxona: qidiruv, filtr, PDF, auditoriya (hamma / o‘quvchilar / o‘qituvchilar / sinf) | VERIFIED | `modules.test.ts`, `e2e:modules`, `modules-bot.test.ts` (fayl chatga), `e2e:mobile` (2 daqiqalik havola) |
+| Onlayn darslar — o‘qituvchining haqiqiy havolasi (Zoom/Meet/Teams/Jitsi), holatlar | VERIFIED | `modules.test.ts`, `e2e:modules`, `e2e:mobile`, `modules-bot.test.ts` |
+| Onlayn darslar (2026-11-13): video yuklash (MP4/WebM, oqim bilan diskka, turi mazmunidan, hajm va joy chegarasi), YouTube / video havola, mavzu va bob, materiallar (PDF/Word/PowerPoint/Excel/rasm, makrosli fayl rad) | VERIFIED | `online-lessons.test.ts` (9), `e2e:modules` (saytdan yuklash) |
+| Dars sahifasi va pleer: saytda o‘z pleeri (Range 206/416), ilovada expo-video (qisqa muddatli havola), YouTube ichki oynada; holat va tugma serverda (Asia/Tashkent) | VERIFIED (Chromium, Expo web eksport) · BLOCKED (haqiqiy telefon) | `online-lessons.test.ts`, `e2e:modules` (video o‘ynaydi, 206), `e2e:mobile` (ilova pleeri, bildirishnoma darsni ochadi) |
+| Ruxsatlar: o‘quvchi — o‘z sinfi/guruhi, ota-ona — tasdiqlangan farzandi, o‘qituvchi — o‘z darslari, ma’muriyat — hammasi; video va materiallar ham shu tartibda | VERIFIED | `online-lessons.test.ts` |
+| Video kutubxona: qidiruv, fan/sinf/o‘qituvchi/sana/holat filtri, saralash, sahifalash | VERIFIED | `online-lessons.test.ts`, `e2e:modules` |
+| Telegram «ONLAYN DARS»: sinf o‘quvchilari va (ixtiyoriy) ota-onalar; 50 MB gacha MP4 — video, aks holda havola; takrorlanmaydi, qayta urinish | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `e2e:bots` (yangi qadam), `modules-bot.test.ts`, `online-lessons.test.ts` |
+| Zaxira: video darslar standart kunlik arxivga kirmaydi (`BACKUP_VIDEOS`) | VERIFIED | `backup.test.ts` |
+| Karta orqali to‘lov (§21): chek → ADMIN tasdiqlaydi / sabab bilan rad etadi; ikki marta tasdiqlanmaydi | VERIFIED (sayt, bot, ilova) | `modules.test.ts`, `e2e:modules`, `e2e:mobile`, `modules-bot.test.ts` |
+| Ota-onaning bog‘lanish arizasi (§17) — faqat ADMIN tasdig‘i bilan, ism bo‘yicha avtomatik emas | VERIFIED | `modules.test.ts`, `e2e:modules`, `e2e:mobile` |
+| Jurnal: «Erta ketdi» + izoh, chorak/yarim yillik/yillik baho (bittadan), o‘zgartirish sababi | VERIFIED | `modules.test.ts`, `e2e:modules`, `e2e:mobile` |
+| Bildirishnoma sozlamalari (Telegramga qaysilari) | VERIFIED | `modules.test.ts`, `e2e:mobile` |
+| SUPER_ADMIN (platforma egasi): panel, maktab arizalari, xavfsizlik, monitoring; maktab ma’lumotlariga kirmaydi | VERIFIED | `modules.test.ts`, `e2e:modules`, `e2e:mobile` |
+| Platforma Telegram boti: faqat sozlangan chat va bog‘langan faol egasi; ikkinchi «Ha»; sabab bilan rad etish | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `platform-bot.test.ts` |
+| Rol botlarida: testlar, onlayn darslar, kutubxona, Premium holati; ADMIN botida karta to‘lovlari | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `modules-bot.test.ts` |
+| Maktab arizasi (ochiq sahifa) → egasi tasdiqlaydi (maktab yaratiladi, hali faol emas) | VERIFIED | `modules.test.ts`, `multi-school.test.ts`, `e2e:modules`, `platform-bot.test.ts` |
+| Ochiq sahifalar: About, Features, Pricing (narxlar bazadan), FAQ, Contact, Privacy, Terms (matn — beta) | VERIFIED | `e2e:modules` |
+| Tarifni tahrirlash: narx, nom, muddat, imkoniyatlar (§20.1) | VERIFIED | `modules.test.ts`, `e2e:modules` |
+| Til tanlash: uz-Latn tayyor; uz-Cyrl/ru/en — «Tez orada qo‘shiladi» | PARTIAL | `e2e:modules`, `e2e:mobile`; tarjimalar yo‘q |
+| Ko‘p maktab (tenant): `schools`, 50 jadvalda `school_id`, Row Level Security (`m28_app`), so‘rov/bot/fon ishi konteksti | VERIFIED | `multi-school.test.ts` (5: API va baza darajasida izolyatsiya), `multi-school-bot.test.ts`, migratsiya sinovi 0025→0027 16/16 (oldingi relizning ma’lumoti, zaxira + tiklash), bitta maktab rejimi 5/5, butun regressiya |
+| SUPER_ADMIN: maktablar — arizadan yaratish, faollashtirish (birinchi ADMIN, vaqtinchalik parol bir marta), to‘xtatish (sessiyalar o‘chadi), qayta yoqish, rad etish | VERIFIED | `multi-school.test.ts`, `e2e:modules` («Maktablar» sahifasi, yangi maktab ADMIN’i faqat o‘zini ko‘radi) |
+| Har maktabga alohida ochiq sayt / domen | NOT IMPLEMENTED | ochiq sayt — 28-MAKTAB’niki (`docs/MULTI_SCHOOL.md`, «Cheklovlar») |
+| Guruh arxivi (§11) | NOT IMPLEMENTED | — |
+| Chat (ota-ona ↔ o‘qituvchi), push-bildirishnomalar, ovozli AI | NOT IMPLEMENTED | — |
+| Face ID davomat | NOT IMPLEMENTED (ataylab) | faqat hujjatda; biometrik kuzatuv standart o‘chiq |

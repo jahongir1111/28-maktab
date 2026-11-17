@@ -1,0 +1,2 @@
+ALTER TABLE "location_shares" ADD COLUMN "push_token_hash" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "location_shares_push_uq" ON "location_shares" USING btree ("push_token_hash") WHERE "location_shares"."push_token_hash" is not null;

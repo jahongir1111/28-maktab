@@ -1,0 +1,186 @@
+# 28-MAKTAB on one server: PostgreSQL + website/API + Telegram bots + Caddy (automatic HTTPS).
+# The website (site) and the bots (bot) are SEPARATE containers built from separate Dockerfiles;
+# they share the database and the uploads volume.
+#   cp deploy/production.env.example .env   # fill in DOMAIN, POSTGRES_PASSWORD, bot tokens…
+#   docker compose up -d --build
+# See README → «Serverga joylash (Docker)».
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: maktab28
+      POSTGRES_USER: maktab28
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U maktab28 -d maktab28']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Website + API (also used by the mobile app). Gets no bot tokens.
+  site:
+    build: .
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://maktab28:${POSTGRES_PASSWORD}@db:5432/maktab28
+      PUBLIC_ORIGIN: https://${DOMAIN:?Set DOMAIN in .env}
+      TZ_SCHOOL: ${TZ_SCHOOL:-Asia/Tashkent}
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-14}
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-600}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-anthropic}
+      AI_FALLBACK: ${AI_FALLBACK:-openai,gemini,groq}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-${AI_MODEL:-claude-haiku-5-5}}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6-luna}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-gemini-3.5-flash-lite}
+      AI_ENABLED: ${AI_ENABLED:-auto}
+      AI_EXTRACT_MODEL: ${AI_EXTRACT_MODEL:-claude-sonnet-5-5}
+      OPENAI_EXTRACT_MODEL: ${OPENAI_EXTRACT_MODEL:-}
+      GEMINI_EXTRACT_MODEL: ${GEMINI_EXTRACT_MODEL:-}
+      TEMP_PASSWORD_DAYS: ${TEMP_PASSWORD_DAYS:-7}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-1500}
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-40}
+      DIRECTOR_LOGIN: ${DIRECTOR_LOGIN:-}
+      DIRECTOR_PASSWORD: ${DIRECTOR_PASSWORD:-}
+      DIRECTOR_NAME: ${DIRECTOR_NAME:-}
+      ESKIZ_EMAIL: ${ESKIZ_EMAIL:-}
+      ESKIZ_PASSWORD: ${ESKIZ_PASSWORD:-}
+      ESKIZ_FROM: ${ESKIZ_FROM:-}
+      SMS_CODE_TEXT: ${SMS_CODE_TEXT:-}
+      # Daily backup of the database and the files at BACKUP_HOUR, each one restore-tested.
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_FILES: ${BACKUP_FILES:-true}
+      # Live lessons and parents' meetings (docs/LIVE.md): the LiveKit service below (profile "live").
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      LIVEKIT_API_URL: ${LIVEKIT_API_URL:-http://livekit:7880}
+      RECORDING_MAX_MB: ${RECORDING_MAX_MB:-1800}
+    volumes:
+      - uploads:/app/data/uploads
+      - backups:/app/data/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - '4000'
+
+  # Telegram bots (admin, teacher, student, parent): a separate process and container.
+  bot:
+    build:
+      context: .
+      dockerfile: bot/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://maktab28:${POSTGRES_PASSWORD}@db:5432/maktab28
+      PUBLIC_ORIGIN: https://${DOMAIN}
+      TZ_SCHOOL: ${TZ_SCHOOL:-Asia/Tashkent}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      BOT_ADMIN_TOKEN: ${BOT_ADMIN_TOKEN:-}
+      BOT_TEACHER_TOKEN: ${BOT_TEACHER_TOKEN:-}
+      BOT_STUDENT_TOKEN: ${BOT_STUDENT_TOKEN:-}
+      BOT_PARENT_TOKEN: ${BOT_PARENT_TOKEN:-}
+      TELEGRAM_MODE: ${TELEGRAM_MODE:-webhook}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      TELEGRAM_WEBHOOK_BASE_URL: https://${DOMAIN}
+      # Reading tables from PDF/photo imports sent to the admin bot (optional): Claude first, then the
+      # fallbacks in the admin panel's order — the same as on the website. «Ziyo» in the bot needs no
+      # key: the site container answers the bot's questions.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-anthropic}
+      AI_FALLBACK: ${AI_FALLBACK:-openai,gemini,groq}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6-luna}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      AI_ENABLED: ${AI_ENABLED:-auto}
+      AI_EXTRACT_MODEL: ${AI_EXTRACT_MODEL:-claude-sonnet-5-5}
+      OPENAI_EXTRACT_MODEL: ${OPENAI_EXTRACT_MODEL:-}
+      GEMINI_EXTRACT_MODEL: ${GEMINI_EXTRACT_MODEL:-}
+      # Accounts created by imports in the bot get the same temporary-password lifetime as on the website.
+      TEMP_PASSWORD_DAYS: ${TEMP_PASSWORD_DAYS:-7}
+    volumes:
+      - uploads:/app/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - '4100'
+
+  # Live video (WebRTC SFU, open source) for live lessons and parents' meetings — started only with
+  #   docker compose --profile live up -d
+  # after LIVEKIT_API_KEY / LIVEKIT_API_SECRET / LIVEKIT_URL / LIVE_DOMAIN are set (docs/LIVE.md). Browsers
+  # reach it through Caddy (wss://LIVE_DOMAIN); media goes over UDP 7882 (TCP 7881 and TURN on UDP 3478
+  # when UDP is blocked) — open these ports in the server's firewall.
+  livekit:
+    image: livekit/livekit-server:v1.13
+    profiles: ['live']
+    restart: unless-stopped
+    environment:
+      LIVEKIT_KEYS: '${LIVEKIT_API_KEY:-}: ${LIVEKIT_API_SECRET:-}'
+      # The server's settings (https://docs.livekit.io/home/self-hosting/deployment/): ICE over TCP when a
+      # school network blocks UDP, one UDP port for all media, the public IP found with STUN, a TURN relay
+      # over UDP; the webhook tells the website who joined and left (signed with the API key).
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: true
+        turn:
+          enabled: true
+          udp_port: 3478
+          domain: ${LIVE_DOMAIN:-live.localhost}
+        room:
+          empty_timeout: 60
+        webhook:
+          api_key: ${LIVEKIT_API_KEY:-}
+          urls:
+            - http://site:4000/hooks/livekit
+    ports:
+      - '7881:7881'
+      - '7882:7882/udp'
+      - '3478:3478/udp'
+    expose:
+      - '7880'
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+      # The live-video address (live.your-domain, its own DNS A record); unset = a local name, no certificate requested.
+      LIVE_DOMAIN: ${LIVE_DOMAIN:-live.localhost}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - site
+      - bot
+
+volumes:
+  db-data:
+  # Uploaded PDFs, homework photos and certificates — shared by the site and the bot.
+  uploads:
+  # Daily backups (database + files). Copy them off this server too — see README «Zaxira nusxa».
+  backups:
+  caddy-data:
+  caddy-config:

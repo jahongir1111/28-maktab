@@ -1,0 +1,12 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "paths": {
+      "@m28/tokens": ["../packages/tokens/src/index.ts"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", "../packages/tokens/src/**/*.ts"],
+  "exclude": ["node_modules", "dist-*"]
+}

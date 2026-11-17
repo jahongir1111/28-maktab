@@ -1,0 +1,1987 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  bigserial,
+  boolean,
+  check,
+  date,
+  doublePrecision,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  real,
+  smallint,
+  text,
+  time,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+/**
+ * Account roles. `super_admin` — the platform owner: manages the platform (applications, monitoring), never
+ * a school's data; it is not one of the school roles below (ROLES) and has no role bot.
+ */
+export const roleEnum = pgEnum('user_role', ['admin', 'teacher', 'student', 'parent', 'super_admin']);
+export const attendanceStatusEnum = pgEnum('attendance_status', ['present', 'absent', 'late', 'excused', 'left_early']);
+/** A lesson grade, or a final one for a term (chorak), semester or the year. */
+export const gradeKindEnum = pgEnum('grade_kind', ['lesson', 'term', 'semester', 'year']);
+export const examStatusEnum = pgEnum('exam_status', ['draft', 'published', 'closed']);
+export const examQuestionTypeEnum = pgEnum('exam_question_type', ['single', 'multiple', 'true_false', 'short']);
+export const examAttemptStatusEnum = pgEnum('exam_attempt_status', ['in_progress', 'submitted', 'graded']);
+export const libraryKindEnum = pgEnum('library_kind', ['book', 'textbook', 'guide', 'file']);
+export const schoolApplicationStatusEnum = pgEnum('school_application_status', ['pending', 'under_review', 'approved', 'rejected']);
+/**
+ * Card-transfer orders. Bot orders (@super_adminuz_bot): created → waiting_for_receipt → receipt_submitted →
+ * under_review → approved | rejected; also cancelled, expired. «pending» is the older «receipt sent» state
+ * (orders made on the website before the bot) and is shown as RECEIPT_SUBMITTED.
+ */
+export const paymentRequestStatusEnum = pgEnum('payment_request_status', [
+  'pending',
+  'under_review',
+  'approved',
+  'rejected',
+  'cancelled',
+  'created',
+  'waiting_for_receipt',
+  'receipt_submitted',
+  'expired',
+]);
+export const linkRequestStatusEnum = pgEnum('link_request_status', ['pending', 'approved', 'rejected', 'cancelled']);
+export const onlineLessonStatusEnum = pgEnum('online_lesson_status', ['scheduled', 'live', 'ended', 'cancelled']);
+export const audienceEnum = pgEnum('announcement_audience', ['all', 'students', 'parents', 'teachers', 'class']);
+export const aiRoleEnum = pgEnum('ai_message_role', ['user', 'assistant']);
+export const fileKindEnum = pgEnum('file_kind', ['material', 'submission', 'certificate', 'library', 'receipt', 'lesson_video', 'lesson_material', 'exam_image', 'live_recording']);
+export const submissionStatusEnum = pgEnum('submission_status', ['submitted', 'reviewed', 'returned']);
+export const certificateStatusEnum = pgEnum('certificate_status', ['pending', 'verified', 'rejected']);
+export const importKindEnum = pgEnum('import_kind', ['students', 'teachers', 'parents', 'timetable', 'topics']);
+export const importStatusEnum = pgEnum('import_status', ['processing', 'ready', 'committing', 'failed', 'committed', 'cancelled', 'expired', 'rolled_back']);
+/** `manual` — a card transfer the school's administrator checked against the bank and approved. */
+/**
+ * New payments are only `manual` + `card`: a card transfer approved by an administrator in the
+ * Premium bot. The gateway values stay in the enums only so that older rows keep reading correctly.
+ */
+export const paymentProviderEnum = pgEnum('payment_provider', ['payme', 'click', 'manual']);
+export const paymentMethodEnum = pgEnum('payment_method', ['payme', 'click', 'uzcard', 'humo', 'card']);
+export const paymentStatusEnum = pgEnum('payment_status', ['created', 'pending', 'paid', 'cancelled', 'refunded', 'expired']);
+/** A parent's request to see their child's live location, and the child's answer. */
+export const locationConsentStatusEnum = pgEnum('location_consent_status', ['requested', 'active', 'declined', 'revoked']);
+export const locationSourceEnum = pgEnum('location_source', ['telegram', 'app', 'web']);
+/** What a live video room belongs to: a teacher's online lesson or a parents' meeting. */
+export const liveKindEnum = pgEnum('live_kind', ['lesson', 'meeting']);
+export const parentMeetingStatusEnum = pgEnum('parent_meeting_status', ['scheduled', 'live', 'ended', 'cancelled']);
+/** A parent's answer to a meeting invitation: «Qatnashaman» (going) or «Bandman» (busy). */
+export const meetingRsvpEnum = pgEnum('meeting_rsvp', ['pending', 'going', 'busy']);
+export const liveRecordingStatusEnum = pgEnum('live_recording_status', ['recording', 'processing', 'ready', 'failed', 'deleted']);
+
+/** The school's roles (each has its own bot, cabinet and permissions). */
+export const ROLES = ['admin', 'teacher', 'student', 'parent'] as const;
+export type Role = (typeof ROLES)[number];
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+
+/**
+ * Ko‘p maktabli tizim (docs/MULTI_SCHOOL.md): har maktab — alohida tenant. Mavjud ma’lumot — standart maktab.
+ */
+export const DEFAULT_SCHOOL_ID = '00000000-0000-4000-8000-000000000028';
+export const schoolStatusEnum = pgEnum('school_status', ['pending', 'under_review', 'approved', 'active', 'suspended', 'rejected']);
+export type SchoolStatus = (typeof schoolStatusEnum.enumValues)[number];
+
+export const schools = pgTable(
+  'schools',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    region: text('region'),
+    district: text('district'),
+    address: text('address'),
+    contactName: text('contact_name'),
+    contactPhone: text('contact_phone'),
+    contactEmail: text('contact_email'),
+    status: schoolStatusEnum('status').notNull().default('pending'),
+    /** Why it was suspended or rejected (shown to the school's administration). */
+    statusReason: text('status_reason'),
+    /** The application it was created from (school_applications.id). */
+    applicationId: uuid('application_id'),
+    activatedAt: ts('activated_at'),
+    suspendedAt: ts('suspended_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('schools_status_idx').on(t.status)],
+);
+
+/**
+ * The school a row belongs to: the connection's school (`app.school_id`, set per request, bot update or
+ * background job — db/tenant.ts). The application never sets it; row level security keeps schools apart.
+ */
+const tenantId = () =>
+  uuid('school_id')
+    .notNull()
+    .default(sql`(nullif(current_setting('app.school_id', true), ''))::uuid`)
+    .references(() => schools.id, { onDelete: 'restrict' });
+/**
+ * Same, but empty for platform-level rows: the platform owner (SUPER_ADMIN) and what is only theirs — their
+ * Telegram link and codes, notifications, notification settings — and platform audit events. Under row level
+ * security such rows are visible only in platform mode.
+ */
+const tenantIdOrPlatform = () =>
+  uuid('school_id')
+    .default(sql`(nullif(current_setting('app.school_id', true), ''))::uuid`)
+    .references(() => schools.id, { onDelete: 'restrict' });
+
+/** Every account role, the platform owner included. */
+export type UserRole = (typeof roleEnum.enumValues)[number];
+export const isSchoolRole = (r: UserRole): r is Role => (ROLES as readonly string[]).includes(r);
+export type AttendanceStatus = (typeof attendanceStatusEnum.enumValues)[number];
+export type GradeKind = (typeof gradeKindEnum.enumValues)[number];
+export type ExamStatus = (typeof examStatusEnum.enumValues)[number];
+export type ExamQuestionType = (typeof examQuestionTypeEnum.enumValues)[number];
+export type LibraryKind = (typeof libraryKindEnum.enumValues)[number];
+export type SchoolApplicationStatus = (typeof schoolApplicationStatusEnum.enumValues)[number];
+export type PaymentRequestStatus = (typeof paymentRequestStatusEnum.enumValues)[number];
+export type OnlineLessonStatus = (typeof onlineLessonStatusEnum.enumValues)[number];
+export type Audience = (typeof audienceEnum.enumValues)[number];
+export type FileKind = (typeof fileKindEnum.enumValues)[number];
+export type SubmissionStatus = (typeof submissionStatusEnum.enumValues)[number];
+export type CertificateStatus = (typeof certificateStatusEnum.enumValues)[number];
+export type ImportKind = (typeof importKindEnum.enumValues)[number];
+export type ImportStatus = (typeof importStatusEnum.enumValues)[number];
+export type PaymentProvider = (typeof paymentProviderEnum.enumValues)[number];
+export type PaymentMethod = (typeof paymentMethodEnum.enumValues)[number];
+export type PaymentStatus = (typeof paymentStatusEnum.enumValues)[number];
+
+export const users = pgTable(
+  'users',
+  {
+    schoolId: tenantIdOrPlatform(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    role: roleEnum('role').notNull(),
+    /** Lower-cased login, unique. */
+    login: text('login').notNull(),
+    passwordHash: text('password_hash').notNull(),
+    fullName: text('full_name').notNull(),
+    phone: text('phone'),
+    /**
+     * Verified account: the person proved by an SMS code that this phone is theirs. Cleared when the
+     * phone changes or the director revokes it. Unverified accounts have limited capabilities.
+     */
+    phoneVerifiedAt: ts('phone_verified_at'),
+    /** The phone the code was sent to (12 digits, "998901234567"). */
+    verifiedPhone: text('verified_phone'),
+    /**
+     * Verified account, the other way: the person linked their own Telegram through the account bot
+     * (@user28_cod_bot) — deep link from the signed-in page, code from the bot typed back there
+     * (telegram_identities). Cleared on unlink and when the director revokes the verification.
+     */
+    telegramVerifiedAt: ts('telegram_verified_at'),
+    isActive: boolean('is_active').notNull().default(true),
+    mustChangePassword: boolean('must_change_password').notNull().default(true),
+    lastLoginAt: ts('last_login_at'),
+    /**
+     * Until when the temporary password (from an import, the admin or a reset) works. Set with
+     * mustChangePassword; cleared when the user sets their own password. Null = no limit (older accounts).
+     */
+    tempPasswordExpiresAt: ts('temp_password_expires_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('users_login_uq').on(t.login),
+    index('users_role_idx').on(t.role),
+    index('users_school_idx').on(t.schoolId),
+    // The platform owner belongs to no school; everyone else to exactly one. (Compared as text: a fresh
+    // database adds the enum value in the same migration transaction, where the value itself cannot be used.)
+    check('users_school_role_chk', sql`(${t.role}::text = 'super_admin') = (${t.schoolId} is null)`),
+  ],
+);
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    /** SHA-256 hash of the session token; the raw token only lives in the httpOnly cookie. */
+    id: text('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: ts('expires_at').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    userAgent: text('user_agent'),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId)],
+);
+
+export const classes = pgTable(
+  'classes',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** e.g. "7-A" */
+    name: text('name').notNull(),
+    gradeLevel: smallint('grade_level').notNull(),
+    room: text('room'),
+    homeroomTeacherId: uuid('homeroom_teacher_id').references(() => users.id, { onDelete: 'set null' }),
+    /** School shift ("smena"): lesson times come from the bell schedule of this shift. */
+    shift: smallint('shift').notNull().default(1),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('classes_name_uq').on(t.schoolId, t.name), check('classes_grade_chk', sql`${t.gradeLevel} between 1 and 11`), check('classes_shift_chk', sql`${t.shift} in (1, 2)`)],
+);
+
+/** Bell schedule: when lesson N starts and ends in each shift. */
+export const lessonTimes = pgTable(
+  'lesson_times',
+  {
+    schoolId: tenantId(),
+    shift: smallint('shift').notNull(),
+    lessonNumber: smallint('lesson_number').notNull(),
+    startsAt: time('starts_at').notNull(),
+    endsAt: time('ends_at').notNull(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.schoolId, t.shift, t.lessonNumber] }),
+    check('lesson_times_shift_chk', sql`${t.shift} in (1, 2)`),
+    check('lesson_times_lesson_chk', sql`${t.lessonNumber} between 1 and 10`),
+    check('lesson_times_order_chk', sql`${t.startsAt} < ${t.endsAt}`),
+  ],
+);
+
+export const subjects = pgTable(
+  'subjects',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('subjects_name_uq').on(t.schoolId, t.name)],
+);
+
+export const studentProfiles = pgTable(
+  'student_profiles',
+  {
+    schoolId: tenantId(),
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    classId: uuid('class_id').references(() => classes.id, { onDelete: 'set null' }),
+  },
+  (t) => [index('student_profiles_class_idx').on(t.classId)],
+);
+
+/**
+ * A part of a class taught separately — foreign language, informatics…: «1-guruh», «2-guruh».
+ * A student is in at most one group of their class (class_group_members). Lessons, homework,
+ * grades and attendance of a group's assignment concern only its members.
+ */
+export const classGroups = pgTable(
+  'class_groups',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    classId: uuid('class_id')
+      .notNull()
+      .references(() => classes.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /**
+     * The division the group belongs to («Asosiy», «Texnologiya»…): a class can be divided in more
+     * than one way (language groups, boys/girls). A student is in at most one group per division,
+     * and lessons of groups of different divisions never share a time slot.
+     */
+    division: text('division').notNull().default('Asosiy'),
+    position: smallint('position').notNull().default(1),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('class_groups_name_uq').on(t.classId, sql`lower(${t.name})`),
+    index('class_groups_class_idx').on(t.classId),
+    // Target of the members' (group, class, division) foreign key.
+    unique('class_groups_scope_uq').on(t.id, t.classId, t.division),
+  ],
+);
+
+export const classGroupMembers = pgTable(
+  'class_group_members',
+  {
+    schoolId: tenantId(),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => classGroups.id, { onDelete: 'cascade' }),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The group's class and division (copied from the group, kept equal by the foreign key below). */
+    classId: uuid('class_id')
+      .notNull()
+      .references(() => classes.id, { onDelete: 'cascade' }),
+    division: text('division').notNull().default('Asosiy'),
+    addedBy: uuid('added_by').references(() => users.id, { onDelete: 'set null' }),
+    addedAt: ts('added_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.studentId] }),
+    // One group per student per division of the class.
+    uniqueIndex('class_group_members_one_uq').on(t.classId, t.division, t.studentId),
+    index('class_group_members_student_idx').on(t.studentId),
+    foreignKey({ name: 'class_group_members_scope_fk', columns: [t.groupId, t.classId, t.division], foreignColumns: [classGroups.id, classGroups.classId, classGroups.division] })
+      .onUpdate('cascade')
+      .onDelete('cascade'),
+  ],
+);
+
+/**
+ * A teacher teaches a subject to a class — or to one group of it (groupId). Grades, homework and
+ * attendance hang off this. A group cannot be deleted while assignments use it.
+ */
+export const teachingAssignments = pgTable(
+  'teaching_assignments',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    teacherId: uuid('teacher_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    classId: uuid('class_id')
+      .notNull()
+      .references(() => classes.id, { onDelete: 'cascade' }),
+    subjectId: uuid('subject_id')
+      .notNull()
+      .references(() => subjects.id, { onDelete: 'cascade' }),
+    groupId: uuid('group_id').references(() => classGroups.id, { onDelete: 'no action' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('ta_uq').on(t.teacherId, t.classId, t.subjectId).where(sql`${t.groupId} is null`),
+    uniqueIndex('ta_group_uq').on(t.teacherId, t.classId, t.subjectId, t.groupId).where(sql`${t.groupId} is not null`),
+    index('ta_class_idx').on(t.classId),
+  ],
+);
+
+export const parentLinks = pgTable(
+  'parent_links',
+  {
+    schoolId: tenantId(),
+    parentId: uuid('parent_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /**
+     * How the link was verified: a one-time code redeemed by the parent, asserted by the school (admin
+     * import), or a parent's request the administrator checked and approved (parent_link_requests).
+     */
+    via: text('via').notNull().default('code'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.parentId, t.studentId] }), index('parent_links_student_idx').on(t.studentId), check('parent_links_via_chk', sql`${t.via} in ('code', 'import', 'request')`)],
+);
+
+/** One-time codes the school hands to a parent (on paper / in person) to verify a parent-child link. */
+export const parentLinkCodes = pgTable(
+  'parent_link_codes',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+    usedBy: uuid('used_by').references(() => users.id, { onDelete: 'set null' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('parent_link_codes_hash_uq').on(t.codeHash)],
+);
+
+export const scheduleEntries = pgTable(
+  'schedule_entries',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => teachingAssignments.id, { onDelete: 'cascade' }),
+    classId: uuid('class_id')
+      .notNull()
+      .references(() => classes.id, { onDelete: 'cascade' }),
+    /** 1 = Monday … 6 = Saturday */
+    weekday: smallint('weekday').notNull(),
+    lessonNumber: smallint('lesson_number').notNull(),
+    room: text('room'),
+    /** The assignment's group (copied from it): two groups of a class may have lessons at the same time. */
+    groupId: uuid('group_id').references(() => classGroups.id, { onDelete: 'no action' }),
+  },
+  (t) => [
+    uniqueIndex('schedule_slot_uq').on(t.classId, t.weekday, t.lessonNumber).where(sql`${t.groupId} is null`),
+    uniqueIndex('schedule_group_slot_uq').on(t.classId, t.weekday, t.lessonNumber, t.groupId).where(sql`${t.groupId} is not null`),
+    check('schedule_weekday_chk', sql`${t.weekday} between 1 and 6`),
+    check('schedule_lesson_chk', sql`${t.lessonNumber} between 1 and 10`),
+  ],
+);
+
+export const homework = pgTable(
+  'homework',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => teachingAssignments.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    dueDate: date('due_date').notNull(),
+    /** Curriculum topic this homework practises (its PDF materials are shown with it). */
+    topicId: uuid('topic_id').references(() => topics.id, { onDelete: 'set null' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('homework_assignment_due_idx').on(t.assignmentId, t.dueDate), index('homework_topic_idx').on(t.topicId)],
+);
+
+export const grades = pgTable(
+  'grades',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => teachingAssignments.id, { onDelete: 'cascade' }),
+    /** Uzbek 5-point scale. */
+    value: smallint('value').notNull(),
+    comment: text('comment'),
+    gradedOn: date('graded_on').notNull(),
+    /** A lesson grade (any number per day) or one final grade per term / semester / year. */
+    kind: gradeKindEnum('kind').notNull().default('lesson'),
+    /** Term 1–4, semester 1–2; 0 for lesson and year grades. */
+    term: smallint('term').notNull().default(0),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('grades_student_idx').on(t.studentId, t.gradedOn),
+    index('grades_assignment_idx').on(t.assignmentId),
+    check('grades_value_chk', sql`${t.value} between 1 and 5`),
+    check(
+      'grades_term_chk',
+      sql`(${t.kind} = 'lesson' and ${t.term} = 0) or (${t.kind} = 'term' and ${t.term} between 1 and 4) or (${t.kind} = 'semester' and ${t.term} between 1 and 2) or (${t.kind} = 'year' and ${t.term} = 0)`,
+    ),
+    uniqueIndex('grades_final_uq').on(t.studentId, t.assignmentId, t.kind, t.term).where(sql`${t.kind} <> 'lesson'`),
+  ],
+);
+
+export const attendance = pgTable(
+  'attendance',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => teachingAssignments.id, { onDelete: 'cascade' }),
+    date: date('date').notNull(),
+    status: attendanceStatusEnum('status').notNull(),
+    /** The teacher's short note (e.g. why late or left early); never shown to other students. */
+    note: text('note'),
+    recordedBy: uuid('recorded_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('attendance_uq').on(t.studentId, t.assignmentId, t.date), index('attendance_student_idx').on(t.studentId, t.date)],
+);
+
+export const announcements = pgTable(
+  'announcements',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    audience: audienceEnum('audience').notNull(),
+    classId: uuid('class_id').references(() => classes.id, { onDelete: 'cascade' }),
+    /** Also published on the public website (admins only). */
+    isPublic: boolean('is_public').notNull().default(false),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('announcements_created_idx').on(t.createdAt), index('announcements_public_idx').on(t.isPublic, t.createdAt)],
+);
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    schoolId: tenantIdOrPlatform(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    /** Prevents duplicate notifications for the same event and recipient. */
+    dedupeKey: text('dedupe_key'),
+    /** The page it is about, inside the app ("/app/lessons/<id>"): the website opens it, the bot's button links to it. */
+    link: text('link'),
+    readAt: ts('read_at'),
+    telegramSentAt: ts('telegram_sent_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('notifications_user_idx').on(t.userId, t.createdAt), uniqueIndex('notifications_dedupe_uq').on(t.dedupeKey)],
+);
+
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    schoolId: tenantIdOrPlatform(),
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    entity: text('entity').notNull(),
+    entityId: text('entity_id'),
+    meta: jsonb('meta').$type<Record<string, unknown>>(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('audit_created_idx').on(t.createdAt), index('audit_actor_idx').on(t.actorId, t.createdAt)],
+);
+
+export const telegramAccounts = pgTable(
+  'telegram_accounts',
+  {
+    schoolId: tenantIdOrPlatform(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    bot: roleEnum('bot').notNull(),
+    telegramUserId: bigint('telegram_user_id', { mode: 'number' }).notNull(),
+    chatId: bigint('chat_id', { mode: 'number' }).notNull(),
+    linkedAt: ts('linked_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('tg_bot_tguser_uq').on(t.bot, t.telegramUserId), uniqueIndex('tg_user_bot_uq').on(t.userId, t.bot)],
+);
+
+export const telegramLinkCodes = pgTable(
+  'telegram_link_codes',
+  {
+    schoolId: tenantIdOrPlatform(),
+    codeHash: text('code_hash').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    bot: roleEnum('bot').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+  },
+  (t) => [index('tg_codes_user_idx').on(t.userId)],
+);
+
+export const telegramProcessedUpdates = pgTable(
+  'telegram_processed_updates',
+  {
+    bot: roleEnum('bot').notNull(),
+    updateId: bigint('update_id', { mode: 'number' }).notNull(),
+    processedAt: ts('processed_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.bot, t.updateId] })],
+);
+
+/** Public school profile shown on the website (single row, edited by admins). */
+export const schoolSettings = pgTable(
+  'school_settings',
+  {
+    schoolId: tenantId(),
+    id: smallint('id').notNull().default(1),
+    name: text('name').notNull().default('28-MAKTAB'),
+    /** Official full name, e.g. "… tumani 28-umumiy o‘rta ta’lim maktabi". */
+    officialName: text('official_name'),
+    address: text('address'),
+    phone: text('phone'),
+    email: text('email'),
+    website: text('website'),
+    telegramChannel: text('telegram_channel'),
+    workingHours: text('working_hours'),
+    about: text('about'),
+    /** Card transfers checked by the administrator (payment_requests): off until the school fills these in. */
+    manualPaymentsEnabled: boolean('manual_payments_enabled').notNull().default(false),
+    paymentCardNumber: text('payment_card_number'),
+    paymentCardHolder: text('payment_card_holder'),
+    paymentCardBank: text('payment_card_bank'),
+    paymentInstructions: text('payment_instructions'),
+    /** A test's length when its file does not say (minutes), set by the school's administrator. */
+    examDefaultMinutes: smallint('exam_default_minutes').notNull().default(30),
+    /** How long recordings of live lessons and of parents' meetings are kept (days). */
+    lessonRecordingDays: smallint('lesson_recording_days').notNull().default(90),
+    meetingRecordingDays: smallint('meeting_recording_days').notNull().default(60),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.schoolId] }),
+    check('school_settings_exam_minutes_chk', sql`${t.examDefaultMinutes} between 5 and 300`),
+    check('school_settings_recording_days_chk', sql`${t.lessonRecordingDays} between 1 and 365 and ${t.meetingRecordingDays} between 1 and 365`),
+  ],
+);
+
+/** AI assistant conversations — private to their owner. */
+export const aiConversations = pgTable(
+  'ai_conversations',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('ai_conversations_user_idx').on(t.userId, t.updatedAt)],
+);
+
+export const aiMessages = pgTable(
+  'ai_messages',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => aiConversations.id, { onDelete: 'cascade' }),
+    role: aiRoleEnum('role').notNull(),
+    content: text('content').notNull(),
+    /** complete | error | interrupted */
+    status: text('status').notNull().default('complete'),
+    /** The user opted in to sharing their own school records for this message. */
+    usedContext: boolean('used_context').notNull().default(false),
+    inputTokens: integer('input_tokens'),
+    outputTokens: integer('output_tokens'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('ai_messages_conversation_idx').on(t.conversationId, t.createdAt), check('ai_messages_status_chk', sql`${t.status} in ('complete', 'error', 'interrupted')`)],
+);
+
+/** Daily assistant usage per user — survives conversation deletion so quotas cannot be reset. */
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    schoolId: tenantId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Day in the school time zone. */
+    day: date('day').notNull(),
+    replies: integer('replies').notNull().default(0),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Curriculum topics, stored files, homework submissions, certificates, imports
+// ---------------------------------------------------------------------------------------------
+
+/** Curriculum topic of a subject for one grade level (shared by all classes of that grade). */
+export const topics = pgTable(
+  'topics',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    subjectId: uuid('subject_id')
+      .notNull()
+      .references(() => subjects.id, { onDelete: 'cascade' }),
+    gradeLevel: smallint('grade_level').notNull(),
+    /** Order in the yearly plan (1, 2, 3 …). */
+    position: smallint('position').notNull(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    /** School quarter ("chorak") 1–4, if known. */
+    quarter: smallint('quarter'),
+    /** Planned teaching hours, if known. */
+    hours: smallint('hours'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('topics_position_uq').on(t.subjectId, t.gradeLevel, t.position),
+    check('topics_grade_chk', sql`${t.gradeLevel} between 1 and 11`),
+    check('topics_position_chk', sql`${t.position} between 1 and 999`),
+    check('topics_quarter_chk', sql`${t.quarter} is null or ${t.quarter} between 1 and 4`),
+    check('topics_hours_chk', sql`${t.hours} is null or ${t.hours} between 1 and 200`),
+  ],
+);
+
+/**
+ * Uploaded files (PDF materials, homework submissions, certificates). Bytes live in the upload
+ * directory under `storage_key`; who may read a file is decided by the record that references it.
+ */
+export const files = pgTable(
+  'files',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: fileKindEnum('kind').notNull(),
+    ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Display name only — never used as a path. */
+    originalName: text('original_name').notNull(),
+    mime: text('mime').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    sha256: text('sha256').notNull(),
+    storageKey: text('storage_key').notNull(),
+    pageCount: smallint('page_count'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('files_storage_key_uq').on(t.storageKey),
+    index('files_owner_idx').on(t.ownerId),
+    // Types are detected from the bytes (lib/filetype.ts); videos only as online-lesson recordings.
+    check(
+      'files_mime_chk',
+      sql`${t.mime} in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')`,
+    ),
+  ],
+);
+
+/** PDF materials of a topic. */
+export const topicMaterials = pgTable(
+  'topic_materials',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    topicId: uuid('topic_id')
+      .notNull()
+      .references(() => topics.id, { onDelete: 'cascade' }),
+    fileId: uuid('file_id')
+      .notNull()
+      .references(() => files.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('topic_materials_topic_idx').on(t.topicId, t.createdAt), uniqueIndex('topic_materials_file_uq').on(t.fileId)],
+);
+
+/** A student's answer to a homework: text and/or files, reviewed by the teacher. */
+export const homeworkSubmissions = pgTable(
+  'homework_submissions',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    homeworkId: uuid('homework_id')
+      .notNull()
+      .references(() => homework.id, { onDelete: 'cascade' }),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text('text').notNull().default(''),
+    status: submissionStatusEnum('status').notNull().default('submitted'),
+    /** Submitted after the due date (school time zone). */
+    isLate: boolean('is_late').notNull().default(false),
+    /** Incremented on every resubmission. */
+    version: smallint('version').notNull().default(1),
+    submittedAt: ts('submitted_at').notNull().defaultNow(),
+    feedback: text('feedback'),
+    /** Grade given for this submission (also listed with the student's grades). */
+    gradeId: uuid('grade_id').references(() => grades.id, { onDelete: 'set null' }),
+    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedAt: ts('reviewed_at'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('submissions_hw_student_uq').on(t.homeworkId, t.studentId), index('submissions_student_idx').on(t.studentId, t.submittedAt)],
+);
+
+export const submissionFiles = pgTable(
+  'submission_files',
+  {
+    schoolId: tenantId(),
+    submissionId: uuid('submission_id')
+      .notNull()
+      .references(() => homeworkSubmissions.id, { onDelete: 'cascade' }),
+    fileId: uuid('file_id')
+      .notNull()
+      .references(() => files.id, { onDelete: 'cascade' }),
+    position: smallint('position').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.submissionId, t.fileId] }), uniqueIndex('submission_files_file_uq').on(t.fileId)],
+);
+
+/** Certificates and diplomas of students and teachers (image or PDF), verified by the administration. */
+export const certificates = pgTable(
+  'certificates',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    issuer: text('issuer'),
+    issuedOn: date('issued_on'),
+    fileId: uuid('file_id')
+      .notNull()
+      .references(() => files.id, { onDelete: 'cascade' }),
+    status: certificateStatusEnum('status').notNull().default('pending'),
+    reviewNote: text('review_note'),
+    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedAt: ts('reviewed_at'),
+    uploadedBy: uuid('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    /** Number shown on the certificate's verification page (№1001…); existing rows are numbered too. */
+    number: integer('number').generatedAlwaysAsIdentity({ startWith: 1001 }),
+    /**
+     * Public verification code (random, unguessable) — only after the owner, a linked parent or the
+     * administration chose to share a verified certificate; null = not shared (services/certificates.ts).
+     */
+    verifyCode: text('verify_code'),
+    sharedAt: ts('shared_at'),
+  },
+  (t) => [
+    index('certificates_owner_idx').on(t.ownerId, t.createdAt),
+    index('certificates_status_idx').on(t.status, t.createdAt),
+    uniqueIndex('certificates_file_uq').on(t.fileId),
+    uniqueIndex('certificates_number_uq').on(t.number),
+    uniqueIndex('certificates_verify_code_uq').on(t.verifyCode).where(sql`${t.verifyCode} is not null`),
+  ],
+);
+
+/**
+ * One problem of an import row. Besides the row and the message it carries what the row was about
+ * (sheet, class, group, subject — as written in the file) and, when there is one, a suggested fix.
+ */
+export type ImportIssue = {
+  row: number;
+  column?: string;
+  message: string;
+  level: 'error' | 'warning';
+  sheet?: string;
+  className?: string;
+  group?: string;
+  subject?: string;
+  suggestion?: string;
+};
+
+/**
+ * Bulk import of school data. The uploaded file itself is NOT kept: only the normalized rows
+ * (until the job is committed, cancelled or expires) plus counts and issues for the history.
+ */
+export const importJobs = pgTable(
+  'import_jobs',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: importKindEnum('kind').notNull(),
+    status: importStatusEnum('status').notNull(),
+    /** xlsx | csv | pdf | image */
+    source: text('source').notNull(),
+    fileName: text('file_name').notNull(),
+    fileSha256: text('file_sha256').notNull(),
+    fileSize: integer('file_size').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    rows: jsonb('rows').$type<Record<string, string>[]>(),
+    report: jsonb('report').$type<Record<string, unknown>>(),
+    result: jsonb('result').$type<Record<string, unknown>>(),
+    error: text('error'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    committedAt: ts('committed_at'),
+    /**
+     * Where the one-time login slips of this job were last produced ("web" or "telegram") and until
+     * when they can be downloaded there: the passwords live only in that process's memory.
+     */
+    slipsVia: text('slips_via'),
+    slipsExpireAt: ts('slips_expire_at'),
+    /**
+     * What the commit changed and the values it replaced (the import's undo journal; never sent to
+     * clients). Null for imports committed before rollback existed — those cannot be rolled back.
+     */
+    undo: jsonb('undo').$type<Record<string, unknown>>(),
+    rolledBackAt: ts('rolled_back_at'),
+    rolledBackBy: uuid('rolled_back_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [index('import_jobs_created_idx').on(t.createdAt), index('import_jobs_sha_idx').on(t.fileSha256), check('import_jobs_source_chk', sql`${t.source} in ('xlsx', 'csv', 'pdf', 'image')`)],
+);
+
+/** Telegram file_id of a stored file per bot (file ids are bot-specific), so a file is uploaded once. */
+export const telegramFileCache = pgTable(
+  'telegram_file_cache',
+  {
+    bot: roleEnum('bot').notNull(),
+    fileId: uuid('file_id')
+      .notNull()
+      .references(() => files.id, { onDelete: 'cascade' }),
+    telegramFileId: text('telegram_file_id').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.bot, t.fileId] })],
+);
+
+/**
+ * State of each role bot, written by the bot process (bot/) and read by the API server for the
+ * admin panel and the "link Telegram" buttons. `updatedAt` is a heartbeat: a stale row means the
+ * bot process is not running. Tokens are never stored here.
+ */
+export const botStatus = pgTable('bot_status', {
+  bot: roleEnum('bot').primaryKey(),
+  configured: boolean('configured').notNull().default(false),
+  state: text('state').notNull().default('stopped'),
+  mode: text('mode').notNull().default('off'),
+  username: text('username'),
+  error: text('error'),
+  startedAt: ts('started_at'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------------------------
+// AI providers: settings chosen in the admin panel, live status, usage log, bot questions queue
+// ---------------------------------------------------------------------------------------------
+
+export type AiProviderSetting = { name: 'anthropic' | 'openai' | 'gemini' | 'groq'; enabled: boolean; model: string | null };
+
+/**
+ * One row (id = 1): the providers in priority order — the first enabled one with a key answers,
+ * the next ones are fallbacks — and optional model overrides. API keys are never stored here:
+ * they stay in the server's environment (.env).
+ */
+export const aiSettings = pgTable(
+  'ai_settings',
+  {
+    id: smallint('id').primaryKey().default(1),
+    providers: jsonb('providers').$type<AiProviderSetting[]>().notNull(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('ai_settings_single_row', sql`${t.id} = 1`)],
+);
+
+/**
+ * One row (id = 1): which account the director settings of the server (DIRECTOR_LOGIN,
+ * DIRECTOR_PASSWORD in server/.env) were last applied to, and a salted hash of that password — so a
+ * password the director later changes in the website is kept until DIRECTOR_PASSWORD itself changes.
+ * Never the password itself.
+ */
+export const directorSettings = pgTable(
+  'director_settings',
+  {
+    id: smallint('id').primaryKey().default(1),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    appliedPasswordHash: text('applied_password_hash').notNull(),
+    appliedAt: ts('applied_at').notNull().defaultNow(),
+  },
+  (t) => [check('director_settings_single_row', sql`${t.id} = 1`)],
+);
+
+/** Last known state of each provider: real answers and connection checks (never fabricated). */
+export const aiProviderStatus = pgTable('ai_provider_status', {
+  provider: text('provider').primaryKey(),
+  model: text('model'),
+  lastOkAt: ts('last_ok_at'),
+  lastErrorAt: ts('last_error_at'),
+  lastErrorKind: text('last_error_kind'),
+  lastErrorDetail: text('last_error_detail'),
+  lastCheckAt: ts('last_check_at'),
+  lastCheckOk: boolean('last_check_ok'),
+  lastCheckLatencyMs: integer('last_check_latency_ms'),
+  lastCheckDetail: text('last_check_detail'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/**
+ * Every request to a provider: who (may be empty), from where, which provider/model, outcome,
+ * tokens and time. No question or answer text. Kept 180 days.
+ */
+export const aiRequests = pgTable(
+  'ai_requests',
+  {
+    schoolId: tenantId(),
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** web | mobile | bot | check | import */
+    channel: text('channel').notNull(),
+    provider: text('provider').notNull(),
+    model: text('model'),
+    ok: boolean('ok').notNull(),
+    errorKind: text('error_kind'),
+    errorDetail: text('error_detail'),
+    inputTokens: integer('input_tokens'),
+    outputTokens: integer('output_tokens'),
+    latencyMs: integer('latency_ms'),
+    /** Answered by a fallback provider because an earlier one failed. */
+    fallback: boolean('fallback').notNull().default(false),
+  },
+  (t) => [index('ai_requests_created_idx').on(t.createdAt), index('ai_requests_provider_idx').on(t.provider, t.createdAt)],
+);
+
+/**
+ * «Ziyo» questions from the Telegram bot. The bot process has no AI keys: it queues the question
+ * here (NOTIFY m28_ai_jobs), the website server answers it with the same providers, settings and
+ * daily limit as the website and the app, stores the conversation, and signals back (m28_ai_done).
+ */
+export const aiJobs = pgTable(
+  'ai_jobs',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    conversationId: uuid('conversation_id').references(() => aiConversations.id, { onDelete: 'set null' }),
+    question: text('question').notNull(),
+    /** Answer with this student's records (the student themself, or a parent's linked child); null = none. */
+    contextStudentId: uuid('context_student_id').references(() => users.id, { onDelete: 'set null' }),
+    /** pending | working | done | error | expired */
+    status: text('status').notNull().default('pending'),
+    answer: text('answer'),
+    errorCode: text('error_code'),
+    errorMessage: text('error_message'),
+    provider: text('provider'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    startedAt: ts('started_at'),
+    finishedAt: ts('finished_at'),
+  },
+  (t) => [index('ai_jobs_status_idx').on(t.status, t.createdAt), check('ai_jobs_status_chk', sql`${t.status} in ('pending', 'working', 'done', 'error', 'expired')`)],
+);
+
+/**
+ * SMS codes for account verification. Only a salted hash of the code is kept; a code lives a few
+ * minutes and allows a few attempts. Rows also serve the sending limits (per user, phone and address).
+ */
+export const phoneVerifications = pgTable(
+  'phone_verifications',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 12 digits, "998901234567". */
+    phone: text('phone').notNull(),
+    codeHash: text('code_hash').notNull(),
+    salt: text('salt').notNull(),
+    attempts: smallint('attempts').notNull().default(0),
+    expiresAt: ts('expires_at').notNull(),
+    consumedAt: ts('consumed_at'),
+    /** The SMS provider's message id (for delivery questions). */
+    providerMessageId: text('provider_message_id'),
+    ip: text('ip'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('phone_verifications_user_idx').on(t.userId, t.createdAt), index('phone_verifications_phone_idx').on(t.phone, t.createdAt), index('phone_verifications_ip_idx').on(t.ip, t.createdAt)],
+);
+
+/**
+ * Real state of the external services (SMS) from actual requests and checks — the director's
+ * monitoring page shows it. Never "connected" just because a key is set.
+ */
+export const serviceStatus = pgTable('service_status', {
+  /** "sms" (rows named "payme"/"click" may remain from before the gateways were removed). */
+  service: text('service').primaryKey(),
+  lastOkAt: ts('last_ok_at'),
+  lastErrorAt: ts('last_error_at'),
+  lastErrorKind: text('last_error_kind'),
+  /** The provider's words for the last failure (secrets masked). */
+  lastErrorDetail: text('last_error_detail'),
+  /** Free-form facts from the last successful check, e.g. the SMS balance. */
+  info: jsonb('info').$type<Record<string, unknown>>(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+// ---------------- Premium subscription ----------------
+
+/** Tariffs. Prices in tiyin (1 so‘m = 100 tiyin); seeded by the migration, editable by the director. */
+export const subscriptionPlans = pgTable('subscription_plans', {
+  /** "1m", "2m", "1y", "3y". */
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  months: smallint('months').notNull(),
+  priceTiyin: bigint('price_tiyin', { mode: 'number' }).notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  sort: smallint('sort').notNull().default(0),
+  /** What the tariff gives, as the administration words it (pricing page, Premium screen). */
+  features: jsonb('features').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/**
+ * A payment. Premium is paid only by card transfer in the Premium bot: the row is created as "paid"
+ * when an administrator approves the receipt (payment-requests.ts, together with its
+ * payment_requests row) — there is no other way. Kept when the user is deleted (financial records).
+ * The payme_* / click_* columns only hold payments made before the gateways were removed.
+ */
+export const payments = pgTable(
+  'payments',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Short payment number for people ("№1001"). */
+    number: integer('number').generatedAlwaysAsIdentity({ startWith: 1001 }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    planId: text('plan_id')
+      .notNull()
+      .references(() => subscriptionPlans.id),
+    /** Snapshot of the plan at order time. */
+    months: smallint('months').notNull(),
+    amountTiyin: bigint('amount_tiyin', { mode: 'number' }).notNull(),
+    provider: paymentProviderEnum('provider').notNull(),
+    method: paymentMethodEnum('method').notNull(),
+    status: paymentStatusEnum('status').notNull().default('created'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    paidAt: ts('paid_at'),
+    cancelledAt: ts('cancelled_at'),
+    cancelReason: text('cancel_reason'),
+    subscriptionId: uuid('subscription_id'),
+    // Legacy (before the gateways were removed): Payme's transaction and our record of it.
+    paymeTransactionId: text('payme_transaction_id'),
+    paymeTime: bigint('payme_time', { mode: 'number' }),
+    paymeCreateTime: bigint('payme_create_time', { mode: 'number' }),
+    paymePerformTime: bigint('payme_perform_time', { mode: 'number' }),
+    paymeCancelTime: bigint('payme_cancel_time', { mode: 'number' }),
+    paymeState: smallint('payme_state'),
+    paymeReason: smallint('payme_reason'),
+    // Legacy: Click (SHOP API).
+    clickTransId: bigint('click_trans_id', { mode: 'number' }),
+    clickPaydocId: bigint('click_paydoc_id', { mode: 'number' }),
+    clickPreparedAt: ts('click_prepared_at'),
+    clickCompletedAt: ts('click_completed_at'),
+  },
+  (t) => [
+    uniqueIndex('payments_number_uq').on(t.number),
+    index('payments_user_idx').on(t.userId, t.createdAt),
+    index('payments_status_idx').on(t.status, t.createdAt),
+    uniqueIndex('payments_payme_tx_uq').on(t.paymeTransactionId),
+    index('payments_payme_time_idx').on(t.paymeTime),
+    uniqueIndex('payments_click_tx_uq').on(t.clickTransId),
+  ],
+);
+
+/**
+ * Premium periods. Active while starts_at ≤ now < ends_at and not cancelled. A paid period has its
+ * payment (and its tariff); a period the platform owner (SUPER_ADMIN) gave for free has neither —
+ * `source` = 'admin_grant', who gave it and why are kept, and it is never counted as income.
+ */
+export const subscriptions = pgTable(
+  'subscriptions',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The tariff bought — or, for a free period, the tariff of the same length (null: a custom length). */
+    planId: text('plan_id').references(() => subscriptionPlans.id),
+    /** The payment (null only for a free period given by the platform owner). */
+    paymentId: uuid('payment_id').references(() => payments.id),
+    /** 'payment' — paid (approved card transfer or an older gateway); 'admin_grant' — free (ADMIN_GRANTED); 'trial' — the one free 3-day trial. */
+    source: text('source').notNull().default('payment'),
+    grantedBy: uuid('granted_by').references(() => users.id, { onDelete: 'set null' }),
+    grantReason: text('grant_reason'),
+    startsAt: ts('starts_at').notNull(),
+    endsAt: ts('ends_at').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    cancelledAt: ts('cancelled_at'),
+    cancelReason: text('cancel_reason'),
+    cancelledBy: uuid('cancelled_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    uniqueIndex('subscriptions_payment_uq').on(t.paymentId),
+    index('subscriptions_user_idx').on(t.userId, t.endsAt),
+    // The free 3-day trial: once per person, ever.
+    uniqueIndex('subscriptions_trial_uq').on(t.userId).where(sql`${t.source} = 'trial'`),
+  ],
+);
+
+/**
+ * Premium history: one row per change of a person's Premium — paid (an approved receipt), given free,
+ * extended, its end changed, cancelled — with who did it, how the person was found (internal user id
+ * or Telegram id), the state before and after, and the reason. Never edited or deleted; payments stay
+ * in `payments`. `op_key` makes one confirmation take effect once (a double tap, a redelivered update).
+ */
+export const premiumEvents = pgTable(
+  'premium_events',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** PAID · ADMIN_GRANTED · EXTENDED · CHANGED · CANCELLED */
+    action: text('action').notNull(),
+    paid: boolean('paid').notNull().default(false),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    /** How the platform owner found the person: 'user_id' or 'telegram_id' (null: not by a search). */
+    foundBy: text('found_by'),
+    /** The identifier as it was entered (an internal user id or a Telegram id — never a username). */
+    lookup: text('lookup'),
+    subscriptionId: uuid('subscription_id').references(() => subscriptions.id, { onDelete: 'set null' }),
+    paymentRequestId: uuid('payment_request_id').references(() => paymentRequests.id, { onDelete: 'set null' }),
+    paymentId: uuid('payment_id').references(() => payments.id, { onDelete: 'set null' }),
+    months: smallint('months'),
+    days: smallint('days'),
+    /** Premium's end before and after (null: there was / is no Premium). */
+    prevUntil: ts('prev_until'),
+    newUntil: ts('new_until'),
+    reason: text('reason'),
+    opKey: text('op_key'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('premium_events_user_idx').on(t.userId, t.createdAt), index('premium_events_created_idx').on(t.createdAt), uniqueIndex('premium_events_op_uq').on(t.opKey)],
+);
+
+// ---------------- Live location (parent profile only, with the child's consent) ----------------
+
+/**
+ * Consent per parent–child pair: the parent asks, the child accepts or declines, either revokes.
+ * At most one open (requested/active) consent per pair.
+ */
+export const locationConsents = pgTable(
+  'location_consents',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    parentId: uuid('parent_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: locationConsentStatusEnum('status').notNull().default('requested'),
+    /** Version of the consent text the child accepted. */
+    consentVersion: text('consent_version').notNull(),
+    requestedAt: ts('requested_at').notNull().defaultNow(),
+    answeredAt: ts('answered_at'),
+    revokedAt: ts('revoked_at'),
+    revokedBy: uuid('revoked_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [uniqueIndex('location_consents_open_uq').on(t.parentId, t.studentId).where(sql`${t.status} in ('requested', 'active')`), index('location_consents_student_idx').on(t.studentId, t.status)],
+);
+
+/** Only the LATEST position of a child (no history); deleted when nobody may see it. */
+export const locationPositions = pgTable('location_positions', {
+  schoolId: tenantId(),
+  studentId: uuid('student_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  lat: doublePrecision('lat').notNull(),
+  lng: doublePrecision('lng').notNull(),
+  accuracyM: real('accuracy_m'),
+  source: locationSourceEnum('source').notNull(),
+  recordedAt: ts('recorded_at').notNull(),
+  /** Telegram live location: until when the person chose to share. */
+  liveUntil: ts('live_until'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/**
+ * The child's sharing session from the app or the website: started by the child for a chosen time
+ * (at most 12 hours) and stopped by them at any time. Positions from the app or the website are
+ * accepted only inside it; Telegram live location carries its own period.
+ */
+export const locationShares = pgTable(
+  'location_shares',
+  {
+    schoolId: tenantId(),
+    studentId: uuid('student_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    source: locationSourceEnum('source').notNull(),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    until: ts('until').notNull(),
+    /**
+     * Closed-app sending from the phone (the child turned it on for this session): sha256 of a token that
+     * can only send positions, only for this session, only until `until`. Cleared when a new session starts.
+     */
+    pushTokenHash: text('push_token_hash'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('location_shares_push_uq').on(t.pushTokenHash).where(sql`${t.pushTokenHash} is not null`)],
+);
+
+// ---------------- Monitoring ----------------
+
+/**
+ * Errors seen by the server, the bot, the website and the app — grouped (same place, same message)
+ * with a counter. Messages are cleaned of secrets before they are stored; no request bodies.
+ */
+export const errorEvents = pgTable(
+  'error_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    source: text('source').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    message: text('message').notNull(),
+    detail: text('detail'),
+    path: text('path'),
+    count: integer('count').notNull().default(1),
+    firstAt: ts('first_at').notNull().defaultNow(),
+    lastAt: ts('last_at').notNull().defaultNow(),
+    resolvedAt: ts('resolved_at'),
+  },
+  (t) => [
+    uniqueIndex('error_events_fingerprint_uq').on(t.fingerprint),
+    index('error_events_last_idx').on(t.lastAt),
+    check('error_events_source_chk', sql`${t.source} in ('server', 'bot', 'web', 'mobile')`),
+  ],
+);
+
+/**
+ * Backups and restore tests (see services/backup.ts). A backup counts as usable only after a
+ * restore test of that very file succeeded: the file was restored into a throwaway database and
+ * every table had the same number of rows as when it was taken.
+ */
+export const backupRuns = pgTable(
+  'backup_runs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** 'backup' | 'restore_test' */
+    kind: text('kind').notNull(),
+    /** 'running' | 'ok' | 'failed' */
+    status: text('status').notNull(),
+    /** 'scheduled' | 'manual' | 'cli' */
+    trigger: text('trigger').notNull(),
+    /** File name inside BACKUP_DIR (never a full path in API answers). */
+    file: text('file'),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }),
+    sha256: text('sha256'),
+    details: jsonb('details').$type<Record<string, unknown>>(),
+    error: text('error'),
+    startedBy: uuid('started_by').references(() => users.id, { onDelete: 'set null' }),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    finishedAt: ts('finished_at'),
+  },
+  (t) => [
+    index('backup_runs_kind_idx').on(t.kind, t.startedAt),
+    check('backup_runs_kind_chk', sql`${t.kind} in ('backup', 'restore_test')`),
+    check('backup_runs_status_chk', sql`${t.status} in ('running', 'ok', 'failed')`),
+  ],
+);
+
+// ---------------- Exams and tests (the server grades; answers are kept per attempt) ----------------
+
+/** A test for one teaching assignment (class + subject + teacher). Students see it once published. */
+export const exams = pgTable(
+  'exams',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => teachingAssignments.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description'),
+    /** Topic or chapter shown on the student's card («Mavzu: 1-bob»). */
+    topic: text('topic'),
+    /** The teacher's file the questions were read from («Fayldan test»), for the record. */
+    sourceName: text('source_name'),
+    status: examStatusEnum('status').notNull().default('draft'),
+    /** Minutes for one attempt (null = no limit). */
+    timeLimitMin: smallint('time_limit_min'),
+    maxAttempts: smallint('max_attempts').notNull().default(1),
+    opensAt: ts('opens_at'),
+    closesAt: ts('closes_at'),
+    /** After submitting, the student sees which answers were right. */
+    showAnswers: boolean('show_answers').notNull().default(true),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    publishedAt: ts('published_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('exams_assignment_idx').on(t.assignmentId, t.createdAt),
+    // The job that closes tests whose time is over.
+    index('exams_closing_idx').on(t.status, t.closesAt),
+    check('exams_time_chk', sql`${t.timeLimitMin} is null or ${t.timeLimitMin} between 1 and 300`),
+    check('exams_attempts_chk', sql`${t.maxAttempts} between 1 and 10`),
+    check('exams_window_chk', sql`${t.opensAt} is null or ${t.closesAt} is null or ${t.opensAt} < ${t.closesAt}`),
+  ],
+);
+
+/**
+ * One question. `options` — the choices (single / multiple; true_false has none, its answer is 0 = to‘g‘ri,
+ * 1 = noto‘g‘ri). `correct` — indexes of the right choices, or accepted texts for a short answer (empty:
+ * the teacher grades it by hand). Never sent to a student before the attempt is submitted.
+ */
+export const examQuestions = pgTable(
+  'exam_questions',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    examId: uuid('exam_id')
+      .notNull()
+      .references(() => exams.id, { onDelete: 'cascade' }),
+    position: smallint('position').notNull(),
+    type: examQuestionTypeEnum('type').notNull(),
+    text: text('text').notNull(),
+    options: jsonb('options').$type<string[]>().notNull().default([]),
+    correct: jsonb('correct').$type<(number | string)[]>().notNull().default([]),
+    points: smallint('points').notNull().default(1),
+    /** A picture of the question (read from the teacher's Word file). */
+    imageFileId: uuid('image_file_id').references(() => files.id, { onDelete: 'set null' }),
+  },
+  (t) => [uniqueIndex('exam_questions_pos_uq').on(t.examId, t.position), index('exam_questions_image_idx').on(t.imageFileId), check('exam_questions_points_chk', sql`${t.points} between 1 and 100`)],
+);
+
+/** A student's attempt: answers, the server's score, and the teacher's points for hand-graded answers. */
+export const examAttempts = pgTable(
+  'exam_attempts',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    examId: uuid('exam_id')
+      .notNull()
+      .references(() => exams.id, { onDelete: 'cascade' }),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    attemptNo: smallint('attempt_no').notNull(),
+    status: examAttemptStatusEnum('status').notNull().default('in_progress'),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    /** Answers are accepted until then (time limit or the exam closing). */
+    deadlineAt: ts('deadline_at'),
+    submittedAt: ts('submitted_at'),
+    /** { questionId: number[] (choices) | string (short answer) } */
+    answers: jsonb('answers').$type<Record<string, number[] | string>>().notNull().default({}),
+    /** Points per question given by the server (choices, matching short answers) and by the teacher. */
+    points: jsonb('points').$type<Record<string, number>>().notNull().default({}),
+    score: real('score'),
+    maxScore: real('max_score').notNull().default(0),
+    /** Short answers still waiting for the teacher. */
+    pendingManual: smallint('pending_manual').notNull().default(0),
+    gradedBy: uuid('graded_by').references(() => users.id, { onDelete: 'set null' }),
+    gradedAt: ts('graded_at'),
+  },
+  (t) => [uniqueIndex('exam_attempts_no_uq').on(t.examId, t.studentId, t.attemptNo), index('exam_attempts_student_idx').on(t.studentId, t.startedAt)],
+);
+
+// ---------------- Library (books, textbooks, guides, files) ----------------
+
+/**
+ * Who sees an item: everyone, students (and their parents), teachers only, or one class (its students,
+ * their parents). Administrators and teachers see all. The file is served only after this check.
+ */
+export const libraryItems = pgTable(
+  'library_items',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    title: text('title').notNull(),
+    author: text('author'),
+    description: text('description'),
+    kind: libraryKindEnum('kind').notNull(),
+    subjectId: uuid('subject_id').references(() => subjects.id, { onDelete: 'set null' }),
+    gradeLevel: smallint('grade_level'),
+    audience: text('audience').notNull().default('all'),
+    classId: uuid('class_id').references(() => classes.id, { onDelete: 'cascade' }),
+    fileId: uuid('file_id').references(() => files.id, { onDelete: 'set null' }),
+    /** An outside address (https only) instead of, or besides, a file. */
+    url: text('url'),
+    downloads: integer('downloads').notNull().default(0),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('library_subject_idx').on(t.subjectId),
+    index('library_created_idx').on(t.createdAt),
+    check('library_audience_chk', sql`${t.audience} in ('all', 'students', 'teachers', 'class')`),
+    check('library_class_chk', sql`(${t.audience} = 'class') = (${t.classId} is not null)`),
+    check('library_grade_chk', sql`${t.gradeLevel} is null or ${t.gradeLevel} between 1 and 11`),
+    check('library_source_chk', sql`${t.fileId} is not null or ${t.url} is not null`),
+  ],
+);
+
+// ---------------- Platform: school applications and the platform owner ----------------
+
+/** A school asking to join the platform. Never activated automatically: the platform owner reviews it. */
+export const schoolApplications = pgTable(
+  'school_applications',
+  {
+    /** The school created from this application (when approved). */
+    schoolId: uuid('school_id').references(() => schools.id, { onDelete: 'set null' }),
+    id: uuid('id').primaryKey().defaultRandom(),
+    number: integer('number').generatedAlwaysAsIdentity({ startWith: 101 }),
+    schoolName: text('school_name').notNull(),
+    region: text('region').notNull(),
+    district: text('district'),
+    address: text('address'),
+    contactName: text('contact_name').notNull(),
+    contactPhone: text('contact_phone').notNull(),
+    contactEmail: text('contact_email'),
+    studentsCount: integer('students_count'),
+    message: text('message'),
+    status: schoolApplicationStatusEnum('status').notNull().default('pending'),
+    reviewNote: text('review_note'),
+    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedAt: ts('reviewed_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('school_applications_number_uq').on(t.number), index('school_applications_status_idx').on(t.status, t.createdAt)],
+);
+
+/** The platform owner account applied from SUPER_ADMIN_* settings (like director_settings). One row. */
+export const platformOwner = pgTable(
+  'platform_owner',
+  {
+    id: smallint('id').primaryKey().default(1),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    appliedPasswordHash: text('applied_password_hash').notNull(),
+    appliedAt: ts('applied_at').notNull().defaultNow(),
+  },
+  (t) => [check('platform_owner_single_row', sql`${t.id} = 1`)],
+);
+
+// ---------------- Card transfers checked by the administrator ----------------
+
+/**
+ * A Premium payment by card transfer: the payer uploads the receipt, an administrator checks the money
+ * against the bank and approves (→ a `manual` payment and a subscription, in one transaction) or
+ * rejects. A receipt alone is not a payment. At most one open request per user.
+ */
+export const paymentRequests = pgTable(
+  'payment_requests',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    number: integer('number').generatedAlwaysAsIdentity({ startWith: 5001 }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    planId: text('plan_id')
+      .notNull()
+      .references(() => subscriptionPlans.id),
+    months: smallint('months').notNull(),
+    amountTiyin: bigint('amount_tiyin', { mode: 'number' }).notNull(),
+    status: paymentRequestStatusEnum('status').notNull().default('pending'),
+    receiptFileId: uuid('receipt_file_id').references(() => files.id, { onDelete: 'set null' }),
+    /** What the payer says about the transfer (card last digits, time, name). */
+    payerNote: text('payer_note'),
+    reviewNote: text('review_note'),
+    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedAt: ts('reviewed_at'),
+    paymentId: uuid('payment_id').references(() => payments.id, { onDelete: 'set null' }),
+    /** «bot» — ordered in @super_adminuz_bot; «web» — the older website form. */
+    source: text('source').notNull().default('web'),
+    /** The payer's Telegram account (bot orders): results are sent there. */
+    telegramUserId: bigint('telegram_user_id', { mode: 'number' }),
+    receiptSubmittedAt: ts('receipt_submitted_at'),
+    /** An order without a receipt ends then (EXPIRED). */
+    expiresAt: ts('expires_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('payment_requests_number_uq').on(t.number),
+    index('payment_requests_status_idx').on(t.status, t.createdAt),
+    // One open order per person is kept by the code under a per-person lock (payment-requests.ts): a
+    // partial unique index would have to name the new statuses in the migration that adds them.
+    index('payment_requests_user_idx').on(t.userId, t.status),
+  ],
+);
+
+/** One-time links from the website / app to the Premium bot: who opened it is checked against the linked Telegram. */
+export const premiumBotLinks = pgTable(
+  'premium_bot_links',
+  {
+    schoolId: tenantId(),
+    tokenHash: text('token_hash').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    planId: text('plan_id').references(() => subscriptionPlans.id),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('premium_bot_links_user_idx').on(t.userId, t.createdAt)],
+);
+
+// ---------------- A parent asking to be linked to a child ----------------
+
+/**
+ * The parent names the child (first and last name; the parent's own surname is optional); the system
+ * suggests matching pupils, and an administrator picks the right one and approves. Never linked by
+ * name alone.
+ */
+export const parentLinkRequests = pgTable(
+  'parent_link_requests',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    parentId: uuid('parent_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    childFirstName: text('child_first_name').notNull(),
+    childLastName: text('child_last_name').notNull(),
+    classHint: text('class_hint'),
+    parentName: text('parent_name').notNull(),
+    relation: text('relation'),
+    message: text('message'),
+    status: linkRequestStatusEnum('status').notNull().default('pending'),
+    studentId: uuid('student_id').references(() => users.id, { onDelete: 'set null' }),
+    reviewNote: text('review_note'),
+    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedAt: ts('reviewed_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('parent_link_requests_status_idx').on(t.status, t.createdAt), index('parent_link_requests_parent_idx').on(t.parentId)],
+);
+
+// ---------------- Online lessons ----------------
+
+/**
+ * An online lesson of a teaching assignment (its class, or only its group). What is watched: a video
+ * uploaded to the platform (served by the API to those who may see the lesson, with ranges), a YouTube
+ * video (embedded in the platform's player) or a direct https video link — and/or a live meeting link
+ * (Zoom, Google Meet, Teams, Jitsi…). A lesson without any of them shows no video: none is made up.
+ * The «Darsga kirish» state is computed by the API from the time (school time zone), never stored.
+ */
+export const onlineLessons = pgTable(
+  'online_lessons',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => teachingAssignments.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    /** «Mavzu» and «Bob» as the teacher writes them («1-mavzu», «1-bob»). */
+    topic: text('topic'),
+    chapter: text('chapter'),
+    startsAt: ts('starts_at').notNull(),
+    durationMin: smallint('duration_min').notNull().default(45),
+    /** A live meeting (https) — optional since lessons can be recorded videos. */
+    meetingUrl: text('meeting_url'),
+    /**
+     * 'platform': the lesson is streamed live on the platform's own video system (services/live.ts);
+     * 'none': a recorded video and/or an outside meeting link.
+     */
+    liveMode: text('live_mode').notNull().default('none'),
+    /** When the teacher actually went on air / ended the stream (platform live lessons). */
+    liveStartedAt: ts('live_started_at'),
+    liveEndedAt: ts('live_ended_at'),
+    /** A YouTube video or a direct https video file link. */
+    videoUrl: text('video_url'),
+    /** The video uploaded to the platform (files.kind = lesson_video). */
+    videoFileId: uuid('video_file_id').references(() => files.id, { onDelete: 'set null' }),
+    status: onlineLessonStatusEnum('status').notNull().default('scheduled'),
+    notes: text('notes'),
+    /** Parents of the class (group) are told too (each can still mute «Onlayn darslar» on Telegram). */
+    notifyParents: boolean('notify_parents').notNull().default(true),
+    /** When the class was told; null while the teacher's video is still uploading. */
+    notifiedAt: ts('notified_at'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('online_lessons_assignment_idx').on(t.assignmentId, t.startsAt),
+    index('online_lessons_starts_idx').on(t.startsAt),
+    check('online_lessons_duration_chk', sql`${t.durationMin} between 10 and 240`),
+    check('online_lessons_live_mode_chk', sql`${t.liveMode} in ('none', 'platform')`),
+  ],
+);
+
+/** Files of an online lesson: PDF, pictures, Word, PowerPoint, Excel. */
+export const onlineLessonMaterials = pgTable(
+  'online_lesson_materials',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    lessonId: uuid('lesson_id')
+      .notNull()
+      .references(() => onlineLessons.id, { onDelete: 'cascade' }),
+    fileId: uuid('file_id')
+      .notNull()
+      .references(() => files.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('online_lesson_materials_lesson_idx').on(t.lessonId, t.createdAt), uniqueIndex('online_lesson_materials_file_uq').on(t.fileId)],
+);
+
+/**
+ * More audiences of one online lesson: other teaching assignments of the same teacher (another class,
+ * groups) — «10-A sinf yoki bir nechta guruh». The lesson's own assignment is always its first audience.
+ */
+export const onlineLessonAudiences = pgTable(
+  'online_lesson_audiences',
+  {
+    schoolId: tenantId(),
+    lessonId: uuid('lesson_id')
+      .notNull()
+      .references(() => onlineLessons.id, { onDelete: 'cascade' }),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => teachingAssignments.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.lessonId, t.assignmentId] }), index('online_lesson_audiences_assignment_idx').on(t.assignmentId)],
+);
+
+// ---------------- Parents' meetings (live) ----------------
+
+/**
+ * A parents' meeting of one class: the administrator or the class's homeroom teacher sets the day, the
+ * start and the topic; the class's linked parents are invited (website, app, Telegram) and answer
+ * «Qatnashaman» / «Bandman». It is held live on the platform; recorded only when that was announced
+ * with the invitation (`recordingPlanned`) and each speaking parent agreed when joining.
+ */
+export const parentMeetings = pgTable(
+  'parent_meetings',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    classId: uuid('class_id')
+      .notNull()
+      .references(() => classes.id, { onDelete: 'cascade' }),
+    hostId: uuid('host_id').references(() => users.id, { onDelete: 'set null' }),
+    topic: text('topic').notNull(),
+    agenda: text('agenda'),
+    startsAt: ts('starts_at').notNull(),
+    durationMin: smallint('duration_min').notNull().default(45),
+    status: parentMeetingStatusEnum('status').notNull().default('scheduled'),
+    /** Announced with the invitation: the meeting will be recorded (with each speaker’s consent). */
+    recordingPlanned: boolean('recording_planned').notNull().default(false),
+    liveStartedAt: ts('live_started_at'),
+    liveEndedAt: ts('live_ended_at'),
+    cancelReason: text('cancel_reason'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('parent_meetings_class_idx').on(t.classId, t.startsAt),
+    index('parent_meetings_starts_idx').on(t.startsAt),
+    check('parent_meetings_duration_chk', sql`${t.durationMin} between 15 and 240`),
+  ],
+);
+
+/** One invited parent: the answer, the consent to the recording, and the reminders to watch it. */
+export const parentMeetingInvites = pgTable(
+  'parent_meeting_invites',
+  {
+    schoolId: tenantId(),
+    meetingId: uuid('meeting_id')
+      .notNull()
+      .references(() => parentMeetings.id, { onDelete: 'cascade' }),
+    parentId: uuid('parent_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    rsvp: meetingRsvpEnum('rsvp').notNull().default('pending'),
+    rsvpAt: ts('rsvp_at'),
+    /** Agreed, when joining, that the announced recording includes them. */
+    recordingConsentAt: ts('recording_consent_at'),
+    /** The recording link was sent (not attended) / the last daily reminder / first real viewing. */
+    recordingSentAt: ts('recording_sent_at'),
+    lastReminderAt: ts('last_reminder_at'),
+    remindersSent: smallint('reminders_sent').notNull().default(0),
+    recordingViewedAt: ts('recording_viewed_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.meetingId, t.parentId] }), index('parent_meeting_invites_parent_idx').on(t.parentId)],
+);
+
+/** Who was in a live room and for how long (heartbeats from the open room), per lesson or meeting. */
+export const liveAttendance = pgTable(
+  'live_attendance',
+  {
+    schoolId: tenantId(),
+    kind: liveKindEnum('kind').notNull(),
+    refId: uuid('ref_id').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    firstJoinedAt: ts('first_joined_at').notNull().defaultNow(),
+    lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
+    seconds: integer('seconds').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.refId, t.userId] })],
+);
+
+/**
+ * A recording of a live lesson or meeting: recorded in the host's browser, uploaded in pieces while on
+ * air, then made playable on the server (MP4; a standard-quality copy for viewers without Premium).
+ * Kept until `retainUntil` (the school's setting), then deleted.
+ */
+export const liveRecordings = pgTable(
+  'live_recordings',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: liveKindEnum('kind').notNull(),
+    refId: uuid('ref_id').notNull(),
+    status: liveRecordingStatusEnum('status').notNull().default('recording'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    /** As recorded by the browser (video/webm or video/mp4). */
+    mime: text('mime').notNull(),
+    /** Pieces received so far (each acknowledged once) and their bytes. */
+    chunks: integer('chunks').notNull().default(0),
+    bytes: bigint('bytes', { mode: 'number' }).notNull().default(0),
+    /** The playable recording (high quality) and its standard-quality copy. */
+    fileId: uuid('file_id').references(() => files.id, { onDelete: 'set null' }),
+    sdFileId: uuid('sd_file_id').references(() => files.id, { onDelete: 'set null' }),
+    durationSec: integer('duration_sec'),
+    width: smallint('width'),
+    height: smallint('height'),
+    /** The notice shown to everyone in the room while recording (meetings). */
+    notice: text('notice'),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    endedAt: ts('ended_at'),
+    retainUntil: ts('retain_until'),
+    error: text('error'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('live_recordings_ref_idx').on(t.kind, t.refId),
+    index('live_recordings_status_idx').on(t.status),
+    index('live_recordings_retain_idx').on(t.retainUntil),
+    // One recording at a time per lesson or meeting (two hosts pressing «Yozib olish» at once).
+    uniqueIndex('live_recordings_open_uq').on(t.kind, t.refId).where(sql`${t.status} = 'recording'`),
+  ],
+);
+
+/** Who watched a recording, when, how long and how far (the history the host sees; stops reminders). */
+export const recordingViews = pgTable(
+  'recording_views',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    recordingId: uuid('recording_id')
+      .notNull()
+      .references(() => liveRecordings.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    quality: text('quality').notNull().default('hq'),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
+    watchedSec: integer('watched_sec').notNull().default(0),
+    maxPositionSec: integer('max_position_sec').notNull().default(0),
+    completedAt: ts('completed_at'),
+  },
+  (t) => [index('recording_views_recording_idx').on(t.recordingId, t.userId)],
+);
+
+// ---------------- What each person wants to be told ----------------
+
+/** Categories a user muted (in the app list they stay; Telegram is not sent). No row = everything on. */
+export const notificationPreferences = pgTable('notification_preferences', {
+  schoolId: tenantIdOrPlatform(),
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  telegram: boolean('telegram').notNull().default(true),
+  muted: jsonb('muted').$type<string[]>().notNull().default([]),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+// ---------------- Telegram identity, proved through the account bot (@user28_cod_bot) ----------------
+
+export const telegramVerificationStatusEnum = pgEnum('telegram_verification_status', ['started', 'identify', 'code_sent', 'linked', 'expired', 'cancelled', 'locked']);
+export type TelegramVerificationStatus = (typeof telegramVerificationStatusEnum.enumValues)[number];
+
+/**
+ * One Telegram account per platform account and one platform account per Telegram account, proved both
+ * ways: the deep link from a signed-in page reaches the bot, and the code the bot gives comes back to
+ * that page. Only these identities count for the Premium bot. The Telegram ID is the key — the
+ * username can change and is only shown.
+ */
+export const telegramIdentities = pgTable(
+  'telegram_identities',
+  {
+    schoolId: tenantId(),
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    telegramUserId: bigint('telegram_user_id', { mode: 'number' }).notNull(),
+    chatId: bigint('chat_id', { mode: 'number' }).notNull(),
+    telegramUsername: text('telegram_username'),
+    verifiedAt: ts('verified_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('telegram_identities_tg_uq').on(t.telegramUserId)],
+);
+
+/**
+ * One attempt to link a Telegram account: started on the site (deep link token, only its hash is
+ * kept), claimed by the Telegram account that opened it, identified by the account's login or phone,
+ * then a 6-digit code (5 minutes, 5 attempts, hash only) that has to come back to the signed-in page.
+ */
+export const telegramVerifications = pgTable(
+  'telegram_verifications',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    startTokenHash: text('start_token_hash').notNull(),
+    status: telegramVerificationStatusEnum('status').notNull().default('started'),
+    /** The whole attempt ends then at the latest (the deep link too). */
+    expiresAt: ts('expires_at').notNull(),
+    telegramUserId: bigint('telegram_user_id', { mode: 'number' }),
+    chatId: bigint('chat_id', { mode: 'number' }),
+    telegramUsername: text('telegram_username'),
+    identifyAttempts: smallint('identify_attempts').notNull().default(0),
+    codeHash: text('code_hash'),
+    codeExpiresAt: ts('code_expires_at'),
+    codeAttempts: smallint('code_attempts').notNull().default(0),
+    codesIssued: smallint('codes_issued').notNull().default(0),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    completedAt: ts('completed_at'),
+  },
+  (t) => [
+    uniqueIndex('telegram_verifications_token_uq').on(t.startTokenHash),
+    index('telegram_verifications_user_idx').on(t.userId, t.createdAt),
+    index('telegram_verifications_tg_idx').on(t.telegramUserId, t.createdAt),
+  ],
+);
+
+/**
+ * Messages one of the two purpose bots sends on its own: «linked» from the account bot, order updates
+ * from the Premium bot. The bot process sends them (retrying) — tokens never leave it.
+ */
+export const telegramOutbox = pgTable(
+  'telegram_outbox',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    /** "account" — TELEGRAM_BOT_TOKEN (@user28_cod_bot); "premium" — TELEGRAM_ADMIN_BOT_TOKEN (@super_adminuz_bot). */
+    bot: text('bot').notNull(),
+    chatId: bigint('chat_id', { mode: 'number' }).notNull(),
+    /** Telegram HTML. */
+    text: text('text').notNull(),
+    replyMarkup: jsonb('reply_markup').$type<Record<string, unknown>>(),
+    dedupeKey: text('dedupe_key'),
+    attempts: smallint('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    sentAt: ts('sent_at'),
+    failedAt: ts('failed_at'),
+  },
+  (t) => [
+    index('telegram_outbox_pending_idx').on(t.bot, t.createdAt).where(sql`${t.sentAt} is null and ${t.failedAt} is null`),
+    uniqueIndex('telegram_outbox_dedupe_uq').on(t.dedupeKey),
+    check('telegram_outbox_bot_chk', sql`${t.bot} in ('account', 'premium')`),
+  ],
+);
+
+/** Usernames of the two purpose bots (the bot process writes them after getMe), for deep links. */
+export const telegramBotProfiles = pgTable(
+  'telegram_bot_profiles',
+  {
+    purpose: text('purpose').primaryKey(),
+    username: text('username'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('telegram_bot_profiles_purpose_chk', sql`${t.purpose} in ('account', 'premium')`)],
+);

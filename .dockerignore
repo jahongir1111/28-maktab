@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+mobile
+e2e
+.git
+.github
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+coverage
+backups
+# npm run dev data (private PostgreSQL, uploaded files) and built ZIPs: never in the build context
+data
+server/data
+dist-packages

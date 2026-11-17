@@ -1,0 +1,14 @@
+{
+  // Editor support only (IntelliSense, go to definition): the site is plain JavaScript + JSX, built by Vite.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "checkJs": false,
+    "skipLibCheck": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src", "vite.config.js"]
+}

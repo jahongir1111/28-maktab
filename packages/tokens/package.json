@@ -1,0 +1,22 @@
+{
+  "name": "@m28/tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "28-MAKTAB design tokens shared by the web and mobile apps",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build:css": "tsx scripts/build-css.ts",
+    "check": "tsx scripts/check.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

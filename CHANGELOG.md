@@ -1,0 +1,554 @@
+# O‘zgarishlar tarixi (CHANGELOG)
+
+Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md` va `README.md` («Tekshiruvlar va testlar»)
+da.
+
+
+## 2026-11-17 — mobil ilovani GitHub Actions’da yig‘ish
+
+### Qo‘shildi
+- `.github/workflows/ilova-build.yml` — «Ilova — yig‘ish»: har push/PR’da (mobile/) tez tekshiruv (TypeScript + Android
+  JS to‘plami); qo‘lda (Run workflow) yoki `ilova-v1.2.3` tegi bilan **Android APK/AAB** GitHub serverida (Expo hisobisiz):
+  `expo prebuild` → Gradle (`armeabi-v7a`, `arm64-v8a`) → Artifacts (30 kun), tegda — GitHub Release. Sayt manzili —
+  `EXPO_PUBLIC_API_URL` o‘zgaruvchisi. Imzo kaliti secret’lardan (bo‘lmasa APK sinov kaliti bilan, `…-sinov.apk`; AAB
+  kalitsiz yig‘ilmaydi). iOS — ixtiyoriy, Expo EAS Build orqali (`EXPO_TOKEN`, `EAS_PROJECT_ID`, Apple Developer).
+- `mobile/plugins/release-signing.js` — Expo config plugin: reliz o‘z kalit bilan imzolanadi (faqat yig‘ish paytidagi
+  muhit o‘zgaruvchilaridan; kalit repozitoriyga tushmaydi).
+- `mobile/eas.json` — EAS profillari (preview — APK, production — AAB, build raqamlarini EAS oshiradi).
+
+### O‘zgardi
+- `mobile/app.config.ts`: versiya `M28_APP_VERSION` dan (tegdan), Android `versionCode` / iOS `buildNumber` —
+  `M28_VERSION_CODE` dan (har yig‘ishda oshadi), `EAS_PROJECT_ID` (EAS uchun); signing plugin ulandi.
+- `mobile/.gitignore`: `android/`, `ios/` (prebuild yaratadi), `*.keystore`. `mobile/README.md` — yig‘ish yo‘riqnomasi.
+- `scripts/package-apps.mjs`: `28-maktab-ilova.zip` ga workflow ham qo‘shiladi (paket alohida repozitoriy bo‘la oladi).
+
+## 2026-11-17 (davomi) — eslatmalar, ilovada efir rejalashtirish, ilova yopiq bo‘lsa ham joylashuv
+
+### Qo‘shildi
+- **Boshlanishdan oldin eslatma**: platforma jonli darsi — 10 daqiqa oldin o‘quvchilarga (barcha sinf/guruhlari) va
+  o‘qituvchiga; ota-onalar majlisi — 15 daqiqa oldin taklif qilingan ota-onalarga («Bandman» deganlardan tashqari) va
+  o‘tkazuvchiga. Sayt, ilova va Telegram («🔴 Jonli darsga kirish», «🎥 Majlisga qo‘shilish»); har kishiga bir marta;
+  boshlangan yoki 10 daqiqa ichida belgilangan bo‘lsa — yo‘q. Fon ishi `live-soon` (har daqiqa, har maktab).
+- **Ilovada efirni rejalashtirish** (o‘qituvchi): «Jonli efir» → «Jonli efir rejalashtirish» — sinf, qo‘shimcha sinf/guruhlar,
+  nom, mavzu, sana, vaqt, davomiylik, ota-onalarga xabar; dars ekranida tasdiq bilan «Efirni bekor qilish».
+- **Ilova yopiq bo‘lsa ham joylashuv** (faqat telefon ilovasi, o‘quvchi alohida yoqadi): «Har doim» ruxsati so‘raladi,
+  telefon doim bildirishnoma (Android) / belgi (iOS) ko‘rsatadi, sessiya tugashi, «To‘xtatish», rozilik bekor qilinishi,
+  chiqish yoki server rad etishi bilan o‘zi to‘xtaydi. Paket: `expo-task-manager` ~57.0.21 (Expo SDK 57 bilan mos).
+  Fonda hisob tokeni emas, sessiyaning alohida tokeni ishlatiladi: `POST/DELETE /api/me/location/share/background`,
+  `POST /api/location/push` (`x-m28-share-token`); migratsiya `0029_location_push_token` (faqat qo‘shuvchi:
+  `location_shares.push_token_hash`, noyob indeks; bazada faqat xesh).
+
+### O‘zgardi
+- `mobile/app.config.ts`: fon joylashuvi yoqildi (`isIosBackgroundLocationEnabled`, `isAndroidBackgroundLocationEnabled`,
+  `isAndroidForegroundServiceEnabled`), «Har doim» ruxsati matnlari.
+
+### Testlar
+- `live.test.ts` 14 (yangi: 10/15 daqiqa oldin eslatmalar; fon tokeni — faqat ilova sessiyasi, faqat joylashuv, muddat,
+  bekor qilish, yangi sessiya), `e2e:mobile` 179 (yangi: ilovada efir rejalashtirish va bekor qilish); migratsiya 30 ta.
+
+## 2026-11-17 — Jonli efir (LiveKit), ota-onalar majlisi, yozuvlar, 3 kunlik Premium sinov, joylashuv sessiyasi
+
+Batafsil — `docs/LIVE.md`. Haqiqiy video/ovoz oqimi bu muhitda sinalmagan (LiveKit serverini yuklab bo‘lmadi) —
+`KNOWN_ISSUES.md` KI-29.
+
+### Qo‘shildi
+- **Jonli efir** — haqiqiy WebRTC (LiveKit SFU, o‘z serverda: `docker compose --profile live`). Server 2 soatlik
+  imzolangan token beradi (host / speaker / viewer), kalit va sir faqat serverda. Simulcast + adaptiv sifat, qayta
+  ulanish, mikrofon, kamera, ovoz, to‘liq ekran, ekran ulashish, ulanish holati. Sozlanmagan bo‘lsa sahifalar buni aytadi.
+- **O‘qituvchi «Jonli efir» bo‘limi** (menyu, `/app/live`; ilovada «Boshqa» → «Jonli efir»): «Jonli efir rejalashtirish» —
+  sinf va qo‘shimcha sinf/guruhlar (8 tagacha), sana, vaqt; «Efirni boshlash» (1 soat oldindan), «Efirni tugatish»;
+  «Efirda qatnashganlar». Efirni faqat tanlangan sinf(lar) o‘quvchilari ko‘radi; boshlanganda ochiq sahifa o‘zi xonaga o‘tadi,
+  Telegram’da «🔴 Jonli darsga kirish».
+- **Efirni yozib olish**: host brauzerida kompozitsiya + MediaRecorder, 5 soniyalik bo‘laklar, takrorga chidamli yuklash,
+  ffmpeg — H.264 MP4 va 360p nusxa; saqlash muddati (ADMIN: dars 90, majlis 60 kun), ko‘rish tarixi, o‘chirish.
+  Kirish: xodimlar — hammasi; Premium/sinov — yuqori sifat va «Saqlab olish»; Premiumsiz — 360p, 3 kun, keyin Premium sahifasi.
+- **3 kunlik bepul Premium sinov** — har foydalanuvchiga bir marta, kartasiz, pullik obunaga aylanmaydi, tugashdan bir kun
+  oldin ogohlantirish (sayt, ilova, Telegram).
+- **Ota-onalar majlisi** (`/app/meetings`, ilova, bot «👪 Majlislar» / `/majlis`): ADMIN yoki sinf rahbari — sinf, sana,
+  vaqt, davomiylik, mavzu, kun tartibi, «yozib olinadi». Taklif faqat sinfning bog‘langan ota-onalariga (sinf, vaqt, mavzu,
+  «Majlisga qo‘shilish»); «✅ Qatnashaman» / «🚫 Bandman»; o‘zgartirish va bekor qilish xabari; boshlanganda avtomatik
+  ochilish. Yozib olish faqat oldindan aytilganda, kirishda rozilik (rozi — gapiradi, rozi emas — tinglaydi).
+  Qatnashmaganlarga yozuv havolasi va ko‘rmaguncha kuniga bir eslatma; yozuv faqat shu majlis ota-onalariga, Premiumsiz.
+- **Jonli joylashuv sessiyasi**: o‘quvchi muddat tanlaydi (15 daqiqa – 12 soat), ulashish davomida qizil chiziq doim
+  ko‘rinadi, «To‘xtatish»; GPS, internet va telefon ruxsati holati; sessiyadan tashqari nuqta rad etiladi. So‘rov matni:
+  **«Ota-onam joylashuvimni ko‘rishiga ruxsat berish»** (profil, har sahifa va ekran tepasida, Telegram).
+- Mobil ilova: jonli xona (WebView + bir martalik chipta → 6 soatlik sessiya), majlislar (ro‘yxat, sahifa, yangi majlis,
+  bekor qilish tasdiq bilan), yozuvlar pleyeri, Premium sinov, joylashuv sessiyasi; kamera/mikrofon ruxsatlari;
+  bildirishnomadan majlis va joylashuv ekrani ochiladi.
+- Migratsiya `0028_live_meetings` (faqat qo‘shuvchi; yangi jadvallar RLS bilan, jami 57).
+- Server: `routes/live.ts` (`/api/live/*`, `/api/lessons/:id/live/*`, `/api/meetings*`, `/api/recordings*`,
+  `/hooks/livekit`), `POST /api/me/premium/trial`, `POST/DELETE /api/me/location/share`, `GET/PUT /api/admin/settings/recordings`.
+
+### O‘zgardi
+- Joylashuv endi faqat ulashish sessiyasi ichida qabul qilinadi (oldin rozilikdan keyin har doim).
+- Sayt CSP `connect-src` ga LiveKit manzili qo‘shiladi (`LIVEKIT_URL` bo‘lsa).
+- «Maktab va sozlamalar» — «Jonli efir va yozuvlar» (server holati, saqlash muddatlari; tugma «Muddatlarni saqlash»).
+
+### Tuzatildi (sinov paytida topilgan)
+- Ulashish boshlangandan keyin profil kartasi va ilova ekrani «Hozircha joylashuv yuborilmagan» deb qolardi (yuborilgan
+  nuqta holatga yozilmasdi).
+- Ilovada media server sozlanmagan majlisni bekor qilib bo‘lmasdi (tugma faqat sozlanganda chiqardi); endi tasdiq bilan.
+- «Maktab va sozlamalar»da ikkita «Saqlash» tugmasi (smoke testi) — yozuv muddatlari tugmasi «Muddatlarni saqlash».
+
+### Testlar
+- Yangi: `server/src/test/live.test.ts` (11), `bot/src/test/meetings-bot.test.ts` (3), `e2e/live.mjs` (soxta kamera bilan),
+  `e2e/mobile-web.mjs` ga majlis, «Jonli efir», joylashuv, sinov bo‘limlari; `packages/core/src/testing/fake-livekit.ts`.
+
+## 2026-11-16 — Ko‘p maktabli tizim (tenant, Row Level Security)
+
+Batafsil — `docs/MULTI_SCHOOL.md`.
+
+### Qo‘shildi
+- `schools` jadvali, standart maktab **28-MAKTAB** (mavjud ma’lumot shu maktabga), 50 jadvalga `school_id`, maktab bo‘yicha
+  noyoblik (`0026_multi_school`); PostgreSQL Row Level Security va `m28_app` roli (`0027_tenant_rls`).
+- Kontekst (AsyncLocalStorage): har HTTP so‘rov, bot yangilanishi va fon ishi o‘z maktabida; SUPER_ADMIN — platforma rejimi.
+- SUPER_ADMIN: «Maktablar» sahifasi va `/api/platform/schools*` — arizadan yaratish, faollashtirish (birinchi ADMIN,
+  vaqtinchalik parol bir marta), to‘xtatish (sessiyalar o‘chadi), qayta yoqish, rad etish. Maktab avtomatik faollashmaydi.
+- RLS imkoni bo‘lmasa — bitta maktab rejimi (ikkinchi maktab faollashtirilmaydi, server izolyatsiyasiz ko‘p maktab bilan
+  ishga tushmaydi).
+
+### Testlar
+- `multi-school.test.ts` (5), `multi-school-bot.test.ts`; migratsiya 0025 → 0027 ma’lumotli bazada 16/16 (zaxira +
+  tiklash), bitta maktab rejimi 5/5.
+
+## 2026-11-16 — ULTIMATE prompt, 1-bosqich: test xabarlari, ADMIN Premium’ni saytda boshqaradi, ikki bot modeli
+
+### Qo‘shildi
+- **«Test boshlandi»** — oldindan rejalashtirilgan test ochilganda o‘sha sinf yoki guruh o‘quvchilariga sayt/ilova
+  bildirishnomasi va Telegram kartasi «TEST BOSHLANDI» (fan, sinf, davomiylik, tugash vaqti, «Testni boshlash» havolasi).
+  Har kishiga bir marta; server soatlab o‘chiq bo‘lib qolsa, eskirgan xabar yuborilmaydi (2 soatdan keyin).
+- **Tugash oldidan eslatma** — test yopilishiga uning uzunligining uchdan biri qolganda (5–60 daqiqa) testni hali
+  topshirmaganlarga: «Testning tugashiga N daqiqa qoldi»; topshirganlarga yuborilmaydi. Har daqiqalik fon ishi.
+- **Testning standart davomiyligi — ADMIN belgilaydi** («Maktab va sozlamalar» → «Test sozlamalari», 5–300 daqiqa).
+  Faylda davomiylik yozilgan bo‘lsa — o‘sha, aks holda shu; o‘qituvchi faqat kun va vaqtni tanlaydi. Audit:
+  `school.exam_defaults`.
+- **ADMIN saytda Premium boshqaradi** («Premium boshqaruvi», platforma egasida ham): ism, login, ichki ID yoki Telegram ID
+  bilan topish (faqat o‘quvchi va ota-onalar), karta (ichki ID nusxalash bilan), bepul berish, uzaytirish (1 oy, 2 oy,
+  1 yil, 3 yil yoki maxsus kun/oy), tugash sanasini o‘zgartirish, bekor qilish — har biri sabab va yakuniy tasdiq bilan;
+  bir dialog — bir martalik kalit (qayta bosish o‘zgartirmaydi); obuna tarixi. Server rolni har so‘rovda tekshiradi.
+  @super_adminuz_bot paneli bilan bir xil xizmat: tarix, audit, odamga xabar.
+- **Ro‘yxatdan o‘tish sahifasi** (`/register`): hisobni maktab yaratadi (nega shunday — xavfsizlik), ota-ona farzandni
+  kod yoki ariza bilan ulaydi, maktab ariza bilan ulanadi — har biri haqiqiy sahifaga olib boradi; kirish sahifasida va
+  saytning pastki qismida havola; sitemap’da.
+
+### O‘zgardi
+- **Ikki bot modeli** (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_ADMIN_BOT_TOKEN`): @user28_cod_bot tasdiqlash kodlari bilan birga
+  hamma rollarga xizmat qiladi. `npm run dev` ramkasi, bot `/health` (`general.shared`) va Super Admin «🤖 Botlar holati»
+  uni bitta qatorda «tasdiqlash kodlari va rollar boti (Ma’muriyat, O‘qituvchi, O‘quvchi, Ota-ona)» deb ko‘rsatadi.
+- Menyuda «Maktab ma’lumotlari» → «Maktab va sozlamalar».
+- Migratsiya `0025_exam_defaults` (faqat qo‘shuvchi): `school_settings.exam_default_minutes` (standart 30, 5–300).
+
+### Tuzatildi
+- Faqat ikki bot yozilganda (rol botlari yo‘q) `npm run dev` va Super Admin paneli @user28_cod_bot’ni «o‘chiq —
+  TELEGRAM_BOT_TOKEN yo‘q» deb ko‘rsatardi (bot aslida ishlab turgan bo‘lsa ham).
+
+### Testlar
+- Yangi `exam-notices-premium-web.test.ts` (4); `e2e:all-bots` 16/16 (yangi: ikki bot modeli — rol menyulari, yangi
+  tasdiqlash, «Botlar holati», «YANGI TEST REJALASHTIRILDI» / «TEST BOSHLANDI» / «tugashiga N daqiqa qoldi» faqat sinfga);
+  `e2e:premium` (ADMIN Premium sahifasi kompyuter va telefonda, test sozlamalari, Register); `npm run dev` ikki bot bilan:
+  13/13. Natijalar — `TEST_REPORT.md` §12.
+
+
+## 2026-11-16 — Premium: foydalanuvchi ID orqali boshqaruv, Super Admin paneli; 6 bot va `npm run dev` bitta tekshiruvda
+
+### Qo‘shildi
+- **Super Admin paneli (`@super_adminuz_bot`)** — menyu: «🔎 ID orqali boshqarish», «💎 Obunalar», «🗂 To‘lov arizalari»
+  (kutilayotgan / tasdiqlangan / rad etilgan), «📥 Kutilayotgan cheklar», «📊 Statistika», «🤖 Botlar holati»,
+  «🏷 Tariflar», «💳 Karta», «🧾 Audit tarixi» (buyruqlar ham: `/boshqarish`, `/id`, `/obunalar`, `/cheklar`,
+  `/statistika`, `/botlar`, `/tariflar`, `/karta`, `/audit`, `/bekor`). Faqat `TELEGRAM_ADMIN_CHAT_ID` chatida va faol
+  SUPER_ADMIN hisobiga ulangan Telegram akkauntida; har yangilanishda qayta tekshiriladi; boshqa chatdan kelgan tugma —
+  «Ruxsat yo‘q».
+- **Foydalanuvchini ID orqali boshqarish:** ichki ID (UUID) yoki Telegram ID bilan topish; username identifikator sifatida
+  qabul qilinmaydi (bot sababini aytadi). Karta: ism, ichki ID, Telegram ID, username, rol, maktab, akkaunt holati,
+  Premium holati, boshlanish va tugash sanasi → «▶️ Davom etish» → muddat → sabab → yakuniy tasdiq.
+- **Bepul Premium (`ADMIN_GRANTED`):** 1 oy, 2 oy, 1 yil, 3 yil yoki maxsus muddat («10 kun», «3 oy»; 1–1100 kun yoki
+  1–36 oy). Kim bergani, sababi, boshlanish va tugash yoziladi; to‘lov yozuvi yaratilmaydi; statistika to‘lovli va
+  bepulni alohida sanaydi; odamga sayt/ilova bildirishnomasi va Telegram xabari.
+- **Uzaytirish** — hozirgi tugash sanasiga qo‘shiladi (Premium tugagan bo‘lsa — hozirdan), hech qachon qisqarmaydi.
+  **Muddatni o‘zgartirish** — yangi tugash sanasi (kun oxiri, Toshkent vaqti); qisqarsa, bot buni ochiq aytadi.
+  **Bekor qilish** — sabab majburiy, yakuniy tasdiq; to‘lovlar va tarix o‘chirilmaydi.
+- **Tarix va audit:** har amal `premium_events` jadvalida (kimga, qanday topilgan — ichki ID / Telegram ID, kim, qachon,
+  muddat, oldingi → yangi tugash sanasi, to‘lovli yoki bepul, ariza raqami, sabab); chek tasdiqlanganda ham (`PAID`);
+  audit jurnalida o‘zbekcha nomlar.
+- **Ikki marta bajarilmaslik:** har tasdiq tugmasi bir martalik kalit bilan (`premium_events.op_key` noyob) — ikkinchi
+  bosish «Bu amal allaqachon bajarilgan»; odamning yozuvi tranzaksiyada qulflanadi (`FOR UPDATE`); chekni ikki marta
+  tasdiqlab bo‘lmaydi.
+- **Xaridor oqimi botda:** «💎 Premium obuna olish» → «Necha muddatga obuna olmoqchisiz?» → 25 000 / 45 000 / 240 000 /
+  600 000 so‘m → buyurtma va karta → chek → kutilmoqda → tasdiq yoki sababli rad. Botda «Sizning ID raqamingiz» va
+  «karta PIN-kodi, CVV yoki SMS kodni hech kimga bermang — bot ularni so‘ramaydi» ogohlantirishi; «📄 Buyurtmalarim».
+- **Sayt va ilova:** Premium sahifasida «Sizning ID raqamingiz» (nusxalash tugmasi); bepul Premium to‘lov summasisiz,
+  «administrator bergan» deb ko‘rsatiladi (saytda «1 oy (bepul) — administrator bergan (to‘lovsiz)», ilovada «Bepul —
+  administrator bergan»); Premium bildirishnomasi Premium sahifasini ochadi; sahifa jonli yangilanadi.
+
+### O‘zgardi
+- `npm run dev` yakuniy ramkasi har botni alohida ko‘rsatadi: Premium va Super Admin boti, tasdiqlash kodlari boti, rol
+  botlari; tokeni yo‘q bot «o‘chiq — <O‘ZGARUVCHI> yo‘q» deb chiqadi (hech qachon «ishlayapti» emas). Bot jarayonining
+  `/health` javobida `platform` boshqa botlar kabi `{configured, state, username, problem}`.
+- Migratsiya `0024_premium_admin_grants` (faqat qo‘shuvchi): `premium_events` jadvali; `subscriptions.plan_id` va
+  `payment_id` bepul davr uchun bo‘sh bo‘lishi mumkin; yangi ustunlar `source` (standart `payment`), `granted_by`,
+  `grant_reason`, `cancelled_by`. Eski davrlar to‘lovli bo‘lib qoladi.
+
+### Tuzatildi
+- Faqat `TELEGRAM_ADMIN_BOT_TOKEN` yozilgan bo‘lsa (yoki u `server/.env` da bo‘lsa), `npm run dev` bot jarayonini
+  ishga tushirmasdi yoki tokenni unga bermasdi — Super Admin boti ishlamasdi. Endi token va `TELEGRAM_ADMIN_CHAT_ID`
+  boshqa bot tokenlari kabi uzatiladi.
+- Qisqa (eski, masalan 4 xonali) Telegram ID’lar Telegram ID deb tanilmasdi.
+- Lint ogohlantirishlari: test fayli o‘quvchisida ishlatilmagan o‘zgaruvchi, `forEach` ichida qaytariladigan qiymat.
+
+### Testlar
+- Yangi: `premium-admin.test.ts` (8), `premium-admin-bot.test.ts` (5); yangilangan: `premium-bot.test.ts`,
+  `platform-bot.test.ts`, `e2e:premium`, `e2e:mobile` (ID va «bepul» belgisi). Yangi `e2e:all-bots` — 6 bot (soxta
+  Telegram API) va sayt/API ishlab chiqarish buildlari: 13/13. `npm run dev` hayot sikli (ishga tushish → 6 bot javob
+  beradi → Ctrl+C hammasini to‘xtatadi → qayta ishga tushish): 40/40. Migratsiya 0022 → 0024 ma’lumotli bazada: 16/16.
+  To‘liq natijalar: `TEST_REPORT.md`.
+
+
+## 2026-11-13…16 — Testlar fayldan (DOCX/PDF/XLSX/CSV/TXT), rejalashtirish, avtomatik ochilish va yopilish
+
+### Qo‘shildi
+- **Fayldan test** (sayt, o‘qituvchi va ma’muriyat): DOCX, PDF, XLSX, CSV, TXT, 10 MB gacha. Format nomdan emas, baytlardan
+  aniqlanadi; bo‘sh, buzilgan, parolli fayl, eski .doc/.xls, hujjat o‘rniga rasm yoki arxiv — aniq sabab bilan rad
+  etiladi. Savollar raqam bilan («1.»), variantlar harf bilan («A)» …), to‘g‘ri javob «*» bilan yoki «Javoblar: 1-B 2-A …»
+  qatori; Excel/CSV’da «Savol», «A»…«D», «Javob», «Ball» ustunlari; kirill yozuvlar, raqamli variantlar, qisqa javob.
+  100 tagacha savol (ko‘pi bo‘lsa — ochiq aytiladi), 8 tagacha variant.
+- **Har savol tekshiriladi:** matnsiz savol, kam yoki takror variant, javobsiz yoki ikki xil javob, takror savol — ro‘yxat
+  bilan; o‘qituvchi ko‘rib chiqadi va tuzatadi. Word formatlashidan topilgan javob tasdiqlash uchun belgilanadi.
+  Skanerlangan PDF (matn qatlamisiz) faqat AI sozlangan bo‘lsa o‘qiladi va har javob o‘qituvchi tasdig‘ini kutadi.
+- **DOCX’dagi rasmlar** savolga biriktiriladi (`exam_image`), faqat testni ko‘ra oladiganlarga beriladi (begona — 404);
+  ishlatilmay qolgan rasmlar 24 soatdan keyin tozalanadi.
+- **Rejalashtirish:** sinf (guruh), fan, sana va boshlanish vaqti (Toshkent, server vaqti), davomiylik (standart 30 daqiqa).
+  Boshlanguncha yopiq («Rejalashtirilgan»), vaqtida ochiladi («Ochiq»), tugaganda har daqiqalik fon ishi bilan o‘zi
+  yopiladi («Yakunlangan»), tugatilmagan urinishlar yakunlanadi (audit `exam.auto_close`).
+- **Xabarlar:** sinfga sayt/ilova bildirishnomasi va Telegram kartasi «YANGI TEST REJALASHTIRILDI» (Fan, Sinf, Mavzu,
+  O‘qituvchi, Sana, Boshlanish vaqti, Davomiyligi, Savollar); vaqt o‘zgarsa — «TEST VAQTI O‘ZGARDI». Natija xabari urinish
+  sahifasini ochadi (`/app/exam-attempts/:id`).
+- **Mobil ilova:** testlar ro‘yxati va topshirish (rasmlar bilan, himoyalangan yuklash), o‘qituvchi natijalari; javoblar
+  telefonda saqlanadi — internet uzilsa ham yo‘qolmaydi, qayta ulanganda yuboriladi (vaqtinchalik xatolarda qayta
+  uriniladi), topshirilgach mahalliy nusxa o‘chiriladi.
+- Migratsiya `0023_exams_from_files` (faqat qo‘shuvchi): `exams.topic`, `exams.source_name`,
+  `exam_questions.image_file_id`, fayl turi `exam_image`, indekslar.
+- Yangi bog‘liqliklar (sababi bilan, mavjudlari yangilanmadi): `packages/core` — `unpdf` `^1.4.0` (PDF’ning matn
+  qatlamini o‘qish) va `fflate` `^0.8.3` (DOCX/XLSX ichini ochish; lock’da avval ham bilvosita bor edi); ilova —
+  `expo-file-system` `~57.0.7` (Expo SDK 57 moduli: test javoblarini telefonning o‘zida saqlash).
+
+### Testlar
+- `test-file.test.ts` (8), `exam-import.test.ts` (3); yangi `e2e:exam-files` (60 tekshiruv, haqiqiy brauzerda DOCX rasm
+  bilan, rejalashtirish, ochilish va yopilish, ruxsatlar); `e2e:modules`, `e2e:mobile` yangilandi (oflayn javoblar).
+
+
+## 2026-11-13 — Onlayn darslar: video yuklash, YouTube, pleer, materiallar, Telegram «ONLAYN DARS»
+
+### Qo‘shildi
+- **Dars joylash (sayt, o‘qituvchi va ma’muriyat):** sinf (guruh) va fan, nomi, mavzu, bob, sana va boshlanish vaqti
+  (Toshkent vaqti — server o‘zi hisoblaydi), davomiylik; video — **kompyuterdan yuklash** (MP4/WebM, standart 500 MB,
+  foizli yuklash, bekor qilish), **YouTube yoki video havola**, yoki videosiz; jonli dars havolasi (Zoom/Meet/Teams/Jitsi);
+  **materiallar** (PDF, Word, PowerPoint, Excel, rasm; makrosli fayl rad etiladi; bitta darsga 10 tagacha). Saqlash,
+  tahrirlash, «Hozir boshlash», «Tugatish», bekor qilish (sinfga xabar boradi), vaqt o‘zgarsa — xabar.
+- **Dars sahifasi** (`/app/lessons/:id`, ilovada `lesson/[id]`): video platformaning o‘zida — saytda o‘z pleeri (ijro/
+  pauza, ovoz, vaqt va davomiylik, siljitish, to‘liq ekran, klaviatura, yuklanish va «Qayta urinish»li xato holati;
+  video bo‘laklab — HTTP Range 206/416), ilovada telefonning pleeri (`expo-video`, to‘liq ekran, PiP) qisqa muddatli
+  havola orqali, YouTube — `youtube-nocookie` ichki oynasida. Video bo‘lmasa — halol matn («hali boshlanmagan»,
+  «yozuv yo‘q»), soxta video yo‘q.
+- **Tugma holati serverda** (Asia/Tashkent): «Rejalashtirilgan» → boshlanishiga 10 daqiqa qolganda «Darsga kirish» →
+  «Jonli darsga kirish» → tugagach «Yozuvni ko‘rish» (yozuv bo‘lsa) yoki «Dars tugagan».
+- **Video kutubxona:** qidiruv, fan / sinf / o‘qituvchi / sana / holat filtri, «faqat yozuvi borlar», saralash, sahifalash
+  (sayt va ilova).
+- **Ruxsatlar:** o‘quvchi — o‘z sinfi va guruhi, ota-ona — faqat tasdiqlangan farzandi (ota-onaga sayt menyusida va
+  ilovada «Onlayn darslar»), o‘qituvchi — o‘z darslari, ma’muriyat — hammasi; video va materiallar ham shu tekshiruv bilan
+  (begona dars — 404).
+- **Telegram «ONLAYN DARS»** (Fan, Sinf, Mavzu, O‘qituvchi, Sana, Boshlanish vaqti, Davomiyligi, Holati, Video dars,
+  «Darsni ko‘rish» havolasi): sinf/guruh o‘quvchilariga va (ixtiyoriy) ota-onalarga; 50 MB gacha MP4 — videoning o‘zi
+  (`sendVideo`, `protect_content`), aks holda xabar va dars sahifasi tugmasi; takrorlanmaydi (dedupe), yuborilmagani qayta
+  yuboriladi, xatolar logda. Video yuklanayotgan dars video kelganda e’lon qilinadi (kelmasa — 15 daqiqadan keyin).
+  Saytdagi va ilovadagi bildirishnoma «Ochish» bilan dars sahifasini ochadi.
+- Sozlamalar: `VIDEO_MAX_MB` (500), `VIDEO_STORAGE_GB` (20), `BACKUP_VIDEOS` (false).
+- Migratsiya **0022** (faqat qo‘shuvchi; ma’lumotli bazada 0021 → 0022 sinaldi: hamma yozuv saqlandi, eski darslarga
+  qayta xabar ketmaydi).
+
+### O‘zgardi
+- Kunlik zaxira: onlayn dars videolari standart arxivga kirmaydi (`BACKUP_VIDEOS=false`) — 14 ta zaxiraning har birida
+  hamma videolar diskni to‘ldirishi mumkin edi; «Zaxira nusxalar» sahifasida yozilgan. Fayli yo‘q video so‘ralsa — aniq 404.
+- Formalar: bir qatordagi maydonlardan biri izohli bo‘lsa, qolganlari endi cho‘zilmaydi (`.field`).
+
+### Testlar
+- `online-lessons.test.ts` (9), `backup.test.ts` (+1), `modules-bot.test.ts`; E2E: `e2e:modules`, `e2e:mobile`,
+  `e2e:bots` (yangi qadamlar) va to‘liq regressiya — `PROGRESS.md`.
+
+## 2026-11-12 (kech) — Premium faqat `@super_adminuz_bot` orqali; to‘lov shlyuzlari olib tashlandi
+
+### O‘zgardi
+- **Premium xaridi faqat Premium botida** (`TELEGRAM_ADMIN_BOT_TOKEN`): sayt va ilovadagi «Premium sotib olish» tanlangan
+  tarif bilan bir martalik havola ochadi (15 daqiqa, bir marta, faqat o‘sha Telegram akkaunt). Bot tasdiqlangan Telegram
+  akkauntni taniydi → buyurtma (noyob raqam, foydalanuvchi, Telegram ID, tarif, summa, vaqt) → karta ma’lumoti (faqat botda)
+  → chek JPG/PNG/PDF (10 MB, turi mazmunidan) → ADMIN/SUPER_ADMIN’ga «Tasdiqlash / Rad etish / Ma’lumot» → tasdiq bir marta,
+  tranzaksiyada; rad — sabab majburiy. Holatlar: CREATED, WAITING_FOR_RECEIPT, RECEIPT_SUBMITTED, UNDER_REVIEW, APPROVED,
+  REJECTED, CANCELLED, EXPIRED (chek yuborilmagan buyurtma 24 soatda yopiladi). Bir foydalanuvchida bitta ochiq buyurtma.
+  Migratsiya **0021** (faqat qo‘shuvchi; ma’lumotli bazada 0019 → 0021 sinaldi, hamma yozuv saqlandi).
+- Sayt va ilovadagi **Premium** bo‘limi: holat, tarif, boshlanish/tugash, buyurtma holati, to‘lovlar tarixi; Telegram
+  bog‘lanmagan bo‘lsa avval bog‘lash so‘raladi. Saytga karta raqami hech qachon kelmaydi (sozlamalar API’si faqat oxirgi
+  4 raqamni qaytaradi, saqlashda ham).
+- Ma’muriyat: «Karta to‘lovlari» — «Tekshirish kerak» filtri (yangi va eski cheklar), buyurtma manbai va chek vaqti;
+  «Obuna va to‘lovlar» — buyurtma raqami, tekshiruvdagi cheklar soni, **Botlar va SMS** (ikkala bot holati faqat bot
+  jarayonining o‘z signalidan).
+- Ochiq «Narxlar» sahifasi: sotib olish tartibi (oldin olib tashlangan maydonni o‘qib, sahifa xato berardi — tuzatildi).
+
+### Olib tashlandi
+- Payme, Click, Uzcard, Humo: tanlovlar, sozlamalar (merchant/service ID, kalitlar, callback manzillari), «Hali
+  sozlanmagan» holatlari, `PAYME_*`/`CLICK_*`/`PAYMENT_CARD_GATEWAY`, callback yo‘llari va ularning CSRF istisnosi,
+  `fake-checkout` test o‘rinbosari. Eski yozuvlar (agar bo‘lsa) tarixda «(eski)» belgisi bilan ko‘rinadi.
+
+### Testlar
+- `payments.test.ts` (13), `premium-bot.test.ts` (3), `modules.test.ts` (bot oqimiga o‘tkazildi); `e2e:premium` qayta
+  yozildi (74 tekshiruv: sayt brauzerda, botlar tomoni core orqali); `e2e:modules` va `e2e:mobile` Premium qismi bot
+  oqimiga o‘tkazildi (ilovada Telegram bog‘lash ham).
+
+## 2026-11-12 (kechqurun) — Telegram akkauntini `@user28_cod_bot` orqali bog‘lash; tekshiruv tuzatishlari
+
+### Qo‘shildi
+- **Telegram akkauntini bog‘lash** (sayt Profil, ilova «Telegram»): saytdan bir martalik deep-link → botda login yoki
+  ro‘yxatdagi telefon (o‘z kontaktini ulashish ham mumkin; parol so‘ralmaydi) → botdagi 6 xonali kod saytga kiritiladi →
+  Telegram ID bog‘lanadi. Kod 5 daqiqa, 5 urinish, bir marta; deep-link 15 daqiqa; faqat xeshlar saqlanadi. Bitta Telegram
+  — bitta akkaunt. Uzish va almashtirish parol bilan. Bog‘langan akkaunt tasdiqlangan hisoblanadi. Migratsiya 0020.
+- `telegram_outbox` — botlarning o‘z xabarlari (masalan, «muvaffaqiyatli ulandi») bot jarayoni orqali, qayta urinish bilan.
+- `npm run e2e:telegram` — brauzer sinovi (13 tekshiruv).
+
+### Tuzatildi
+- Bosh sahifadagi 3D gerb GPU’siz kompyuterda sahifani 6–7 soniyagacha qotirardi — endi statik gerb.
+- Brauzer testlari Chromium 153 da «still loading» bilan to‘xtardi — `e2e/lib/settle.mjs` DevTools protokoli orqali.
+- `.env.example` ga kalit yozilsa `npm run dev` va `npm run tekshir` ogohlantiradi (qiymatni chiqarmaydi).
+- `deploy/backup.sh` bajariladigan (+x).
+
+## 2026-11-12 — ULTIMATE COMPLETE MASTER PROMPT: yangi modullar sayt, Telegram va mobil ilovada
+
+Commit’lar: `289afb5`, `d09bdd9` (backend), `3f088b6` (sayt), `acb7e90` (Telegram), `0c22ecc` (mobil), `f84eb53` (QR,
+eksport, tariflar). Migratsiyalar **0017–0019** — faqat qo‘shuvchi (jadval/ustun/enum qiymati qo‘shiladi, hech narsa
+o‘chirilmaydi); 0019 mavjud sertifikatlarga raqam beradi (sinab ko‘rildi: eski yozuvlar 1001, 1002…).
+
+### Qo‘shildi
+- **Imtihon va testlar** (sayt, ilova; botda ro‘yxat va natija): 4 xil savol, taymer, avtosaqlash, server baholaydi,
+  qisqa javobni qo‘lda baholash, urinishlar, ota-ona natijani ko‘radi.
+- **Kutubxona** (sayt, bot — fayl chatga, ilova — 2 daqiqalik havola `POST /api/library/:id/ticket`), **onlayn darslar**
+  (haqiqiy havola), **karta orqali to‘lov** (chek → ADMIN tasdig‘i yoki sabab bilan rad; sayt, ADMIN boti, ilova),
+  **ota-onaning bog‘lanish arizasi** (ADMIN tasdig‘i bilan).
+- **SUPER_ADMIN**: sozlamadan yaratiladigan platforma egasi, panel (holat, maktab arizalari, xavfsizlik, monitoring),
+  **platforma Telegram boti** (faqat sozlangan chat, bog‘langan faol egasi, ikkinchi «Ha», sabab bilan rad etish).
+- **Ochiq sahifalar**: Biz haqimizda, Imkoniyatlar, Narxlar (bazadan), Savol-javob, Aloqa, Maxfiylik, Shartlar, Maktabni
+  ulash arizasi; sitemap yangilandi.
+- **Jurnal**: «Erta ketdi» + izoh, chorak/yarim yillik/yillik baho, o‘zgartirish sababi. **Bildirishnoma sozlamalari**.
+- **Sertifikat raqami va QR tekshiruvi** (`/verify/…`, qisqa ism, `noindex`, ulashish to‘xtatiladi).
+- **Eksport XLSX/CSV**: foydalanuvchilar (parolsiz), jurnal baholari va davomati; formula zararsizlantiriladi; audit.
+- **Tariflarni tahrirlash**: narx, nom, muddat (1–36 oy), imkoniyatlar ro‘yxati.
+- **Til tanlash**: uz-Latn; boshqa tillar «Tez orada qo‘shiladi». **Liquid Glass** uslubi (`glass.css`, `modules.css`).
+- Mobil ilova: testlar, onlayn darslar, kutubxona, karta to‘lovi (`expo-document-picker`), farzandning testlari va
+  darslari, bildirishnoma sozlamalari, til ekrani, jurnalda «Erta ketdi» + izoh, platforma egasining bosh sahifasi.
+- Testlar: `platform-bot.test.ts`, `modules-bot.test.ts`, `modules.test.ts` (yangi holatlar); `e2e/modules.mjs`
+  (`npm run e2e:modules`), `e2e/mobile-web.mjs` (`npm run e2e:mobile`).
+
+### Tuzatildi
+- Platforma boti tasdiqlashda tugma bosilishiga ikki marta javob berardi — Telegram ikkinchisini rad etgani uchun
+  «allaqachon hal qilingan» ogohlantirishi egasiga ko‘rinmasdi (yangi bot testi topdi).
+- Kutubxona kartasida fayl hajmi «NaN MB» ko‘rinardi (noto‘g‘ri maydon nomi) — E2E skrinshotidan topildi; endi E2E har
+  ekranda «NaN/undefined/null» yo‘qligini tekshiradi.
+- Liquid Glass kartalaridagi `transform-style: preserve-3d` sabab, egilgan (hover) kartaning ichidagi tugma bosilmasdi —
+  320 px’da «Guruhlar» oynasi ochilmadi (`e2e:groups` regressiyasi topdi; Chromium 3D tekisligini tugmadan ustun
+  hisoblardi). `preserve-3d` olib tashlandi — `e2e:groups` yana 114/114.
+- Bosilgan tugma oq fonda oq yozuv bo‘lib ko‘rinmasdi: holat filtrlari («Yangi»), jurnalda «Erta ketdi» va **«1» bahosi**
+  (oxirgisi avvaldan bor edi). Endi har bosilgan tugmaning rangi bor; E2E bosilgan tugma va tanlangan tab kontrastini
+  (≥ 3:1) tekshiradi — tuzatishsiz 2 ta xato (1,0:1) topdi, tuzatish bilan 0.
+- Ma’muriyatning «Obuna va to‘lovlar» sahifasida «qo‘lda tasdiqlash yo‘q» degan eskirgan matn — karta o‘tkazmalari
+  qo‘lda tekshirilishi to‘g‘ri yozildi.
+
+### Qilinmagan (halol)
+- Ko‘p maktabli rejim (tenant, `school_id`), guruh arxivi, chat, push, ovozli AI, Face ID (faqat hujjatda), tarjimalar.
+
+## 2026-11-11 — To‘liq audit (ULTIMATE MASTER PROMPT, 1-bosqich) va birinchi xavfsiz tuzatishlar
+
+### Hujjatlar
+- **`AUDIT.md`** (oldingi `REPOSITORY_AUDIT.md` o‘rnida): topshiriqning har bir bo‘limi bo‘yicha holat (WORKING / PARTIAL /
+  NOT_IMPLEMENTED / NEEDS_SECURITY_REVIEW), 165 API yo‘li, baza jadvallari solishtiruvi, xatolar guruhlari, eng muhim
+  10 muammo. Yangi: **`ARCHITECTURE.md`**, **`KNOWN_ISSUES.md`**, **`IMPLEMENTATION_PLAN.md`** (10 bosqich va kerakli
+  qarorlar), **`PROGRESS.md`**. README: hujjatlar havolalari, hosting (Replit Secrets) nomlari jadvali, Replit holati
+  (halol: sozlanmagan, sinalmagan), holat tekshiruvi.
+
+### Qo‘shildi
+- **`GET /health`** (va kengaytirilgan `GET /api/health`): baza, AI, Telegram, sozlamalar — qiymatlarsiz. AI va Telegram
+  holati faqat haqiqiy natijadan (oxirgi javob yoki tekshiruv; bot jarayonining o‘z hisoboti) — kalit yozilgani «ok»
+  emas. Production’da `PUBLIC_ORIGIN` yo‘q bo‘lsa — `missingConfig` da nomi. Baza ishlamasa HTTP 503; eski `ok`/`db`
+  maydonlari saqlangan (launcher’lar, Docker health check).
+- **Kirish auditi:** kirish (sayt / ilova) va mavjud hisobga noto‘g‘ri urinish (login, sabab, IP) audit jurnaliga yoziladi;
+  noma’lum login va yozilgan matn saqlanmaydi; noto‘g‘ri urinish yozuvi javobni kechiktirmaydi (javob vaqtidan hisob borligi
+  bilinmasin). Audit jurnalida «Kirish» bo‘limi, foydalanuvchining «Faollik tarixi»da o‘z kirishlari.
+- **`/robots.txt`, `/sitemap.xml`** (`PUBLIC_ORIGIN` dan mutlaq manzillar, faqat ochiq sahifalar; `/app`, `/api`, `/setup`
+  indekslanmaydi) va **Open Graph** teglari.
+- Hosting qo‘llanmalaridagi nomlar qabul qilinadi: `TELEGRAM_USER_BOT_TOKEN` → `TELEGRAM_BOT_TOKEN`, `APP_BASE_URL` →
+  `PUBLIC_ORIGIN`, `WEBHOOK_SECRET` → `TELEGRAM_WEBHOOK_SECRET`. Platforma egasining boti (`TELEGRAM_ADMIN_BOT_TOKEN`) hech
+  qachon maktab ma’muriyatining boti (`BOT_ADMIN_TOKEN`) sifatida olinmaydi.
+
+### Tuzatildi
+- **Groq API kaliti** monitoringga saqlanadigan xato matnlarida odatiy bo‘lmagan joyda (masalan, so‘zga yopishgan) kelsa
+  niqoblanmasdi: serverning o‘z sirlari ro‘yxatida yo‘q edi (test tuzatishsiz yiqilishi tekshirildi).
+
+## 2026-11-05 — Bepul AI kaliti, `./kalit.sh`, `npm run hammasi`, 5-bot (yordam boti)
+
+### Qo‘shildi
+- **Bepul kalit bilan «Ziyo».** Yangi xizmat **Groq** (`GROQ_API_KEY`, bepul model `openai/gpt-oss-120b`; faqat savol-javob,
+  PDF/rasm importini o‘qimaydi). Google AI Studio’ning bepul **Gemini** kaliti to‘g‘ri tushuniladi: bepul limit tugashi
+  endi «hisobda pul yo‘q» yoki «sozlamada muammo» emas — foydalanuvchiga «hozir band, taxminan N soniyadan so‘ng» yoki
+  «bugungi limit tugadi — ertaga» deyiladi, administratorga «Bepul tarif limiti (daqiqalik/kunlik) tugadi — … dan so‘ng
+  tiklanadi; ko‘proq kerak bo‘lsa …». Limit tugasa Gemini avval o‘zining **zaxira bepul modeliga** (`GEMINI_FALLBACK_MODEL`,
+  standart `gemini-3.5-flash-lite`) o‘tadi — savolda ham, PDF importida ham; bepul tarifi yo‘q model («limit: 0») — «bu
+  model bepul tarifda yo‘q, bepul modelni tanlang». Xizmat server turgan mamlakatdan ishlamasa — shuni aytadi («kalit
+  noto‘g‘ri» emas). Groq’ning daqiqalik token limitiga sig‘maydigan uzun suhbatda eng eski xabarlar tashlab qayta
+  so‘raladi; bir necha soniyalik limit bir marta kutib o‘tiladi (foydalanuvchi to‘xtatsa — darhol to‘xtaydi).
+- **AI sozlamalari sahifasida** har bir xizmat uchun: kalit qayerdan olinadi (havola), nimasi bepul, xizmat shartlari
+  (Gemini API — 18 yoshdan kattalar uchun; bepul tarifda matnni Google o‘qishi mumkin). «Ulanishni tekshirish» javob
+  zaxira bepul modeldan kelganini aytadi.
+- **`./kalit.sh`** (Git Bash) — AI kalitlari (Gemini, Groq, Claude, ChatGPT) va Telegram bot tokenlarini kiritish: yozganda
+  ko‘rinmaydi, avval xizmatning o‘zida tekshiriladi (modellar ro‘yxati / Telegram getMe — bepul, hech narsa sarflanmaydi),
+  so‘ng joyida yoziladi: kalit bor bo‘lgan har bir faylda (fayllar bir-biriga zid bo‘lmaydi), yo‘q bo‘lsa `server/.env`
+  (yo‘q bo‘lsa `.env`), tokenlar — `bot/.env`; boshqa sozlamalar va izohlar o‘zgarmaydi, avval `data/env-backups` ga nusxa.
+  Boshqa xizmatning kaliti, bo‘sh joyli kalit, bir xil token ikki joyda — rad etiladi. Ekranga faqat yashirilgan ko‘rinish.
+- **`npm run hammasi`** — bitta buyruq: baza + API + sayt + Telegram botlar + **mobil ilova (Expo)**. Ilova kutubxonalari
+  yo‘q bo‘lsa o‘rnatadi, API ni Wi-Fi tarmog‘iga ochadi, ilovaga shu kompyuter API manzilini beradi, ramkada QR kod chizadi
+  (Expo Go bilan skanerlanadi). Wi-Fi yo‘q yoki o‘rnatish muvaffaqiyatsiz bo‘lsa — sababini aytadi, sayt va botlar
+  ishlayveradi. Ctrl+C hammasini, Expo’ni ham to‘xtatadi.
+- **5-bot — yordam boti.** To‘rttala rolning o‘z boti bo‘lsa, `TELEGRAM_BOT_TOKEN` endi bo‘sh turmaydi: hisob qanday
+  ochiladi, saytga kirish, parolni tiklash, Telegramni ulash, rol botlariga havolalar, maktab aloqalari. Saytdagi ulash
+  kodini unga yuborsangiz, o‘sha kod bilan to‘g‘ri rol botini ochadigan tugma beradi (hisobni rol boti ulaydi). Maktab
+  yozuvlarini ko‘rsatmaydi, guruhlarda jim. `/health`, `npm run dev` ramkasi va `npm run tekshir` uning holatini ko‘rsatadi.
+
+- **Tayyor ishga tushirish fayllari** (Git Bash’da `./fayl.sh` yoki Windows’da ikki marta bosish): **`./sayt-bot.sh`** —
+  sayt va Telegram botlar bitta oynada (= `npm run dev`), **`./hammasi.sh`** — yana mobil ilova bilan (= `npm run hammasi`).
+  Ikkalasi Node.js’ni tekshiradi, kutubxonalar yo‘q yoki eskirgan bo‘lsa o‘zi o‘rnatadi, PostgreSQL o‘rnatishni talab
+  qilmaydi; xato bilan to‘xtasa oyna yopilib ketmaydi. Alohida `./sayt.sh`, `./bot.sh`, `./ilova.sh` — avvalgidek.
+- **ZIP’lar nomi:** `28-maktab-hammasi` (hammasi; ichida `28-maktab/`), yangi **`28-maktab-sayt-va-bot`** (sayt + botlar,
+  ilovasiz — `./sayt-bot.sh` bilan), alohida `28-maktab-sayt`, `28-maktab-bot`, `28-maktab-ilova`. Hammasini
+  `npm run package:apps` yig‘adi. Bot va ilova yonidagi sayt papkasini yangi nomlar bilan ham (eski nomlar bilan ham) topadi.
+
+### Tuzatildi
+- `scripts/check-pdf.ts`: Groq kaliti bo‘lsa uni Gemini deb hujjat o‘qitishga urinardi — endi «hujjat o‘qimaydi» deydi.
+- Kalit tekshiruvi va importda bepul tarif limiti xatolari pul/sozlama xatosi deb ko‘rsatilardi.
+
+### Testlar
+- Unit/API: Groq adapteri (oqim, tokenlar, xatolar, limitlar, kutish, uzun suhbatni qisqartirish), Google’ning bepul limit
+  javoblari (daqiqalik, kunlik, «limit: 0»), zaxira bepul model (savol va PDF), mamlakat cheklovi, `kalit.test.ts` (14:
+  `scripts/lib/keys.mjs`, launcher buyruqlari va `./kalit.sh` o‘zi), yordam boti (5), faqat bepul kalitlar bilan sayt (5).
+- E2E: `e2e:bots` — besh bot (yordam boti kodni rol botiga yo‘naltiradi), `e2e:ai` — brauzerda faqat bepul kalitlar
+  (zaxira model, Groq javobi, «ertaga» xabari); `./kalit.sh` + `npm run hammasi` — psevdo-terminalda (QR kod, Expo
+  manifest va Android bundle’dagi API manzili, Ctrl+C).
+
+## 2026-11-04 (kechqurun) — NEXT-GEN P0: barqarorlik
+
+Repository auditi va P0 holati: `REPOSITORY_AUDIT.md` (2026-11-11 dan — `AUDIT.md`).
+
+### Qo‘shildi
+- **Server ishlamaganda sayt qulamaydi:** kirgan foydalanuvchi kirish sahifasiga otilmaydi — «Server bilan aloqa yo‘q»
+  ekrani (sababi oddiy so‘zlarda, «Qayta urinish», har 15 soniyada o‘zi tekshiradi); kirish sahifasida ogohlantirish;
+  502/503/504 javoblari «server javob bermayapti» deb tushuntiriladi; server qaytsa ochiq sahifa o‘zi tiklanadi.
+- **Fon vazifalari holati:** monitoring sahifasida «Fon vazifalari va kirish» — har bir vazifaning oxirgi ishlashi,
+  davomiyligi va xatosi (sirlardan tozalangan), «Ziyo» savollari navbati, faol sessiyalar va faol administratorlar;
+  bot `/health` ham vazifalarni ko‘rsatadi. Sekin vazifa ustma-ust ikki marta ishlamaydi.
+- **`npm run env:yangila -- PAPKA`** — boshqa nusxadagi `.env` qiymatlarini fayllarni almashtirmasdan olib kiradi:
+  qiymat joyida yoziladi, izohlar va boshqa sozlamalar saqlanadi, bo‘sh qiymat mavjudini o‘chirmaydi, namunadagi
+  qiymatlar olib kirilmaydi, avval `data/env-backups/<vaqt>/` ga nusxa; sayt va botni turli bazaga ajratadigan
+  o‘zgarish rad etiladi; `--faqat-korsat` — faqat ko‘rsatadi. Ekranga faqat sozlama nomlari chiqadi.
+- `npm run tekshir`: bir nom bir necha `.env` faylida har xil qiymat bilan yozilgan bo‘lsa (qaysi dastur qaysi
+  faylnikini olishi bilan), sayt va bot uchun bir xil bo‘lishi shart sozlamalar farq qilsa — xato; dasturlar
+  o‘qimaydigan nomlar (`ANTROPIC_API_KEY` kabi). `npm run dev` ham bunday farq borligini aytadi.
+- **Bitta bot — bitta polling jarayoni (shu baza).** Ikkinchi bot jarayoni o‘sha tokenni ulamaydi, sababini aytib
+  kutadi va birinchisi to‘xtasa 10 soniya ichida o‘zi ulanadi (PostgreSQL advisory lock; jarayon o‘lsa ham bo‘shaydi,
+  yo‘qolgan kompyuterni server ~1 daqiqada sezadi). Kutayotgan jarayon saytdagi «Tizim holati»ni buzmaydi. Avval ikki
+  jarayon Telegram’da navbatma-navbat 409 olib, odamlarga qaysidir biri javob berardi.
+- Testlar: `env-docs.test.ts` (har bir sozlama hujjatlangan, ortiqcha nom va sir yo‘q), `env-merge.test.ts` (11),
+  `polling-lock.test.ts` (3), monitoring testi; `e2e:bots` ga ikki jarayon bosqichi; brauzer E2E
+  `npm run e2e:resilience` (server o‘chiq/qaytdi, ochiq oqim bilan SIGTERM).
+
+### Tuzatildi
+- **«Ziyo» javobi ko‘rinmay qolardi (sayt va mobil ilova).** Yangi suhbatning birinchi savolida javob tez tugasa yoki
+  internet sekin bo‘lsa, savol ko‘rinib, javob sahifa qayta yuklanmaguncha chiqmasdi: suhbatning birinchi yuklanishi
+  javob saqlanishidan oldin boshlanib, keyin kelardi va javobdan keyingi yangilashni «yutib» yuborardi. Endi tugagan
+  javobdan keyin suhbat serverdan albatta qayta so‘raladi. AI E2E endi shu holatni ataylab yaratadi (sekin tarmoq +
+  o‘ylaydigan model): tuzatishsiz yiqiladi, tuzatish bilan o‘tadi. (Bu muhitda AI E2E 7 marta ishga tushirilganda 5 tasida
+  shu sabab bilan yiqilgan edi.)
+- Dasturlar o‘qiydigan 14 ta sozlama (`AI_TIMEOUT_MS`, `DB_POOL_MAX`, `M28_SETUP_CODE`, `TELEGRAM_API_ROOT` …) hech bir
+  `.env.example` da yo‘q edi — hujjatlandi.
+
+## 2026-11-04 (kech) — `.env` va ishga tushirish
+
+### Tuzatildi
+- **`DATABASE_URL: hali namunadagidek (USER:PASSWORD)`.** `.env.example` fayllaridagi namuna qatori endi `#` bilan yopiq
+  (nusxa olinsa xato bermaydi). `npm run dev` namuna qatorini e’tiborsiz qoldirib ichki PostgreSQL’ni ishlatadi va qaysi
+  faylda ekanini aytadi; `./sayt.sh` va `./bot.sh` bunday (yoki bazasiz) faylda PostgreSQL ma’lumotlarini so‘raydi /
+  saytdan oladi, boshqa sozlamalar saqlanadi. Xato matni ham nima qilishni aytadi.
+- `npm run dev` xulosasidagi AI qatori endi har bir xizmatning **haqiqiy** javobini ko‘rsatadi (masalan «Claude ✗ Hisobda
+  mablag‘ … tugagan · ChatGPT ✓»), avval esa kalit yozilgan bo‘lsa ✓ qo‘yardi.
+- Google AI Studio’ning yangi «AQ.» kalitlari Gemini kaliti sifatida taniladi va loglarda yashiriladi.
+- `npm run dev` botga saytning AI kalitlari, modellari va `TEMP_PASSWORD_DAYS` ni beradi (botga yuborilgan PDF/rasm ham
+  zaxira AI bilan o‘qiladi); bot ishga tushganda `[bot] PDF/rasm importi: …` qatorini yozadi.
+
+### Qo‘shildi
+- Xotira tashxisi: `npm run tekshir` va `npm run dev` RAM (jami/bo‘sh), Node.js arxitekturasi (32-bit ogohlantirish) va
+  loyiha OneDrive ichida ekanini ko‘rsatadi; «out of memory / Zone Allocation failed» bo‘lsa — sababi va qadamlar.
+  `NODE_OPTIONS` qo‘shilmadi (bu xatoni tuzatmaydi).
+
+## 2026-11-04 — 4-bosqich yakuni
+
+### Qo‘shildi
+- **PDF/rasm importida AI zaxirasi.** Avval Claude; u o‘qiy olmasa — admin paneldagi tartib bo‘yicha ChatGPT (OpenAI
+  Responses API: `input_file`/`input_image`, qat’iy JSON sxema, `store: false`), keyin Gemini (`generateContent`,
+  `inlineData`, `responseSchema`). Bitta adapter tizimi (`packages/core/src/ai/extract-providers.ts`), har bir urinish
+  AI monitoringiga yoziladi. Oldindan ko‘rishda qaysi AI o‘qigani va avvalgilari nima sababdan o‘qiy olmagani
+  (ma’muriyat uchun tushunarli sabab: kalit, limit, server…) ko‘rsatiladi; hammasi o‘qiy olmasa — har birining sababi
+  bilan xato. Yangi sozlamalar: `OPENAI_EXTRACT_MODEL`, `GEMINI_EXTRACT_MODEL`.
+- **AI o‘qigan qatorlar faqat tasdiq bilan saqlanadi:** saytda «Har bir qatorni asl hujjat bilan solishtirdim» belgisi,
+  botda «Asl hujjat bilan solishtirdim — saqlash» tugmasi; server `reviewed`siz `409 ai_review_required` qaytaradi.
+- **Vaqtinchalik parol muddati:** `TEMP_PASSWORD_DAYS` (standart 7). Muddati o‘tgan parol bilan kirish — aniq xabar
+  (faqat parol to‘g‘ri bo‘lsa). Migratsiya `0016_temp_password_expiry` (faqat ustun qo‘shadi).
+- **Qo‘lda yaratishda avtomatik login:** login bo‘sh qolsa keyingi bo‘sh `familiya.ism` beriladi (bir vaqtda
+  yaratilganda ham takrorlanmaydi); forma saqlashdan oldin qaysi login berilishini ko‘rsatadi
+  (`GET /api/admin/users/login-suggestion`).
+- **O‘quvchilar ro‘yxati PDF:** butun maktab / sinf / guruh / qidiruv, faolsizlantirilganlar ixtiyoriy, ustunlar
+  tanlanadi; maktab nomi, sana, «1 / N» sahifa raqamlari, har sahifada sarlavha; parol eksport qilinmaydi; audit.
+  `GET /api/admin/students/export.pdf`.
+- Testlar: `ai-extract.test.ts` (8), `credentials.test.ts` (5), `student-export.test.ts` (4), `features.test.ts` ga AI
+  tasdig‘i; brauzer E2E `npm run e2e:phase4` (26 tekshiruv).
+
+### O‘zgardi
+- `./bot.sh` (Git Bash): avval **bitta bot tokenini** so‘raydi — hamma rollar uchun bitta bot (`TELEGRAM_BOT_TOKEN`);
+  har bir rolga alohida bot faqat «h» desangiz. Avval faqat rol tokenlarini so‘rardi va umumiy token bilan har safar
+  qayta so‘rardi. Bitta token ikki joyga yozilsa rad etiladi (o‘z botlari Telegram’da to‘qnashmasligi uchun). Bot
+  sozlamasiga saytning AI kalitlari, modellari va `TEMP_PASSWORD_DAYS` o‘tadi.
+- Import tarixi har bir import holati o‘zgarganda yangilanadi (avval «AI o‘qimoqda» qo‘lda yangilamaguncha qolardi).
+- Bot import hisobotida ham qaysi AI o‘qigani va qaysilari o‘qiy olmagani yoziladi.
+- `docker-compose.yml`: bot konteyneriga import uchun zaxira AI kalitlari va `TEMP_PASSWORD_DAYS` uzatiladi.
+- Hujjatlar: login qoidalari, vaqtinchalik parol, login ma’lumotini yetkazish tavsiyasi, PDF eksport, yangi sozlamalar.
+- `npm run tekshir:pdf -- hujjat.pdf` — PDF/rasmni har bir kalitli AI bilan alohida, haqiqiy API orqali o‘qib ko‘rsatadi
+  (bazaga yozmaydi); AI o‘qish formati sof modulga ajratildi (`ai/extract-format.ts`).
+
+## 2026-11-03 — import xavfsizligi, guruhlar, narxlar
+- `011abc1` Importni orqaga qaytarish (oldindan natija, bitta tranzaksiya, ishlatilgan narsa saqlanadi), oldindan
+  ko‘rishda qatorni tuzatish va chiqarib qo‘yish, ishlatilmagan hisobni xavfsiz o‘chirish.
+- `11311e5` Guruh bo‘linishlari: sinfning har bir bo‘linishida o‘quvchi bitta guruhda.
+- `0165cf2` Sinf guruhlari: guruh fanlari, bitta vaqtda guruh darslari, guruhni taniydigan import.
+- `d9c09ed` Yangi narxlar, 3 kunlik bepul tarix, har kungi zaxira nusxa va tiklash sinovi.
+- `f5f41bd` Jonli yangilanish (SSE), xatolar monitoringi, yuklama sinovi.
+
+## 2026-10-31 — Premium, SMS, Ziyo rollar bo‘yicha
+- `7f883cf` «Ziyo» rollar bo‘yicha: o‘qituvchiga test va topshiriq qoralamasi, ota-onaga natijalar tushuntirishi.
+- `32bb1fb` Premium obuna (Payme/Click) va ota-ona uchun jonli joylashuv (rozilik bilan).
+- `4820af2` Akkauntni SMS kod bilan tasdiqlash (Eskiz.uz).
+- `d2ba61d` Direktor himoyalangan sozlamadan, ichki parolsiz.
+- `503670b`, `484b544` Bitta Telegram bot hamma rollar uchun; uchta AI provayder.
+
+## 2026-10-30 — JSX sayt va `npm run dev`
+- `0e23b9f` Sayt React JSX ga o‘tkazildi.
+- `24d7b13` Birinchi administrator brauzerda (`/setup`, bir martalik kod).
+- `8366076`, `a134591` `npm run dev`: baza, API, sayt va botlar bitta buyruq bilan (Windows ham).
+
+## 2026-10-20 … 10-22 — asosiy platforma
+- `3473606` Bot, sayt+API va umumiy core alohida paketlar; alohida Docker image’lar.
+- `c2c7717` Sayt: import, qo‘ng‘iroqlar jadvali, mavzular va PDF, javoblar va tekshirish, sertifikatlar, hisobotlar.
+- `3c3c4ea`, `dcdb00d` Telegram botlar va ularning E2E sinovi.
+- `b181026`, `0452f1e` Server: fayllar, mavzular, javoblar, sertifikatlar, import, hisobotlar va PDF; testlar.
+- `b5c5bcd`, `c1184be` Git Bash (Windows) uchun `./sayt.sh`, `./bot.sh`, `./ilova.sh`.
+- `bba4522` Platforma tiklandi (yetkazilgan ZIP holati).

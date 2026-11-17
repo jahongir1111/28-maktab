@@ -1,0 +1,209 @@
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import compress from '@fastify/compress';
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import multipart from '@fastify/multipart';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { env, isProd } from './config.js';
+import { AppError } from '@m28/core/lib/errors.js';
+import { serviceHealth } from '@m28/core/services/health.js';
+import { presentedToken, registerSessionHooks } from './auth/session.js';
+import { sha256 } from '@m28/core/lib/codes.js';
+import { authRoutes } from './routes/auth.js';
+import { adminRoutes } from './routes/admin.js';
+import { premiumManageRoutes } from './routes/premium-manage.js';
+import { teacherRoutes } from './routes/teacher.js';
+import { commonRoutes } from './routes/common.js';
+import { publicRoutes } from './routes/public.js';
+import { aiRoutes, aiTeacherRoutes } from './routes/ai.js';
+import { aiAdminRoutes } from './routes/ai-admin.js';
+import { verificationRoutes } from './routes/verification.js';
+import { paymentRoutes } from './routes/payments.js';
+import { locationRoutes } from './routes/location.js';
+import { monitoringRoutes } from './routes/monitoring.js';
+import { realtimeRoutes } from './realtime.js';
+import { recordError } from '@m28/core/services/monitoring.js';
+import { quietClientAborts } from './logging.js';
+import { requestMetrics } from './metrics.js';
+import { installAiMonitor } from '@m28/core/services/ai-monitor.js';
+import { contentRoutes } from './routes/content.js';
+import { importRoutes } from './routes/imports.js';
+import { reportRoutes } from './routes/reports.js';
+import { setupRoutes } from './routes/setup.js';
+import { seoRoutes } from './routes/seo.js';
+import { examRoutes } from './routes/exams.js';
+import { libraryRoutes } from './routes/library.js';
+import { requestRoutes } from './routes/requests.js';
+import { lessonRoutes } from './routes/lessons.js';
+import { platformRoutes } from './routes/platform.js';
+import { liveRoutes } from './routes/live.js';
+import { MAX_UPLOAD_BYTES } from '@m28/core/lib/storage.js';
+
+const WEB_DIST = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+
+/** wss:// and https:// (or ws:// and http:// in development) of the configured LiveKit server. */
+export function liveOrigins(url = env.LIVEKIT_URL): string[] {
+  if (!url) return [];
+  try {
+    const u = new URL(url);
+    const secure = u.protocol === 'wss:' || u.protocol === 'https:';
+    return [`${secure ? 'wss' : 'ws'}://${u.host}`, `${secure ? 'https' : 'http'}://${u.host}`];
+  } catch {
+    return [];
+  }
+}
+
+export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
+  // AI answers follow the admin panel's provider order and every attempt is logged.
+  installAiMonitor();
+  const app = Fastify({
+    logger: opts.logger
+      ? {
+          level: env.LOG_LEVEL ?? (isProd ? 'info' : 'debug'),
+          // Never log cookies, auth headers or request bodies (passwords, codes).
+          redact: ['req.headers.cookie', 'req.headers.authorization', 'req.headers["x-telegram-bot-api-secret-token"]'],
+          hooks: { logMethod: quietClientAborts },
+        }
+      : false,
+    trustProxy: isProd,
+    bodyLimit: 256 * 1024,
+  });
+
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        // OpenStreetMap tiles for the parent's live-location map.
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'],
+        fontSrc: ["'self'", 'data:'],
+        // The live-video server (LiveKit: its WebSocket and its HTTPS API), when configured (docs/LIVE.md).
+        connectSrc: ["'self'", ...liveOrigins()],
+        // Online lessons: the platform's own video player (blob: for buffering) and embedded YouTube videos.
+        mediaSrc: ["'self'", 'blob:', 'https:'],
+        frameSrc: ["'self'", 'https://www.youtube-nocookie.com', 'https://www.youtube.com'],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        upgradeInsecureRequests: isProd ? [] : null,
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+    hsts: isProd ? { maxAge: 31536000, includeSubDomains: true } : false,
+  });
+  // Smaller answers on slow mobile internet: JSON, HTML, JS and CSS are compressed (br/gzip).
+  await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'] });
+  await app.register(cookie);
+  // File uploads (homework answers, PDF materials, certificates, imports). Sizes are also checked per route.
+  await app.register(multipart, { limits: { fileSize: MAX_UPLOAD_BYTES, files: 5, fields: 20, fieldSize: 64 * 1024 } });
+  // Signed-in traffic is limited per session, anonymous traffic per IP. A whole school often
+  // shares one public IP (school Wi-Fi / NAT), so a per-IP limit would throttle everyone at once.
+  await app.register(rateLimit, {
+    global: true,
+    max: env.RATE_LIMIT_PER_MIN,
+    timeWindow: '1 minute',
+    keyGenerator: (req) => {
+      const presented = presentedToken(req);
+      return presented ? `s:${sha256(presented.token).slice(0, 32)}` : `ip:${req.ip}`;
+    },
+  });
+
+  registerSessionHooks(app);
+
+  // Real API answer times for «Tizim monitoringi» (route pattern, time, status — nothing else).
+  // Website files are not counted (they are cached by the browser); nor is the live stream.
+  app.addHook('onResponse', async (request, reply) => {
+    if (!request.url.startsWith('/api/')) return;
+    const route = request.routeOptions?.url;
+    if (route === '/api/events') return;
+    requestMetrics.record(route ? `${request.method} ${route}` : `${request.method} (noma’lum yo‘l)`, reply.elapsedTime, reply.statusCode);
+  });
+
+  app.setErrorHandler((err, request, reply) => {
+    if (err instanceof AppError) {
+      return reply.code(err.statusCode).send({ error: { ...err.details, code: err.code, message: err.message } });
+    }
+    const e = err as { statusCode?: number; code?: string; message?: string };
+    if (e.statusCode === 429) {
+      return reply.code(429).send({ error: { code: 'rate_limited', message: 'Juda ko‘p urinish. Birozdan so‘ng qayta urinib ko‘ring.' } });
+    }
+    if (e.statusCode && e.statusCode >= 400 && e.statusCode < 500) {
+      return reply.code(e.statusCode).send({ error: { code: e.code ?? 'bad_request', message: 'So‘rov noto‘g‘ri' } });
+    }
+    request.log.error({ err }, 'unhandled error');
+    if (!opts.logger) console.error('[api] unhandled:', err);
+    // The director sees it in «Tizim monitoringi» (grouped, cleaned of secrets).
+    void recordError('server', err, { path: `${request.method} ${request.routeOptions?.url ?? request.url}` });
+    return reply.code(500).send({ error: { code: 'internal', message: 'Serverda kutilmagan xatolik' } });
+  });
+
+  // Public, secret-free health (uptime monitors, Docker/hosting health checks, the launchers): HTTP 503
+  // only when the database is down; AI and Telegram are optional and only make `status` "degraded".
+  const health = async (_request: FastifyRequest, reply: FastifyReply) => {
+    const h = await serviceHealth();
+    return reply
+      .code(h.ok ? 200 : 503)
+      .header('cache-control', 'no-store')
+      .send(h);
+  };
+  app.get('/api/health', health);
+  app.get('/health', health);
+
+  await app.register(authRoutes);
+  await app.register(adminRoutes);
+  await app.register(premiumManageRoutes);
+  await app.register(teacherRoutes);
+  await app.register(commonRoutes);
+  await app.register(publicRoutes);
+  await app.register(aiRoutes);
+  await app.register(aiTeacherRoutes);
+  await app.register(aiAdminRoutes);
+  await app.register(verificationRoutes);
+  await app.register(paymentRoutes);
+  await app.register(locationRoutes);
+  await app.register(monitoringRoutes);
+  await app.register(realtimeRoutes);
+  await app.register(contentRoutes);
+  await app.register(importRoutes);
+  await app.register(reportRoutes);
+  await app.register(setupRoutes);
+  await app.register(seoRoutes);
+  await app.register(examRoutes);
+  await app.register(libraryRoutes);
+  await app.register(requestRoutes);
+  await app.register(lessonRoutes);
+  await app.register(platformRoutes);
+  await app.register(liveRoutes);
+
+  // Serve the built web app (single-origin deployment) with SPA fallback.
+  if (existsSync(WEB_DIST)) {
+    await app.register(fastifyStatic, {
+      root: WEB_DIST,
+      wildcard: false,
+      maxAge: isProd ? '1h' : 0,
+      // Built files have a content hash in their name: browsers keep them for a year.
+      setHeaders: (reply, path) => {
+        if (isProd && /[\\/]assets[\\/]/.test(path)) reply.header('cache-control', 'public, max-age=31536000, immutable');
+      },
+    });
+    app.setNotFoundHandler((request, reply) => {
+      // Missing API routes and missing static files (e.g. an old hashed bundle) must 404 —
+      // answering them with index.html would make browsers try to run HTML as JavaScript.
+      const path = request.url.split('?')[0] ?? '';
+      if (path.startsWith('/api/') || path.startsWith('/assets/') || /\.[a-z0-9]+$/i.test(path) || request.method !== 'GET') {
+        return reply.code(404).send({ error: { code: 'not_found', message: 'Topilmadi' } });
+      }
+      return reply.type('text/html').sendFile('index.html', { maxAge: 0 });
+    });
+  } else {
+    app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: { code: 'not_found', message: 'Topilmadi' } }));
+  }
+
+  return app;
+}

@@ -1,0 +1,386 @@
+/* Live lessons, parents' meetings, recordings and location sharing (docs/LIVE.md). */
+
+.live-room {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.live-room-msg {
+  place-items: center;
+  min-height: 260px;
+  text-align: center;
+  color: var(--ink-2);
+}
+.live-room-msg > svg {
+  color: var(--primary-text);
+}
+.live-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.live-title {
+  display: grid;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.live-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live-conn,
+.live-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.live-ok {
+  color: var(--success);
+}
+.live-warn {
+  color: var(--warning);
+}
+.live-bad {
+  color: var(--danger);
+}
+.live-muted {
+  color: var(--ink-3);
+}
+.live-rec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--r-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 700;
+  font-size: 14px;
+}
+.live-rec svg {
+  animation: live-pulse 1.4s var(--ease-standard) infinite;
+}
+.live-stage {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-md);
+  background: #020a18;
+}
+.live-stage[data-full] {
+  border-radius: 0;
+  aspect-ratio: auto;
+}
+.live-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #020a18;
+}
+.live-video[data-mirror] {
+  transform: scaleX(-1);
+}
+.live-wait {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  height: 100%;
+  padding: 20px;
+  color: #c9d6ea;
+  text-align: center;
+}
+.live-thumbs {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 8px;
+  max-width: calc(100% - 20px);
+  overflow-x: auto;
+}
+.live-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: clamp(96px, 18vw, 180px);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 10px;
+  background: #000;
+}
+.live-thumb[data-speaking] {
+  border-color: var(--gold-bright);
+}
+.live-thumb span {
+  position: absolute;
+  left: 6px;
+  bottom: 4px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+.live-unmute {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--gold-bright);
+  color: var(--gold-ink);
+  font-weight: 800;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+.live-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.live-spacer {
+  flex: 1 1 auto;
+}
+.live-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 64px;
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.live-btn:hover {
+  border-color: var(--line-strong);
+}
+.live-btn:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--primary) 55%, transparent);
+  outline-offset: 2px;
+}
+.live-btn[data-off] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.live-btn[aria-pressed="true"]:not([data-off]) {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+}
+.live-btn-rec[data-on] {
+  background: var(--danger);
+  color: #fff;
+}
+.live-btn-leave {
+  color: var(--danger);
+}
+.live-btn[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.live-volume {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.live-volume input {
+  width: 90px;
+}
+.live-perm {
+  margin: 0;
+}
+.live-chat {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.live-chat-list {
+  display: grid;
+  gap: 6px;
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.live-chat-list li[data-mine] strong {
+  color: var(--primary-text);
+}
+.live-chat-form {
+  display: flex;
+  gap: 6px;
+}
+@media (max-width: 640px) {
+  .live-room {
+    padding: 8px;
+  }
+  .live-btn {
+    min-width: 56px;
+  }
+  .live-volume input {
+    display: none;
+  }
+}
+
+/* The app's web view / a full page for one room */
+.live-page {
+  display: grid;
+  gap: 12px;
+  max-width: 1200px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+/* Recordings */
+.rec-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rec-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.rec-item[data-active] {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--line));
+  background: var(--surface-2);
+}
+.premium-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line));
+  border-radius: var(--r-md);
+  background: var(--gold-soft);
+}
+
+/* Meetings */
+.meeting-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+.meeting-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.meeting-card[data-status="live"] {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+}
+.rsvp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rsvp .btn[aria-pressed="true"] {
+  outline: 2px solid color-mix(in srgb, var(--primary) 60%, transparent);
+}
+.invite-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.invite-table th,
+.invite-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+/* Location sharing (student) */
+.share-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 700;
+}
+.share-banner .btn {
+  margin-left: auto;
+}
+.status-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.status-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.status-ok {
+  color: var(--success);
+}
+.status-bad {
+  color: var(--danger);
+}
+.status-wait {
+  color: var(--warning);
+}
+.spin {
+  animation: live-spin 1s linear infinite;
+}
+@keyframes live-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin,
+  .live-rec svg {
+    animation: none;
+  }
+}
+/* The student's location strip above every page (kept mounted while moving between pages). */
+.content.content-banner {
+  padding-bottom: 0;
+}
+.content.content-banner:empty {
+  display: none;
+}

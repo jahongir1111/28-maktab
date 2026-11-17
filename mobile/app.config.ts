@@ -1,0 +1,82 @@
+import type { ExpoConfig } from 'expo/config';
+
+/**
+ * 28-MAKTAB mobile app. The API address is baked in at build time:
+ *   EXPO_PUBLIC_API_URL=https://28maktab.uz npx expo start
+ * (leave empty only for the web preview served from the same origin as the API).
+ *
+ * Builds (GitHub Actions — .github/workflows/ilova-build.yml, or EAS) may set:
+ *   M28_APP_VERSION   the version people see, e.g. 1.2.0 (from the `ilova-v1.2.0` tag)
+ *   M28_VERSION_CODE  a whole number that grows with every build (Android versionCode, iOS buildNumber):
+ *                     a phone installs a newer APK over the old one only when it is larger
+ *   EAS_PROJECT_ID    the Expo project (only for EAS Build, e.g. iOS)
+ */
+const VERSION = /^\d+\.\d+\.\d+$/.test(process.env.M28_APP_VERSION ?? '') ? (process.env.M28_APP_VERSION as string) : '0.1.0';
+const BUILD = Math.max(1, Math.floor(Number(process.env.M28_VERSION_CODE) || 1));
+
+const config: ExpoConfig = {
+  name: '28-MAKTAB',
+  slug: 'maktab28',
+  scheme: 'maktab28',
+  version: VERSION,
+  orientation: 'default',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'automatic',
+  backgroundColor: '#06152E',
+  ios: {
+    bundleIdentifier: 'uz.maktab28.app',
+    buildNumber: String(BUILD),
+    supportsTablet: true,
+    config: { usesNonExemptEncryption: false },
+    // Live lessons and parents' meetings (docs/LIVE.md): asked only when the person goes on air or speaks.
+    infoPlist: {
+      NSCameraUsageDescription: '28-MAKTAB kamerani faqat siz jonli dars yoki ota-onalar majlisida kamerani yoqqaningizda ishlatadi.',
+      NSMicrophoneUsageDescription: '28-MAKTAB mikrofonni faqat siz jonli dars yoki ota-onalar majlisida gapirmoqchi bo‘lganingizda ishlatadi.',
+    },
+  },
+  android: {
+    package: 'uz.maktab28.app',
+    versionCode: BUILD,
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#1559E0' },
+    // Camera and microphone for speaking in a live room (asked at that moment, never in the background).
+    permissions: ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'],
+  },
+  web: { bundler: 'metro', output: 'single', favicon: './assets/favicon.png' },
+  plugins: [
+    'expo-router',
+    'expo-secure-store',
+    'expo-font',
+    // Location only after the child accepted a parent's request, only inside a sharing session the child
+    // started (15 minutes – 12 hours). With the app closed only if the child also turns on «Ilova yopiq
+    // bo‘lsa ham yuborish»: then the phone shows it all the time (Android: a foreground-service notification;
+    // iOS: the location sign) and it stops at the session's end (src/lib/backgroundLocation.ts, docs/LIVE.md).
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission: '28-MAKTAB joylashuvingizni faqat siz ulashishni yoqqaningizda va faqat rozilik bergan ota-onangizga yuboradi.',
+        locationAlwaysAndWhenInUsePermission:
+          '«Ilova yopiq bo‘lsa ham yuborish» ni yoqsangiz, 28-MAKTAB joylashuvingizni siz tanlagan muddat tugaguncha ilova yopiq turganda ham faqat rozilik bergan ota-onangizga yuboradi.',
+        locationAlwaysPermission:
+          '«Ilova yopiq bo‘lsa ham yuborish» ni yoqsangiz, 28-MAKTAB joylashuvingizni siz tanlagan muddat tugaguncha ilova yopiq turganda ham faqat rozilik bergan ota-onangizga yuboradi.',
+        isIosBackgroundLocationEnabled: true,
+        isAndroidBackgroundLocationEnabled: true,
+        isAndroidForegroundServiceEnabled: true,
+      },
+    ],
+    [
+      'expo-splash-screen',
+      {
+        image: './assets/splash-icon.png',
+        imageWidth: 170,
+        resizeMode: 'contain',
+        backgroundColor: '#06152E',
+        dark: { backgroundColor: '#06152E', image: './assets/splash-icon.png' },
+      },
+    ],
+    // Android release signing with the school's upload key when the build machine has it (plugins/release-signing.js).
+    './plugins/release-signing.js',
+  ],
+  ...(process.env.EAS_PROJECT_ID ? { extra: { eas: { projectId: process.env.EAS_PROJECT_ID } } } : {}),
+};
+
+export default config;

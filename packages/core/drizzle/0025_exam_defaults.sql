@@ -1,0 +1,2 @@
+ALTER TABLE "school_settings" ADD COLUMN "exam_default_minutes" smallint DEFAULT 30 NOT NULL;--> statement-breakpoint
+ALTER TABLE "school_settings" ADD CONSTRAINT "school_settings_exam_minutes_chk" CHECK ("school_settings"."exam_default_minutes" between 5 and 300);

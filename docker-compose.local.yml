@@ -1,0 +1,8 @@
+# Local testing only (do NOT use on a public server): also publishes the website on
+# http://localhost:4000 and http://<this-computer-IP>:4000 — e.g. for the mobile app over Wi-Fi.
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+# Without a public HTTPS domain the bots must use polling: set TELEGRAM_MODE=polling in .env.
+services:
+  site:
+    ports:
+      - '4000:4000'

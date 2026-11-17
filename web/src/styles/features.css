@@ -1,0 +1,572 @@
+/* Files, uploads and previews, submissions, certificates, imports, reports. */
+
+/* ---------- Upload drop zone ---------- */
+.dropzone {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  min-height: 72px;
+  border: 1.5px dashed var(--line-input);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) ease,
+    background-color var(--dur-1) ease,
+    transform var(--dur-2) var(--ease-spring);
+}
+.dropzone svg {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.dropzone strong {
+  color: var(--ink);
+}
+.dropzone:hover,
+.dropzone[data-drag="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.dropzone[data-drag="true"] {
+  transform: scale(1.01);
+}
+.dropzone:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- File rows ---------- */
+.file-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.file-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  min-width: 0;
+}
+.file-icon {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.file-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+/* Names wrap to two lines instead of being cut to a few letters on phones. */
+.file-name {
+  min-width: 0;
+  font-weight: 650;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.file-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.file-thumb {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+/* ---------- Previews ---------- */
+.modal.modal-wide {
+  width: min(980px, 100%);
+}
+.preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: 70dvh;
+  margin: 0 auto;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  object-fit: contain;
+}
+.preview-pdf {
+  width: 100%;
+  height: min(70dvh, 760px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.thumb {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  flex-shrink: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--primary);
+  cursor: zoom-in;
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- Lessons with times ---------- */
+.lesson-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.lesson-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ---------- Homework & submissions ---------- */
+.hw-card {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color var(--dur-1) ease,
+    box-shadow var(--dur-2) ease,
+    transform var(--dur-2) var(--ease-spring);
+}
+a.hw-card:hover,
+button.hw-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  box-shadow: var(--shadow-1);
+  transform: translateY(-1px);
+}
+button.hw-card {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.hw-card p {
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hw-list {
+  display: grid;
+  gap: 10px;
+}
+.feedback {
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--gold-soft);
+  border-left: 4px solid var(--gold-bright, #ffc94d);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.answer-text {
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.roster {
+  display: grid;
+  gap: 6px;
+}
+.roster-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.roster-row {
+  cursor: pointer;
+}
+button.roster-row:hover,
+.roster-row[aria-current="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.roster-row .name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.review-layout {
+  display: grid;
+  gap: var(--s-4);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .review-layout {
+    grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  }
+}
+
+/* ---------- Certificates ---------- */
+.cert-grid {
+  display: grid;
+  gap: var(--s-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+}
+.cert {
+  display: flex;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  min-width: 0;
+}
+.cert-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.cert-body strong {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Import ---------- */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-weight: 650;
+  font-size: 14px;
+  counter-increment: step;
+}
+.steps li::before {
+  content: counter(step);
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  font-size: 13px;
+}
+.steps li[data-state="current"] {
+  color: var(--ink);
+}
+.steps li[data-state="current"]::before {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+.steps li[data-state="done"]::before {
+  content: "✓";
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+.totals {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+}
+.total {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.total b {
+  font-family: var(--font-display, inherit);
+  font-size: 24px;
+  line-height: 1.1;
+}
+.total[data-tone="create"] b {
+  color: var(--success);
+}
+.total[data-tone="error"] b {
+  color: var(--danger);
+}
+.total[data-tone="update"] b {
+  color: var(--primary);
+}
+.issue-row[data-level="error"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+.issue-row[data-level="warning"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--warning, #9a5600);
+}
+.kind-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+}
+.kind {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kind[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.kind:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Icon followed by text on one line (svg is display:block globally). */
+.icon-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.icon-text > svg {
+  flex-shrink: 0;
+}
+/* Long text after the icon may wrap: keep the icon on the first line. */
+.icon-text-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.icon-text-wrap > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ---------- Bell schedule editor ---------- */
+.bells {
+  display: grid;
+  gap: 8px;
+}
+.bell-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.bell-row .input {
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropzone,
+  .hw-card {
+    transition: none;
+  }
+}
+
+/* Class groups («1-guruh», «2-guruh») */
+.group-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.group-tab {
+  display: grid;
+  gap: 2px;
+  min-width: 120px;
+  min-height: var(--touch);
+  padding: 8px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.group-tab[aria-selected="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.group-tab:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.group-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* Divisions of a class («Asosiy», «Texnologiya»): a quieter row above the group tabs */
+.division-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed var(--line);
+}
+.division-tab {
+  min-width: 0;
+  border-style: dashed;
+  background: transparent;
+}
+.division-tab strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.division-tab[aria-selected="true"] {
+  border-style: solid;
+}
+.division-help summary {
+  cursor: pointer;
+  width: fit-content;
+  min-height: 32px;
+  color: var(--primary-text, var(--primary));
+}
+.division-help[open] summary {
+  margin-bottom: 4px;
+}
+.member-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  max-height: 46vh;
+  overflow: auto;
+}
+.member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 6px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.member:hover {
+  background: var(--surface-2);
+}
+.member input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+.member-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Timetable editor: several group lessons in one cell */
+.slot-lesson {
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}
+.slot-lesson + .slot-lesson {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--line);
+}
+.slot-group {
+  font-weight: 600;
+  color: var(--primary-text);
+}
+.lesson[data-active="true"] {
+  background: var(--primary-soft);
+  border-radius: var(--r-sm);
+}
+
+/* Import rollback */
+.rollback-row {
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+}
+.kept-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+/* Correcting an import row in the preview */
+.row-form {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.row-form.is-excluded {
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+/* Student list export: column choice */
+.export-cols {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+}
+.export-cols legend {
+  margin-bottom: 6px;
+}

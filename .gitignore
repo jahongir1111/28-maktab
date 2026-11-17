@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+coverage/
+.DS_Store
+*.pem
+*.key
+e2e/shots/
+test-results/
+playwright-report/
+# Database dumps (personal data) — never commit
+backups/
+
+# Uploaded files (persistent volume in production)
+server/data/
+data/
+
+# Separate deliverables built by scripts/package-apps.mjs
+dist-packages/
