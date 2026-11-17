@@ -4,6 +4,18 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-17 (kech) — GitHub’ga yuklash va APK’ni avtomatik yig‘ish
+
+### O‘zgardi
+- `.github/workflows/ilova-build.yml`: `main`/`master` ga `mobile/` (yoki `packages/tokens/`, workflow) o‘zgarishi push
+  qilinganda **APK avtomatik yig‘iladi** (Artifacts’da). Format: Run workflow → tanlangan; `ilova-v*` teg → APK + AAB
+  (AAB kalit bilan); `main` ga push → APK. Pull request’larda — avvalgidek faqat tez tekshiruv.
+- `mobile/README.md` — shu xatti-harakat yozildi.
+
+### Tekshirildi
+- Loyiha `jahongir1111/28-maktab` ga yuklandi (branch `claude/ilova-build`, PR #1). GitHub’da birinchi yig‘ish o‘tdi:
+  `28-maktab-0.1.0-2-sinov.apk` (Gradle 31 daq). Batafsil — `TEST_REPORT.md` §17, `KNOWN_ISSUES.md` KI-34, KI-35.
+
 ## 2026-11-17 — mobil ilovani GitHub Actions’da yig‘ish
 
 ### Qo‘shildi

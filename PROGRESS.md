@@ -3,6 +3,25 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-17 18:10, GitHub’ga yuklash va birinchi APK yig‘ish — VERIFIED (telefon — sinalmagan)
+
+- Foydalanuvchi so‘rovi: «git hubda ishga tushurib ber, apk avtomatik ishga tushur».
+- Kod: `jahongir1111/28-maktab` (private; xotirada loyiha repozitoriysi). `main` da faqat «Initial commit» (README) bor
+  edi — tarix o‘chirilmadi: yangi branch `claude/ilova-build` (commit 582fba3, 605 fayl), **PR #1 → main** ochildi
+  (merge — foydalanuvchida). Sirlar: skan 0 (tokenlar, bot raqamlari, egasining chat ID’si); `.env`, kalit, `data/` yo‘q.
+- Workflow: `main` ga `mobile/` push → APK avtomatik (`if` va `FORMAT` o‘zgardi); `actionlint`/`shellcheck` toza, 6/6.
+- Teg push (`ilova-v0.1.0`) — sessiyaning git proksisi **403** bilan rad etdi (aylanib o‘tilmadi). Yig‘ish REST API
+  orqali `workflow_dispatch` bilan boshlandi (branch’dagi workflow).
+- GitHub natijasi: run #1 (PR tekshiruvi) — success; **run #2 (APK) — success**: Gradle 9.3.1, NDK 27.1.12297006,
+  `BUILD SUCCESSFUL in 31m 10s`, `28-maktab-0.1.0-2-sinov.apk` (64,9 MB, sinov kaliti), artifact `28-maktab-android-2`
+  (https://github.com/jahongir1111/28-maktab/actions/runs/44084032100, 2026-12-17 gacha).
+- Mahalliy, aynan shu commit daraxtida: build, typecheck, lint, `npm test` **411/411**; mobil `npm ci`, `tsc`,
+  `expo export --platform android`, `expo prebuild` — o‘tdi.
+- Bu yerdan bo‘lmadi: artifact’ni yuklab olish (`*.blob.core.windows.net` — 403) → APK chatga yuborilmadi; telefonda
+  o‘rnatib sinash. Yangi kuzatuv: KI-35 (reanimated/worklets versiyasi — asl lockfile’dan beri).
+- **Keyingi aniq vazifa:** foydalanuvchi PR #1 ni merge qiladi (shunda «Run workflow» tugmasi va `main` ga push’da avtomatik
+  APK); APK’ni telefonda sinaydi; Google Play uchun imzo kaliti secret’lari; xato chiqsa — run logidan tuzatish.
+
 ## CHECKPOINT — 2026-11-17 17:20, mobil ilovani GitHub Actions’da yig‘ish
 
 - Qilindi: `.github/workflows/ilova-build.yml` (tekshiruv har push/PR’da; Android APK/AAB — qo‘lda yoki `ilova-v*` teg;

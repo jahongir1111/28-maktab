@@ -384,3 +384,22 @@ siyosati 403, GitHub release fayllari va Docker Hub yopiq).
 | Mobil `tsc`, `expo export --platform web`, `e2e:mobile` | o‘tdi, **179/179** |
 | Gradle (APK/AAB) | **ishga tushirilmadi** — Android SDK yo‘q, Google Maven / Maven Central — 403 (KI-34); birinchi haqiqiy yig‘ish GitHub’da |
 
+
+## 17. GitHub’ga yuklash va birinchi haqiqiy APK yig‘ish (2026-11-17, 17:20–18:10)
+
+Kod: `jahongir1111/28-maktab` (private), branch `claude/ilova-build`, PR #1 → `main`. Yuklashdan oldin aynan shu commit
+daraxti (`git archive`) alohida papkada tekshirildi.
+
+| Tekshiruv | Natija |
+|---|---|
+| Sir skaneri (605 fayl, index): foydalanuvchining 6 ta bot tokeni, bot raqamlari, tokenlarning maxfiy qismi, egasining chat ID’si, eski 28maktab-uz commit’idagi qiymatlar; umumiy sir shakllari | **0** topildi; bitta sir shaklidagi satr — `packages/core/src/test/ai.test.ts` (asl sintetik test qiymati); `.env`, kalit, `data/` — yo‘q |
+| Ildiz: `npm ci`, `npm run build`, `npm run typecheck`, `npm run lint` (Biome, 471 fayl) | o‘tdi |
+| `npm test` (`maktab28_test`, `maktab28_bot_test`) | **411/411** (core 145, server 204, bot 62) |
+| `mobile/`: `npm ci`, `tsc --noEmit`, `expo export --platform android`, `expo prebuild --platform android` | o‘tdi (Hermes to‘plami 3,8 MB; imzo bloki, ruxsatlar joyida) |
+| `actionlint` + `shellcheck`; qobiq qadamlari simulyatsiyasi | toza; **6/6** |
+| GitHub run #1 — `pull_request` (tekshiruv ishi) | **success** (1 daq 16 s) |
+| GitHub run #2 — Run workflow (`android: apk`) | **success**: tekshiruv 1 daq 16 s; Android 32 daq 06 s — Gradle 9.3.1, NDK 27.1.12297006 o‘zi o‘rnatildi, `BUILD SUCCESSFUL in 31m 10s`; `28-maktab-0.1.0-2-sinov.apk` 64 850 558 bayt + `SHA256SUMS.txt`; artifact `28-maktab-android-2` (36,5 MB, 2026-12-17 gacha) |
+| GitHub izohlari (annotations) | ogohlantirishlar: «Imzo kaliti yo‘q» (kutilgan); `upload-artifact@v4`, `setup-gradle@v4` — Node 20 → Node 24 da ishga tushirildi; bitta Java deprecation (kutubxona ichida). Xato yo‘q |
+| Teg push `ilova-v0.1.0` (Release uchun) | **bu muhitdan rad etildi** — sessiyaning git proksisi HTTP 403; aylanib o‘tilmadi |
+| Artifact’ni bu yerga yuklab olish | **rad etildi** — `*.blob.core.windows.net` proksi orqali 403; APK fayli shu sababli chatga yuborilmadi |
+| APK’ni haqiqiy telefonda o‘rnatish | **sinalmagan** (qurilma yo‘q) |
