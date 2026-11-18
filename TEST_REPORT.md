@@ -480,3 +480,5 @@ maktab serveri yo‘q (boshqa sayt 404 JSON qaytaradi), ilova uning matnini ko�
 | `npm test` | **416/416** (core 145, server 209, bot 62) |
 | APK yig‘ish (GitHub, `workflow_dispatch`, `claude/server-address`) | «Ilova — yig‘ish» #8 **success** — `BUILD SUCCESSFUL in 24m 41s`, `28-maktab-0.1.0-8-sinov.apk` (64,9 MB, versionCode 8); PR tekshiruvlari: TS/JS to‘plami #9 success, iPhone WebKit #7 success |
 | Haqiqiy telefonda Wi-Fi orqali kirish | **sinalmagan** — bu muhitda telefon yo‘q |
+| Foydalanuvchi kompyuteri (Windows) — `npm run telefon` | baza, sayt, API (`0.0.0.0:4000`), **6 ta bot haqiqiy Telegram’da `ready (polling)`**; «Telefon» manzili noto‘g‘ri (VirtualBox, KI-44) → tuzatildi |
+| `packages/core/src/test/lan-ip.test.ts` | 5/5; eski mantiq foydalanuvchidagi holatda `192.168.56.1` ni tanlashi alohida tekshirildi; core 150/150 |

@@ -19,6 +19,8 @@ u yerda hali maktab serveri yo‘q (boshqa sayt javob beradi) — server bo‘lm
 ### Tuzatildi
 - Kirishda boshqa sayt javob bersa ilova uning matnini («The page could not be found») sabab deb ko‘rsatardi — endi
   «… manzilida 28-MAKTAB serveri ishlamayapti» deydi va «Server» tugmasini ko‘rsatadi (KI-43).
+- `npm run telefon` / `npm run hammasi` Windows’da VirtualBox adapterining manzilini (192.168.56.1) ko‘rsatardi — endi virtual
+  adapterlar apparat manzili bo‘yicha ham chetlanadi, Wi-Fi birinchi; boshqa manzillar va `ipconfig` maslahati ham chiqadi (KI-44).
 
 ### Ma’lum
 - Do‘kondagi Expo Go endi faqat SDK 58 ni ochadi; ilova SDK 57 da — QR yo‘li vaqtincha ishlamaydi (KI-42).

@@ -37,6 +37,7 @@ import {
   getJson,
   getStatus,
   lanIp,
+  lanIps,
   openBrowser,
   portFree,
   printQr,
@@ -776,6 +777,7 @@ async function main() {
       ...(FOR_PHONE && ip
         ? [
             `   Telefon: ${paint(1, `http://${ip}:${apiPort}`)} — ilovada kirish oynasi → «Server» → shu manzil → «Tekshirish va saqlash»`,
+            ...phoneAlternatives(ip, apiPort),
             '            telefon va kompyuter BITTA Wi-Fi’da bo‘lsin; Windows Firewall so‘rasa — «Ruxsat berish» (Node.js);',
             '            kompyuter o‘chsa yoki manzil o‘zgarsa, ilova ulana olmaydi (doimiy ishlash uchun — server, docs/VPS.md)',
           ]
@@ -798,6 +800,18 @@ async function main() {
     );
   }
   if (OPEN) openBrowser(openUrl);
+}
+
+/**
+ * If the printed address is not the Wi-Fi one (the computer has several networks), the other candidates and
+ * how to find the right one (Windows: ipconfig → the «Wi-Fi» adapter's IPv4 address).
+ */
+function phoneAlternatives(ip, apiPort) {
+  const others = process.env.M28_LAN_IP ? [] : lanIps().filter((x) => x !== ip);
+  const find = 'Wi-Fi manzili: ipconfig → «Wi-Fi» (Беспроводная сеть) → IPv4';
+  return others.length
+    ? [`            ulanmasa — boshqa manzil: ${others.map((x) => `http://${x}:${apiPort}`).join(' yoki ')} (${find})`]
+    : [`            ulanmasa — ${find}; shu manzilni :${apiPort} bilan yozing`];
 }
 
 main().catch(async (err) => {

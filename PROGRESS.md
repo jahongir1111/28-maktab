@@ -3,6 +3,18 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-18 13:00, foydalanuvchi kompyuterida `npm run telefon` — ishladi; manzil xatosi tuzatildi
+
+- Foydalanuvchi natijasi (Windows, Git Bash, loyiha OneDrive papkasida): baza migratsiyasi o‘tdi, sayt, **6 ta botning hammasi
+  haqiqiy Telegram’ga ulandi** (`ready (polling)`), API `0.0.0.0:4000`. Lekin «Telefon: http://192.168.56.1:4000» — VirtualBox
+  adapteri (KI-44). Foydalanuvchiga: `ipconfig` → Wi-Fi IPv4 → ilovada `http://<ip>:4000` (qayta ishga tushirish shart emas).
+- Tuzatildi: `scripts/lib/common.mjs` `pickLanIps()` (apparat manzili, Wi-Fi birinchi, .1 va 192.168.56/99 oxirida), xulosada
+  boshqa manzillar; test `lan-ip.test.ts` 5/5 (eski mantiq 192.168.56.1 ni tanlardi — tekshirildi); core 150/150, typecheck, lint.
+- Ogohlantirishlar (foydalanuvchi kompyuterida): bo‘sh xotira 0.2/3.8 GB; loyiha OneDrive’da (baza fayllari sinxronlanadi —
+  `C:\28-maktab` ga ko‘chirish tavsiya); AI kalitlari `server/.env.example` da (o‘qilmaydi — «Ziyo» o‘chiq; `./kalit.sh`).
+- **Keyingi aniq vazifa:** foydalanuvchi telefonda Wi-Fi manzili bilan kirishini tasdiqlashi; so‘ng AI kalitlarini `.env` ga
+  ko‘chirish, papkani OneDrive’dan chiqarish; PR #5 merge (so‘rasa); VPS.
+
 ## CHECKPOINT — 2026-11-18 12:15, ilovada «Server» manzili va `npm run telefon` — VERIFIED (web eksport, CI), telefonda — sinalmagan
 
 - Foydalanuvchi: «hozircha APK ishlasin — to‘g‘ri login va parol bilan kirishda xato chiqmasin». Tushuntirildi: ilova to‘g‘ri,
