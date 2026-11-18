@@ -430,3 +430,21 @@ daraxti (`git archive`) alohida papkada tekshirildi.
 | `npm test` | **416/416** (core 145, server 209, bot 62) |
 | `actionlint` (ikkala workflow), `shellcheck` (`ornatish.sh`, `kochirish.sh`), `npx biome check .`, `npm run typecheck` | toza / o‘tdi |
 | Haqiqiy VPS, haqiqiy domen (Let’s Encrypt), Telegram webhook, Windows’dagi zaxira (PostgreSQL 18 Command Line Tools) | **sinalmagan** — foydalanuvchi VPS’ni tayyorlagach |
+
+## 20. Hamma funksiyalar qayta tekshiruvi (2026-11-18, 06:50–07:52)
+
+Foydalanuvchi savoli: «hamma funksiyalari ishlayaptimi — Telegram bot va boshqa narsalar». Hammasi oxirgi kod ustida,
+bir martalik `*_test` / `*_e2e` bazalarda.
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build` | o‘tdi (tuzatishdan oldin va keyin) |
+| `npm run typecheck` (tokens, core, server, bot), `mobile: npm run typecheck`, `npm run lint` (474 fayl) | o‘tdi |
+| `npm test`, 1-urinish | core 145/145; server **208/209** — `live.test.ts` «records while on air…» yiqildi (KI-40); bot ishga tushmadi (`&&` zanjiri) |
+| server qayta (`vitest run`) / `live.test.ts` alohida / bot | 209/209 / 14/14 / 62/62 |
+| KI-40 isboti | xabarnomani ataylab 1,5 s sekinlashtirganda test aynan 313-qatorda yiqildi (`expected [] to have a length of 1`); tuzatilgan test shu holatda ham o‘tadi; sekinlashtirish olib tashlandi (fayl git bilan bir xil) |
+| E2E (tuzatishdan oldin) | smoke 97, modules 172, mobile 179, live 96, web 119, groups 114, import 37, resilience 18, phase4 26, premium 97, ai 21/21, bots 31/31, all-bots 16/16, telegram 13 — muammo 0; **exam-files 60 + 1 muammo**: `409 PUT /api/exam-attempts/…/answers` (KI-41) |
+| E2E (tuzatishdan keyin) | exam-files **61/61** (yangi tekshiruv bilan) — 2 marta; mobile **180/180**; modules 172; web 119 — muammo 0 |
+| Yangi E2E tekshiruvi «faqat topshirish ketadi» — eski ilova yig‘masida | **yiqildi** (aloqa qaytganda alohida `PUT …/answers` ketdi) — tekshiruv xatoni ushlashi isbotlandi |
+| `npm test` (yakuniy kod) | **416/416** (core 145, server 209, bot 62) |
+| Haqiqiy Telegram, `28maktab.uz`, LiveKit media, Eskiz SMS, telefonda APK | **sinalmagan** — bu muhitdan yopiq / VPS kerak |

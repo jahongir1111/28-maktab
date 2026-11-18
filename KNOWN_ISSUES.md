@@ -1,6 +1,6 @@
 # 28-MAKTAB — ma’lum muammolar va cheklovlar
 
-Sana: 2026-yil 11-noyabr (yangilangan: 17-noyabr). Har bir band kodni o‘qib yoki shu muhitda buyruq ishga tushirib aniqlangan. Yetishmayotgan
+Sana: 2026-yil 11-noyabr (yangilangan: 18-noyabr). Har bir band kodni o‘qib yoki shu muhitda buyruq ishga tushirib aniqlangan. Yetishmayotgan
 katta modullar (multi-school, imtihonlar, i18n…) — `AUDIT.md` 3-bo‘lim va `IMPLEMENTATION_PLAN.md`; bu yerda —
 xavfsizlik bandlari, qaror kutayotgan ziddiyatlar, ma’lum kamchiliklar va muhit cheklovlari.
 
@@ -57,6 +57,8 @@ xavfsizlik bandlari, qaror kutayotgan ziddiyatlar, ma’lum kamchiliklar va muhi
 | KI-37 | FIXED (2026-11-18) | Zaxiradan tiklangan bazada (`pg_dump --no-owner --no-privileges`) `m28_app` rolining huquqlari yo‘q edi — RLS rejimida sayt o‘z jadvallariga kira olmasdi; boshqa serverda rol umuman bo‘lmasligi mumkin. Endi har ishga tushishda tekshirilib, yetishmasi beriladi (`db/migrate.ts` APP_ROLE_SQL; `restore-grants.test.ts`, GitHub Docker sinovi) |
 | KI-38 | FIXED (2026-11-18) | `npm run backup -- --restore …` RLS rejimida «permission denied to create database» bilan to‘xtardi (buyruq `m28_app` rolida ishlardi). Endi platforma rejimida (`asPlatform`) |
 | KI-39 | FIXED (2026-11-18) | Docker yo‘li hech qachon to‘liq ishga tushirilmagan edi (bu muhitda Docker Hub yopiq). Endi GitHub Actions’da har PR’da o‘rnatish → kirish → zaxira → ko‘chirish sinovi (`server-docker.yml`); topilgan xatolar tuzatildi: PostgreSQL 16 → 18 (kompyuterdagi baza bilan bir xil), compose’da Premium/Super Admin boti sozlamalari yo‘q edi, bo‘sh `M28_SETUP_CODE` saytni to‘xtatardi. Qolgani: **haqiqiy VPS va haqiqiy domen** (Let’s Encrypt, Telegram webhook) hali sinalmagan |
+| KI-40 | FIXED (2026-11-18) | `server/src/test/live.test.ts` («records while on air…») to‘liq `npm test` ichida ba’zan yiqilardi: «Dars yozuvi tayyor» xabarnomasi `services/live-recordings.ts` da holat `ready` bo‘lib saqlangandan **keyin** yoziladi, test esa holat o‘zgarishi bilan darhol tekshirardi. Dastur xatosi emas (xabarnoma bir lahza keyin keladi). Isbot: xabarnomani ataylab 1,5 s sekinlashtirganda test aynan shu qatorda (`expected [] to have a length of 1`) yiqildi. Endi test xabarnomani kutadi (`vi.waitFor`, 10 s); sekinlashtirilgan holatda ham o‘tadi |
+| KI-41 | FIXED (2026-11-18) | Test topshirish (sayt `web/src/lib/exam-offline.js` + `pages/Exams.jsx`, ilova `mobile/src/lib/exam-offline.ts` + `app/(app)/exam/[id].tsx`): «Topshirish» internetsiz bosilsa, aloqa qaytganda javoblarni saqlash (`PUT /api/exam-attempts/:id/answers`) va topshirish (`POST …/submit`) bir vaqtda ketardi; topshirish oldin yetsa, saqlash **409 «Urinish yakunlangan»** olardi. Baho to‘g‘ri edi (topshirish javoblarni o‘zi olib boradi) — ortiqcha so‘rov va bir lahzalik ogohlantirish. `e2e:exam-files` buni ushladi. Endi «Topshirish» bosilgach alohida saqlash to‘xtaydi (`hold`); topshirish aloqadan boshqa sabab bilan rad etilsa — saqlash davom etadi (`release`), avtomatik qayta urinish (har 15 s xato) to‘xtaydi |
 
 ## Muhit cheklovlari (bu muhitda tekshirib bo‘lmaydi)
 
@@ -71,7 +73,7 @@ xavfsizlik bandlari, qaror kutayotgan ziddiyatlar, ma’lum kamchiliklar va muhi
 | Replit | sozlanmagan, sinalmagan (`ARCHITECTURE.md` 10-bo‘lim) | 2-bosqich rejasidan keyin Replit’da |
 | Docker image yig‘ish | Docker Hub bu muhitdan yopiq | serverda `docker compose build` |
 | Jonli efir media (LiveKit, WebRTC) | LiveKit binari (GitHub releases) va image (Docker Hub) yopiq; testlarda tokenni tekshiradigan o‘rinbosar | serverda `docker compose --profile live up -d`, `docs/LIVE.md` §9 |
-| GitHub’ga push | repozitoriyga yozish huquqi bu sessiyada yo‘q | foydalanuvchi o‘zi push qiladi (maxfiy fayllar Git’da yo‘qligini tekshirib) |
+| GitHub’ga tag push (Releases) | sessiya proksisi branch push’ga ruxsat beradi, tag push’ni (403) yopadi | yig‘ish `workflow_dispatch` bilan; Release uchun tag’ni foydalanuvchi o‘zi qo‘yadi |
 
 ## Shu bosqichda yopilganlar
 

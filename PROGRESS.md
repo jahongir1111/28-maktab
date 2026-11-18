@@ -3,6 +3,22 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-18 07:52, hamma funksiyalar qayta tekshirildi; ikki poyga tuzatildi — VERIFIED (haqiqiy Telegram va VPS — sinalmagan)
+
+- Foydalanuvchi savoli: «hamma funksiyalari ishlayaptimi — Telegram bot va boshqa narsalar».
+- Oxirgi kod (`claude/vps-deploy`) ustida hammasi qayta ishga tushirildi: build, typecheck (tokens/core/server/bot + mobil),
+  lint, `npm test` (yakuniy: **416/416**), 15 ta E2E to‘plam (sayt, ilova ekranlari, 6 bot, Premium, jonli efir, import, AI, guruhlar, imtihonlar).
+- Topildi va tuzatildi:
+  - **KI-41** — test topshirish (sayt + telefon ilovasi): internetsiz «Topshirish» → aloqa qaytganda saqlash va topshirish
+    bir vaqtda ketardi, saqlash ba’zan 409 olardi (`e2e:exam-files` ushladi). Endi «Topshirish» bosilgach alohida saqlash
+    to‘xtaydi (`hold`/`release`). E2E’ga yangi tekshiruv qo‘shildi; u eski ilova yig‘masida **yiqiladi**, yangisida o‘tadi.
+  - **KI-40** — `live.test.ts` poygasi (xabarnoma `ready` dan bir lahza keyin yoziladi): test kutadi; dastur o‘zgarmadi.
+- Bu muhitdan tekshirib bo‘lmaydi: haqiqiy Telegram (`api.telegram.org` yopiq — botlar Bot API o‘rinbosarida sinalgan),
+  `28maktab.uz` (allowlist’da yo‘q), LiveKit media (KI-29), telefonda fon joylashuvi (KI-30), Eskiz SMS, APK bilan kirish (VPS kerak).
+- Foydalanuvchi muhitida hozir: sayt va botlar faqat kompyuterda `npm run dev` ishlab tursa; telefon ilovasi VPS’siz kira olmaydi.
+- **Keyingi aniq vazifa:** foydalanuvchi kompyuterida `npm run tekshir` (tokenlar, AI kalitlari, SMS, baza — niqoblangan
+  natija); VPS «tayyor» bo‘lsa — docs/VPS.md bo‘yicha o‘rnatish va haqiqiy domen bilan sayt/ilova/botlarni tekshirish.
+
 ## CHECKPOINT — 2026-11-18 00:30, serverga (VPS) o‘rnatish va ko‘chirish — VERIFIED (GitHub Docker), haqiqiy VPS kutilmoqda
 
 - Muammo: telefondagi APK «The page could not be found» — ilova `https://28maktab.uz` ga ulanadi, u yerda server yo‘q

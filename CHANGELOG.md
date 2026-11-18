@@ -4,6 +4,19 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-18 (ertalab) — hamma funksiyalar qayta tekshirildi, ikki poyga tuzatildi
+
+Sabab: foydalanuvchi «hamma funksiyalar ishlayaptimi — Telegram bot va boshqalar» deb so‘radi. Barcha avtotestlar va E2E
+to‘plamlar oxirgi kod ustida qayta ishga tushirildi (natijalar — `TEST_REPORT.md` §20).
+
+### Tuzatildi
+- Test topshirish (sayt va telefon ilovasi): «Topshirish» internetsiz bosilsa, aloqa qaytganda javoblarni saqlash
+  (`PUT …/answers`) va topshirish (`POST …/submit`) bir vaqtda ketardi; topshirish oldin yetsa, saqlash 409 olardi. Baho
+  to‘g‘ri edi — ortiqcha so‘rov va bir lahzalik «Urinish yakunlangan». Endi «Topshirish» bosilgach alohida saqlash to‘xtaydi;
+  topshirish aloqadan boshqa sabab bilan rad etilsa, saqlash davom etadi va har 15 soniyalik xato urinishlar to‘xtaydi (KI-41).
+- `server/src/test/live.test.ts` ba’zan yiqilardi: «Dars yozuvi tayyor» xabarnomasi holat `ready` bo‘lgandan bir lahza keyin
+  yoziladi, test esa darhol tekshirardi. Endi test kutadi; dastur kodi o‘zgarmadi (KI-40).
+
 ## 2026-11-18 — serverga (VPS) o‘rnatish va ma’lumotlarni ko‘chirish
 
 Sabab: mobil ilova `https://28maktab.uz` ga ulanadi, lekin server faqat kompyuterda ishlardi.

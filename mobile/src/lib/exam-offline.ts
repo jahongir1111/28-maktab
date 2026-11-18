@@ -149,6 +149,8 @@ export function useAnswerSync(examId: string, start: ExamStart) {
   const backoff = useRef(2000);
   /** The attempt is submitted: nothing more is kept or sent from this screen. */
   const finished = useRef(false);
+  /** «Testni yakunlash» was pressed (also before a restart): the submit carries the answers, nothing is saved separately. */
+  const held = useRef(boot.current.submit);
 
   const persist = useCallback(() => {
     if (finished.current) return;
@@ -157,7 +159,8 @@ export function useAnswerSync(examId: string, start: ExamStart) {
 
   const push = useCallback(async (): Promise<void> => {
     if (retry.current) clearTimeout(retry.current);
-    if (finished.current) return;
+    // A separate save next to the submit would only race it (and get 409 once the submit closed the attempt).
+    if (finished.current || held.current) return;
     const v = version.current;
     if (v === sent.current) return;
     if (!onlineManager.isOnline()) {
@@ -243,5 +246,17 @@ export function useAnswerSync(examId: string, start: ExamStart) {
     dropExam(examId);
   }, [examId]);
 
-  return { answers, latest, change, state, message, flush: push, pendingSubmit, setPendingSubmit, finish, online };
+  /** «Testni yakunlash» pressed (now or waiting for the internet): stop separate saves until the submit is answered. */
+  const hold = useCallback(() => {
+    held.current = true;
+    if (timer.current) clearTimeout(timer.current);
+    if (retry.current) clearTimeout(retry.current);
+  }, []);
+  /** The submit was refused for a reason other than the connection: saving goes on as before. */
+  const release = useCallback(() => {
+    held.current = false;
+    void push();
+  }, [push]);
+
+  return { answers, latest, change, state, message, flush: push, pendingSubmit, setPendingSubmit, finish, hold, release, online };
 }
