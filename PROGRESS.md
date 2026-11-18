@@ -3,6 +3,22 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-18 12:15, ilovada «Server» manzili va `npm run telefon` — VERIFIED (web eksport, CI), telefonda — sinalmagan
+
+- Foydalanuvchi: «hozircha APK ishlasin — to‘g‘ri login va parol bilan kirishda xato chiqmasin». Tushuntirildi: ilova to‘g‘ri,
+  `28maktab.uz` da hali maktab serveri yo‘q (boshqa sayt 404 qaytaradi) — server bo‘lmaguncha hech qanday ilova kira olmaydi.
+- Qilindi (branch `claude/server-address`, PR #5 — PR #4 ni ham o‘z ichiga oladi): kirish oynasida «Server» manzili
+  (`mobile/src/lib/server.ts`: internetda faqat https, http faqat shaxsiy tarmoqqa, faqat `/api/health` 28-MAKTAB serveri
+  deb javob bersa saqlanadi, «Standart»), boshqa sayt javob bersa tushunarli xabar (KI-43), fonda joylashuv o‘z serverini
+  saqlaydi, `plugins/lan-http.js`, `npm run telefon` (API Wi-Fi’ga ochiladi, manzil chiqadi; sayt paketida ham).
+- Tekshiruvlar: `e2e:mobile` 194/194 (+14), `npm test` 416/416, typecheck (+ mobil), lint 478; `npm run telefon` bir martalik
+  bazada — API tarmoq manzilida javob berdi; APK #8 **success** (`28-maktab-0.1.0-8-sinov.apk`), link foydalanuvchiga.
+  ZIP’lar yangilandi (tokenlar faqat `bot/.env` da — skaner).
+- Ma’lum: do‘kondagi Expo Go endi faqat SDK 58 (KI-42) — QR yo‘li vaqtincha ishlamaydi.
+- **Keyingi aniq vazifa:** foydalanuvchi yangi ZIP’ni papkasiga ko‘chiradi (avval papka nusxasi; `data/`, `.env` saqlanadi),
+  `npm install`, `npm run telefon` → telefonda APK #8: «Server» → chiqqan manzil → kirish. Natijani kutish; PR #5 merge
+  (so‘rasa); VPS «tayyor» bo‘lsa — docs/VPS.md.
+
 ## CHECKPOINT — 2026-11-18 10:00, iPhone: sayt Safari motorida (WebKit) sinaldi — VERIFIED (GitHub runner); o‘zgarishlar main’da, yangi APK
 
 - Foydalanuvchi: «to‘liq ishlaydigan qilib ber, iPhone uchun ham». Tushuntirildi: telefondan kirish uchun VPS kerak (buni

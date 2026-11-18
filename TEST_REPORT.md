@@ -465,3 +465,18 @@ bazasida, sayt `https://localhost` orqali (runner uchun bir martalik test CA), t
 | Mahalliy, Chromium (http, standart) — o‘zgarishlardan keyin | import 37, telegram 13, groups 114, premium 97, exam-files 61, phase4 26, web 119 — muammo 0 |
 | Mahalliy, Chromium + `E2E_HTTPS=1` | import 37, telegram 13, exam-files 61, premium 97 — muammo 0 |
 | Haqiqiy iPhone (Safari, bosh ekranga o‘rnatilgan sayt) | **sinalmagan** — VPS kerak |
+
+## 22. Ilovada «Server» manzili va `npm run telefon` (2026-11-18, 10:20–12:00)
+
+Foydalanuvchi: «hozircha APK ishlasin — to‘g‘ri login va parol bilan xato chiqmasin». Sabab: `28maktab.uz` da hali
+maktab serveri yo‘q (boshqa sayt 404 JSON qaytaradi), ilova uning matnini ko‘rsatardi.
+
+| Tekshiruv | Natija |
+|---|---|
+| `mobile: npm run typecheck`, `npm run lint` (478 fayl), `npm run typecheck` | o‘tdi |
+| `expo config --type introspect` | `android:usesCleartextTraffic="true"` (plugins/lan-http.js) |
+| `npm run telefon` (bir martalik `maktab28_devphone_e2e` bazada) | xulosada `Telefon: http://<tarmoq manzili>:4000 …`; shu manzilda `/api/health` → `ok` (API tarmoqqa ochiq); Ctrl+C — hammasi to‘xtadi; baza o‘chirildi |
+| `e2e:mobile` (Expo web eksport) | **194/194** (+14): server ko‘rsatiladi; dialog ochiladi; `http://example.com` rad etiladi; boshqa sayt (Vercel kabi 404 JSON) saqlanmaydi va «28-MAKTAB serveri ishlamayapti» deb nomlanadi; haqiqiy server tekshirilib saqlanadi, «(o‘zgartirilgan)» belgisi, telefonda saqlangan; manzilda boshqa sayt bo‘lsa kirishda tushunarli xabar, «The page could not be found» ko‘rsatilmaydi; 2 skrinshot (390 px) |
+| `npm test` | **416/416** (core 145, server 209, bot 62) |
+| APK yig‘ish (GitHub, `workflow_dispatch`, `claude/server-address`) | «Ilova — yig‘ish» #8 **success** — `BUILD SUCCESSFUL in 24m 41s`, `28-maktab-0.1.0-8-sinov.apk` (64,9 MB, versionCode 8); PR tekshiruvlari: TS/JS to‘plami #9 success, iPhone WebKit #7 success |
+| Haqiqiy telefonda Wi-Fi orqali kirish | **sinalmagan** — bu muhitda telefon yo‘q |
