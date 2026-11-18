@@ -32,7 +32,7 @@ import { Screen } from '../../../components/Screen';
 import { Async, Badge, Button, Card, EmptyState, Field, ListRow, SectionTitle, Skeleton, TextLink, Txt } from '../../../components/ui';
 import { api, errorText } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
-import { API_URL } from '../../../lib/config';
+import { apiUrl } from '../../../lib/config';
 import { classLabel, daysUntil, fmtDate, gradeTone, ROLE_LABEL, schoolWeekday } from '../../../lib/format';
 import {
   useAdminStats,
@@ -493,7 +493,7 @@ function AdminHome() {
           <Txt variant="bodySm" color={c.ink2}>
             Sinflar, fanlar, dars jadvali, yangi foydalanuvchilar va maktab profili veb-panelda boshqariladi. Ilovada — tezkor amallar: e’lonlar, foydalanuvchilarni bloklash va parolni tiklash.
           </Txt>
-          {API_URL ? <Button title="Veb-panelni ochish" icon={ExternalLink} variant="secondary" size="sm" onPress={() => void Linking.openURL(`${API_URL}/app`)} /> : null}
+          {apiUrl() ? <Button title="Veb-panelni ochish" icon={ExternalLink} variant="secondary" size="sm" onPress={() => void Linking.openURL(`${apiUrl()}/app`)} /> : null}
         </View>
       </Card>
     </Screen>
@@ -554,7 +554,7 @@ function PlatformHome() {
           <Txt variant="bodySm" color={c.ink2}>
             Maktab arizalarini tasdiqlash, xavfsizlik va monitoring — veb-panelda va platforma Telegram botida (ikkinchi tasdiq bilan).
           </Txt>
-          {API_URL ? <Button title="Veb-panelni ochish" icon={ExternalLink} variant="secondary" size="sm" onPress={() => void Linking.openURL(`${API_URL}/app`)} /> : null}
+          {apiUrl() ? <Button title="Veb-panelni ochish" icon={ExternalLink} variant="secondary" size="sm" onPress={() => void Linking.openURL(`${apiUrl()}/app`)} /> : null}
         </View>
       </Card>
     </Screen>

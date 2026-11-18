@@ -4,7 +4,7 @@ import { WebView } from 'react-native-webview';
 import { AlertTriangle } from './icons';
 import { Button, Txt } from './ui';
 import { api, errorText } from '../lib/api';
-import { API_URL } from '../lib/config';
+import { apiUrl } from '../lib/config';
 
 /**
  * A live lesson's or parents' meeting's room inside the app (docs/LIVE.md): the platform's own room page
@@ -27,7 +27,7 @@ export function LiveRoomView({ kind, id, speak, onClose }: { kind: 'lesson' | 'm
           await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.CAMERA, PermissionsAndroid.PERMISSIONS.RECORD_AUDIO]);
         }
         const t = await api.post<{ ticket: string }>('/api/live/ticket', { kind, id });
-        if (alive) setUri(`${API_URL}/live/${kind}/${id}?t=${encodeURIComponent(t.ticket)}`);
+        if (alive) setUri(`${apiUrl()}/live/${kind}/${id}?t=${encodeURIComponent(t.ticket)}`);
       } catch (e) {
         if (alive) setError(errorText(e));
       }
@@ -65,7 +65,7 @@ export function LiveRoomView({ kind, id, speak, onClose }: { kind: 'lesson' | 'm
       // iOS 15+: the page asks for the camera and the microphone of its own address only.
       mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
       setSupportMultipleWindows={false}
-      originWhitelist={[API_URL || 'https://*']}
+      originWhitelist={[apiUrl() || 'https://*']}
       onMessage={(e) => {
         try {
           if (JSON.parse(e.nativeEvent.data)?.type === 'close') onClose();

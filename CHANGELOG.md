@@ -4,6 +4,25 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-18 (tushdan keyin) — ilovada «Server» manzili, `npm run telefon`, tushunarli kirish xatosi
+
+Sabab: foydalanuvchi «hozircha APK ishlasin — to‘g‘ri login va parol bilan xato chiqmasin» dedi. APK `28maktab.uz` ga ulanadi,
+u yerda hali maktab serveri yo‘q (boshqa sayt javob beradi) — server bo‘lmaguncha hech qanday ilova kira olmaydi.
+
+### Qo‘shildi
+- Ilova: kirish oynasida «Server: …  O‘zgartirish» — boshqa 28-MAKTAB serveriga ulash (`mobile/src/lib/server.ts`). Internetda
+  faqat https; http faqat shaxsiy tarmoq manziliga (192.168.…, 10.…, 172.16–31.…); manzil faqat `/api/health` 28-MAKTAB serveri
+  deb javob bersa saqlanadi; «Standart: 28maktab.uz». Fonda joylashuv yuborish o‘z serverini token yonida saqlaydi.
+- `npm run telefon` — sayt, botlar va API ishga tushadi, API Wi-Fi’ga ochiladi va telefonga yoziladigan manzil chiqadi.
+- Android: `plugins/lan-http.js` (shaxsiy tarmoqdagi server uchun http; internet manzillariga ilovaning o‘zi ruxsat bermaydi).
+
+### Tuzatildi
+- Kirishda boshqa sayt javob bersa ilova uning matnini («The page could not be found») sabab deb ko‘rsatardi — endi
+  «… manzilida 28-MAKTAB serveri ishlamayapti» deydi va «Server» tugmasini ko‘rsatadi (KI-43).
+
+### Ma’lum
+- Do‘kondagi Expo Go endi faqat SDK 58 ni ochadi; ilova SDK 57 da — QR yo‘li vaqtincha ishlamaydi (KI-42).
+
 ## 2026-11-18 (kunduzi) — iPhone: sayt Safari motorida (WebKit) sinaldi; o‘zgarishlar main’da, yangi APK
 
 Sabab: foydalanuvchi «to‘liq ishlaydigan qilib ber, iPhone uchun ham» dedi va iPhone uchun **saytni ilova sifatida**

@@ -456,6 +456,8 @@ o‘chiring.
 | `BOT_HOST`, `BOT_PORT` | bot | botning kichik HTTP serveri: `/health` va webhook (standart 4100) |
 
 Mobil ilova uchun yagona sozlama — `mobile/.env` dagi `EXPO_PUBLIC_API_URL` (sayt manzili). U yerga hech qachon kalit qo‘yilmaydi.
+Telefonda uni kirish oynasidagi «Server» bilan boshqa 28-MAKTAB serveriga almashtirish mumkin; maktab serveri hali yo‘q
+bo‘lsa — kompyuterda `npm run telefon` (bir Wi-Fi’da), batafsil: `mobile/README.md`.
 
 ### Hosting qo‘llanmalaridagi nomlar (Replit Secrets va boshqalar)
 

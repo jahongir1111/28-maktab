@@ -309,6 +309,55 @@ try {
   await A('POST', `/api/admin/link-requests/${lr.id}/approve`, { studentId: s.user.id });
   check(true, 'setup: class, accounts, published test, online lesson, library PDF, card payments on, parent linked');
 
+  // ======================================================== the server address (sign-in screen)
+  // A phone can be pointed at another 28-MAKTAB server — the school's own, or a computer in the same Wi-Fi
+  // (`npm run telefon`). Plain http only to a private-network address; an address is kept only after it
+  // answered as a 28-MAKTAB server; another site at the address is named as such. The stand-in answers the
+  // way the address the app was built with answered before the school's server was there.
+  const otherSite = createServer((req, res) => {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors);
+      res.end();
+      return;
+    }
+    res.writeHead(404, { 'content-type': 'application/json', ...cors });
+    res.end(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'The page could not be found' } }));
+  });
+  await new Promise((r) => otherSite.listen(0, '127.0.0.1', r));
+  const otherUrl = `http://127.0.0.1:${otherSite.address().port}`;
+  const srv = await phone();
+  await go(srv, '/login');
+  check(await seen(srv, 'Server:'), 'login: the server the app talks to is shown');
+  await srv.getByRole('button', { name: /^Server: .*O‘zgartirish$/ }).click();
+  check(await seen(srv, 'Server manzili'), 'login: «Server» opens the address dialog');
+  const address = srv.getByLabel('Manzil', { exact: true });
+  const save = () => srv.getByRole('button', { name: 'Tekshirish va saqlash', exact: true }).click();
+  await address.fill('http://example.com');
+  await save();
+  check(await seen(srv, 'faqat https://'), 'server: plain http to an internet address is refused (passwords stay encrypted)');
+  await address.fill(otherUrl);
+  await save();
+  check(await seen(srv, '28-MAKTAB serveri ishlamayapti'), 'server: an address where another site answers is not kept — and is named as such');
+  check((await srv.evaluate(() => localStorage.getItem('m28.server'))) === null, 'server: nothing was kept for it');
+  await shot(srv, 'm-server-dialog');
+  await address.fill(BASE);
+  await save();
+  check(await seen(srv, 'Server saqlandi'), 'server: a 28-MAKTAB server in the same network is checked and kept');
+  check(await seen(srv, '(o‘zgartirilgan)'), 'login: a changed server is marked on the sign-in screen');
+  check((await srv.evaluate(() => localStorage.getItem('m28.server'))) === BASE, 'server: the address is kept on the phone');
+  // The address the app uses answers as another site (28maktab.uz before the school's server was there).
+  await srv.evaluate((u) => localStorage.setItem('m28.server', u), otherUrl);
+  await go(srv, '/login');
+  await srv.getByLabel('Login', { exact: true }).fill('mob-student');
+  await srv.getByLabel('Parol', { exact: true }).fill('TEST-ONLY-any-password');
+  await srv.getByRole('button', { name: 'Kirish', exact: true }).click();
+  check(await seen(srv, '28-MAKTAB serveri ishlamayapti', 15_000), 'login: no 28-MAKTAB server at the address → said plainly');
+  check(!(await seen(srv, 'The page could not be found', 1000)), 'login: the other site’s own text is not shown as the reason');
+  await shot(srv, 'm-login-no-server');
+  await done(srv);
+  otherSite.close();
+
   // ======================================================== student: sign in through the app's own screen
   const stu = await phone();
   await go(stu, '/login');

@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { ApiError, authHeaders } from './api';
-import { API_CONFIGURED, API_URL } from './config';
+import { apiConfigured, apiUrl } from './config';
 
 /** A file picked on the phone (expo-document-picker): a local uri, or a web File in the browser build. */
 export type PickedFile = { uri: string; name: string; mimeType?: string | null; file?: Blob | null };
@@ -10,7 +10,7 @@ export type PickedFile = { uri: string; name: string; mimeType?: string | null; 
  * file type by its content, size limits and the person's rights).
  */
 export async function apiUpload<T>(path: string, fields: Record<string, string>, file: PickedFile | null, fileField = 'file'): Promise<T> {
-  if (!API_CONFIGURED) throw new ApiError(0, 'config', 'Server manzili sozlanmagan (EXPO_PUBLIC_API_URL).');
+  if (!apiConfigured()) throw new ApiError(0, 'config', 'Server manzili kiritilmagan — kirish oynasidagi «Server» tugmasi orqali kiriting.');
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   if (file) {
@@ -21,7 +21,7 @@ export async function apiUpload<T>(path: string, fields: Record<string, string>,
   let res: Response;
   try {
     // No Content-Type here: fetch adds the multipart boundary itself.
-    res = await fetch(`${API_URL}${path}`, { method: 'POST', headers: authHeaders('POST'), body: form });
+    res = await fetch(`${apiUrl()}${path}`, { method: 'POST', headers: authHeaders('POST'), body: form });
   } catch {
     throw new ApiError(0, 'network', 'Server bilan aloqa yo‘q. Internetni tekshiring.');
   }

@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { API_URL } from '../lib/config';
+import { apiUrl } from '../lib/config';
 
 /**
  * A YouTube video inside the app (privacy-enhanced embed). The page around the player carries the
@@ -11,7 +11,7 @@ export function YouTubePlayer({ embedUrl, title }: { embedUrl: string; title: st
   return (
     <View style={styles.box} accessibilityLabel={`YouTube: ${title}`}>
       <WebView
-        source={{ html, baseUrl: API_URL || 'https://28maktab.uz' }}
+        source={{ html, baseUrl: apiUrl() || 'https://28maktab.uz' }}
         allowsFullscreenVideo
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction
