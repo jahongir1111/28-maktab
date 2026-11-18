@@ -275,6 +275,19 @@ const seen = async (page: Page, text: string, timeout = 15_000) =>
       () => true,
       () => false,
     );
+/**
+ * The room has ended, said honestly: the room's own notice (LiveKit closed it — «Efir yakunlandi») or the page's
+ * (the server's «ended» event refreshed it first — «Efir tugagan» / «Majlis tugagan»). Which one comes first is timing.
+ */
+const ended = (page: Page, timeout = 20_000) =>
+  page
+    .getByText(/Efir yakunlandi|Efir tugagan|Majlis tugagan/)
+    .first()
+    .waitFor({ timeout })
+    .then(
+      () => true,
+      () => false,
+    );
 const shot = (page: Page, name: string) => page.screenshot({ path: join(OUT, `${name}.png`) }).catch(() => undefined);
 
 /** The phone app: signs in for a token (Bearer), as mobile/src/lib/api.ts does. */
@@ -536,7 +549,7 @@ try {
   // The end, for everyone.
   roomClosing = true;
   await tch.locator('.live-controls').getByRole('button', { name: 'Efirni tugatish' }).click();
-  check(await seen(s1Phone, 'Efir yakunlandi', 20_000), 'teacher ends the stream → the phone app’s room says «Efir yakunlandi» (the server closed the LiveKit room)');
+  check(await ended(s1Phone), 'teacher ends the stream → the phone app’s room says it has ended (the server closed the LiveKit room)');
   check(await seen(s2Page, 'Efir tugagan', 20_000), '… and the website’s lesson page turns to «Efir tugagan», with the recording below');
   await sleep(1500);
   roomClosing = false;
@@ -575,8 +588,8 @@ try {
 
   roomClosing = true;
   await tch.locator('.live-controls').getByRole('button', { name: 'Majlisni tugatish' }).click();
-  check(await seen(p1Page, 'Efir yakunlandi', 20_000), 'host ends the meeting → the parents’ rooms close');
-  check(await seen(p2Phone, 'Efir yakunlandi', 20_000), '… on the phone too');
+  check(await ended(p1Page), 'host ends the meeting → the parents’ rooms close');
+  check(await ended(p2Phone), '… on the phone too');
 
   // Nothing secret reached a page or a log.
   const html = await s1Phone.content();

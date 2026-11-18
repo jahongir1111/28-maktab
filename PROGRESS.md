@@ -3,6 +3,25 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-18 19:30, jonli efir sayt ichida — haqiqiy video va ovoz VERIFIED (shu muhit, Windows CI); telefonda — sinalmagan
+
+- Foydalanuvchi: «Zoom’ga o‘tib ketmasin, faqat saytimda ulanib qolsin». Platformaning o‘z jonli efiri (LiveKit) bor edi,
+  video-serveri esa hech qayerda ishga tushirilmagan va haqiqiy media sinalmagan edi (KI-29).
+- Qilindi (branch `claude/live-video`, PR #6 — #4 va #5 ni ham o‘z ichiga oladi):
+  - `scripts/lib/livekit.mjs` + `scripts/dev.mjs`: `npm run dev` / `telefon` / `hammasi` LiveKit 1.13.11 ni bir marta yuklaydi
+    (SHA-256 kodda), kesh papkasida saqlaydi, har safar yangi kalit, telefon rejimida Wi-Fi manzilida, imzolangan so‘rov bilan
+    tekshiradi; ilova xonasi uchun `web/dist` o‘zi yig‘iladi; Windows’dagi zararsiz «CPU monitoring» xatosi yashiriladi.
+  - `deploy/ornatish.sh`: kalit/sir, `COMPOSE_PROFILES=live`, ufw, `live.<domen>` DNS, LiveKit javobi — o‘zi.
+  - Xona: http (Wi-Fi) sahifada kamera/mikrofon yo‘qligini ochiq aytadi (KI-45), ilovada butun ekran; yangi darsda Zoom tanlovi yo‘q.
+- Tekshiruvlar: `e2e:live-media` **37/37** (shu muhitda — `E2E_PHONE_HOST`, muhit brauzeri o‘z tarmoq manziliga WebSocket
+  ocholmaydi); **Windows GitHub runner’ida 37/37 haqiqiy tarmoq manzilida** va `npm run telefon` (LiveKit for Windows
+  yuklab olindi, SHA-256, sahifa va CSP, sir konsolda yo‘q, `--stop`); Docker o‘rnatuvchi — LiveKit Caddy orqali, sayt kaliti
+  bilan tekshirdi; `npm test` 434/434 (+14 livekit-local), typecheck, lint, build; e2e smoke 97, modules 173, mobile 194,
+  live 96, web 119 — xatosiz. APK o‘zgarmadi (ilova xonani serverdan ochadi) — yangi APK shart emas.
+- **Keyingi aniq vazifa:** foydalanuvchi yangi `28-maktab-hammasi.zip` ni papkasiga ochadi (`data/`, `.env` saqlanadi),
+  `npm install`, `npm run telefon` → xulosada «Jonli efir: ✓»; kompyuterda o‘qituvchi efirni boshlaydi, telefonda (APK, «Server»)
+  o‘quvchi ko‘radi va eshitadi. Natijani kutish; so‘ng PR #6 merge (so‘rasa), VPS.
+
 ## CHECKPOINT — 2026-11-18 13:00, foydalanuvchi kompyuterida `npm run telefon` — ishladi; manzil xatosi tuzatildi
 
 - Foydalanuvchi natijasi (Windows, Git Bash, loyiha OneDrive papkasida): baza migratsiyasi o‘tdi, sayt, **6 ta botning hammasi
