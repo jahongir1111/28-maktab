@@ -84,7 +84,11 @@ jobs:
         run: |
           npm install --prefix /tmp/pw --no-save --no-package-lock --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
           cd /tmp/pw && npx playwright install --with-deps chromium
-          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          # Without a terminal apt must not ask anything (debconf, needrestart on Ubuntu 24.04): it would wait forever.
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -q
+            sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a timeout 900 apt-get install -y -q --no-install-recommends ffmpeg </dev/null
+          fi
           ffmpeg -version | head -n 1
 
       - name: LiveKit va jonli efir (haqiqiy video, ovoz, yozuv, majlis)
