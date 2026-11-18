@@ -23,6 +23,7 @@ Domen panelida `28maktab.uz` uchun:
 |---|---|---|
 | A | `@` | serveringiz IP manzili |
 | A | `www` | serveringiz IP manzili |
+| A | `live` | serveringiz IP manzili — jonli efir (darslar va ota-onalar majlisi sayt ichida) |
 
 Eski A/CNAME yozuvlarini (masalan, Vercel’nikini) o‘chiring. O‘zgarish 5 daqiqadan bir necha soatgacha tarqaladi.
 Sertifikat (HTTPS) DNS to‘g‘ri bo‘lgach o‘zi olinadi.
@@ -83,6 +84,8 @@ bash deploy/ornatish.sh
 - «Sayt domeni» so‘ralsa — Enter (28maktab.uz).
 - Skript Docker’ni o‘rnatadi, sozlamalarni yozadi (bot tokenlari ZIP ichidagi `bot/.env` dan, AI kalitlari `server/.env`
   dan olinadi — ekranga chiqmaydi), saytni yig‘adi va ishga tushiradi. Birinchi marta 5–15 daqiqa.
+- **Jonli efir ham o‘zi sozlanadi** (`docs/LIVE.md` 2.2): LiveKit serveri tasodifiy kalit bilan, firewall’da UDP 7882,
+  TCP 7881, UDP 3478. Hosting panelida alohida firewall bo‘lsa — u yerda ham 80, 443 va shu portlarni oching.
 - Oxirida «Tayyor: https://28maktab.uz» chiqadi.
 
 ## 5. Ma’lumotlarni ko‘chirish
@@ -99,7 +102,8 @@ Endi **kompyuterdagi login va parollaringiz** bilan kirasiz.
 
 ## 6. Tekshirish
 
-- Brauzerda **https://28maktab.uz** → kirish.
+- Brauzerda **https://28maktab.uz** → kirish → «Maktab va sozlamalar» → «Jonli efir va yozuvlar»: «Jonli efir serveri:
+  ishlayapti».
 - Telefondagi ilova: hech narsa sozlash shart emas (u `28maktab.uz` ga ulanadi). Oldin «Server» da kompyuter manzili
   (`npm run telefon`) kiritilgan bo‘lsa — kirish oynasida «Server» → «Standart: 28maktab.uz».
 - Telefonda **28-MAKTAB ilovasi** → kirish (ilova shu manzilga ulanadi, qayta o‘rnatish shart emas).

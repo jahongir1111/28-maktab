@@ -28,6 +28,8 @@ const COMMON = ['tsconfig.node.json', 'biome.jsonc', '.gitignore', '.gitattribut
 const LAUNCHER = ['scripts/launcher.sh', 'scripts/launcher.mjs', 'scripts/lib/common.mjs', 'scripts/lib/keys.mjs', 'scripts/lib/env-merge.mjs'];
 /** npm run env:yangila — brings settings from another copy of the .env files into the package's own files. */
 const ENV_TOOLS = ['scripts/env-merge.mjs', 'scripts/lib/env-merge.mjs'];
+/** npm run dev / telefon and the live-video server it runs on the computer (LiveKit, scripts/lib/livekit.mjs). */
+const DEV = ['scripts/dev.mjs', 'scripts/lib/livekit.mjs'];
 
 /** Every tracked file (the whole repository). */
 const ALL = [''];
@@ -128,6 +130,11 @@ services:
       ESKIZ_PASSWORD: \${ESKIZ_PASSWORD:-}
       ESKIZ_FROM: \${ESKIZ_FROM:-}
       SMS_CODE_TEXT: \${SMS_CODE_TEXT:-}
+      # Live lessons and meetings: a LiveKit server of the school's own or LiveKit Cloud (docs/LIVE.md).
+      LIVEKIT_URL: \${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: \${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: \${LIVEKIT_API_SECRET:-}
+      LIVEKIT_API_URL: \${LIVEKIT_API_URL:-}
     volumes:
       - uploads:/app/data/uploads
     depends_on:
@@ -225,7 +232,7 @@ const made = [];
   // The folder keeps the project's own name, so a new version can be unpacked over the old folder
   // (no .env, data/ or node_modules inside: settings, database and uploads stay).
   const folder = '28-maktab';
-  requireTracked('hammasi.sh', 'sayt-bot.sh', 'sayt.sh', 'bot.sh', 'ilova.sh', 'kalit.sh', 'scripts/dev.mjs', ...LAUNCHER, ...ENV_TOOLS);
+  requireTracked('hammasi.sh', 'sayt-bot.sh', 'sayt.sh', 'bot.sh', 'ilova.sh', 'kalit.sh', ...DEV, ...LAUNCHER, ...ENV_TOOLS);
   const n = copyTracked(join(OUT, folder), ALL);
   made.push({ file: zip(folder, '28-maktab-hammasi'), files: n });
 }
@@ -234,7 +241,7 @@ const made = [];
 {
   const name = '28-maktab-sayt-va-bot';
   const dest = join(OUT, name);
-  requireTracked('sayt-bot.sh', 'sayt.sh', 'bot.sh', 'kalit.sh', 'scripts/dev.mjs', 'scripts/doctor.ts', 'scripts/check-pdf.ts', ...LAUNCHER, ...ENV_TOOLS);
+  requireTracked('sayt-bot.sh', 'sayt.sh', 'bot.sh', 'kalit.sh', ...DEV, 'scripts/doctor.ts', 'scripts/check-pdf.ts', ...LAUNCHER, ...ENV_TOOLS);
   const n = copyTracked(dest, [
     'server/',
     'web/',
@@ -249,7 +256,7 @@ const made = [];
     'kalit.sh',
     ...LAUNCHER,
     ...ENV_TOOLS,
-    'scripts/dev.mjs',
+    ...DEV,
     'scripts/doctor.ts',
     'scripts/check-pdf.ts',
     '.env.example',
@@ -322,7 +329,7 @@ const made = [];
 {
   const name = '28-maktab-sayt';
   const dest = join(OUT, name);
-  requireTracked('sayt.sh', 'kalit.sh', 'scripts/dev.mjs', 'scripts/doctor.ts', 'scripts/check-pdf.ts', ...LAUNCHER, ...ENV_TOOLS);
+  requireTracked('sayt.sh', 'kalit.sh', ...DEV, 'scripts/doctor.ts', 'scripts/check-pdf.ts', ...LAUNCHER, ...ENV_TOOLS);
   const n = copyTracked(dest, [
     'server/',
     'web/',
@@ -332,7 +339,7 @@ const made = [];
     'kalit.sh',
     ...LAUNCHER,
     ...ENV_TOOLS,
-    'scripts/dev.mjs',
+    ...DEV,
     'scripts/doctor.ts',
     'scripts/check-pdf.ts',
     'deploy/backup.sh',

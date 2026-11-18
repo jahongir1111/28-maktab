@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # 28-MAKTAB — serverga (VPS) bitta buyruq bilan o‘rnatish: sayt + API (mobil ilova ham shunga ulanadi),
-# Telegram botlar, PostgreSQL 18 va avtomatik HTTPS (Caddy). Ubuntu 22.04/24.04, root:
+# Telegram botlar, PostgreSQL 18, avtomatik HTTPS (Caddy) va jonli efir serveri (LiveKit — darslar va ota-onalar
+# majlisi sayt va ilova ichida, Zoom’siz). Ubuntu 22.04/24.04, root:
 #
 #   unzip 28-maktab-hammasi.zip && cd 28-maktab && bash deploy/ornatish.sh
 #
-# Qayta ishga tushirsa bo‘ladi: mavjud .env saqlanadi, faqat yangi versiya yig‘iladi va ishga tushadi.
-# Parollar, tokenlar va kalitlar hech qachon ekranga chiqarilmaydi. Batafsil: docs/VPS.md.
+# Qayta ishga tushirsa bo‘ladi: mavjud .env saqlanadi (faqat yetishmagan qiymatlar qo‘shiladi), yangi versiya
+# yig‘iladi va ishga tushadi. Parollar, tokenlar va kalitlar hech qachon ekranga chiqarilmaydi. Jonli efirsiz:
+# M28_LIVE=0 bash deploy/ornatish.sh. Batafsil: docs/VPS.md, docs/LIVE.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -99,6 +101,28 @@ domain=$(current DOMAIN)
 [ -n "$domain" ] || die ".env da DOMAIN yo‘q."
 [ -n "$(current POSTGRES_PASSWORD)" ] || set_env POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 [ -n "$(current TELEGRAM_WEBHOOK_SECRET)" ] || set_env TELEGRAM_WEBHOOK_SECRET "$(openssl rand -hex 32)"
+
+# Jonli efir (docs/LIVE.md): LiveKit shu serverda, o‘z kaliti va siri bilan; docker compose uni .env dagi
+# COMPOSE_PROFILES=live orqali har safar o‘zi ishga tushiradi. Faqat yetishmagan qiymatlar qo‘shiladi: maktab
+# boshqa LiveKit’ni (masalan LiveKit Cloud) yozgan bo‘lsa yoki COMPOSE_PROFILES ni o‘zi yozgan bo‘lsa — tegilmaydi.
+case ${M28_LIVE:-} in
+  0 | off | no | false) warn "jonli efir serveri o‘rnatilmadi (M28_LIVE=0)" ;;
+  *)
+    [ -n "$(current LIVE_DOMAIN)" ] || set_env LIVE_DOMAIN "live.$domain"
+    [ -n "$(current LIVEKIT_URL)" ] || set_env LIVEKIT_URL "wss://$(current LIVE_DOMAIN)"
+    if [ "$(current LIVEKIT_URL)" = "wss://$(current LIVE_DOMAIN)" ]; then
+      made=
+      [ -n "$(current LIVEKIT_API_KEY)" ] || { set_env LIVEKIT_API_KEY "m28$(openssl rand -hex 8)" && made=1; }
+      [ -n "$(current LIVEKIT_API_SECRET)" ] || { set_env LIVEKIT_API_SECRET "$(openssl rand -hex 32)" && made=1; }
+      [ -z "$made" ] || ok "jonli efir: LiveKit kaliti va siri tasodifiy yaratildi (.env)"
+      grep -q '^COMPOSE_PROFILES=' .env || set_env COMPOSE_PROFILES live
+    else
+      ok "jonli efir: .env dagi boshqa LiveKit server ishlatiladi ($(current LIVEKIT_URL | sed -e 's#^wss\?://##' -e 's#/.*$##'))"
+    fi
+    ;;
+esac
+live_here=
+current COMPOSE_PROFILES | tr ',' '\n' | grep -qx live && live_here=1
 chmod 600 .env
 
 # ---------------------------------------------------------------- 4) Domen va portlar
@@ -113,10 +137,25 @@ if [ "$domain" != localhost ]; then
     warn "Domen panelida A yozuvini shu IP’ga o‘zgartiring. HTTPS sertifikati DNS to‘g‘ri bo‘lgach o‘zi olinadi."
   fi
 fi
+if [ -n "$live_here" ] && [ "$domain" != localhost ]; then
+  live_domain=$(current LIVE_DOMAIN)
+  live_ip=$(getent ahostsv4 "$live_domain" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)
+  if [ -n "$public_ip" ] && [ "$live_ip" = "$public_ip" ]; then
+    ok "$live_domain → $public_ip (jonli efir)"
+  else
+    warn "$live_domain (jonli efir) hozir ${live_ip:-hech qayerga} yo‘naltirilgan: domen panelida unga ham shu IP bilan A yozuvi qo‘shing."
+  fi
+fi
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then
   ufw allow 80/tcp >/dev/null && ufw allow 443/tcp >/dev/null && ufw allow 443/udp >/dev/null
   ok "ufw: 80 va 443 portlar ochildi"
+  if [ -n "$live_here" ]; then
+    ufw allow 7881/tcp >/dev/null && ufw allow 7882/udp >/dev/null && ufw allow 3478/udp >/dev/null
+    ok "ufw: jonli efir portlari ochildi (7882/udp video, 7881/tcp va 3478/udp — UDP yopiq tarmoqlar uchun)"
+  fi
 fi
+[ -z "$live_here" ] || warn "hosting panelida ham firewall bo‘lsa, u yerda 80, 443, 7881/tcp, 7882/udp va 3478/udp ni oching"
+
 
 # ---------------------------------------------------------------- 5) Yig‘ish va ishga tushirish
 say "5/6 Yig‘ish va ishga tushirish (birinchi marta 5–15 daqiqa)"
@@ -129,6 +168,17 @@ for i in $(seq 1 60); do
   sleep 5
 done
 ok "sayt va API ishlayapti"
+if [ -n "$live_here" ]; then
+  live_ok=
+  for i in $(seq 1 24); do
+    if docker compose exec -T site wget -qO- http://livekit:7880/ 2>/dev/null | grep -q OK; then
+      live_ok=1
+      break
+    fi
+    sleep 5
+  done
+  if [ -n "$live_ok" ]; then ok "jonli efir serveri (LiveKit) ishlayapti"; else warn "jonli efir serveri javob bermadi. Sabab: docker compose logs livekit"; fi
+fi
 docker compose ps --format '  {{.Service}}: {{.State}}' 2>/dev/null || docker compose ps
 
 echo
@@ -139,4 +189,8 @@ if [ -n "$code" ]; then
   echo "  • Yangi baza bilan boshlasangiz: https://$domain/setup — $code"
 fi
 echo "  • Telegram botlar endi shu serverda ishlaydi: kompyuterdagi npm run dev ni to‘xtating."
+if [ -n "$live_here" ]; then
+  echo "  • Jonli efir: darslar va ota-onalar majlisi sayt va ilova ichida (Zoom kerak emas) — $(current LIVEKIT_URL)"
+  echo "    Tekshirish: «Maktab va sozlamalar» → «Jonli efir va yozuvlar» → «Jonli efir serveri: ishlayapti»"
+fi
 echo "  • Holat: docker compose ps   Loglar: docker compose logs -f site   Yangilash: bash deploy/ornatish.sh"

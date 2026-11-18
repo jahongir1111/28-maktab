@@ -312,7 +312,7 @@ function RecordingSettings() {
             <div className="stack">
               <p className="small" style={{ margin: 0 }}>
                 Jonli efir serveri: <span className={`badge ${tone}`}>{label}</span>
-                {d.live.state === 'off' && ' — server .env faylida LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET yozilmagan (docs/LIVE.md).'}
+                {d.live.state === 'off' && ' — kompyuterda npm run dev / npm run telefon uni o‘zi ishga tushiradi, serverda — deploy/ornatish.sh (docs/LIVE.md).'}
                 {d.live.detail ? ` (${d.live.detail})` : ''}
                 <br />
                 Yozuvlarni qayta ishlash (ffmpeg): <span className={`badge ${d.converts ? 'badge-green' : 'badge-orange'}`}>{d.converts ? 'bor' : 'yo‘q'}</span>

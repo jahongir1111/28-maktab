@@ -1,9 +1,14 @@
 # Jonli efir, ota-onalar majlisi, yozuvlar, Premium sinov va jonli joylashuv
 
-Holat (2026-11-17): **kodda to‘liq, testlangan** — server, baza, sayt, mobil ilova va Telegram bot. Bitta istisno:
-**haqiqiy video/ovoz oqimi (WebRTC media) bu ishlab chiqish muhitida tekshirilmagan** — LiveKit serverini yuklab bo‘lmadi
-(GitHub releases yopiq). Media yo‘li haqiqiy LiveKit server bilan quyidagi «Qo‘lda tekshirish» bo‘yicha sinaladi.
-Tekshiruvlar ro‘yxati — `TEST_REPORT.md` §14.
+Holat (2026-11-18): **kodda to‘liq, testlangan, haqiqiy video va ovoz oqimi sinalgan** — haqiqiy LiveKit 1.13.11 serveri
+bilan, Chromium brauzerlar orasida (soxta kamera va mikrofon): o‘qituvchi efirga chiqadi, o‘quvchi xonani ilova kabi ochadi
+(bir martalik chipta, kompyuterning Wi-Fi manzili, oddiy http) va saytdan; chat, kamerani o‘chirib-yoqish, yozib olish, kim
+qatnashgani (LiveKit webhook), efirni tugatish; ota-onalar majlisida ota-ona gapiradi — hammasi brauzer **haqiqatan qabul
+qilgan** narsa bo‘yicha tekshiriladi (WebRTC statistikasi: kadrlar, ovoz paketlari va energiyasi; rasm bo‘sh emas) —
+`e2e/live-media.mts`, `TEST_REPORT.md` §23. **Haqiqiy telefonlarda (Android WebView, iPhone Safari) hali sinalmagan.**
+
+**Zoom kerak emas:** jonli dars va majlis sayt va ilova ichida ochiladi, hech kim tashqi saytga yuborilmaydi. Yangi darsda
+tashqi havola (Zoom, Meet…) tanlovi yo‘q; oldin havola bilan yaratilgan dars havolasi bilan qoladi.
 
 ## 1. Texnologiya
 
@@ -19,7 +24,39 @@ Tekshiruvlar ro‘yxati — `TEST_REPORT.md` §14.
   ishtirokchilar soni, efirni tugatish (host). Telefon, planshet va kompyuter brauzerlarida; mobil ilovada — xona WebView
   ichida (pastga qarang).
 
-## 2. Ishga tushirish (production)
+## 2. Ishga tushirish
+
+### 2.1. Kompyuterda — `npm run dev`, `npm run telefon`, `npm run hammasi` (o‘zi)
+
+Hech narsa sozlash shart emas: server/.env da `LIVEKIT_URL` yozilmagan bo‘lsa, ishga tushiruvchi kompyuterning o‘z jonli efir
+serverini ishga tushiradi (`scripts/lib/livekit.mjs`):
+
+- LiveKit’ning rasmiy dasturi (v1.13.11, Apache-2.0) **bir marta** GitHub’dan yuklanadi (~20 MB) va **SHA-256 bilan
+  tekshiriladi** (raqamlar kodda yozilgan, relizning `checksums.txt` bilan bir xil) — mos kelmagan fayl ishga tushirilmaydi.
+  Saqlanadigan joy — foydalanuvchining kesh papkasi (Windows: `%LOCALAPPDATA%\28-maktab\livekit\`, Linux:
+  `~/.cache/28-maktab/livekit/`): yangi ZIP ochilganda qayta yuklanmaydi, OneDrive uni sinxronlamaydi. macOS’da LiveKit
+  Homebrew’dan: `brew install livekit`.
+- Har ishga tushishda **yangi kalit va sir** (faqat xotirada va `data/livekit/livekit.yaml` da, faqat shu foydalanuvchi
+  o‘qiy oladi); ular konsolga chiqmaydi. Ishga tushgach imzolangan so‘rov bilan tekshiriladi — xulosada
+  «Jonli efir: ✓ sayt va ilova ichida — o‘z video-serveri …» yoki aniq sabab bilan «✗ o‘chiq» (qolgani ishlayveradi).
+- `npm run dev` — faqat shu kompyuter (127.0.0.1). `npm run telefon` / `npm run hammasi` — Wi-Fi manzilida ham, telefonlar
+  ulanadi; ilova xonani kompyuterdan ochishi uchun sayt `web/dist` ga o‘zi yig‘iladi (kod o‘zgarganda qayta).
+- **Telefon Wi-Fi orqali (http) — ko‘radi va eshitadi.** Brauzerlar kamera va mikrofonni faqat xavfsiz sahifaga beradi
+  (https yoki kompyuterning o‘zidagi localhost): o‘qituvchi efirni **shu kompyuterdan** ochsin; telefondagi ota-ona majlisda
+  gapira olmaydi — xonada buni ochiq aytadi («Bu manzil xavfsiz emas…»). Gapirish telefondan ham — maktab serverida (https).
+- Windows Firewall «livekit-server» uchun so‘rasa — «Ruxsat berish» (Private). O‘chirish: `npm run dev -- --no-live`
+  (yoki `M28_LIVE=0`). Boshqa joydagi dastur: `LIVEKIT_SERVER_BIN=…`; kesh papkasi: `M28_CACHE_DIR=…`.
+
+### 2.2. Serverda (VPS) — `bash deploy/ornatish.sh` (o‘zi)
+
+O‘rnatuvchi jonli efirni ham o‘zi sozlaydi (`docs/VPS.md`): `.env` ga tasodifiy `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`,
+`LIVE_DOMAIN=live.<domen>`, `LIVEKIT_URL=wss://live.<domen>` va `COMPOSE_PROFILES=live` (docker compose LiveKit’ni har safar
+o‘zi ishga tushiradi); ufw’da UDP 7882, TCP 7881, UDP 3478; `live.<domen>` DNS’ini tekshiradi; oxirida LiveKit javobini
+tekshiradi. **Qo‘lda qiladigan yagona ish:** domen panelida `live.<domen>` uchun ham shu server IP’si bilan A yozuvi
+(va hosting panelida firewall bo‘lsa — o‘sha portlar). Jonli efirsiz: `M28_LIVE=0 bash deploy/ornatish.sh`. `.env` da
+boshqa LiveKit (masalan LiveKit Cloud) yozilgan bo‘lsa yoki `COMPOSE_PROFILES` qo‘lda yozilgan bo‘lsa — tegilmaydi.
+
+### 2.3. Qo‘lda (boshqa server yoki LiveKit Cloud)
 
 1. `.env` (yoki `deploy/production.env`):
    ```
@@ -131,6 +168,9 @@ Yozuvlarni MP4 ga aylantirish uchun serverda **ffmpeg** kerak (Docker image’da
 - Jonli xona: ilova serverdan bir martalik chipta oladi (`POST /api/live/ticket`), WebView `/live/<kind>/<id>?t=…` ni
   ochadi, chipta 6 soatlik sayt sessiyasiga almashtiriladi (bir marta ishlaydi). Android’da kamera/mikrofon ruxsati
   gapirishdan oldin so‘raladi; iOS’da `NSCameraUsageDescription`, `NSMicrophoneUsageDescription` matnlari bor.
+  Xona butun ekranni egallaydi: tepada sarlavha, o‘rtada video (qolgan balandlikning hammasi), pastda boshqaruv.
+- Server `http://…` (kompyuter Wi-Fi’da, `npm run telefon`) bo‘lsa — telefon ko‘radi va eshitadi; mikrofon va kamera
+  tugmalari ko‘rsatilmaydi va sababi yoziladi (brauzer qoidasi, 2.1). Maktab serverida (https) — gapiradi ham.
 - Yozuvlar — ilovaning o‘z pleyeri (expo-video) chipta bilan. Majlislar, RSVP, yangi majlis, efirni rejalashtirish va bekor
   qilish, Premium sinov, joylashuv — ilovaning o‘z ekranlari. Bildirishnomani bosish majlis/dars/joylashuv ekranini ochadi.
 - **Fon joylashuvi uchun native yig‘ma kerak** (GitHub Actions — `.github/workflows/ilova-build.yml`, yoki EAS Build;
@@ -139,9 +179,11 @@ Yozuvlarni MP4 ga aylantirish uchun serverda **ffmpeg** kerak (Docker image’da
   ulashish; video-namoyish talab qilinadi), App Store’da `NSLocationAlwaysAndWhenInUseUsageDescription` matni bor
   (`app.config.ts`). Bu sozlamalarsiz ham ilova ishlaydi — faqat ilova ochiq turganda yuboradi.
 
-## 9. Qo‘lda tekshirish (haqiqiy LiveKit bilan)
+## 9. Qo‘lda tekshirish (haqiqiy telefonlar bilan)
 
-1. Yuqoridagi 2-bo‘lim bo‘yicha LiveKit’ni ishga tushiring; «Jonli efir serveri: sozlangan» chiqsin.
+Video va ovoz yo‘li avtomatik sinalgan (10-bo‘lim); haqiqiy telefon va haqiqiy tarmoqda:
+
+1. Kompyuterda `npm run telefon` — xulosada «Jonli efir: ✓». (Serverda — «Jonli efir serveri: sozlangan».)
 2. Kompyuterda o‘qituvchi: «Jonli efir» → efir rejalashtiring → «Efirni boshlash» → kamera/mikrofon ruxsati → «Yozib olish».
 3. Telefonda (sayt va ilova) shu sinf o‘quvchisi: efir o‘zi ochiladi, video va ovoz keladi; internetni sekinlashtiring —
    sifat tushadi, uzilmaydi. Boshqa sinf o‘quvchisi kira olmasligini tekshiring.
@@ -160,4 +202,18 @@ Yozuvlarni MP4 ga aylantirish uchun serverda **ffmpeg** kerak (Docker image’da
 - `e2e/mobile-web.mjs` — ilova (web eksport): majlis belgilash, RSVP, bekor qilish (tasdiq bilan), «Jonli efir» bo‘limi,
   efirni rejalashtirish va bekor qilish, joylashuv sessiyasi (brauzer geolokatsiyasi), Premium sinov. Fon joylashuvi web
   eksportda yo‘q (brauzer) — u faqat native yig‘mada, haqiqiy telefonda tekshiriladi.
-- Media server (`packages/core/src/testing/fake-livekit.ts`) — faqat test uchun: tokenni tekshiradi, media yo‘q.
+- Media server (`packages/core/src/testing/fake-livekit.ts`) — faqat `e2e/live.mjs` uchun: tokenni tekshiradi, media yo‘q.
+- **`e2e/live-media.mts` (`npm run e2e:live-media`) — haqiqiy LiveKit bilan, haqiqiy video va ovoz** (37 tekshiruv):
+  LiveKit `npm run telefon` dagi kabi (yuklab olish + SHA-256, shu ishga tushish kaliti, Wi-Fi manzili), sayt development
+  rejimida tarmoqqa ochiq. O‘qituvchi (localhost) efirga chiqadi; o‘quvchi xonani ilova kabi ochadi (chipta, `http://<Wi-Fi
+  manzil>` — xavfsiz sahifa emas) va saytdan: video o‘lchami, 2 soniyada yechilgan/ko‘rsatilgan kadrlar, rasm bo‘sh emasligi
+  (yorqinlik farqi), ovoz paketlari va energiyasi — WebRTC statistikasidan. Chat (data channel), kamera o‘chib-yonishi, xonadagi
+  odamlar soni, xonaning o‘zini yozib olish → ffmpeg → tayyor yozuv, webhook bo‘yicha qatnashganlar, efirni tugatish; majlis:
+  kompyuterdagi ota-ona gapiradi (o‘tkazuvchi uning video va ovozini oladi), telefondagi ota-ona ko‘radi/eshitadi va
+  «xavfsiz emas» izohini ko‘radi; LiveKit siri sahifa va logda yo‘q.
+- GitHub Actions `.github/workflows/jonli-efir.yml`: Linux’da shu sinov runner’ning haqiqiy tarmoq manzilida; Windows’da
+  `npm run telefon` o‘zi (LiveKit for Windows yuklab olinib tekshiriladi, sayt telefon manzilida, CSP, sir konsolda yo‘q,
+  `--stop` LiveKit’ni ham to‘xtatadi) va shu haqiqiy video sinovi. `.github/workflows/server-docker.yml` — o‘rnatuvchi
+  LiveKit’ni o‘zi sozlagani (kalit, `COMPOSE_PROFILES=live`, Caddy orqali `wss://live.…`, sayt uni kaliti bilan tekshiradi).
+- `packages/core/src/test/livekit-local.test.ts` (13): reliz fayllari va SHA-256, kesh papkasi, zip/tar ochish, buzilgan va
+  noto‘g‘ri yuklab olishni rad etish, sozlamalar, API tokeni (livekit-server-sdk bilan tekshiriladi), band UDP port.

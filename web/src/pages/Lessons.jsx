@@ -684,7 +684,9 @@ function LessonEditor({ lesson, preset = null, onClose }) {
           {[
             { v: 'none', t: 'Jonli darssiz' },
             { v: 'platform', t: 'Platformada jonli efir' },
-            { v: 'link', t: 'Tashqi havola (Zoom, Meet…)' },
+            // Live lessons stay on the platform: the room opens inside the site and the app, nobody is sent to
+            // Zoom. A lesson made earlier with an outside link keeps it here until it is changed.
+            ...(lesson?.meetingUrl ? [{ v: 'link', t: 'Tashqi havola (avvalgi)' }] : []),
           ].map((o) => (
             <button type="button" key={o.v} aria-pressed={form.liveMode === o.v} onClick={() => set({ liveMode: o.v })}>
               {o.t}

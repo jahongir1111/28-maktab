@@ -52,6 +52,7 @@
     "e2e:all-bots": "tsx e2e/bots-premium-e2e.ts",
     "e2e:mobile": "node e2e/mobile-web.mjs",
     "e2e:live": "node e2e/live.mjs",
+    "e2e:live-media": "tsx e2e/live-media.mts",
     "package:apps": "node scripts/package-apps.mjs",
     "backup": "npm run backup -w server --"
   },

@@ -45,6 +45,12 @@ const QUALITY = {
   [ConnectionQuality.Unknown]: { label: 'Aniqlanmoqda', icon: Signal, tone: 'muted' },
 };
 const PRESENCE_MS = 20_000;
+/**
+ * Browsers give the camera and the microphone only to secure pages: https://, or localhost on the computer
+ * itself. A school-Wi-Fi address such as http://192.168.1.5:4000 (npm run telefon) is not one: there the room
+ * is watched and heard, and speaking needs the school's https server.
+ */
+const MEDIA_ALLOWED = typeof window === 'undefined' || window.isSecureContext !== false;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -198,7 +204,7 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
         await room.connect(data.url, data.token, { autoSubscribe: true });
         if (cancelled) return;
         setCanPlayAudio(room.canPlaybackAudio);
-        if (data.role === 'host') {
+        if (data.role === 'host' && MEDIA_ALLOWED) {
           // The host goes on air with the camera and the microphone (the browser asks for them now).
           await room.localParticipant.setMicrophoneEnabled(true).catch((e) => toast(`Mikrofon: ${e?.message ?? 'ruxsat berilmadi'}`, 'error'));
           await room.localParticipant.setCameraEnabled(true).catch((e) => toast(`Kamera: ${e?.message ?? 'ruxsat berilmadi'}`, 'error'));
@@ -243,7 +249,7 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
 
   // ---- permissions and cameras (shown to the host and speakers)
   useEffect(() => {
-    if (!info || info.role === 'viewer') return undefined;
+    if (!info || info.role === 'viewer' || !MEDIA_ALLOWED) return undefined;
     let alive = true;
     const watch = [];
     for (const name of ['camera', 'microphone']) {
@@ -316,9 +322,11 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
   const micOn = Boolean(local?.isMicrophoneEnabled);
   const camOn = Boolean(local?.isCameraEnabled);
   const sharing = Boolean(local?.isScreenShareEnabled);
-  const canPublish = info && info.role !== 'viewer';
+  // May speak (the token says so) — and can, where the browser gives the camera and the microphone.
+  const mayPublish = Boolean(info && info.role !== 'viewer');
+  const canPublish = mayPublish && MEDIA_ALLOWED;
   const isHost = info?.role === 'host';
-  const canShare = isHost && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+  const canShare = isHost && MEDIA_ALLOWED && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   const q = QUALITY[quality] ?? QUALITY[ConnectionQuality.Unknown];
 
   const act = async (name, fn) => {
@@ -517,7 +525,15 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
         ) : (
           <div className="live-wait">
             <Radio size={28} aria-hidden />
-            <span>{state === ConnectionState.Connected ? (isHost ? 'Kamerangizni yoki ekraningizni yoqing' : 'Ustoz kamerasi yoqilishini kuting — ovoz eshitiladi') : STATE_LABEL[state]}</span>
+            <span>
+              {state !== ConnectionState.Connected
+                ? STATE_LABEL[state]
+                : isHost
+                  ? MEDIA_ALLOWED
+                    ? 'Kamerangizni yoki ekraningizni yoqing'
+                    : 'Bu manzilda kamera ishlamaydi — efirni kompyuterdan yoki https manzildan oching'
+                  : 'Ustoz kamerasi yoqilishini kuting — ovoz eshitiladi'}
+            </span>
           </div>
         )}
         {others.length > 0 && (
@@ -626,6 +642,12 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
         )}
       </div>
 
+      {mayPublish && !MEDIA_ALLOWED && (
+        <p className="small live-perm" role="note">
+          Bu manzil xavfsiz emas (https:// emas) — brauzer kamera va mikrofonni bermaydi: efirni ko‘rasiz va eshitasiz. Gapirish uchun saytni https manzil bilan (maktab serveri) yoki shu kompyuterning
+          o‘zida localhost orqali oching.
+        </p>
+      )}
       {canPublish && (perm.camera === 'denied' || perm.microphone === 'denied') && (
         <p className="small live-perm" role="alert">
           {permissionText('Kamera', perm.camera)} · {permissionText('Mikrofon', perm.microphone)}

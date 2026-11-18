@@ -381,7 +381,7 @@ try {
     };
   };
   /** The teacher's «Yangi dars» form; resolves when the editor has closed and the toast says so. */
-  const putLesson = async ({ title, topic, minutes, meeting, video, shot }) => {
+  const putLesson = async ({ title, topic, minutes, video, shot }) => {
     await tch.goto(`${BASE}/app/lessons`);
     await settle(tch);
     await tch.getByRole('button', { name: 'Yangi dars' }).click();
@@ -395,11 +395,6 @@ try {
       await source.getByRole('button', { name: 'Video yuklash' }).click();
       await tch.locator('#ls-vf').setInputFiles(video);
     } else await source.getByRole('button', { name: 'Videosiz' }).click();
-    if (meeting) {
-      // An outside meeting link (the platform's own stream is the other choice — e2e/live.mjs).
-      await tch.getByRole('group', { name: 'Jonli dars' }).getByRole('button', { name: 'Tashqi havola (Zoom, Meet…)' }).click();
-      await tch.fill('#ls-u', meeting);
-    }
     if (shot) await layout(tch, shot);
     await tch.locator('.modal').getByRole('button', { name: 'Darsni joylash' }).click();
     const closed = await tch
@@ -412,10 +407,37 @@ try {
     return closed && (await toastText(tch, 'Dars joylandi'));
   };
 
-  // A live lesson three minutes from now: «Darsga kirish» is open from ten minutes before the start.
+  // Live lessons stay on the platform (e2e/live.mjs, e2e/live-media.mts): a new lesson offers no outside link.
+  await tch.goto(`${BASE}/app/lessons`);
+  await settle(tch);
+  await tch.getByRole('button', { name: 'Yangi dars' }).click();
+  const liveChoices = await tch.getByRole('group', { name: 'Jonli dars' }).getByRole('button').allTextContents();
   check(
-    await putLesson({ title: 'Hujayra tuzilishi — onlayn dars', topic: 'Hujayra', minutes: 3, meeting: 'https://meet.google.com/abc-defg-hij' }),
-    'teacher: «Yangi dars» — a live lesson with its meeting link, on the school’s date and time',
+    liveChoices.join('|') === 'Jonli darssiz|Platformada jonli efir',
+    'teacher: «Yangi dars» offers a live lesson only on the platform — no Zoom/Meet link to send students away',
+    liveChoices.join('|'),
+  );
+  await tch.locator('.modal').getByRole('button', { name: 'Bekor qilish' }).click();
+  // A lesson made earlier with an outside link keeps working: three minutes from now, «Darsga kirish» is open
+  // from ten minutes before the start. (Such lessons can no longer be made in the editor: made here through the API.)
+  const earlier = schoolClock(3 * 60_000);
+  const assignment = (await must(tch, 'GET', '/api/teacher/assignments')).items[0];
+  check(
+    Boolean(
+      (
+        await must(tch, 'POST', '/api/lessons', {
+          assignmentId: assignment.id,
+          title: 'Hujayra tuzilishi — onlayn dars',
+          topic: 'Hujayra',
+          date: earlier.date,
+          time: earlier.time,
+          durationMin: 45,
+          meetingUrl: 'https://meet.google.com/abc-defg-hij',
+          notifyParents: true,
+        })
+      ).id,
+    ),
+    'an earlier lesson with an outside meeting link (made before the editor stopped offering it)',
   );
   await stu.goto(`${BASE}/app/lessons`);
   await settle(stu);

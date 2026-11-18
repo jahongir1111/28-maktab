@@ -1,0 +1,201 @@
+# Live lessons and parents' meetings with real video and voice (docs/LIVE.md) — on GitHub's computers, the
+# way a school runs them with `npm run telefon` before it has its own server:
+#   - Linux: LiveKit's official program, downloaded and checked exactly as npm run telefon does it
+#     (scripts/lib/livekit.mjs), on the runner's network address; Chromium browsers with a fake camera and
+#     microphone send and receive real WebRTC video and voice (e2e/live-media.mts) — a teacher on the computer,
+#     a student through the phone app's way in (plain http on the network address), a parents' meeting;
+#   - Windows (the school's computers): `npm run telefon` itself — LiveKit for Windows downloaded, checked and
+#     started with a fresh key, the site served for phones — and the same real-video test with Chromium.
+# THROWAWAY databases (names contain "e2e"), TEST-ONLY passwords; the LiveKit key exists only for each run.
+name: Jonli efir — haqiqiy video sinovi
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - scripts/**
+      - packages/core/**
+      - server/**
+      - web/**
+      - e2e/live-media.mts
+      - e2e/lib/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/jonli-efir.yml
+  pull_request:
+    paths:
+      - scripts/**
+      - packages/core/**
+      - server/**
+      - web/**
+      - e2e/live-media.mts
+      - e2e/lib/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/jonli-efir.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jonli-efir-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLAYWRIGHT_VERSION: '1.63.0'
+
+jobs:
+  linux:
+    name: Haqiqiy video va ovoz — Linux, tarmoq manzili
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: test-only-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TZ: Asia/Tashkent
+      PLAYWRIGHT_MODULE: /tmp/pw/node_modules/playwright/index.mjs
+      E2E_DATABASE_URL: postgres://postgres:test-only-ci-password@localhost:5432/maktab28_livemedia_e2e
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Paketlar
+        run: npm ci --no-audit --no-fund
+
+      - name: Yig‘ish
+        run: npm run build
+
+      - name: Chromium (Playwright) va ffmpeg (yozuvlar uchun)
+        run: |
+          npm install --prefix /tmp/pw --no-save --no-package-lock --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
+          cd /tmp/pw && npx playwright install --with-deps chromium
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          ffmpeg -version | head -n 1
+
+      - name: LiveKit va jonli efir (haqiqiy video, ovoz, yozuv, majlis)
+        run: E2E_OUT="$PWD/shots/linux" npm run e2e:live-media
+
+      - name: Skrinshotlar
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jonli-efir-linux
+          path: shots/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  windows:
+    name: npm run telefon va haqiqiy video — Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TZ: Asia/Tashkent
+      PLAYWRIGHT_MODULE: C:/pw/node_modules/playwright/index.mjs
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Paketlar
+        run: npm ci --no-audit --no-fund
+
+      - name: Yig‘ish
+        run: npm run build
+
+      - name: Ishga tushiruvchi va LiveKit — unit testlar (Windows yo‘llari)
+        working-directory: packages/core
+        run: npx vitest run src/test/livekit-local.test.ts src/test/lan-ip.test.ts
+
+      # What the school runs on its Windows computer: the private PostgreSQL, the API open to the network,
+      # LiveKit for Windows downloaded and checked, the site built for the phones.
+      - name: npm run telefon (Windows)
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -u
+          rm -rf web/dist
+          node scripts/dev.mjs --telefon --no-open --no-bot < /dev/null > dev.log 2>&1 &
+          for i in $(seq 1 150); do
+            grep -q '28-MAKTAB ishlayapti' dev.log && break
+            grep -q '^✗' dev.log && break
+            sleep 4
+          done
+          cat dev.log
+          grep -q '28-MAKTAB ishlayapti' dev.log || { echo "::error::npm run telefon ishga tushmadi"; exit 1; }
+          line=$(grep 'Jonli efir:' dev.log)
+          echo "$line"
+          echo "$line" | grep -q '✓' || { echo "::error::jonli efir serveri ishlamadi"; exit 1; }
+          lk=$(grep -o 'ws://[0-9.]*:[0-9]*' dev.log | head -n 1)
+          api=$(grep -o 'Telefon: [^ ]*http://[0-9.]*:[0-9]*' dev.log | grep -o 'http://[0-9.]*:[0-9]*' | head -n 1)
+          [ -n "$lk" ] && [ -n "$api" ] || { echo "::error::manzillar topilmadi"; exit 1; }
+          echo "LiveKit: $lk   API: $api"
+          curl -fsS "http://${lk#ws://}/" | grep -qx OK
+          echo "✓ LiveKit tarmoq manzilida javob beradi"
+          curl -fsS -D headers.txt -o page.html "$api/live/lesson/00000000-0000-4000-8000-000000000000"
+          grep -q '<title>28-MAKTAB' page.html
+          grep -i '^content-security-policy' headers.txt | grep -q "connect-src[^;]*$lk"
+          echo "✓ ilovaning jonli efir sahifasi telefon manzilida ochiladi, CSP LiveKit manziliga ruxsat beradi"
+          exe="$(cygpath -u "$LOCALAPPDATA")/28-maktab/livekit/1.13.11/livekit-server.exe"
+          [ -f "$exe" ] || { echo "::error::LiveKit for Windows topilmadi: $exe"; exit 1; }
+          grep -q 'tekshirildi (SHA-256)' dev.log || { echo "::error::yuklab olish va tekshiruv qatori yo‘q"; exit 1; }
+          echo "✓ LiveKit for Windows yuklab olindi, SHA-256 tekshirildi: $exe"
+          secret=$(sed -n 's/^  "[^"]*": "\([^"]*\)"$/\1/p' data/livekit/livekit.yaml | head -n 1)
+          [ -n "$secret" ] || { echo "::error::data/livekit/livekit.yaml o‘qilmadi"; exit 1; }
+          if grep -qF "$secret" dev.log; then echo "::error::LiveKit siri konsolga chiqdi"; exit 1; fi
+          echo "✓ LiveKit siri konsolga chiqmadi"
+          node scripts/dev.mjs --stop
+          sleep 3
+          if tasklist | grep -qi livekit-server; then echo "::error::LiveKit to‘xtamadi"; exit 1; fi
+          echo "✓ to‘xtatildi (LiveKit ham)"
+
+      - name: PostgreSQL (runner’da o‘rnatilgan) — sinov uchun
+        shell: pwsh
+        run: |
+          $svc = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          Set-Service -Name $svc.Name -StartupType Manual
+          Start-Service -Name $svc.Name
+          & "$env:PGBIN\pg_isready.exe" -h localhost -p 5432
+
+      - name: Chromium (Playwright) va ffmpeg (yozuvlar uchun)
+        run: |
+          npm install --prefix C:/pw --no-save --no-package-lock --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
+          cd C:/pw && npx playwright install chromium
+          command -v ffmpeg >/dev/null || choco install ffmpeg -y --no-progress >/dev/null
+          ffmpeg -version | head -n 1
+
+      - name: Haqiqiy video va ovoz — Windows (LiveKit for Windows, Chromium)
+        env:
+          E2E_DATABASE_URL: postgres://postgres:root@localhost:5432/maktab28_livemedia_e2e
+        run: E2E_OUT="$PWD/shots/windows" npm run e2e:live-media
+
+      - name: Skrinshotlar va jurnal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jonli-efir-windows
+          path: |
+            shots/
+            dev.log
+          retention-days: 14
+          if-no-files-found: ignore

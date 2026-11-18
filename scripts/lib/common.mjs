@@ -5,6 +5,7 @@
  * Linux and macOS.
  */
 import { spawn } from 'node:child_process';
+import { createSocket } from 'node:dgram';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { freemem, networkInterfaces, totalmem } from 'node:os';
@@ -70,13 +71,34 @@ export function portFree(port, host = '0.0.0.0') {
   });
 }
 
+/** Is this UDP port free (the live-video server's media port)? */
+export function udpPortFree(port, host = '0.0.0.0') {
+  return new Promise((done) => {
+    const socket = createSocket('udp4');
+    socket.once('error', () => {
+      socket.close();
+      done(false);
+    });
+    socket.bind({ port, address: host, exclusive: true }, () => socket.close(() => done(true)));
+  });
+}
+
+/** The first free UDP port from `start` on. */
+export async function freeUdpPort(start, host = '0.0.0.0', avoid = []) {
+  for (let port = start; port < start + 200; port++) {
+    if (!avoid.includes(port) && (await udpPortFree(port, host))) return port;
+  }
+  throw new Error(`${start}–${start + 199} oralig‘ida bo‘sh UDP port topilmadi`);
+}
+
 /**
  * The first free port from `start` on: on `host` and, for all addresses, on 127.0.0.1 and ::1 too —
  * a program on ::1 (another Vite on Windows) would get http://localhost:PORT before ours.
  */
-export async function freePort(start, host = '0.0.0.0') {
+export async function freePort(start, host = '0.0.0.0', avoid = []) {
   const hosts = host === '127.0.0.1' ? [host] : [host, '127.0.0.1', '::1'];
   for (let port = start; port < start + 200; port++) {
+    if (avoid.includes(port)) continue;
     let free = true;
     for (const h of hosts) if (free) free = await portFree(port, h);
     if (free) return port;

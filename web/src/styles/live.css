@@ -256,6 +256,17 @@
   margin: 0 auto;
   padding: 12px;
 }
+/* There the room fills the screen like a call: the header on top, the picture in all the free height (the video
+   keeps its own shape inside it), the controls right under it — no empty bands on a tall phone screen. */
+.live-page > .live-room:not(.live-room-msg) {
+  display: flex;
+  flex-direction: column;
+}
+.live-page > .live-room:not(.live-room-msg) > .live-stage:not([data-full]) {
+  flex: 1 1 0;
+  min-height: 200px;
+  aspect-ratio: auto;
+}
 
 /* Recordings */
 .rec-list {
