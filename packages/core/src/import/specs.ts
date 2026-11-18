@@ -444,7 +444,7 @@ export const TEMPLATE_COLUMNS: Record<ImportKind, { key: string; title: string; 
     { key: 'fullName', title: 'F.I.Sh.', required: true, hint: 'Familiya Ism Otasining ismi' },
     { key: 'className', title: 'Sinf', required: true, hint: 'Masalan: 7-A (yo‘q bo‘lsa avtomatik yaratiladi)' },
     { key: 'group', title: 'Guruh', required: false, hint: 'Ixtiyoriy: 1-guruh / 2-guruh (til, informatika…). Bo‘sh — guruhi o‘zgarmaydi' },
-    { key: 'login', title: 'Login', required: false, hint: 'Bo‘sh qolsa familiya.ism ko‘rinishida yaratiladi' },
+    { key: 'login', title: 'Login', required: false, hint: 'Bo‘sh qolsa ismdan yaratiladi (familiya.ism yoki ism.familiya — «Maktab va sozlamalar»)' },
     { key: 'phone', title: 'Telefon', required: false, hint: '+998 90 123 45 67' },
     { key: 'parentName', title: 'Ota-ona F.I.Sh.', required: false, hint: 'To‘ldirilsa ota-ona hisobi yaratiladi va bog‘lanadi' },
     { key: 'parentPhone', title: 'Ota-ona telefoni', required: false, hint: 'Aka-uka/opa-singillar uchun bitta ota-ona hisobi telefon bo‘yicha topiladi' },

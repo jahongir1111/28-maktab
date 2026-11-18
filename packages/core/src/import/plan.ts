@@ -15,6 +15,7 @@ import {
   lessonTimes,
   parentLinks,
   scheduleEntries,
+  schoolSettings,
   studentProfiles,
   subjects,
   teachingAssignments,
@@ -27,7 +28,22 @@ import {
 } from '../db/schema.js';
 import { temporaryPassword } from '../lib/codes.js';
 import { hashPassword } from '../lib/password.js';
-import { classKey, closestMatches, loginFromName, matchKey, normalizePhone, parseClassName, parseLessonNumber, parseTimeRange, parseWeekday, tidyPersonName, tidyRoom, tidyText } from '../lib/text.js';
+import {
+  classKey,
+  closestMatches,
+  isLoginStyle,
+  loginFromName,
+  type LoginStyle,
+  matchKey,
+  normalizePhone,
+  parseClassName,
+  parseLessonNumber,
+  parseTimeRange,
+  parseWeekday,
+  tidyPersonName,
+  tidyRoom,
+  tidyText,
+} from '../lib/text.js';
 import { WEEKDAYS_UZ } from '../lib/time.js';
 import { normalizeUzPhone } from '../lib/phone.js';
 import { LOGIN_RE, loginsElsewhere } from '../services/users.js';
@@ -37,7 +53,8 @@ import { clashReason, timeKey, timeMap, type Slot, type TimeMap } from '../servi
 import { extractGroupMarker, TEMPLATE_COLUMNS, type Row } from './specs.js';
 
 export type Outcome = { row: number; sheet: string; action: 'create' | 'update' | 'skip' | 'error'; summary: string };
-export type Credential = { userId: string; fullName: string; role: 'student' | 'teacher' | 'parent'; login: string; password: string; className: string | null };
+/** A new account's login slip. `password: null` — the school's common first password for students (not known here). */
+export type Credential = { userId: string; fullName: string; role: 'student' | 'teacher' | 'parent'; login: string; password: string | null; className: string | null };
 
 type ClassRef = { id: string; name: string; gradeLevel: number; shift: number; room: string | null; isNew: boolean };
 type GroupRef = { id: string; classId: string; name: string; division: string; position: number; isNew: boolean };
@@ -65,6 +82,10 @@ export type Ctx = {
   slots: (Slot & { entryId: string })[];
   /** Logins taken outside this school (other schools, the platform owner) — never reused or updated. */
   foreignLogins: Set<string>;
+  /** The school's rule for new logins («familiya.ism» / «ism.familiya»). */
+  loginStyle: LoginStyle;
+  /** The school's common first password for new students (hash only), or null: random temporary passwords. */
+  studentPasswordHash: string | null;
 };
 
 export async function loadContext(tx: Tx, kind: ImportKind): Promise<Ctx> {
@@ -84,6 +105,11 @@ export async function loadContext(tx: Tx, kind: ImportKind): Promise<Ctx> {
   const tps = kind === 'topics' ? await tx.select().from(topics) : [];
   const times = await timeMap(tx);
   const foreignLogins = kind === 'timetable' || kind === 'topics' ? new Set<string>() : await loginsElsewhere();
+  const [settings] = await tx
+    .select({ loginStyle: schoolSettings.loginStyle, studentPasswordHash: schoolSettings.studentPasswordHash })
+    .from(schoolSettings)
+    .where(eq(schoolSettings.schoolId, requireSchoolId()));
+  const loginStyle = settings?.loginStyle;
   const ctx: Ctx = {
     classes: new Map(cls.map((c) => [classKey(c.name), { id: c.id, name: c.name, gradeLevel: c.gradeLevel, shift: c.shift, room: c.room, isNew: false }])),
     subjects: new Map(subj.map((s) => [subjectKey(s.name), { id: s.id, name: s.name, isNew: false }])),
@@ -98,6 +124,8 @@ export async function loadContext(tx: Tx, kind: ImportKind): Promise<Ctx> {
     times,
     slots: [],
     foreignLogins,
+    loginStyle: isLoginStyle(loginStyle) ? loginStyle : 'familiya.ism',
+    studentPasswordHash: settings?.studentPasswordHash ?? null,
   };
   for (const u of ctx.users.values()) ctx.byId.set(u.id, u);
   for (const t of tps) {
@@ -146,7 +174,8 @@ export class Plan {
   credentials: Credential[] = [];
   newClasses: ClassRef[] = [];
   newSubjects: SubjectRef[] = [];
-  newUsers: (UserRef & { password: string })[] = [];
+  /** `password: null` — a student given the school's common first password (ctx.studentPasswordHash). */
+  newUsers: (UserRef & { password: string | null })[] = [];
   userUpdates = new Map<string, { classId?: string; phone?: string }>();
   newLinks: { parentId: string; studentId: string }[] = [];
   newAssignments: { id: string; teacherId: string; classId: string; subjectId: string; groupId: string | null }[] = [];
@@ -229,9 +258,9 @@ export class Plan {
   }
 
   newUser(role: 'student' | 'teacher' | 'parent', fullName: string, login: string | null, phone: string | null, classRef: ClassRef | null): UserRef {
-    const finalLogin = login ?? this.allocateLogin(loginFromName(fullName));
+    const finalLogin = login ?? this.allocateLogin(loginFromName(fullName, this.ctx.loginStyle));
     this.allocated.add(finalLogin);
-    const password = temporaryPassword();
+    const password = role === 'student' && this.ctx.studentPasswordHash ? null : temporaryPassword();
     const ref: UserRef = { id: randomUUID(), role, login: finalLogin, fullName, phone, classId: classRef?.id ?? null, isActive: true, isNew: true };
     this.ctx.users.set(finalLogin, ref);
     this.ctx.byId.set(ref.id, ref);
@@ -1212,16 +1241,21 @@ export async function flush(plan: Plan, tx: Tx, actorId: string | null) {
   if (plan.newGroups.length) await tx.insert(classGroups).values(plan.newGroups.map((g) => ({ id: g.id, classId: g.classId, name: g.name, division: g.division, position: g.position })));
 
   if (plan.newUsers.length) {
-    const hashes = await hashAll(plan.newUsers.map((u) => u.password));
+    // Random temporary passwords are hashed here; students given the school's common first password get its hash.
+    const own = plan.newUsers.filter((u) => u.password !== null);
+    const hashed = await hashAll(own.map((u) => u.password as string));
+    const hashOf = new Map(own.map((u, k) => [u.id, hashed[k]!]));
+    const common = plan.ctx.studentPasswordHash;
+    if (hashOf.size < plan.newUsers.length && !common) throw new Error('import: common student password expected');
     for (let i = 0; i < plan.newUsers.length; i += 500) {
       const chunk = plan.newUsers.slice(i, i + 500);
       const expires = tempPasswordExpiry();
       await tx.insert(users).values(
-        chunk.map((u, k) => ({
+        chunk.map((u) => ({
           id: u.id,
           role: u.role,
           login: u.login,
-          passwordHash: hashes[i + k]!,
+          passwordHash: hashOf.get(u.id) ?? (common as string),
           fullName: u.fullName,
           phone: u.phone,
           mustChangePassword: true,

@@ -52,6 +52,13 @@ describe('text normalization', () => {
     expect(matchKey("G'ulomov")).toBe(matchKey('G‘ulomov'));
     expect(loginFromName("G'ulomov Shaxzod")).toBe('gulomov.shaxzod');
     expect(loginFromName('Ўткиров Ғайрат')).toBe('otkirov.gayrat');
+    // The school may choose «ism.familiya»: first name, then surname (the patronymic is never used).
+    expect(loginFromName('Esanov Rustam Akmalovich', 'ism.familiya')).toBe('rustam.esanov');
+    expect(loginFromName("G'ulomov Shaxzod", 'ism.familiya')).toBe('shaxzod.gulomov');
+    expect(loginFromName('Ўткиров Ғайрат', 'ism.familiya')).toBe('gayrat.otkirov');
+    expect(loginFromName('Madinabonu', 'ism.familiya')).toBe('madinabonu');
+    expect(loginFromName('  Esanov   Rustam  ', 'familiya.ism')).toBe('esanov.rustam');
+    expect(loginFromName('Ab', 'ism.familiya')).toBe('userab');
     expect(normalizePhone('90 123-45-67')).toBe('+998901234567');
     expect(normalizePhone('+998 (91) 000 11 22')).toBe('+998910001122');
     expect(normalizePhone('12345')).toBeNull();

@@ -29,10 +29,12 @@ RUN npm ci --omit=dev --workspace=server --no-audit --no-fund
 # ---------- 3) Runtime ----------
 FROM node:22-alpine
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4000
-# pg_dump / pg_restore for the daily backups and their restore tests (same major version as the
-# database image in docker-compose.yml: postgres:16); ffmpeg makes live-lesson and meeting recordings
-# playable on every phone and adds their 360p copy (docs/LIVE.md).
-RUN apk add --no-cache postgresql16-client ffmpeg
+# pg_dump / pg_restore for the daily backups, their restore tests and moving a school's data here (same
+# major version as the database image in docker-compose.yml: postgres:18); ffmpeg makes live-lesson and
+# meeting recordings playable on every phone and adds their 360p copy (docs/LIVE.md).
+RUN apk add --no-cache postgresql18-client ffmpeg
+# Alpine keeps each PostgreSQL version's programs in its own folder; the backups look here first.
+ENV PG_BIN_DIR=/usr/libexec/postgresql18
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules
 COPY package.json ./

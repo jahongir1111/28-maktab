@@ -742,7 +742,8 @@ ol.steps {
   border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
   background: var(--surface-2);
 }
-.lesson-video-choice {
+.lesson-video-choice,
+.choice-group {
   display: grid;
   gap: 10px;
   margin: 0;
@@ -750,7 +751,8 @@ ol.steps {
   border: 1px solid var(--glass-border);
   border-radius: var(--r-md);
 }
-.lesson-video-choice legend {
+.lesson-video-choice legend,
+.choice-group legend {
   padding: 0 4px;
   font-weight: 700;
 }

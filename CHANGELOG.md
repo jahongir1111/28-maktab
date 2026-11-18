@@ -4,6 +4,61 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-18 (ertalab) — hamma funksiyalar qayta tekshirildi, ikki poyga tuzatildi
+
+Sabab: foydalanuvchi «hamma funksiyalar ishlayaptimi — Telegram bot va boshqalar» deb so‘radi. Barcha avtotestlar va E2E
+to‘plamlar oxirgi kod ustida qayta ishga tushirildi (natijalar — `TEST_REPORT.md` §20).
+
+### Tuzatildi
+- Test topshirish (sayt va telefon ilovasi): «Topshirish» internetsiz bosilsa, aloqa qaytganda javoblarni saqlash
+  (`PUT …/answers`) va topshirish (`POST …/submit`) bir vaqtda ketardi; topshirish oldin yetsa, saqlash 409 olardi. Baho
+  to‘g‘ri edi — ortiqcha so‘rov va bir lahzalik «Urinish yakunlangan». Endi «Topshirish» bosilgach alohida saqlash to‘xtaydi;
+  topshirish aloqadan boshqa sabab bilan rad etilsa, saqlash davom etadi va har 15 soniyalik xato urinishlar to‘xtaydi (KI-41).
+- `server/src/test/live.test.ts` ba’zan yiqilardi: «Dars yozuvi tayyor» xabarnomasi holat `ready` bo‘lgandan bir lahza keyin
+  yoziladi, test esa darhol tekshirardi. Endi test kutadi; dastur kodi o‘zgarmadi (KI-40).
+
+## 2026-11-18 — serverga (VPS) o‘rnatish va ma’lumotlarni ko‘chirish
+
+Sabab: mobil ilova `https://28maktab.uz` ga ulanadi, lekin server faqat kompyuterda ishlardi.
+
+### Qo‘shildi
+- `deploy/ornatish.sh` — Ubuntu VPS’ga bitta buyruq: Docker, `.env` (bot tokenlari `bot/.env` dan, AI kalitlari
+  `server/.env` dan — ekranga chiqmaydi; baza paroli va webhook siri tasodifiy), kichik serverda swap, DNS va portlar,
+  `docker compose up`, sog‘liq tekshiruvi.
+- `deploy/kochirish.sh` — kompyuterdagi zaxira yangi bazaga tiklanadi (qatorlar soni solishtiriladi), fayllar qo‘shiladi,
+  so‘ng asosiy baza bo‘ladi; oldingi baza o‘chirilmaydi.
+- `docs/VPS.md` — Windows’dan qadamma-qadam qo‘llanma.
+- `.github/workflows/server-docker.yml` — o‘rnatish, kirish (sayt va ilova tokeni), zaxira va ko‘chirish GitHub’da Docker bilan.
+
+### O‘zgardi
+- Docker: PostgreSQL **18** (`npm run dev` bazasi bilan bir xil), sayt image’ida `postgresql18-client`, `PG_BIN_DIR`;
+  compose botga `TELEGRAM_ADMIN_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`, `GROQ_*`, saytga `SUPER_ADMIN_*`, `M28_SETUP_CODE` ni uzatadi.
+
+### Tuzatildi
+- Tiklangan bazada `m28_app` huquqlari yo‘q edi → sayt har ishga tushishda ularni beradi (KI-37).
+- `npm run backup -- --restore` RLS’da baza yarata olmasdi (KI-38).
+- Bo‘sh `M28_SETUP_CODE` saytni to‘xtatardi.
+- `student-accounts.ts` formatlash (PR #2; avvalgi hisobotdagi «lint o‘tdi» shu fayl o‘zgarishidan oldin olingan edi).
+
+## 2026-11-17 (tun, 2) — o‘quvchilar: `ism.familiya` loginlar va umumiy boshlang‘ich parol
+
+### Qo‘shildi
+- Ma’muriyat → «Maktab va sozlamalar» → **«O‘quvchilar: login va boshlang‘ich parol»**:
+  - yangi loginlar ko‘rinishi — `familiya.ism` (standart) yoki `ism.familiya` («Esanov Rustam» → `rustam.esanov`); import,
+    qo‘lda yaratish va login taklifi shu qoidaga amal qiladi; mavjud loginlar o‘z-o‘zidan o‘zgarmaydi;
+  - **o‘quvchilar uchun umumiy boshlang‘ich parol** — faqat scrypt xeshi saqlanadi; yangi o‘quvchilarga vaqtinchalik parol
+    sifatida beriladi (birinchi kirishda almashtiriladi, `TEMP_PASSWORD_DAYS` kun amal qiladi, o‘ziniki qilib bo‘lmaydi);
+    login varaqasi/CSV’da parol o‘rnida «maktabning umumiy boshlang‘ich paroli»;
+  - **«Ularga qo‘llash»** — hali kirmagan o‘quvchilarga umumiy parol va/yoki avtomatik loginlarni yangi qoidaga o‘tkazish;
+    o‘zgargan loginlar ro‘yxati (ekran + CSV), har o‘zgarish auditda.
+- API: `GET/PUT /api/admin/settings/student-accounts…`, `POST …/apply`; `change-password` → 400 `common_password`.
+- Migratsiya `0030_student_accounts.sql` (faqat qo‘shuvchi): `school_settings.login_style`, `student_password_hash`,
+  `student_password_set_at`.
+
+### Tekshirildi
+- `student-accounts.test.ts` (4), `units.test.ts`; `npm test` 415/415; e2e: smoke 97, modules 172, live 96, import 37,
+  phase4 26, bots 31, web 119; eski reliz bazasi → 0030 (zaxira + tiklash) 17/17.
+
 ## 2026-11-17 (tun) — loyiha GitHub `main` da
 
 ### Jarayon

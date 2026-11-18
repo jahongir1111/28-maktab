@@ -403,3 +403,48 @@ daraxti (`git archive`) alohida papkada tekshirildi.
 | Teg push `ilova-v0.1.0` (Release uchun) | **bu muhitdan rad etildi** — sessiyaning git proksisi HTTP 403; aylanib o‘tilmadi |
 | Artifact’ni bu yerga yuklab olish | **rad etildi** — `*.blob.core.windows.net` proksi orqali 403; APK fayli shu sababli chatga yuborilmadi |
 | APK’ni haqiqiy telefonda o‘rnatish | **sinalmagan** (qurilma yo‘q) |
+
+## 18. O‘quvchilar: `ism.familiya` loginlar va umumiy boshlang‘ich parol (2026-11-17, 23:00–23:40)
+
+| Tekshiruv | Natija |
+|---|---|
+| `server/src/test/student-accounts.test.ts` — qoida tanlash (taklif, qo‘lda, import, mavjudlari o‘zgarmaydi); faqat administrator; umumiy parol (faqat xesh, javob/audit’da yo‘q, qo‘lda va importda beriladi, varaqa/CSV yozuvi, birinchi kirishda majburiy almashtirish, o‘ziniki qilib bo‘lmaydi, muddati o‘tadi, o‘chirilganda yana tasodifiy); hali kirmaganlarga qo‘llash (adashlar 2/3, boshqa maktabdagi band login, qo‘lda yozilgan login, o‘z paroli bor va faolsiz o‘quvchi tegilmaydi, audit) | **4/4** |
+| `packages/core/src/test/units.test.ts` — `loginFromName` ikki ko‘rinishda (kirill, apostrof, bir so‘zli ism) | o‘tdi |
+| `npm test` | **415/415** (core 145, server 208, bot 62) |
+| `npm run typecheck`, `npm run build`, `npx biome check .` (472 fayl), drizzle drift | o‘tdi; drift yo‘q |
+| Eski reliz bazasi (0000–0025 + ma’lumot) → zaxira → tiklash → migratsiya 0030 | **17/17** (barcha qatorlar saqlandi; `login_style = familiya.ism`, parol xeshi yo‘q) |
+| RLS: bitta maktab rejimi (past huquqli foydalanuvchi) | 5/5 |
+| e2e smoke / modules / live / import / phase4 / bots / web | 97 / 172 / **96** (+16 yangi) / 37 / 26 / 31 / 119 — muammo 0 |
+| e2e live yangi qismi: karta (kompyuter va telefon, gorizontal toshish yo‘q), `ism.familiya` tanlash, parolni saqlash (sahifada ko‘rinmaydi), «Ularga qo‘llash», ro‘yxat; o‘quvchi telefonda umumiy parol bilan kiradi → faqat parol almashtirish, umumiy parolni qoldira olmaydi, o‘zinikini qo‘yib kiradi | o‘tdi |
+| Mobil ilova, Telegram botlar | o‘zgarmadi — alohida sinalmadi |
+
+## 19. Serverga (VPS) o‘rnatish va ma’lumotlarni ko‘chirish (2026-11-18, 00:00–00:30)
+
+| Tekshiruv | Natija |
+|---|---|
+| GitHub Actions «Server — Docker sinovi» run #1 | **failure** — sayt ishga tushmadi: compose bo‘sh `M28_SETUP_CODE` uzatadi, sozlama uni xato derdi → tuzatildi |
+| run #2 | **failure** — o‘rnatish, kirish, zaxira o‘tdi; `backup.js --restore` RLS’da «permission denied to create database» → tuzatildi (`asPlatform`) |
+| run #3 (`724f0a2`) | **success** (2 daq 19 s): `deploy/ornatish.sh` 6/6 (Docker 29.4, PostgreSQL 18.7, Caddy HTTPS); direktor saytga kiradi, `/api/admin/users` (m28_app huquqlari); mobil ilova kabi token bilan `/api/auth/me`; zaxira 74 jadval / 50 qator + tiklash sinovi; `deploy/kochirish.sh` 5/5 (qatorlar soni mos, eski baza `maktab28_eski_…` saqlangan); keyin: zaxiradan keyingi yozuv yo‘q, eski bazada bor, loglarda «permission denied» yo‘q |
+| `server/src/test/restore-grants.test.ts` | o‘tdi; tuzatish o‘chirilganda **yiqiladi** (sinov to‘g‘ri ekani tekshirildi) |
+| Mahalliy CLI: `backup.ts` → zaxira + tiklash sinovi → `--restore --into … --files-into …` (RLS rejimi, PostgreSQL 16) | o‘tdi (74 jadval, 37 qator, 1 fayl) |
+| `npm test` | **416/416** (core 145, server 209, bot 62) |
+| `actionlint` (ikkala workflow), `shellcheck` (`ornatish.sh`, `kochirish.sh`), `npx biome check .`, `npm run typecheck` | toza / o‘tdi |
+| Haqiqiy VPS, haqiqiy domen (Let’s Encrypt), Telegram webhook, Windows’dagi zaxira (PostgreSQL 18 Command Line Tools) | **sinalmagan** — foydalanuvchi VPS’ni tayyorlagach |
+
+## 20. Hamma funksiyalar qayta tekshiruvi (2026-11-18, 06:50–07:52)
+
+Foydalanuvchi savoli: «hamma funksiyalari ishlayaptimi — Telegram bot va boshqa narsalar». Hammasi oxirgi kod ustida,
+bir martalik `*_test` / `*_e2e` bazalarda.
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build` | o‘tdi (tuzatishdan oldin va keyin) |
+| `npm run typecheck` (tokens, core, server, bot), `mobile: npm run typecheck`, `npm run lint` (474 fayl) | o‘tdi |
+| `npm test`, 1-urinish | core 145/145; server **208/209** — `live.test.ts` «records while on air…» yiqildi (KI-40); bot ishga tushmadi (`&&` zanjiri) |
+| server qayta (`vitest run`) / `live.test.ts` alohida / bot | 209/209 / 14/14 / 62/62 |
+| KI-40 isboti | xabarnomani ataylab 1,5 s sekinlashtirganda test aynan 313-qatorda yiqildi (`expected [] to have a length of 1`); tuzatilgan test shu holatda ham o‘tadi; sekinlashtirish olib tashlandi (fayl git bilan bir xil) |
+| E2E (tuzatishdan oldin) | smoke 97, modules 172, mobile 179, live 96, web 119, groups 114, import 37, resilience 18, phase4 26, premium 97, ai 21/21, bots 31/31, all-bots 16/16, telegram 13 — muammo 0; **exam-files 60 + 1 muammo**: `409 PUT /api/exam-attempts/…/answers` (KI-41) |
+| E2E (tuzatishdan keyin) | exam-files **61/61** (yangi tekshiruv bilan) — 2 marta; mobile **180/180**; modules 172; web 119 — muammo 0 |
+| Yangi E2E tekshiruvi «faqat topshirish ketadi» — eski ilova yig‘masida | **yiqildi** (aloqa qaytganda alohida `PUT …/answers` ketdi) — tekshiruv xatoni ushlashi isbotlandi |
+| `npm test` (yakuniy kod) | **416/416** (core 145, server 209, bot 62) |
+| Haqiqiy Telegram, `28maktab.uz`, LiveKit media, Eskiz SMS, telefonda APK | **sinalmagan** — bu muhitdan yopiq / VPS kerak |

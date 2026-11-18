@@ -467,7 +467,8 @@ export async function studentListPdf(d: StudentListPdfInput): Promise<Buffer> {
 
 // ---------------- Login slips after an import ----------------
 
-export type CredentialRow = { fullName: string; role: 'student' | 'teacher' | 'parent'; login: string; password: string; className?: string | null };
+/** `password: null` — the school's common first password for students (the slip says so; it is not known here). */
+export type CredentialRow = { fullName: string; role: 'student' | 'teacher' | 'parent'; login: string; password: string | null; className?: string | null };
 const ROLE_UZ = { student: 'O‘quvchi', teacher: 'O‘qituvchi', parent: 'Ota-ona' } as const;
 
 /** Cut-out cards (8 per A4 page) with each new account's login and temporary password. */
@@ -515,11 +516,18 @@ export async function credentialsPdf(rows: CredentialRow[], siteUrl: string): Pr
       .fontSize(9)
       .fillColor(C.muted)
       .text('Parol', x + 12, y + 88);
-    doc
-      .font('Semi')
-      .fontSize(11)
-      .fillColor(C.ink)
-      .text(r.password, x + 80, y + 86, { lineBreak: false, characterSpacing: 1 });
+    if (r.password === null)
+      doc
+        .font('Body')
+        .fontSize(9)
+        .fillColor(C.ink)
+        .text('maktabning umumiy boshlang‘ich paroli', x + 80, y + 88, { width: cardW - 92, lineBreak: false, ellipsis: true });
+    else
+      doc
+        .font('Semi')
+        .fontSize(11)
+        .fillColor(C.ink)
+        .text(r.password, x + 80, y + 86, { lineBreak: false, characterSpacing: 1 });
     doc
       .font('Body')
       .fontSize(7.5)

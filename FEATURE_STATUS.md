@@ -24,6 +24,9 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | Birinchi administrator brauzerda (`/setup`) | VERIFIED | `setup.test.ts`, `npm run dev` E2E |
 | Direktor sozlamadan (ichki parolsiz) | TESTED | `director.test.ts` |
 | Login qoidasi `familiya.ism`, takrorlanmasligi (import va qo‘lda, bir vaqtda ham) | VERIFIED | `credentials.test.ts`, `e2e:phase4` |
+| Maktab login qoidasini tanlaydi: `familiya.ism` / `ism.familiya` (import, qo‘lda, taklif; mavjudlari o‘zgarmaydi) | VERIFIED | `student-accounts.test.ts`, `units.test.ts`, `e2e` live |
+| O‘quvchilar uchun umumiy boshlang‘ich parol: faqat xesh, vaqtinchalik, birinchi kirishda almashtiriladi, o‘ziniki qilib bo‘lmaydi; varaqa/CSV’da «umumiy parol» | VERIFIED | `student-accounts.test.ts`, `e2e` live (sayt: administrator kompyuter + telefon, o‘quvchi telefon) |
+| Hali kirmagan o‘quvchilarga qo‘llash: umumiy parol + avtomatik loginlarni yangi qoidaga o‘tkazish (o‘z paroli va qo‘lda yozilgan login tegilmaydi; platforma bo‘yicha noyob) | VERIFIED | `student-accounts.test.ts`, `e2e` live |
 | Vaqtinchalik parol: tasodifiy, faqat scrypt xeshi, bir marta ko‘rsatiladi | VERIFIED | `credentials.test.ts`, `e2e:phase4` |
 | Birinchi kirishda parolni almashtirish (serverda majburiy) | VERIFIED | `credentials.test.ts`, `e2e:web` |
 | Vaqtinchalik parol muddati (`TEMP_PASSWORD_DAYS`) | VERIFIED | `credentials.test.ts`, `e2e:phase4` (telefon, tungi rejim) |
@@ -124,6 +127,8 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | Ilova yopiq bo‘lsa ham joylashuv (o‘quvchi alohida yoqadi, «Har doim» ruxsati, doimiy bildirishnoma/belgi, sessiya oxirida o‘zi to‘xtaydi; fonda hisob tokeni emas — sessiyaning faqat joylashuv yuboradigan tokeni) | IMPLEMENTED (server tomoni VERIFIED) · BLOCKED (haqiqiy telefon, native yig‘ma) | `live.test.ts` (fon tokeni), `tsc`, `expo config --type introspect`; web eksportda yo‘q (brauzer) |
 | Mobil ilova: jonli xona (WebView + bir martalik chipta), majlislar, yozuv pleyeri, Premium sinov, joylashuv, kamera/mikrofon ruxsatlari | VERIFIED (Expo web eksport) · BLOCKED (haqiqiy telefon, native yig‘ma) | `tsc`, `expo export`, `e2e:mobile` |
 | Android APK/AAB’ni GitHub Actions’da yig‘ish (`.github/workflows/ilova-build.yml`, imzo kaliti secret’lardan, teg → Release, `main` ga push → APK avtomatik; iOS — EAS orqali) | **VERIFIED** (APK, GitHub runner) · AAB va imzolangan reliz — kalit secret’lari qo‘yilganda · telefonda sinalmagan | GitHub `jahongir1111/28-maktab`: run #1 (PR tekshiruvi) va run #2 (Run workflow → APK, `BUILD SUCCESSFUL in 31m 10s`, `28-maktab-0.1.0-2-sinov.apk`); mahalliy: `actionlint` + `shellcheck`, 6 stsenariy (soxta Gradle), `expo prebuild`, `expo export --platform android` |
+| Serverga (VPS) bitta buyruq bilan o‘rnatish (`deploy/ornatish.sh`) va kompyuterdagi ma’lumotlarni ko‘chirish (`deploy/kochirish.sh`), PostgreSQL 18 Docker’da | **VERIFIED** (GitHub runner, Docker) · haqiqiy VPS/domen — sinalmagan | `.github/workflows/server-docker.yml` run #3: o‘rnatish, kirish (sayt + ilova tokeni), zaxira + tiklash sinovi, ko‘chirish, keyingi tekshiruvlar |
+| Tiklangan bazada ilova roli huquqlari o‘zi tiklanadi (`APP_ROLE_SQL`) | VERIFIED | `restore-grants.test.ts`, GitHub Docker sinovi |
 
 ## Platforma
 

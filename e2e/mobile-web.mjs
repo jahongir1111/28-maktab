@@ -367,6 +367,12 @@ try {
   await shot(stu, 'm-exam-offline');
   await stu.getByRole('button', { name: 'Testni yakunlash' }).click();
   await stu.getByRole('button', { name: 'Yakunlash', exact: true }).click();
+  // From the press on, the submit carries the answers: no separate save may start (it would race the submit — 409).
+  const savesAfterSubmit = [];
+  const onSave = (r) => {
+    if (r.method() === 'PUT' && /\/api\/exam-attempts\/[0-9a-f-]{36}\/answers$/.test(r.url())) savesAfterSubmit.push(r.url());
+  };
+  stu.on('request', onSave);
   check(await seen(stu, 'Test topshirilishi kutilmoqda'), 'offline: «Testni yakunlash» waits for the internet');
   await stu.context().setOffline(false);
   // («Javob berildi: 2/2» is on the test screen too: wait for the result screen itself.)
@@ -374,7 +380,9 @@ try {
     .waitForURL(/\/attempt\//, { timeout: 30_000 })
     .then(() => seen(stu, '100%'))
     .catch(() => false);
-  check(graded, 'back online: the waiting answer and the submit went by themselves — graded 2/2 (100%)');
+  stu.off('request', onSave);
+  check(graded, 'back online: the waiting answer went with the submit by itself — graded 2/2 (100%)');
+  check(savesAfterSubmit.length === 0, 'back online: only the submit is sent (it carries the answer) — no separate save racing it', savesAfterSubmit.join(', '));
   const leftover = await stu.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('m28.exam.')));
   check(leftover.length === 0, 'after submitting nothing of the test stays on the phone', leftover.join(', '));
 

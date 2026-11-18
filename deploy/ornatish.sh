@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# 28-MAKTAB — serverga (VPS) bitta buyruq bilan o‘rnatish: sayt + API (mobil ilova ham shunga ulanadi),
+# Telegram botlar, PostgreSQL 18 va avtomatik HTTPS (Caddy). Ubuntu 22.04/24.04, root:
+#
+#   unzip 28-maktab-hammasi.zip && cd 28-maktab && bash deploy/ornatish.sh
+#
+# Qayta ishga tushirsa bo‘ladi: mavjud .env saqlanadi, faqat yangi versiya yig‘iladi va ishga tushadi.
+# Parollar, tokenlar va kalitlar hech qachon ekranga chiqarilmaydi. Batafsil: docs/VPS.md.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
+die() {
+  printf '\n\033[31m✗ %s\033[0m\n' "$*" >&2
+  exit 1
+}
+
+[ -f docker-compose.yml ] && [ -f deploy/production.env.example ] || die "Loyiha papkasi topilmadi: buyruqni 28-maktab papkasida bajaring."
+[ "$(id -u)" -eq 0 ] || die "root sifatida ishga tushiring: sudo bash deploy/ornatish.sh"
+
+# ---------------------------------------------------------------- 1) Xotira (kichik serverda yig‘ish uchun)
+say "1/6 Server"
+mem_mb=$(awk '/MemTotal/ { print int($2 / 1024) }' /proc/meminfo)
+swap_mb=$(awk '/SwapTotal/ { print int($2 / 1024) }' /proc/meminfo)
+ok "RAM: ${mem_mb} MB, swap: ${swap_mb} MB"
+if [ "$mem_mb" -lt 3500 ] && [ "$swap_mb" -lt 1024 ] && [ ! -e /swapfile ]; then
+  # Saytni yig‘ish (TypeScript, Vite) 2 GB RAM’da tor keladi: 2 GB qo‘shimcha swap.
+  fallocate -l 2G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
+  chmod 600 /swapfile
+  mkswap /swapfile >/dev/null
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+  ok "2 GB swap qo‘shildi (/swapfile)"
+fi
+
+# ---------------------------------------------------------------- 2) Docker
+say "2/6 Docker"
+if ! command -v docker >/dev/null 2>&1; then
+  command -v curl >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq curl; }
+  curl -fsSL https://get.docker.com | sh
+fi
+docker compose version >/dev/null 2>&1 || die "docker compose topilmadi (Docker’ni yangilang: curl -fsSL https://get.docker.com | sh)."
+ok "$(docker --version)"
+
+# ---------------------------------------------------------------- 3) Sozlamalar (.env)
+say "3/6 Sozlamalar (.env)"
+
+# KEY=VALUE in .env (single-quoted: compose reads it literally). The value is never printed.
+set_env() {
+  local key=$1 value=$2 tmp
+  case $value in *"'"*) warn "$key: qiymatida ' belgisi bor — .env ga o‘zingiz yozing"; return 0 ;; esac
+  tmp=$(mktemp)
+  awk -v k="$key" -v line="$key='$value'" 'BEGIN { done = 0 } $0 ~ "^" k "=" { if (!done) print line; done = 1; next } { print } END { if (!done) print line }' .env >"$tmp"
+  cat "$tmp" >.env
+  rm -f "$tmp"
+}
+# The value of KEY in a .env file (Windows line ends and quotes removed), empty when missing.
+get_env() {
+  [ -f "$1" ] || return 0
+  sed -n "s/^[[:space:]]*$2[[:space:]]*=[[:space:]]*//p" "$1" | tail -n 1 | tr -d '\r' | sed -e "s/^'\(.*\)'$/\1/" -e 's/^"\(.*\)"$/\1/'
+}
+current() { get_env .env "$1"; }
+
+if [ ! -f .env ]; then
+  domain=${M28_DOMAIN:-}
+  if [ -z "$domain" ]; then
+    read -rp "  Sayt domeni [28maktab.uz]: " domain </dev/tty || true
+    domain=${domain:-28maktab.uz}
+  fi
+  domain=$(printf '%s' "$domain" | tr '[:upper:]' '[:lower:]' | sed -e 's#^https\?://##' -e 's#/.*$##')
+  printf '%s' "$domain" | grep -Eq '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$|^localhost$' || die "Domen noto‘g‘ri: $domain"
+  cp deploy/production.env.example .env
+  chmod 600 .env
+  set_env DOMAIN "$domain"
+  set_env LIVE_DOMAIN "live.$domain"
+  set_env LIVEKIT_URL "wss://live.$domain"
+  set_env POSTGRES_PASSWORD "$(openssl rand -hex 24)"
+  set_env TELEGRAM_WEBHOOK_SECRET "$(openssl rand -hex 32)"
+  ok "yangi .env: domen $domain, baza paroli va webhook siri tasodifiy yaratildi"
+
+  # Kompyuterdagi sozlamalar (ZIP ichida bo‘lsa): bot tokenlari bot/.env dan, AI kalitlari va boshqalar
+  # server/.env (yoki ildizdagi .env.local) dan. Qiymatlar ko‘rsatilmaydi — faqat nechtasi olingani.
+  imported=0
+  for key in TELEGRAM_BOT_TOKEN BOT_ADMIN_TOKEN BOT_TEACHER_TOKEN BOT_STUDENT_TOKEN BOT_PARENT_TOKEN TELEGRAM_ADMIN_BOT_TOKEN TELEGRAM_ADMIN_CHAT_ID; do
+    v=$(get_env bot/.env "$key")
+    if [ -n "$v" ]; then set_env "$key" "$v" && imported=$((imported + 1)); fi
+  done
+  for key in ANTHROPIC_API_KEY OPENAI_API_KEY GEMINI_API_KEY GROQ_API_KEY AI_PROVIDER AI_FALLBACK ESKIZ_EMAIL ESKIZ_PASSWORD ESKIZ_FROM SMS_CODE_TEXT DIRECTOR_LOGIN DIRECTOR_PASSWORD DIRECTOR_NAME SUPER_ADMIN_LOGIN SUPER_ADMIN_PASSWORD SUPER_ADMIN_NAME TEMP_PASSWORD_DAYS; do
+    v=$(get_env server/.env "$key")
+    if [ -n "$v" ]; then set_env "$key" "$v" && imported=$((imported + 1)); fi
+  done
+  if [ "$imported" -gt 0 ]; then ok "kompyuterdagi bot/.env va server/.env dan $imported ta sozlama olindi"; else warn "bot/.env va server/.env topilmadi — bot tokenlari va AI kalitlarini keyin .env ga yozasiz (docs/VPS.md)"; fi
+else
+  ok "mavjud .env saqlanadi"
+fi
+domain=$(current DOMAIN)
+[ -n "$domain" ] || die ".env da DOMAIN yo‘q."
+[ -n "$(current POSTGRES_PASSWORD)" ] || set_env POSTGRES_PASSWORD "$(openssl rand -hex 24)"
+[ -n "$(current TELEGRAM_WEBHOOK_SECRET)" ] || set_env TELEGRAM_WEBHOOK_SECRET "$(openssl rand -hex 32)"
+chmod 600 .env
+
+# ---------------------------------------------------------------- 4) Domen va portlar
+say "4/6 Domen va portlar"
+if [ "$domain" != localhost ]; then
+  public_ip=$(curl -4 -fsS --max-time 10 https://api.ipify.org 2>/dev/null || curl -4 -fsS --max-time 10 https://ifconfig.me 2>/dev/null || true)
+  dns_ip=$(getent ahostsv4 "$domain" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)
+  if [ -n "$public_ip" ] && [ "$dns_ip" = "$public_ip" ]; then
+    ok "$domain → $public_ip (shu server)"
+  else
+    warn "$domain hozir ${dns_ip:-hech qayerga} yo‘naltirilgan, bu serverning IP manzili: ${public_ip:-aniqlanmadi}."
+    warn "Domen panelida A yozuvini shu IP’ga o‘zgartiring. HTTPS sertifikati DNS to‘g‘ri bo‘lgach o‘zi olinadi."
+  fi
+fi
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then
+  ufw allow 80/tcp >/dev/null && ufw allow 443/tcp >/dev/null && ufw allow 443/udp >/dev/null
+  ok "ufw: 80 va 443 portlar ochildi"
+fi
+
+# ---------------------------------------------------------------- 5) Yig‘ish va ishga tushirish
+say "5/6 Yig‘ish va ishga tushirish (birinchi marta 5–15 daqiqa)"
+docker compose up -d --build
+
+say "6/6 Tekshirish"
+for i in $(seq 1 60); do
+  if docker compose exec -T site wget -qO- http://127.0.0.1:4000/api/health >/dev/null 2>&1; then break; fi
+  [ "$i" -eq 60 ] && die "Sayt 5 daqiqada javob bermadi. Sabab: docker compose logs site"
+  sleep 5
+done
+ok "sayt va API ishlayapti"
+docker compose ps --format '  {{.Service}}: {{.State}}' 2>/dev/null || docker compose ps
+
+echo
+echo "Tayyor: https://$domain"
+echo "  • Kompyuterdagi ma’lumotlarni ko‘chirish: bash deploy/kochirish.sh /root/zaxira/maktab28-….json (docs/VPS.md)"
+code=$(docker compose logs site 2>/dev/null | grep -o 'Sozlash kodi: [0-9-]*' | tail -n 1 || true)
+if [ -n "$code" ]; then
+  echo "  • Yangi baza bilan boshlasangiz: https://$domain/setup — $code"
+fi
+echo "  • Telegram botlar endi shu serverda ishlaydi: kompyuterdagi npm run dev ni to‘xtating."
+echo "  • Holat: docker compose ps   Loglar: docker compose logs -f site   Yangilash: bash deploy/ornatish.sh"

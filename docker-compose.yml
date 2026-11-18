@@ -5,15 +5,18 @@
 #   docker compose up -d --build
 # See README → «Serverga joylash (Docker)».
 services:
+  # PostgreSQL 18 — the same major version as the private database of `npm run dev`, so a school's data
+  # moves from a computer to this server with the built-in backup (deploy/kochirish.sh). Since 18 the
+  # image keeps its data under /var/lib/postgresql/18/docker: the volume is mounted one level up.
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: maktab28
       POSTGRES_USER: maktab28
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
-      - db-data:/var/lib/postgresql/data
+      - db-data:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U maktab28 -d maktab28']
       interval: 10s
@@ -53,6 +56,11 @@ services:
       DIRECTOR_LOGIN: ${DIRECTOR_LOGIN:-}
       DIRECTOR_PASSWORD: ${DIRECTOR_PASSWORD:-}
       DIRECTOR_NAME: ${DIRECTOR_NAME:-}
+      # The platform owner (SUPER_ADMIN) and an optional fixed /setup code for the first administrator.
+      SUPER_ADMIN_LOGIN: ${SUPER_ADMIN_LOGIN:-}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
+      SUPER_ADMIN_NAME: ${SUPER_ADMIN_NAME:-}
+      M28_SETUP_CODE: ${M28_SETUP_CODE:-}
       ESKIZ_EMAIL: ${ESKIZ_EMAIL:-}
       ESKIZ_PASSWORD: ${ESKIZ_PASSWORD:-}
       ESKIZ_FROM: ${ESKIZ_FROM:-}
@@ -93,6 +101,9 @@ services:
       BOT_TEACHER_TOKEN: ${BOT_TEACHER_TOKEN:-}
       BOT_STUDENT_TOKEN: ${BOT_STUDENT_TOKEN:-}
       BOT_PARENT_TOKEN: ${BOT_PARENT_TOKEN:-}
+      # The Premium and platform owner's bot: answers only in the owner's chat (TELEGRAM_ADMIN_CHAT_ID).
+      TELEGRAM_ADMIN_BOT_TOKEN: ${TELEGRAM_ADMIN_BOT_TOKEN:-}
+      TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
       TELEGRAM_MODE: ${TELEGRAM_MODE:-webhook}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
       TELEGRAM_WEBHOOK_BASE_URL: https://${DOMAIN}
@@ -102,10 +113,14 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       AI_PROVIDER: ${AI_PROVIDER:-anthropic}
       AI_FALLBACK: ${AI_FALLBACK:-openai,gemini,groq}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-${AI_MODEL:-claude-haiku-5-5}}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6-luna}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-gemini-3.5-flash-lite}
       AI_ENABLED: ${AI_ENABLED:-auto}
       AI_EXTRACT_MODEL: ${AI_EXTRACT_MODEL:-claude-sonnet-5-5}
       OPENAI_EXTRACT_MODEL: ${OPENAI_EXTRACT_MODEL:-}

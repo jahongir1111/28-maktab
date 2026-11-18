@@ -57,7 +57,8 @@ bosqichlari: uz-Latn + uz-Cyrl, dizayn. Batafsil — `PROGRESS.md` (birinchi CHE
 ## 3. Nima qilingan
 
 **Avvalgi bosqichlar (2026-10-20 … 11-05):** 4 rol boti + yordam boti (bitta token bilan ham ishlaydi); sayt (4 rol
-kabineti); Excel/CSV/PDF(AI) import — oldindan ko‘rish, tasdiqlash, tuzatish, orqaga qaytarish; loginlar `familiya.ism`,
+kabineti); Excel/CSV/PDF(AI) import — oldindan ko‘rish, tasdiqlash, tuzatish, orqaga qaytarish; loginlar `familiya.ism`
+(2026-11-17 dan maktab `ism.familiya` ni tanlashi mumkin; o‘quvchilar uchun umumiy boshlang‘ich parol — faqat xesh),
 vaqtinchalik parollar (faqat xesh, muddatli), login varaqalari PDF; sinflar, guruhlar va bo‘linishlar, dars jadvali va
 ziddiyatlar; uy vazifasi va javoblar; mavzular + PDF; sertifikatlar; hisobotlar PDF; e’lonlar, bildirishnomalar (sayt +
 Telegram), jonli yangilanish (SSE); «Ziyo» AI — Claude, ChatGPT, Gemini, Groq (zaxira tartibi, bepul Gemini limitlari);
@@ -118,7 +119,9 @@ Batafsil: `CHANGELOG.md` (2026-11-12), `FEATURE_STATUS.md`, `TEST_REPORT.md` §9
 | Ko‘p maktab (tenant: `schools`, `school_id`, Row Level Security) | **VERIFIED** (2026-11-16) — `docs/MULTI_SCHOOL.md`; SUPER_ADMIN faollashtiradi/to‘xtatadi |
 | Jonli efir (LiveKit), «Jonli efir» bo‘limi (sayt va ilovada rejalashtirish), yozib olish, ota-onalar majlisi, 10/15 daqiqa oldin eslatmalar, 3 kunlik Premium sinov, joylashuv sessiyasi | **VERIFIED** (2026-11-17, `docs/LIVE.md`) — haqiqiy video/ovoz oqimi **BLOCKED** (LiveKit binari va Go modullari yuklab bo‘lmadi; KI-29) |
 | Ilova yopiq bo‘lsa ham joylashuv (o‘quvchi yoqadi, doimiy bildirishnoma, sessiya oxirida to‘xtaydi) | IMPLEMENTED — haqiqiy telefonda sinalmagan (KI-30) |
-| Mobil ilovani GitHub Actions’da yig‘ish (Android APK/AAB; iOS — EAS) — `.github/workflows/ilova-build.yml`, `mobile/README.md`; kod — `jahongir1111/28-maktab` (branch `claude/ilova-build`, PR #1) | **VERIFIED** (2026-11-17: GitHub’da APK yig‘ildi, run #2) — telefonda o‘rnatib sinalmagan; `main` ga push → APK avtomatik |
+| Mobil ilovani GitHub Actions’da yig‘ish (Android APK/AAB; iOS — EAS) — `.github/workflows/ilova-build.yml`, `mobile/README.md`; kod — `jahongir1111/28-maktab` (`main`, PR #1 qo‘shilgan) | **VERIFIED** (2026-11-17: GitHub’da APK yig‘ildi — run #2 va `main` dagi avtomatik run #5) — telefonda o‘rnatib sinalmagan; `main` ga push → APK avtomatik |
+| O‘quvchilar hisoblari: login qoidasi `familiya.ism` / `ism.familiya`, umumiy boshlang‘ich parol (faqat xesh, vaqtinchalik), hali kirmaganlarga qo‘llash — «Maktab va sozlamalar»; migratsiya 0030 | **VERIFIED** (2026-11-17: `student-accounts.test.ts` 4/4, e2e live +16 tekshiruv) |
+| Serverga (VPS) o‘rnatish: `deploy/ornatish.sh`, ko‘chirish `deploy/kochirish.sh`, qo‘llanma `docs/VPS.md`; Docker PostgreSQL 18 | **VERIFIED** GitHub Docker sinovida (2026-11-18, run #3) — haqiqiy VPS va domen hali sinalmagan; mobil ilova shu serverga (`https://28maktab.uz`) ulanadi |
 | Guruh arxivi, chat, push, ovozli AI, parolni o‘zi tiklash, 2FA, Face ID | NOT IMPLEMENTED |
 
 ## 5. Testlar (oxirgi natijalar)

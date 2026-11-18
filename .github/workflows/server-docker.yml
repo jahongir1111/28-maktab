@@ -1,0 +1,124 @@
+# Server (VPS) setup, end to end on a GitHub runner — the same steps a school runs on its own server:
+#   deploy/ornatish.sh → site + API + bots + PostgreSQL 18 + Caddy (HTTPS) in Docker;
+#   sign-in on the website and as the mobile app; a backup (pg_dump 18) with its restore test;
+#   deploy/kochirish.sh → that backup becomes the main database (moving a school's data from a computer).
+# Only TEST-ONLY passwords; no bot tokens or keys are used.
+name: Server — Docker sinovi
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - Dockerfile
+      - bot/Dockerfile
+      - docker-compose.yml
+      - deploy/**
+      - packages/core/**
+      - packages/tokens/**
+      - server/**
+      - bot/**
+      - web/**
+      - package-lock.json
+      - .github/workflows/server-docker.yml
+  pull_request:
+    paths:
+      - Dockerfile
+      - bot/Dockerfile
+      - docker-compose.yml
+      - deploy/**
+      - packages/core/**
+      - packages/tokens/**
+      - server/**
+      - bot/**
+      - web/**
+      - package-lock.json
+      - .github/workflows/server-docker.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-docker-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stack:
+    name: O‘rnatish, kirish, zaxira va ko‘chirish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DIRECTOR_PASSWORD_TEST: TestOnly-Direktor-2026
+      BASE: https://localhost
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: O‘rnatish (deploy/ornatish.sh, domen — localhost)
+        run: sudo M28_DOMAIN=localhost bash deploy/ornatish.sh
+
+      - name: Direktor (TEST-ONLY parol) va sozlamalar
+        run: |
+          sudo sed -i -e "s|^DIRECTOR_LOGIN=.*|DIRECTOR_LOGIN=direktor|" \
+            -e "s|^DIRECTOR_PASSWORD=.*|DIRECTOR_PASSWORD='$DIRECTOR_PASSWORD_TEST'|" \
+            -e "s|^DIRECTOR_NAME=.*|DIRECTOR_NAME='Sinov Direktor'|" \
+            -e "s|^TELEGRAM_MODE=.*|TELEGRAM_MODE=off|" .env
+          sudo docker compose up -d --wait
+
+      - name: Sayt, API va mobil ilova yo‘li
+        run: |
+          set -euo pipefail
+          curl -fsSk "$BASE/api/health" | tee /tmp/health.json
+          curl -fsSk "$BASE/api/auth/session" | jq -e '.user == null' >/dev/null
+          login='{"login":"direktor","password":"'"$DIRECTOR_PASSWORD_TEST"'"}'
+          curl -fsSk -c /tmp/jar -H 'content-type: application/json' -H 'x-m28-csrf: 1' -d "$login" "$BASE/api/auth/login" | jq -e '.user.role == "admin"' >/dev/null
+          # Every school table is read as the application role (row level security): needs its rights.
+          curl -fsSk -b /tmp/jar "$BASE/api/admin/users?limit=5" | jq -e '.total >= 1' >/dev/null
+          # The mobile app signs in for a token and sends it as Bearer.
+          token=$(curl -fsSk -H 'content-type: application/json' -H 'x-m28-csrf: 1' -d '{"login":"direktor","password":"'"$DIRECTOR_PASSWORD_TEST"'","client":"mobile"}' "$BASE/api/auth/login" | jq -r '.token')
+          [ -n "$token" ] && [ "$token" != null ]
+          curl -fsSk -H "authorization: Bearer $token" "$BASE/api/auth/me" | jq -e '.user.login == "direktor"' >/dev/null
+          echo "✓ sayt, kirish va ilova tokeni ishlaydi"
+
+      - name: Zaxira nusxa (pg_dump 18 ↔ PostgreSQL 18) va tiklash sinovi
+        run: sudo docker compose exec -T site node packages/core/dist/scripts/backup.js
+
+      - name: Zaxiradan keyin qo‘shilgan yozuv (ko‘chirishda yo‘qolishi kerak)
+        run: |
+          set -euo pipefail
+          curl -fsSk -b /tmp/jar -H 'content-type: application/json' -H 'x-m28-csrf: 1' -d '{"role":"student","fullName":"Keyin Qoshilgan"}' "$BASE/api/admin/users" | jq -e '.user.login' >/dev/null
+          curl -fsSk -b /tmp/jar "$BASE/api/admin/users?q=Keyin" | jq -e '.total == 1' >/dev/null
+
+      - name: Ko‘chirish (deploy/kochirish.sh)
+        run: |
+          set -euo pipefail
+          mkdir -p ci-zaxira
+          sudo docker compose cp site:/app/data/backups/. ci-zaxira/
+          manifest=$(find ci-zaxira -maxdepth 1 -name 'maktab28-*.json' | sort | tail -n 1)
+          [ -n "$manifest" ]
+          echo "nusxa: $manifest"
+          sudo bash deploy/kochirish.sh --ha "$manifest"
+
+      - name: Ko‘chirishdan keyin
+        run: |
+          set -euo pipefail
+          login='{"login":"direktor","password":"'"$DIRECTOR_PASSWORD_TEST"'"}'
+          curl -fsSk -c /tmp/jar2 -H 'content-type: application/json' -H 'x-m28-csrf: 1' -d "$login" "$BASE/api/auth/login" | jq -e '.user.role == "admin"' >/dev/null
+          # Data now comes from the backup: the later record is not here, the rights are in place.
+          curl -fsSk -b /tmp/jar2 "$BASE/api/admin/users?q=Keyin" | jq -e '.total == 0' >/dev/null
+          curl -fsSk -b /tmp/jar2 "$BASE/api/admin/users?limit=5" | jq -e '.total >= 1' >/dev/null
+          # The previous database is kept, with that record in it.
+          old=$(sudo docker compose exec -T db psql -U maktab28 -d postgres -t -A -c "select datname from pg_database where datname like 'maktab28_eski_%' order by 1 desc limit 1")
+          [ -n "$old" ]
+          sudo docker compose exec -T db psql -U maktab28 -d "$old" -t -A -c "select count(*) from users where full_name = 'Keyin Qoshilgan'" | grep -qx 1
+          if sudo docker compose logs site bot 2>&1 | grep -qi 'permission denied'; then echo "::error::loglarda «permission denied»"; exit 1; fi
+          echo "✓ ko‘chirish: ma’lumotlar nusxadan, oldingi baza ($old) saqlangan, huquqlar joyida"
+
+      - name: Loglar
+        if: failure()
+        run: |
+          sudo docker compose ps || true
+          sudo docker compose logs --no-color --tail 200 || true
+
+      - name: Tozalash
+        if: always()
+        run: sudo docker compose down -v || true

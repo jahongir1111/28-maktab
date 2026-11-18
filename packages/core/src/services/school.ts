@@ -1,8 +1,35 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { db, requireSchoolId } from '../db/index.js';
+import { currentTenant, db, requireSchoolId } from '../db/index.js';
 import { announcements, schoolSettings } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
+import { isLoginStyle, type LoginStyle } from '../lib/text.js';
 import { audit } from './audit.js';
+
+/** The running code's school, or null in platform mode (no school settings apply there). */
+function schoolOrNull(): string | null {
+  const t = currentTenant();
+  return t.platform ? null : t.schoolId;
+}
+
+/** How the school makes new logins (its administrator's choice; «familiya.ism» until chosen). */
+export async function getLoginStyle(): Promise<LoginStyle> {
+  const schoolId = schoolOrNull();
+  if (!schoolId) return 'familiya.ism';
+  const row = await db.query.schoolSettings.findFirst({ columns: { loginStyle: true }, where: eq(schoolSettings.schoolId, schoolId) });
+  const style = row?.loginStyle;
+  return isLoginStyle(style) ? style : 'familiya.ism';
+}
+
+/**
+ * The hash of the school's common first password for students, or null (each new student gets a random
+ * temporary password). For setting passwords only — never sent to a client, logged or audited.
+ */
+export async function getStudentPasswordHash(): Promise<string | null> {
+  const schoolId = schoolOrNull();
+  if (!schoolId) return null;
+  const row = await db.query.schoolSettings.findFirst({ columns: { studentPasswordHash: true }, where: eq(schoolSettings.schoolId, schoolId) });
+  return row?.studentPasswordHash ?? null;
+}
 
 export type SchoolProfile = {
   name: string;

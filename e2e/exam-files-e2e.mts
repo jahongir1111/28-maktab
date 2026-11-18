@@ -363,9 +363,17 @@ try {
   await stu.getByText('Saqlangan').first().waitFor({ timeout: 10_000 });
   await stu.context().setOffline(true);
   await btn(stu, 'Topshirish').click();
+  // From the press on, the submit carries the answers: no separate save may start (it would race the submit — 409).
+  const savesAfterSubmit: string[] = [];
+  const onSave = (r: import('playwright').Request) => {
+    if (r.method() === 'PUT' && /\/api\/exam-attempts\/[0-9a-f-]{36}\/answers$/.test(r.url())) savesAfterSubmit.push(r.url().replace(BASE, ''));
+  };
+  stu.on('request', onSave);
   check(await visible(stu.getByText('Test topshirilishi kutilmoqda', { exact: false })), 'offline submit: «Test topshirilishi kutilmoqda — aloqa tiklanishi bilan o‘zi yuboriladi»');
   await stu.context().setOffline(false);
   await stu.waitForURL(/\/app\/exam-attempts\//, { timeout: 30_000 });
+  stu.off('request', onSave);
+  check(savesAfterSubmit.length === 0, 'back online: only the submit is sent (it carries the answers) — no separate save racing it', savesAfterSubmit.join(', '));
   await settle(stu);
   const result = (await stu.locator('main').innerText()).replace(/\s+/g, ' ');
   check(result.includes('75%') && result.includes('To‘g‘ri: 3') && result.includes('Noto‘g‘ri: 1'), 'graded by the server: 3 of 4 = 75%, right 3, wrong 1', result.slice(0, 300));

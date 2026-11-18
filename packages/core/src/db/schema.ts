@@ -625,6 +625,18 @@ export const schoolSettings = pgTable(
     /** How long recordings of live lessons and of parents' meetings are kept (days). */
     lessonRecordingDays: smallint('lesson_recording_days').notNull().default(90),
     meetingRecordingDays: smallint('meeting_recording_days').notNull().default(60),
+    /**
+     * How new logins are made from «Familiya Ism»: 'familiya.ism' (esanov.rustam) or 'ism.familiya'
+     * (rustam.esanov) — the administrator's choice. Existing logins never change by themselves.
+     */
+    loginStyle: text('login_style').notNull().default('familiya.ism'),
+    /**
+     * The school's common first password for students — only its scrypt hash; the password itself is kept
+     * nowhere. Given as a temporary password (changed at the first sign-in, valid TEMP_PASSWORD_DAYS days).
+     * Null: every new student gets their own random temporary password. Never sent to any client.
+     */
+    studentPasswordHash: text('student_password_hash'),
+    studentPasswordSetAt: ts('student_password_set_at'),
     updatedAt: ts('updated_at').notNull().defaultNow(),
     updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
   },
@@ -632,6 +644,7 @@ export const schoolSettings = pgTable(
     primaryKey({ columns: [t.schoolId] }),
     check('school_settings_exam_minutes_chk', sql`${t.examDefaultMinutes} between 5 and 300`),
     check('school_settings_recording_days_chk', sql`${t.lessonRecordingDays} between 1 and 365 and ${t.meetingRecordingDays} between 1 and 365`),
+    check('school_settings_login_style_chk', sql`${t.loginStyle} in ('familiya.ism', 'ism.familiya')`),
   ],
 );
 

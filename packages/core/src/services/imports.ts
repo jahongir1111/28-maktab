@@ -25,6 +25,7 @@ import { readSpreadsheet } from '../import/tabular.js';
 import type { Actor } from './access.js';
 import { audit } from './audit.js';
 import { tempPasswordExpiry } from './users.js';
+import { getStudentPasswordHash } from './school.js';
 import { createNotifications, dispatchNotifications } from './notifications.js';
 import { classAudience } from './records.js';
 
@@ -415,7 +416,8 @@ export function importCredentials(actor: Actor, id: string): Credential[] {
 
 /**
  * New temporary passwords for accounts created by a job that have not signed in and changed their
- * password yet (e.g. the slips were lost). Accounts already in use are not touched.
+ * password yet (e.g. the slips were lost). Accounts already in use are not touched. Students get the
+ * school's common first password when one is set (their slip says so instead of showing a password).
  */
 export async function regenerateImportPasswords(actor: Actor, id: string, via: ImportChannel = 'web'): Promise<Credential[]> {
   assertAdmin(actor);
@@ -428,13 +430,12 @@ export async function regenerateImportPasswords(actor: Actor, id: string, via: I
     .from(users)
     .where(and(inArray(users.id, ids), eq(users.mustChangePassword, true), eq(users.isActive, true)));
   const fresh: Credential[] = [];
+  const common = await getStudentPasswordHash();
   await db.transaction(async (tx) => {
     for (const u of rows) {
-      const password = temporaryPassword();
-      await tx
-        .update(users)
-        .set({ passwordHash: await hashPassword(password), tempPasswordExpiresAt: tempPasswordExpiry(), updatedAt: new Date() })
-        .where(eq(users.id, u.id));
+      const password = u.role === 'student' && common !== null ? null : temporaryPassword();
+      const passwordHash = password === null ? (common as string) : await hashPassword(password);
+      await tx.update(users).set({ passwordHash, tempPasswordExpiresAt: tempPasswordExpiry(), updatedAt: new Date() }).where(eq(users.id, u.id));
       fresh.push({ userId: u.id, fullName: u.fullName, role: u.role as Credential['role'], login: u.login, password, className: null });
     }
     await audit(tx, actor.id, 'import.passwords_regenerated', 'import', id, { accounts: fresh.length });
@@ -509,9 +510,15 @@ export async function importIssuesXlsx(actor: Actor, id: string): Promise<Buffer
   ).toBuffer();
 }
 
+/** What a login slip says instead of a password when the student got the school's common first password. */
+export const COMMON_PASSWORD_LABEL = 'maktabning umumiy boshlang‘ich paroli';
+
 export function credentialsCsv(rows: Credential[]): string {
   const role = { student: 'O‘quvchi', teacher: 'O‘qituvchi', parent: 'Ota-ona' } as const;
-  const lines = [['F.I.Sh.', 'Rol', 'Sinf', 'Login', 'Vaqtinchalik parol'].join(';'), ...rows.map((r) => [r.fullName, role[r.role], r.className ?? '', r.login, r.password].map(csvCell).join(';'))];
+  const lines = [
+    ['F.I.Sh.', 'Rol', 'Sinf', 'Login', 'Vaqtinchalik parol'].join(';'),
+    ...rows.map((r) => [r.fullName, role[r.role], r.className ?? '', r.login, r.password ?? COMMON_PASSWORD_LABEL].map(csvCell).join(';')),
+  ];
   return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
 

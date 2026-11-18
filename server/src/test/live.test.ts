@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -309,8 +309,9 @@ describe('live lessons', () => {
     expect(rec.fileId && rec.sdFileId).toBeTruthy();
     expect(rec.durationSec).toBeGreaterThanOrEqual(3);
     expect(rec.retainUntil!.getTime()).toBeGreaterThan(Date.now() + 89 * 86_400_000);
-    // The stream's audience is told once that the recording is ready.
-    expect(await notes(student.user.id, 'lesson.recording')).toHaveLength(1);
+    // The stream's audience is told once that the recording is ready. The notice is written right after the
+    // «ready» commit (services/live-recordings.ts), so under load it can land a moment after the status changes.
+    await vi.waitFor(async () => expect(await notes(student.user.id, 'lesson.recording')).toHaveLength(1), { timeout: 10_000, interval: 100 });
 
     // What the server made plays everywhere: H.264 MP4 (and the 360p copy).
     const hq = await db.query.files.findFirst({ where: (f, { eq: e }) => e(f.id, rec.fileId!) });

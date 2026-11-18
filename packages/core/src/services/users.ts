@@ -10,7 +10,8 @@ import { audit } from './audit.js';
 import { dropStaleMemberships } from './groups.js';
 import { LOGIN_RE, LOGIN_RULES } from '../lib/login.js';
 import { normalizeUzPhone } from '../lib/phone.js';
-import { loginFromName } from '../lib/text.js';
+import { loginFromName, type LoginStyle } from '../lib/text.js';
+import { getLoginStyle, getStudentPasswordHash } from './school.js';
 
 export const publicUserColumns = {
   id: users.id,
@@ -29,12 +30,13 @@ export const publicUserColumns = {
 export { LOGIN_RE };
 
 /**
- * The next free login for a name, by the same rule as imports: «familiya.ism», and when that is taken
- * «familiya.ism2», «familiya.ism3»… Only a suggestion — the unique index decides at insert time.
+ * The next free login for a name, by the same rule as imports — the school's login style («familiya.ism»
+ * or «ism.familiya»), and when that is taken «…2», «…3»… Only a suggestion — the unique index decides at
+ * insert time.
  */
-export async function suggestLogin(fullName: string): Promise<string> {
+export async function suggestLogin(fullName: string, style?: LoginStyle): Promise<string> {
   const base =
-    loginFromName(fullName)
+    loginFromName(fullName, style ?? (await getLoginStyle()))
       .toLowerCase()
       .replace(/[^a-z0-9._-]/g, '')
       .slice(0, 36) || 'user';
@@ -66,7 +68,9 @@ export async function loginsElsewhere(): Promise<Set<string>> {
 }
 
 /**
- * Creates an account with a one-time temporary password (returned once, stored only as a hash).
+ * Creates an account with a one-time temporary password (returned once, stored only as a hash) — or, for
+ * a student when the school set one, its common first password (`commonPassword: true`; the password is
+ * not known here, only its hash). Either must be changed at the first sign-in.
  * Without a login, one is made from the name ({@link suggestLogin}); a login typed by the
  * administrator must be free, otherwise 409 — an existing account is never reused or overwritten.
  */
@@ -76,8 +80,9 @@ export async function createUser(actorId: string | null, input: { role: Role; lo
   if (input.classId && input.role !== 'student') throw badRequest('Sinf faqat o‘quvchiga biriktiriladi');
 
   // Temporary password is returned ONCE to the admin and must be changed at first login.
-  const tempPassword = input.password ?? temporaryPassword();
-  const passwordHash = await hashPassword(tempPassword);
+  const common = input.password === undefined && input.role === 'student' ? await getStudentPasswordHash() : null;
+  const tempPassword = common ? null : (input.password ?? temporaryPassword());
+  const passwordHash = common ?? (await hashPassword(tempPassword as string));
 
   // An automatic login may be taken by someone created at the same moment: then the next one is tried.
   for (let attempt = 0; ; attempt++) {
@@ -96,7 +101,7 @@ async function insertUser(
   input: { role: Role; fullName: string; phone?: string | null; classId?: string | null; password?: string },
   login: string,
   passwordHash: string,
-  tempPassword: string,
+  tempPassword: string | null,
 ) {
   const user = await db.transaction(async (tx) => {
     if (input.classId) {
@@ -123,7 +128,8 @@ async function insertUser(
     // School accounts only here (the platform owner comes from its own settings: services/platform-owner.ts).
     return { ...created, role: input.role };
   });
-  return { user, temporaryPassword: input.password === undefined ? tempPassword : undefined };
+  if (input.password !== undefined) return { user, temporaryPassword: undefined };
+  return tempPassword === null ? { user, temporaryPassword: undefined, commonPassword: true as const } : { user, temporaryPassword: tempPassword };
 }
 
 export async function listUsers(params: { role?: Role; q?: string; classId?: string; limit: number; offset: number }) {

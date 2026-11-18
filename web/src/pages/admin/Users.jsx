@@ -198,7 +198,7 @@ export default function AdminUsers() {
       {creating && (
         <CreateUserModal
           onClose={() => setCreating(false)}
-          onCreated={(login, temp) => {
+          onCreated={(login, temp, common) => {
             setCreating(false);
             if (temp)
               setSecret({
@@ -206,6 +206,13 @@ export default function AdminUsers() {
                 label: `Login: ${login} · Vaqtinchalik parol`,
                 value: temp,
                 note: 'Parolni foydalanuvchiga shaxsan bering. U birinchi kirishda yangi parol o‘rnatadi. Bu oyna yopilgach parol qayta ko‘rsatilmaydi.',
+              });
+            else if (common)
+              setSecret({
+                title: 'Hisob yaratildi',
+                label: 'Login · parol — maktabning umumiy boshlang‘ich paroli',
+                value: login,
+                note: 'O‘quvchi umumiy parol bilan kiradi va birinchi kirishda o‘z parolini qo‘yadi (umumiy parol: «Maktab va sozlamalar»).',
               });
           }}
         />
@@ -269,7 +276,8 @@ function CreateUserModal({ onClose, onCreated }) {
   const [f, setF] = useState({ role: 'student', login: '', fullName: '', phone: '', classId: '' });
   const typed = f.login.trim().toLowerCase();
   const name = useDebounced(f.fullName.trim(), 400);
-  // The login the server will give when the field is left empty (same rule as imports: familiya.ism, familiya.ism2…).
+  // The login the server will give when the field is left empty (same rule as imports: the school's style —
+  // familiya.ism or ism.familiya — then …2, …3).
   const suggestion = useQuery({
     queryKey: ['login-suggestion', name],
     queryFn: () => api.get(`/api/admin/users/login-suggestion${qs({ fullName: name })}`),
@@ -290,7 +298,7 @@ function CreateUserModal({ onClose, onCreated }) {
       void qc.invalidateQueries({ queryKey: ['admin-stats'] });
       void qc.invalidateQueries({ queryKey: ['classes'] });
       toast(`${d.user.fullName} qo‘shildi`);
-      onCreated(d.user.login, d.temporaryPassword);
+      onCreated(d.user.login, d.temporaryPassword, Boolean(d.commonPassword));
     },
   });
   const loginOk = !typed || /^[a-z0-9._-]{3,40}$/.test(typed);
@@ -333,7 +341,7 @@ function CreateUserModal({ onClose, onCreated }) {
           <Field
             label="Login (ixtiyoriy)"
             htmlFor="cu-login"
-            hint={autoLogin ? `Bo‘sh qolsa: ${autoLogin}` : 'Bo‘sh qolsa, familiya.ism ko‘rinishida avtomatik beriladi'}
+            hint={autoLogin ? `Bo‘sh qolsa: ${autoLogin}` : 'Bo‘sh qolsa, ismdan avtomatik beriladi (ko‘rinishi — «Maktab va sozlamalar»da)'}
             error={!loginOk ? '3–40 belgi: a-z, 0-9, . _ -' : null}
           >
             <input
@@ -341,7 +349,7 @@ function CreateUserModal({ onClose, onCreated }) {
               className="input"
               value={f.login}
               onChange={(e) => setF({ ...f, login: e.target.value })}
-              placeholder={autoLogin || 'familiya.ism'}
+              placeholder={autoLogin || 'avtomatik'}
               autoCapitalize="none"
               spellCheck={false}
               autoComplete="off"

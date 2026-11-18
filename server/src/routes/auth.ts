@@ -12,6 +12,7 @@ import { createSession, destroySession, requireAnyUser } from '../auth/session.j
 import { checkFailedSignIns } from '@m28/core/services/platform-alerts.js';
 import { audit } from '@m28/core/services/audit.js';
 import { recordError } from '@m28/core/services/monitoring.js';
+import { isCommonStudentPassword } from '@m28/core/services/student-accounts.js';
 import { hub } from '../realtime.js';
 
 const LoginBody = z.object({
@@ -96,6 +97,8 @@ export async function authRoutes(app: FastifyInstance) {
     if (body.newPassword === body.currentPassword) throw badRequest('Yangi parol eskisidan farq qilishi kerak');
     const row = await db.query.users.findFirst({ where: eq(users.id, u.id) });
     if (!row || !(await verifyPassword(body.currentPassword, row.passwordHash))) throw badRequest('Joriy parol noto‘g‘ri', 'invalid_credentials');
+    // The school's common first password is known to every student: it cannot become anyone's own password.
+    if (await isCommonStudentPassword(body.newPassword)) throw badRequest('Bu maktabning umumiy boshlang‘ich paroli — o‘zingizga boshqa parol tanlang', 'common_password');
 
     const hash = await hashPassword(body.newPassword);
     await db.transaction(async (tx) => {

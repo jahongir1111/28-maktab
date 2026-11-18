@@ -241,9 +241,15 @@ beradi. Import xatolari: `GET /api/admin/imports/:id/issues.xlsx` (va `.csv`). I
 ikkinchi marta — 409). Oldindan ko‘rishda tuzatish: `GET /api/admin/imports/:id/rows?row=&sheet=` (qator, ustunlar,
 xatolar) va `PATCH /api/admin/imports/:id/rows/:index` {values?, excluded?} — fayl qayta tekshiriladi. Hisobni o‘chirish:
 `DELETE /api/admin/users/:id` — faqat ishlatilmagan hisob (aks holda 409 `account_in_use`, faolsizlantiriladi).
-Hisob yaratish: `POST /api/admin/users` {role, fullName, login?, phone?, classId?} — `login` bo‘lmasa keyingi bo‘sh
-`familiya.ism` beriladi (`GET /api/admin/users/login-suggestion?fullName=` — formada oldindan ko‘rsatish uchun); band
-login — 409. Javobda vaqtinchalik parol faqat shu bir marta keladi. AI o‘qigan importni saqlash:
+Hisob yaratish: `POST /api/admin/users` {role, fullName, login?, phone?, classId?} — `login` bo‘lmasa maktab qoidasidagi
+keyingi bo‘sh login (`familiya.ism` yoki `ism.familiya`) beriladi (`GET /api/admin/users/login-suggestion?fullName=` —
+formada oldindan ko‘rsatish uchun); band login — 409. Javobda vaqtinchalik parol faqat shu bir marta keladi; o‘quvchiga
+maktabning umumiy boshlang‘ich paroli berilsa — parol o‘rnida `commonPassword: true`. O‘quvchilar hisoblari (faqat
+administrator): `GET /api/admin/settings/student-accounts` (qoida, umumiy parol bor-yo‘qligi — parol ham, xeshi ham
+qaytarilmaydi, hali kirmagan o‘quvchilar soni), `PUT …/login-style` {loginStyle}, `PUT …/password` {password} (10/15 daq;
+faqat xesh saqlanadi), `DELETE …/password`, `POST …/apply` {password, logins} (hali kirmagan o‘quvchilarga; umumiy parolsiz
+`password: true` — 409 `no_common_password`). `POST /api/auth/change-password` umumiy parolni yangi parol sifatida qabul
+qilmaydi (400 `common_password`). AI o‘qigan importni saqlash:
 `POST /api/admin/imports/:id/commit` {reviewed: true} — `reviewed`siz 409 `ai_review_required`. O‘quvchilar ro‘yxati:
 `GET /api/admin/students/export.pdf?classId=&groupId=&q=&inactive=0|1&columns=lastName,firstName,…` (faqat administrator,
 30/daqiqa; noma’lum ustun — 400; parol ustuni yo‘q; audit `students.export`). Muddati o‘tgan vaqtinchalik parol bilan

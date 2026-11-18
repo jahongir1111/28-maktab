@@ -801,10 +801,15 @@ export function ExamTake() {
         setPendingSubmit(true);
         return;
       }
+      // Refused for another reason: no automatic retries; the answers keep being saved and «Topshirish» can be pressed again.
+      setPendingSubmit(false);
+      sync.release();
       toast(errorText(e), 'error');
     },
   });
   const send = () => {
+    // From here the submit carries the answers: no separate save races it.
+    sync.hold();
     if (typeof navigator !== 'undefined' && navigator.onLine === false) setPendingSubmit(true);
     else submit.mutate();
   };

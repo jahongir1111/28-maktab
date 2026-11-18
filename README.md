@@ -687,9 +687,22 @@ Tasdiqlamaguningizcha hech narsa saqlanmaydi; saqlash bitta tranzaksiyada (xato 
 
 ## Loginlar va vaqtinchalik parollar
 
-- **Login qoidasi:** `familiya.ism`, lotin harflarida (kirill va «ʻ/‘» o‘giriladi: «Gʻaniyev Oʻtkir» → `ganiyev.otkir`).
-  Band bo‘lsa — `familiya.ism2`, `familiya.ism3`… Bazada noyob indeks bor: ikki hisob bitta loginni ololmaydi, bir
-  vaqtda yaratilsa ham (sinalgan). Ruxsat etilgan belgilar: 3–40 ta `a-z`, `0-9`, `.`, `_`, `-`.
+- **Login qoidasi:** `familiya.ism` (standart) yoki `ism.familiya` — maktab tanlaydi: Ma’muriyat → «Maktab va sozlamalar» →
+  «O‘quvchilar: login va boshlang‘ich parol» («Esanov Rustam» → `esanov.rustam` yoki `rustam.esanov`). Lotin harflarida
+  (kirill va «ʻ/‘» o‘giriladi: «Gʻaniyev Oʻtkir» → `ganiyev.otkir` / `otkir.ganiyev`). Band bo‘lsa — `…2`, `…3`… Qoida
+  o‘quvchi, o‘qituvchi va ota-onalarning **yangi** hisoblariga qo‘llanadi; mavjud loginlar o‘z-o‘zidan o‘zgarmaydi. Bazada noyob
+  indeks bor: ikki hisob bitta loginni ololmaydi, bir vaqtda yaratilsa ham (sinalgan). Ruxsat etilgan belgilar: 3–40 ta
+  `a-z`, `0-9`, `.`, `_`, `-`.
+- **O‘quvchilar uchun umumiy boshlang‘ich parol** (ixtiyoriy, o‘sha sahifada): administrator bitta parol yozadi — serverda
+  faqat uning scrypt xeshi saqlanadi (parolning o‘zi, logi, audit yozuvi yo‘q; keyin uni hech kim ko‘ra olmaydi). Yangi
+  o‘quvchilar (import va qo‘lda) shu parolni **vaqtinchalik parol** sifatida oladi: birinchi kirishda o‘z parolini qo‘yishi
+  shart (server boshqa hech narsaga ruxsat bermaydi), umumiy parol `TEMP_PASSWORD_DAYS` kun amal qiladi va uni o‘ziniki qilib
+  qoldirib bo‘lmaydi (`common_password`). Login varaqasi va CSV’da parol o‘rnida «maktabning umumiy boshlang‘ich paroli»
+  yoziladi. Xavf: bir xil parolni bilgan kishi hali kirmagan o‘quvchi nomidan kira oladi — o‘quvchilar tezroq kirib, parolini
+  almashtirsin. O‘chirilsa, yangi o‘quvchilarga yana alohida tasodifiy parol beriladi.
+- **«Ularga qo‘llash»** — hali kirmagan (o‘z parolini qo‘ymagan, faol) o‘quvchilarga: umumiy parol beriladi va/yoki avtomatik
+  yaratilgan loginlari maktab qoidasiga o‘tkaziladi (`esanov.rustam` → `rustam.esanov`). O‘z parolini qo‘ygan o‘quvchilar va
+  qo‘lda yozilgan loginlar o‘zgarmaydi; o‘zgargan loginlar ro‘yxati ekranda va CSV’da; har o‘zgarish auditda.
 - **Qo‘lda yaratish** («Foydalanuvchilar» → «Yangi foydalanuvchi»): login ixtiyoriy — bo‘sh qolsa shu qoida bilan
   beriladi va forma saqlashdan oldin qaysi login berilishini ko‘rsatadi. Qo‘lda yozilgan login band bo‘lsa rad etiladi —
   mavjud hisob hech qachon qayta ishlatilmaydi yoki ustiga yozilmaydi.
@@ -862,10 +875,26 @@ haqiqiy Telegram serverlari va haqiqiy Claude API bilan bu muhitda sinalmagan �
 
 ## Serverga joylash (Docker)
 
-Bitta VPS: `docker-compose.yml` **PostgreSQL**, **sayt** (`site`), **bot** (`bot`) va **Caddy**ni (Let’s Encrypt orqali avtomatik HTTPS)
-ko‘taradi. Sayt va bot — alohida konteynerlar, umumiy baza va `uploads` volume.
+Bitta VPS: `docker-compose.yml` **PostgreSQL 18**, **sayt** (`site`), **bot** (`bot`) va **Caddy**ni (Let’s Encrypt orqali
+avtomatik HTTPS) ko‘taradi. Sayt va bot — alohida konteynerlar, umumiy baza va `uploads` volume. Mobil ilova ham shu
+serverga (`https://DOMEN`) ulanadi.
 
 Kerak: Ubuntu 22.04/24.04 (≥ 2 GB RAM, 20 GB disk), domen va uning **A yozuvi** server IP’siga; 80 va 443 portlar ochiq.
+
+**Eng oson yo‘l — bitta buyruq** (Windows’dan qadamma-qadam: [docs/VPS.md](docs/VPS.md)):
+
+```bash
+unzip -o 28-maktab-hammasi.zip && cd 28-maktab && bash deploy/ornatish.sh   # Docker, .env, yig‘ish, ishga tushirish
+bash deploy/kochirish.sh /root/zaxira/maktab28-YYYYMMDD-HHMMSS.json          # kompyuterdagi ma’lumotlarni ko‘chirish
+```
+
+`ornatish.sh` bot tokenlarini `bot/.env` dan, AI kalitlarini `server/.env` dan oladi (ekranga chiqarmaydi), baza paroli va
+webhook sirini tasodifiy yaratadi, kichik serverda swap qo‘shadi, DNS’ni tekshiradi. `kochirish.sh` kompyuterda olingan zaxirani
+(«Tizim monitoringi → Hozir zaxira nusxa olish» yoki `npm run backup`) yangi bazaga tiklaydi, qatorlar sonini solishtiradi,
+fayllarni qo‘shadi va uni asosiy baza qiladi; serverdagi oldingi baza o‘chirilmaydi. Ikkalasi GitHub Actions’da Docker bilan
+sinaladi (`.github/workflows/server-docker.yml`).
+
+Qo‘lda (xuddi shu narsa):
 
 ```bash
 curl -fsSL https://get.docker.com | sh                          # 1) Docker (bir marta)
@@ -906,9 +935,11 @@ baza va fayllar papkasiga hech narsa yozilmaydi. Holat — direktor sahifasida: 
 («Hozir zaxira nusxa olish» tugmasi ham shu yerda).
 
 **Talab:** serverda `pg_dump` va `pg_restore` (PostgreSQL mijoz dasturlari), versiyasi bazanikidan **eski emas**.
-Docker image’ida bor (PostgreSQL 16). Docker’siz: PostgreSQL o‘rnatilgan bo‘lsa — PATH’da; bo‘lmasa
-`PG_BIN_DIR=C:/Program Files/PostgreSQL/16/bin`. `npm run dev` ichki bazasi PostgreSQL 18 — unga 18-versiya mijoz
-dasturlari kerak. Sinov bazasini yaratish uchun baza foydalanuvchisida `CREATEDB` huquqi bo‘lishi kerak (Docker’dagida bor).
+Docker image’ida bor (PostgreSQL 18 — `npm run dev` ichki bazasi bilan bir xil versiya, shuning uchun kompyuterdagi nusxa
+serverga to‘g‘ridan-to‘g‘ri tiklanadi). Docker’siz: PostgreSQL o‘rnatilgan bo‘lsa — PATH’da; Windows’da
+`C:\Program Files\PostgreSQL\<versiya>\bin` o‘zi topiladi (faqat «Command Line Tools» ni o‘rnatish yetadi); boshqa joyda —
+`PG_BIN_DIR`. `npm run dev` ichki bazasi PostgreSQL 18 — unga 18-versiya mijoz dasturlari kerak. Tiklangan bazada ilova roli
+(`m28_app`) huquqlari nusxada bo‘lmaydi — sayt keyingi ishga tushishda ularni o‘zi beradi. Sinov bazasini yaratish uchun baza foydalanuvchisida `CREATEDB` huquqi bo‘lishi kerak (Docker’dagida bor).
 `npm run tekshir` buni ham tekshiradi.
 
 ```bash
@@ -971,8 +1002,9 @@ birinchi ishga tushirishda chiqqan xabarni yuboring.
   qadamlari esa lokal ravishda bir xil buyruqlar bilan sinaldi.
 
 **Hali qilinmagan:**
-- Direktor paneli: login yaratish usulini tanlash (hozir bitta qoida: `familiya.ism`). (Bor: qo‘shish, tahrirlash, sinfini
-  almashtirish, faolsizlantirish/tiklash, ishlatilmagan hisobni o‘chirish, parolni tiklash, o‘quvchilar ro‘yxati PDF.)
+- Direktor paneli: login usuli tanlanadi (`familiya.ism` / `ism.familiya`, 2026-11-17). (Bor: qo‘shish, tahrirlash, sinfini
+  almashtirish, faolsizlantirish/tiklash, ishlatilmagan hisobni o‘chirish, parolni tiklash, o‘quvchilar ro‘yxati PDF,
+  o‘quvchilar uchun umumiy boshlang‘ich parol.)
 - PDF’dan import: o‘xshash ismli o‘quvchilarni alohida ko‘rib chiqish ro‘yxati (hozir — xato/ogohlantirish qatorlarida).
   Asl fayl ataylab saqlanmaydi (shaxsiy ma’lumot), shuning uchun «asl PDF versiyalari» yo‘q.
 - Bosh administrator (direktor) va boshqa administratorlarga tanlangan huquqlar.

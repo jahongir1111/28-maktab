@@ -65,10 +65,14 @@ export function useAnswerSync(attemptId, serverAnswers) {
   const retry = useRef(null);
   const backoff = useRef(2000);
   const loaded = useRef(null);
+  /** «Topshirish» was pressed: the submit request carries the answers, so nothing is saved separately meanwhile. */
+  const held = useRef(false);
 
   const push = useCallback(async () => {
     if (!attemptId) return;
     clearTimeout(retry.current);
+    // A separate save next to the submit would only race it (and get 409 once the submit closed the attempt).
+    if (held.current) return;
     const v = version.current;
     if (v === sentVersion.current) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -139,5 +143,17 @@ export function useAnswerSync(attemptId, serverAnswers) {
     [attemptId, push],
   );
 
-  return { answers, latest, change, state, message, flush: push };
+  /** «Topshirish» pressed (now or waiting for the internet): stop separate saves until the submit is answered. */
+  const hold = useCallback(() => {
+    held.current = true;
+    clearTimeout(timer.current);
+    clearTimeout(retry.current);
+  }, []);
+  /** The submit was refused for a reason other than the connection: saving goes on as before. */
+  const release = useCallback(() => {
+    held.current = false;
+    void push();
+  }, [push]);
+
+  return { answers, latest, change, state, message, flush: push, hold, release };
 }

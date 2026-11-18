@@ -19,7 +19,7 @@ import { spawn } from 'node:child_process';
 import pg from 'pg';
 import * as tar from 'tar';
 import { env } from '../config.js';
-import { pool } from '../db/index.js';
+import { asPlatform, pool } from '../db/index.js';
 import { UPLOAD_ROOT } from '../lib/storage.js';
 import { backupAndVerify, backupRoot, findPgTool, listBackupFiles, readManifest, restoreTest } from '../services/backup.js';
 
@@ -143,7 +143,9 @@ async function main() {
   console.log(`✓ Tiklash sinovi o‘tdi: yangi bazaga tiklandi, ${restore.tables} jadval va ${restore.rows} qator mos keldi (${restore.ms} ms); sinov bazasi o‘chirildi.`);
 }
 
-main()
+// Platform mode (as the database owner, outside any school): creating a database and reading the backup
+// records are the owner's work — under row level security a school connection runs as m28_app, which may not.
+asPlatform(main)
   .then(() => pool.end())
   .catch(async (e: unknown) => {
     console.error(`✗ ${e instanceof Error ? e.message : String(e)}`);
