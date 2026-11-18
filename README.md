@@ -456,6 +456,8 @@ o‘chiring.
 | `BOT_HOST`, `BOT_PORT` | bot | botning kichik HTTP serveri: `/health` va webhook (standart 4100) |
 
 Mobil ilova uchun yagona sozlama — `mobile/.env` dagi `EXPO_PUBLIC_API_URL` (sayt manzili). U yerga hech qachon kalit qo‘yilmaydi.
+Telefonda uni kirish oynasidagi «Server» bilan boshqa 28-MAKTAB serveriga almashtirish mumkin; maktab serveri hali yo‘q
+bo‘lsa — kompyuterda `npm run telefon` (bir Wi-Fi’da), batafsil: `mobile/README.md`.
 
 ### Hosting qo‘llanmalaridagi nomlar (Replit Secrets va boshqalar)
 
@@ -789,6 +791,9 @@ PLAYWRIGHT_MODULE=… npm run e2e:modules   # testlar, kutubxona, karta to‘lov
 # Mobil ilova — Expo web eksporti telefon o‘lchamidagi brauzerda (bu telefon emas):
 (cd mobile && EXPO_PUBLIC_API_URL= npx expo export --platform web --output-dir dist-web)
 PLAYWRIGHT_MODULE=… E2E_API=http://127.0.0.1:4000 E2E_MOBILE_DIST=mobile/dist-web npm run e2e:mobile
+# iPhone — Safari motori (WebKit): sayt HTTPS orqali (e2e/lib/https-front.mjs), telefon o‘lchamlari iPhone Safari
+# sifatida. WebKit bu muhitda yo‘q — GitHub Actions’da `iphone-safari.yml` ishlatadi (E2E_HTTPS=1 — Chromium’da ham HTTPS):
+E2E_BROWSER=webkit PLAYWRIGHT_MODULE=… E2E_EXAMS_DB=postgres://postgres@localhost:5432/maktab28_exams_e2e npm run e2e:exam-files
 ```
 
 `e2e:resilience` — sayt (Vite) API’siz ishga tushadi: `/app` «Server bilan aloqa yo‘q» va «Qayta urinish» ko‘rsatadi (kirish

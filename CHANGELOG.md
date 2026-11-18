@@ -4,6 +4,47 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-18 (tushdan keyin) — ilovada «Server» manzili, `npm run telefon`, tushunarli kirish xatosi
+
+Sabab: foydalanuvchi «hozircha APK ishlasin — to‘g‘ri login va parol bilan xato chiqmasin» dedi. APK `28maktab.uz` ga ulanadi,
+u yerda hali maktab serveri yo‘q (boshqa sayt javob beradi) — server bo‘lmaguncha hech qanday ilova kira olmaydi.
+
+### Qo‘shildi
+- Ilova: kirish oynasida «Server: …  O‘zgartirish» — boshqa 28-MAKTAB serveriga ulash (`mobile/src/lib/server.ts`). Internetda
+  faqat https; http faqat shaxsiy tarmoq manziliga (192.168.…, 10.…, 172.16–31.…); manzil faqat `/api/health` 28-MAKTAB serveri
+  deb javob bersa saqlanadi; «Standart: 28maktab.uz». Fonda joylashuv yuborish o‘z serverini token yonida saqlaydi.
+- `npm run telefon` — sayt, botlar va API ishga tushadi, API Wi-Fi’ga ochiladi va telefonga yoziladigan manzil chiqadi.
+- Android: `plugins/lan-http.js` (shaxsiy tarmoqdagi server uchun http; internet manzillariga ilovaning o‘zi ruxsat bermaydi).
+
+### Tuzatildi
+- Kirishda boshqa sayt javob bersa ilova uning matnini («The page could not be found») sabab deb ko‘rsatardi — endi
+  «… manzilida 28-MAKTAB serveri ishlamayapti» deydi va «Server» tugmasini ko‘rsatadi (KI-43).
+- `npm run telefon` / `npm run hammasi` Windows’da VirtualBox adapterining manzilini (192.168.56.1) ko‘rsatardi — endi virtual
+  adapterlar apparat manzili bo‘yicha ham chetlanadi, Wi-Fi birinchi; boshqa manzillar va `ipconfig` maslahati ham chiqadi (KI-44).
+
+### Ma’lum
+- Do‘kondagi Expo Go endi faqat SDK 58 ni ochadi; ilova SDK 57 da — QR yo‘li vaqtincha ishlamaydi (KI-42).
+
+## 2026-11-18 (kunduzi) — iPhone: sayt Safari motorida (WebKit) sinaldi; o‘zgarishlar main’da, yangi APK
+
+Sabab: foydalanuvchi «to‘liq ishlaydigan qilib ber, iPhone uchun ham» dedi va iPhone uchun **saytni ilova sifatida**
+(bepul; App Store ilovasi uchun Apple Developer akkaunti kerak bo‘lardi) tanladi. Sayt allaqachon PWA edi, lekin faqat
+Chromium’da sinalgan edi.
+
+### Qo‘shildi
+- `.github/workflows/iphone-safari.yml` — GitHub’da Safari motori (WebKit) o‘rnatiladi; sayt **HTTPS orqali** (shu runner
+  uchun bir martalik test sertifikati) ochiladi, telefon o‘lchamlari iPhone Safari sifatida; 7 ta brauzer to‘plami.
+- `e2e/lib/browser.mjs` (`E2E_BROWSER=webkit`, `E2E_HTTPS`), `e2e/lib/https-front.mjs` (sinov serveri oldida HTTPS, Caddy kabi).
+
+### O‘zgardi
+- `e2e/lib/settle.mjs` — so‘rovlarni kuzatish WebKit’da Playwright hodisalari bilan (DevTools protokoli faqat Chromium’da).
+- Brauzer sinovlari kirishdan keyin sahifa to‘liq yuklanishini kutadi: darhol boshqa sahifaga o‘tish ilovaning yarim
+  yuklangan kodini to‘xtatardi, Safari buni «Importing a module script failed» deb yozardi (22 → 0); konsol xatosida skript joyi.
+
+### Main
+- PR #2 va PR #3 foydalanuvchi so‘rovi bilan main’ga qo‘shildi (`16ba44e`); APK #7 avtomatik yig‘ildi
+  (`28-maktab-0.1.0-7-sinov.apk`, bugungi tuzatishlar bilan).
+
 ## 2026-11-18 (ertalab) — hamma funksiyalar qayta tekshirildi, ikki poyga tuzatildi
 
 Sabab: foydalanuvchi «hamma funksiyalar ishlayaptimi — Telegram bot va boshqalar» deb so‘radi. Barcha avtotestlar va E2E

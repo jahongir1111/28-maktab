@@ -75,6 +75,8 @@ const config: ExpoConfig = {
     ],
     // Android release signing with the school's upload key when the build machine has it (plugins/release-signing.js).
     './plugins/release-signing.js',
+    // Plain http only for a server in the same Wi-Fi; the app refuses http to internet addresses (plugins/lan-http.js).
+    './plugins/lan-http.js',
   ],
   ...(process.env.EAS_PROJECT_ID ? { extra: { eas: { projectId: process.env.EAS_PROJECT_ID } } } : {}),
 };

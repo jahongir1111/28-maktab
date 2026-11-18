@@ -18,9 +18,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { loadBrowser } from './lib/browser.mjs';
+import { startHttpsFront } from './lib/https-front.mjs';
 import { trackRequests, waitForQuiet } from './lib/settle.mjs';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const kit = await loadBrowser();
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DB = process.env.E2E_WEB_DB ?? 'postgres://postgres@localhost:5433/maktab28_web_e2e';
@@ -74,8 +76,11 @@ async function resetDatabase() {
 }
 
 const port = await freePort();
-// The browser uses "localhost" (a secure context, so the production cookie flags work over http).
-const BASE = `http://localhost:${port}`;
+// The browser uses "localhost" (a secure context, so the production cookie flags work over http in
+// Chromium); WebKit goes through HTTPS, as on the school's server (lib/https-front.mjs).
+const frontPort = kit.https ? await freePort() : null;
+const BASE = frontPort ? `https://localhost:${frontPort}` : `http://localhost:${port}`;
+let front = null;
 const uploads = mkdtempSync(join(tmpdir(), 'm28-web-e2e-uploads-'));
 const env = {
   PATH: process.env.PATH,
@@ -123,11 +128,16 @@ const VIEWPORTS = {
   desktop: { viewport: { width: 1366, height: 860 } },
   mobile: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
 };
+/** Which script wrote a console message (file and line), to tell the app's own errors from the browser's. */
+const where = (m) => {
+  const { url, lineNumber } = m.location();
+  return url ? ` (${url.split('/').pop()}:${lineNumber})` : '';
+};
 let browser;
 const contexts = [];
 
 async function newPage(kind = 'desktop', theme = 'light') {
-  const ctx = await browser.newContext({ ...VIEWPORTS[kind], locale: 'uz-UZ', acceptDownloads: true });
+  const ctx = await browser.newContext({ ...kit.contextFor(VIEWPORTS[kind]), locale: 'uz-UZ', acceptDownloads: true });
   contexts.push(ctx);
   await ctx.addInitScript((t) => {
     try {
@@ -141,7 +151,7 @@ async function newPage(kind = 'desktop', theme = 'light') {
   await trackRequests(page);
   page.on('console', (m) => {
     // Failed HTTP loads are judged by the response listener (which knows deliberate probes).
-    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`[console ${kind}/${theme}] ${m.text().slice(0, 200)} @ ${page.url()}`);
+    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`[console ${kind}/${theme}] ${m.text().slice(0, 200)} @ ${page.url()}${where(m)}`);
   });
   page.on('pageerror', (e) => problems.push(`[pageerror ${kind}/${theme}] ${e.message.slice(0, 200)} @ ${page.url()}`));
   page.on('response', (r) => {
@@ -176,6 +186,9 @@ async function login(page, user, password) {
   await page.fill('#password', password);
   await page.click('form button[type=submit]');
   await page.waitForURL(/\/(app|change-password)/, { timeout: 15_000 });
+  // The app finishes loading before the next step: navigating at once cancels its half-loaded code, which
+  // Safari reports as «Importing a module script failed» (a test artefact, not something a person meets).
+  await settle(page);
 }
 
 async function firstLogin(page, user, temp) {
@@ -186,6 +199,7 @@ async function firstLogin(page, user, temp) {
   await page.fill('#rep', NEW_PASSWORD);
   await page.click('form button[type=submit]');
   await page.waitForURL(/\/app$/, { timeout: 15_000 });
+  await settle(page);
 }
 
 async function settle(page) {
@@ -274,8 +288,9 @@ async function importFile(page, kindLabel, path, expect) {
 try {
   await resetDatabase();
   await startServer();
+  if (frontPort) front = await startHttpsFront(port, frontPort);
   await createAdmin();
-  browser = await chromium.launch();
+  browser = await kit.launch();
 
   console.log('\nAdmin: imports, bell schedule, timetable');
   const admin = await newPage('desktop', 'light');
@@ -558,6 +573,7 @@ try {
 } finally {
   for (const c of contexts) await c.close().catch(() => undefined);
   await browser?.close().catch(() => undefined);
+  await front?.close().catch(() => undefined);
   server?.kill('SIGTERM');
   rmSync(work, { recursive: true, force: true });
   rmSync(uploads, { recursive: true, force: true });

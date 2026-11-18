@@ -6,7 +6,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { AlertTriangle, Crown, Download, Film } from './icons';
 import { Badge, Button, Card, Segmented, Txt } from './ui';
 import { api, errorText } from '../lib/api';
-import { API_URL } from '../lib/config';
+import { apiUrl } from '../lib/config';
 import { fmtDateTime } from '../lib/format';
 import { useAppTheme } from '../lib/theme';
 import type { LiveRecording, RecordingQuality } from '../lib/types';
@@ -26,7 +26,7 @@ function RecordingVideo({ rec, quality }: { rec: LiveRecording; quality: Recordi
     setUri(null);
     api
       .post<{ ticket: string; quality: RecordingQuality }>(`/api/recordings/${rec.id}/ticket`, { q: quality })
-      .then((t) => alive && setUri(`${API_URL}/api/recordings/${rec.id}/file?q=${t.quality}&ticket=${encodeURIComponent(t.ticket)}`))
+      .then((t) => alive && setUri(`${apiUrl()}/api/recordings/${rec.id}/file?q=${t.quality}&ticket=${encodeURIComponent(t.ticket)}`))
       .catch((e) => alive && setFailed(errorText(e)));
     return () => {
       alive = false;
@@ -184,7 +184,7 @@ export function Recordings({ items, emptyText }: { items: LiveRecording[]; empty
               onPress={() =>
                 void api
                   .post<{ ticket: string }>(`/api/recordings/${r.id}/ticket`, { q: 'hq' })
-                  .then((t) => Linking.openURL(`${API_URL}/api/recordings/${r.id}/file?q=hq&download=1&ticket=${encodeURIComponent(t.ticket)}`))
+                  .then((t) => Linking.openURL(`${apiUrl()}/api/recordings/${r.id}/file?q=hq&download=1&ticket=${encodeURIComponent(t.ticket)}`))
                   .catch(() => undefined)
               }
             />

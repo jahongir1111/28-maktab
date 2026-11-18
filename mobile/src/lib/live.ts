@@ -4,7 +4,7 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { utf8Decoder } from './aiStream';
 import { authHeaders } from './api';
-import { API_CONFIGURED, API_URL } from './config';
+import { apiConfigured, apiUrl } from './config';
 
 /** Which cached data a notification kind may have changed (only what is on screen refetches). */
 const AFFECTS: [RegExp, string[][]][] = [
@@ -56,7 +56,7 @@ export function applyLiveEvent(qc: QueryClient, event: string, data: Record<stri
 export function useLiveEvents(enabled: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
-    if (!enabled || !API_CONFIGURED) return undefined;
+    if (!enabled || !apiConfigured()) return undefined;
     let ctrl: AbortController | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let wait = RETRY_MIN_MS;
@@ -85,7 +85,7 @@ export function useLiveEvents(enabled: boolean) {
       const mine = new AbortController();
       ctrl = mine;
       try {
-        const res = await expoFetch(`${API_URL}/api/events`, { headers: { ...authHeaders('GET'), Accept: 'text/event-stream' }, signal: mine.signal });
+        const res = await expoFetch(`${apiUrl()}/api/events`, { headers: { ...authHeaders('GET'), Accept: 'text/event-stream' }, signal: mine.signal });
         if (!res.ok || !res.body) {
           // 401: signed out — the auth layer handles it; anything else: try again later.
           if (ctrl === mine) ctrl = null;

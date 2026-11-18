@@ -3,6 +3,50 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-18 13:00, foydalanuvchi kompyuterida `npm run telefon` — ishladi; manzil xatosi tuzatildi
+
+- Foydalanuvchi natijasi (Windows, Git Bash, loyiha OneDrive papkasida): baza migratsiyasi o‘tdi, sayt, **6 ta botning hammasi
+  haqiqiy Telegram’ga ulandi** (`ready (polling)`), API `0.0.0.0:4000`. Lekin «Telefon: http://192.168.56.1:4000» — VirtualBox
+  adapteri (KI-44). Foydalanuvchiga: `ipconfig` → Wi-Fi IPv4 → ilovada `http://<ip>:4000` (qayta ishga tushirish shart emas).
+- Tuzatildi: `scripts/lib/common.mjs` `pickLanIps()` (apparat manzili, Wi-Fi birinchi, .1 va 192.168.56/99 oxirida), xulosada
+  boshqa manzillar; test `lan-ip.test.ts` 5/5 (eski mantiq 192.168.56.1 ni tanlardi — tekshirildi); core 150/150, typecheck, lint.
+- Ogohlantirishlar (foydalanuvchi kompyuterida): bo‘sh xotira 0.2/3.8 GB; loyiha OneDrive’da (baza fayllari sinxronlanadi —
+  `C:\28-maktab` ga ko‘chirish tavsiya); AI kalitlari `server/.env.example` da (o‘qilmaydi — «Ziyo» o‘chiq; `./kalit.sh`).
+- **Keyingi aniq vazifa:** foydalanuvchi telefonda Wi-Fi manzili bilan kirishini tasdiqlashi; so‘ng AI kalitlarini `.env` ga
+  ko‘chirish, papkani OneDrive’dan chiqarish; PR #5 merge (so‘rasa); VPS.
+
+## CHECKPOINT — 2026-11-18 12:15, ilovada «Server» manzili va `npm run telefon` — VERIFIED (web eksport, CI), telefonda — sinalmagan
+
+- Foydalanuvchi: «hozircha APK ishlasin — to‘g‘ri login va parol bilan kirishda xato chiqmasin». Tushuntirildi: ilova to‘g‘ri,
+  `28maktab.uz` da hali maktab serveri yo‘q (boshqa sayt 404 qaytaradi) — server bo‘lmaguncha hech qanday ilova kira olmaydi.
+- Qilindi (branch `claude/server-address`, PR #5 — PR #4 ni ham o‘z ichiga oladi): kirish oynasida «Server» manzili
+  (`mobile/src/lib/server.ts`: internetda faqat https, http faqat shaxsiy tarmoqqa, faqat `/api/health` 28-MAKTAB serveri
+  deb javob bersa saqlanadi, «Standart»), boshqa sayt javob bersa tushunarli xabar (KI-43), fonda joylashuv o‘z serverini
+  saqlaydi, `plugins/lan-http.js`, `npm run telefon` (API Wi-Fi’ga ochiladi, manzil chiqadi; sayt paketida ham).
+- Tekshiruvlar: `e2e:mobile` 194/194 (+14), `npm test` 416/416, typecheck (+ mobil), lint 478; `npm run telefon` bir martalik
+  bazada — API tarmoq manzilida javob berdi; APK #8 **success** (`28-maktab-0.1.0-8-sinov.apk`), link foydalanuvchiga.
+  ZIP’lar yangilandi (tokenlar faqat `bot/.env` da — skaner).
+- Ma’lum: do‘kondagi Expo Go endi faqat SDK 58 (KI-42) — QR yo‘li vaqtincha ishlamaydi.
+- **Keyingi aniq vazifa:** foydalanuvchi yangi ZIP’ni papkasiga ko‘chiradi (avval papka nusxasi; `data/`, `.env` saqlanadi),
+  `npm install`, `npm run telefon` → telefonda APK #8: «Server» → chiqqan manzil → kirish. Natijani kutish; PR #5 merge
+  (so‘rasa); VPS «tayyor» bo‘lsa — docs/VPS.md.
+
+## CHECKPOINT — 2026-11-18 10:00, iPhone: sayt Safari motorida (WebKit) sinaldi — VERIFIED (GitHub runner); o‘zgarishlar main’da, yangi APK
+
+- Foydalanuvchi: «to‘liq ishlaydigan qilib ber, iPhone uchun ham». Tushuntirildi: telefondan kirish uchun VPS kerak (buni
+  faqat foydalanuvchi qila oladi), App Store ilovasi — Apple Developer akkaunti (yiliga 99 $). Foydalanuvchi iPhone uchun
+  **saytni ilova sifatida** (bepul, Safari → «Bosh ekranga qo‘shish») tanladi.
+- PR #2 va PR #3 foydalanuvchi so‘rovi bilan main’ga (`16ba44e`); APK #7 avtomatik — `28-maktab-0.1.0-7-sinov.apk`,
+  `BUILD SUCCESSFUL in 16m 1s`, link foydalanuvchiga yuborildi (2026-12-18 gacha). Docker sinovi #6 (main) — success.
+- iPhone sinovi (branch `claude/iphone-safari`, PR #4): `.github/workflows/iphone-safari.yml` — WebKit 26.6, sayt HTTPS
+  orqali (bir martalik test CA), telefon o‘lchamlari iPhone Safari user-agent bilan. Yo‘lda topilgan va tuzatilgan sinov
+  muammolari: DevTools faqat Chromium’da (→ Playwright hodisalari), http’da Safari production qoidalari (→ HTTPS front),
+  kirishdan keyin darhol o‘tish yarim yuklangan kodni to‘xtatardi (→ settle). Run #5 — **success**: exam-files 61,
+  premium 97, groups 114, telegram 13, web 119, import 37, phase4 26 — muammo 0. Mahalliy Chromium — o‘zgarmadi (7 to‘plam, 0).
+- Sinalmagan: haqiqiy iPhone (VPS kerak); iPhone’dagi saytda fonda joylashuv yo‘q (faqat sahifa ochiq turganda).
+- **Keyingi aniq vazifa:** foydalanuvchi PR #4 ni merge qilishni xohlasa — merge; VPS «tayyor» bo‘lsa — docs/VPS.md bo‘yicha
+  o‘rnatish, so‘ng Android APK va iPhone (Safari → «Bosh ekranga qo‘shish») bilan haqiqiy domenda kirib tekshirish.
+
 ## CHECKPOINT — 2026-11-18 07:52, hamma funksiyalar qayta tekshirildi; ikki poyga tuzatildi — VERIFIED (haqiqiy Telegram va VPS — sinalmagan)
 
 - Foydalanuvchi savoli: «hamma funksiyalari ishlayaptimi — Telegram bot va boshqa narsalar».

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -23,6 +23,7 @@ import { ApiError } from '../lib/api';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { setupQueryEnvironment } from '../lib/net';
 import { installErrorReporting, reportError } from '../lib/report';
+import { loadSavedServer } from '../lib/server';
 import { AppThemeProvider, T, useAppTheme } from '../lib/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -74,16 +75,23 @@ export default function RootLayout() {
     Manrope_800ExtraBold,
   });
   useEffect(() => setupQueryEnvironment(), []);
+  // The server chosen on this phone (lib/server.ts) is read before the session is restored against it.
+  const [serverLoaded, setServerLoaded] = useState(false);
+  useEffect(() => {
+    void loadSavedServer().finally(() => setServerLoaded(true));
+  }, []);
 
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <AppThemeProvider>
-          <AuthProvider>
-            <ToastProvider>
-              <Root ready={fontsLoaded || Boolean(fontError)} />
-            </ToastProvider>
-          </AuthProvider>
+          {serverLoaded ? (
+            <AuthProvider>
+              <ToastProvider>
+                <Root ready={fontsLoaded || Boolean(fontError)} />
+              </ToastProvider>
+            </AuthProvider>
+          ) : null}
         </AppThemeProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

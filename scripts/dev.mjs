@@ -37,6 +37,7 @@ import {
   getJson,
   getStatus,
   lanIp,
+  lanIps,
   openBrowser,
   portFree,
   printQr,
@@ -50,6 +51,11 @@ const WITH_BOTS = !args.has('--no-bot');
 const STOP = args.has('--stop');
 /** npm run hammasi: also the mobile app (Expo), reachable from a phone on the same Wi-Fi. */
 const WITH_APP = args.has('--ilova');
+/**
+ * npm run telefon: the installed app (APK) on a phone in the same Wi-Fi uses this computer as its server —
+ * until the school has one (sign-in screen → «Server» → the address printed below).
+ */
+const FOR_PHONE = args.has('--telefon');
 const require = createRequire(join(ROOT, 'package.json'));
 
 // ---------------------------------------------------------------- output
@@ -612,8 +618,9 @@ async function main() {
   // npm run hammasi: the phone reaches the API through this computer's address in the Wi-Fi network.
   let ip = null;
   let withApp = false;
+  if (WITH_APP || FOR_PHONE) ip = process.env.M28_LAN_IP || lanIp();
+  if (FOR_PHONE && !ip) say('dev', paint(33, 'kompyuter Wi-Fi/tarmoqqa ulanmagan — telefondagi ilova bu kompyuterga ulana olmaydi (sayt va botlar ishlaydi)'));
   if (WITH_APP) {
-    ip = process.env.M28_LAN_IP || lanIp();
     if (!existsSync(join(MOBILE, 'package.json'))) say('app', 'bu paketda mobil ilova yo‘q — faqat sayt va botlar');
     else if (!ip) say('app', paint(33, 'kompyuter Wi-Fi/tarmoqqa ulanmagan — telefon ulana olmaydi, ilova ishga tushmaydi (sayt va botlar ishlaydi)'));
     else withApp = installMobile();
@@ -647,8 +654,8 @@ async function main() {
       ...secrets.siteEnv,
       DATABASE_URL: db.url,
       NODE_ENV: 'development',
-      // Only with the mobile app: open to the local network (the phone); otherwise this computer only.
-      HOST: withApp ? '0.0.0.0' : '127.0.0.1',
+      // Only for a phone (Expo or the installed app): open to the local network; otherwise this computer only.
+      HOST: withApp || (FOR_PHONE && ip) ? '0.0.0.0' : '127.0.0.1',
       PORT: String(apiPort),
       PUBLIC_ORIGIN: webUrl,
       LOG_LEVEL: 'warn',
@@ -767,6 +774,14 @@ async function main() {
       ...(bots.some((l) => l.includes('✓')) ? ['            Ulash: saytga kiring → «Profil va Telegram» → «Telegramni ulash»'] : []),
       `   AI:      ${aiLine}`,
       ...(appLines.length ? [`   Ilova:   ${appLines[0]}`, ...appLines.slice(1).map((l) => `            ${l}`)] : []),
+      ...(FOR_PHONE && ip
+        ? [
+            `   Telefon: ${paint(1, `http://${ip}:${apiPort}`)} — ilovada kirish oynasi → «Server» → shu manzil → «Tekshirish va saqlash»`,
+            ...phoneAlternatives(ip, apiPort),
+            '            telefon va kompyuter BITTA Wi-Fi’da bo‘lsin; Windows Firewall so‘rasa — «Ruxsat berish» (Node.js);',
+            '            kompyuter o‘chsa yoki manzil o‘zgarsa, ilova ulana olmaydi (doimiy ishlash uchun — server, docs/VPS.md)',
+          ]
+        : []),
       ...(setupNeeded ? [`   ${paint(33, 'Birinchi kirish:')} ${openUrl}`, '            (administrator hali yo‘q — shu sahifada yaratasiz)'] : []),
       '   Kod o‘zgarsa — sayt o‘zi yangilanadi. To‘xtatish: Ctrl+C',
       line,
@@ -785,6 +800,18 @@ async function main() {
     );
   }
   if (OPEN) openBrowser(openUrl);
+}
+
+/**
+ * If the printed address is not the Wi-Fi one (the computer has several networks), the other candidates and
+ * how to find the right one (Windows: ipconfig → the «Wi-Fi» adapter's IPv4 address).
+ */
+function phoneAlternatives(ip, apiPort) {
+  const others = process.env.M28_LAN_IP ? [] : lanIps().filter((x) => x !== ip);
+  const find = 'Wi-Fi manzili: ipconfig → «Wi-Fi» (Беспроводная сеть) → IPv4';
+  return others.length
+    ? [`            ulanmasa — boshqa manzil: ${others.map((x) => `http://${x}:${apiPort}`).join(' yoki ')} (${find})`]
+    : [`            ulanmasa — ${find}; shu manzilni :${apiPort} bilan yozing`];
 }
 
 main().catch(async (err) => {

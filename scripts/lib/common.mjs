@@ -247,19 +247,46 @@ export function collectSecrets() {
 
 // ---------------------------------------------------------------- the phone (./ilova.sh, npm run hammasi)
 
-/** This computer's address in the local network (the phone connects to it); virtual adapters are skipped. */
-export function lanIp() {
-  const virtual = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|vbox|tailscale|zerotier|hamachi|bluetooth|^br-|^veth|^lo/i;
-  const rank = (ip) => (ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 3);
+/** Virtual network adapters (their address is not in the Wi-Fi a phone is in): by connection name… */
+const VIRTUAL_NAME = /vethernet|virtualbox|vmware|vmnet|hyper-v|wsl|docker|vbox|tailscale|zerotier|hamachi|radmin|openvpn|wireguard|tap-windows|npcap|bluetooth|^br-|^veth|^lo/i;
+/**
+ * …and by hardware address, because Windows often names them just «Ethernet 2»: VirtualBox (0A-00-27, 08-00-27),
+ * VMware (00-50-56, 00-0C-29, 00-05-69, 00-1C-14), Hyper-V (00-15-5D), Docker (02-42).
+ */
+const VIRTUAL_MAC = /^(0a:00:27|08:00:27|00:50:56|00:0c:29|00:05:69|00:1c:14|00:15:5d|02:42)/i;
+/** Default networks of virtual adapters (VirtualBox host-only, docker-machine): kept, but tried last. */
+const VIRTUAL_NET = /^192\.168\.(56|99)\./;
+/** Wi-Fi first (English, Russian and Uzbek Windows names). */
+const WIRELESS = /wi-?fi|wlan|wireless|беспровод|simsiz/i;
+
+/**
+ * This computer's addresses in the local network, best first (the phone connects to the first; the others are
+ * shown in case it is not the Wi-Fi one). Pure: takes os.networkInterfaces()-shaped data (tests pass their own).
+ */
+export function pickLanIps(interfaces) {
+  const privateRank = (ip) => (ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 3);
   const found = [];
-  for (const [name, addrs] of Object.entries(networkInterfaces())) {
-    if (virtual.test(name)) continue;
+  for (const [name, addrs] of Object.entries(interfaces ?? {})) {
+    if (VIRTUAL_NAME.test(name)) continue;
     for (const a of addrs ?? []) {
-      if ((a.family === 'IPv4' || a.family === 4) && !a.internal && !a.address.startsWith('169.254.')) found.push(a.address);
+      if (!(a.family === 'IPv4' || a.family === 4) || a.internal || a.address.startsWith('169.254.')) continue;
+      if (VIRTUAL_MAC.test(a.mac ?? '')) continue;
+      // A host-only adapter is the «router» of its own network (x.x.x.1); a computer in a Wi-Fi rarely is.
+      const score = (WIRELESS.test(name) ? 0 : 10) + privateRank(a.address) + (a.address.endsWith('.1') ? 5 : 0) + (VIRTUAL_NET.test(a.address) ? 50 : 0);
+      found.push({ address: a.address, score });
     }
   }
-  found.sort((a, b) => rank(a) - rank(b));
-  return found[0] ?? null;
+  return [...new Set(found.sort((x, y) => x.score - y.score).map((x) => x.address))];
+}
+
+/** All local-network addresses of this computer, best first. */
+export function lanIps() {
+  return pickLanIps(networkInterfaces());
+}
+
+/** This computer's address in the local network (the phone connects to it); virtual adapters are skipped. */
+export function lanIp() {
+  return lanIps()[0] ?? null;
 }
 
 /**

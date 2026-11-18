@@ -100,6 +100,8 @@ Endi **kompyuterdagi login va parollaringiz** bilan kirasiz.
 ## 6. Tekshirish
 
 - Brauzerda **https://28maktab.uz** → kirish.
+- Telefondagi ilova: hech narsa sozlash shart emas (u `28maktab.uz` ga ulanadi). Oldin «Server» da kompyuter manzili
+  (`npm run telefon`) kiritilgan bo‘lsa — kirish oynasida «Server» → «Standart: 28maktab.uz».
 - Telefonda **28-MAKTAB ilovasi** → kirish (ilova shu manzilga ulanadi, qayta o‘rnatish shart emas).
 - Telegram botlarga `/start`.
 - **Kompyuterdagi `npm run dev` ni to‘xtating:** botlar endi serverda ishlaydi, ikki joyda bir vaqtda ishlay olmaydi.

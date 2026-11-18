@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AlertTriangle, KeyRound, LogIn } from '../components/icons';
+import { Sheet, useToast } from '../components/Feedback';
+import { AlertTriangle, KeyRound, LogIn, Server } from '../components/icons';
 import { Glow, Logo } from '../components/Brand';
 import { Button, Field, Txt } from '../components/ui';
-import { errorText } from '../lib/api';
+import { ApiError, errorText } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { API_CONFIGURED } from '../lib/config';
+import { apiConfigured, apiUrl, BUILT_IN_API_URL } from '../lib/config';
+import { displayServer, normalizeServer, probeServer, resetServer, saveServer, serverProblemText } from '../lib/server';
 import { T, useAppTheme } from '../lib/theme';
 
 export default function Login() {
@@ -18,6 +20,11 @@ export default function Login() {
   const [form, setForm] = useState({ login: '', password: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [server, setServer] = useState(apiUrl());
+  const [serverOpen, setServerOpen] = useState(false);
+  const custom = server !== BUILT_IN_API_URL;
+  // The web preview talks to the site it is served from (no address of its own).
+  const serverLabel = displayServer(server) || (Platform.OS === 'web' ? 'shu sayt bilan bir xil' : 'kiritilmagan');
 
   async function submit() {
     if (!form.login.trim() || !form.password || busy) return;
@@ -27,6 +34,15 @@ export default function Login() {
       const u = await login(form.login.trim(), form.password);
       router.replace(u.mustChangePassword ? '/change-password' : '/home');
     } catch (e) {
+      // Not «wrong password» but no 28-MAKTAB server at this address (another site answered, or none):
+      // say that plainly instead of passing on whatever text the other site sent.
+      if (e instanceof ApiError && looksLikeServerProblem(e)) {
+        const answer = await probeServer(apiUrl());
+        if (!answer.ok) {
+          setError(serverProblemText(apiUrl(), answer.reason));
+          return;
+        }
+      }
       setError(errorText(e));
     } finally {
       setBusy(false);
@@ -48,11 +64,11 @@ export default function Login() {
         </LinearGradient>
 
         <View style={[styles.form, { backgroundColor: c.surface, borderColor: c.line }, scheme === 'light' ? T.elevation.e2 : null]}>
-          {!API_CONFIGURED && (
+          {!apiConfigured() && (
             <View style={[styles.alert, { backgroundColor: c.warningSoft }]} accessibilityRole="alert">
               <AlertTriangle size={18} color={c.warning} />
               <Txt variant="bodySm" color={c.warning} style={{ flex: 1 }}>
-                Ilova server manzilisiz yig‘ilgan (EXPO_PUBLIC_API_URL). Ma’muriyatga xabar bering.
+                Server manzili kiritilmagan — pastdagi «Server» tugmasi orqali kiriting yoki ma’muriyatga xabar bering.
               </Txt>
             </View>
           )}
@@ -95,9 +111,109 @@ export default function Login() {
           <Txt variant="caption" color={c.ink3} align="center">
             Hisoblarni maktab ma’muriyati beradi — ochiq ro‘yxatdan o‘tish yo‘q.
           </Txt>
+          <Pressable
+            onPress={() => setServerOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Server: ${serverLabel}. O‘zgartirish`}
+            style={[styles.server, { borderColor: custom ? c.warning : c.line, backgroundColor: custom ? c.warningSoft : 'transparent' }]}
+            hitSlop={4}
+          >
+            <Server size={16} color={custom ? c.warning : c.ink3} />
+            <Txt variant="caption" color={custom ? c.warning : c.ink3} style={{ flex: 1 }} numberOfLines={1}>
+              Server: {serverLabel}
+              {custom ? ' (o‘zgartirilgan)' : ''}
+            </Txt>
+            <Txt variant="label" color={c.primaryText}>
+              O‘zgartirish
+            </Txt>
+          </Pressable>
         </View>
       </ScrollView>
+      <ServerSheet
+        visible={serverOpen}
+        current={server}
+        onClose={() => setServerOpen(false)}
+        onSaved={(url) => {
+          setServer(url);
+          setError(null);
+          setServerOpen(false);
+        }}
+      />
     </KeyboardAvoidingView>
+  );
+}
+
+/** The answer looks like it came from no 28-MAKTAB server at all (worth asking the address what it is). */
+function looksLikeServerProblem(e: ApiError): boolean {
+  return e.status === 0 || e.status === 404 || e.status === 405 || e.status >= 500 || !/^[a-z0-9_]+$/.test(e.code);
+}
+
+/** Another 28-MAKTAB server: the school's own address, or a computer in the same Wi-Fi (`npm run telefon`). */
+function ServerSheet({ visible, current, onClose, onSaved }: { visible: boolean; current: string; onClose: () => void; onSaved: (url: string) => void }) {
+  const { c } = useAppTheme();
+  const toast = useToast();
+  const [text, setText] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  // Each time it opens: the address in use (empty for the built-in one), no old message.
+  useEffect(() => {
+    if (!visible) return;
+    setText(current === BUILT_IN_API_URL ? '' : current);
+    setProblem(null);
+  }, [visible, current]);
+
+  async function check() {
+    const n = normalizeServer(text);
+    if (!n.ok) {
+      setProblem(n.reason);
+      return;
+    }
+    setChecking(true);
+    setProblem(null);
+    const answer = await probeServer(n.url);
+    setChecking(false);
+    if (!answer.ok) {
+      setProblem(serverProblemText(n.url, answer.reason, 'dialog'));
+      return;
+    }
+    await saveServer(n.url);
+    toast(answer.databaseDown ? `Server saqlandi: ${displayServer(n.url)} — lekin uning bazasi hozir ishlamayapti` : `Server saqlandi: ${displayServer(n.url)}`);
+    onSaved(n.url);
+  }
+
+  async function backToBuiltIn() {
+    await resetServer();
+    toast(`Standart server: ${displayServer(BUILT_IN_API_URL)}`);
+    onSaved(BUILT_IN_API_URL);
+  }
+
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Server manzili">
+      <View style={{ gap: 12 }}>
+        <Txt variant="bodySm" color={c.ink2}>
+          Odatda o‘zgartirish shart emas. Maktab serveri hali ishga tushmagan bo‘lsa — kompyuterda «npm run telefon» ko‘rsatgan manzilni yozing (masalan http://192.168.1.5:4000). Telefon va kompyuter
+          bitta Wi-Fi’da bo‘lsin.
+        </Txt>
+        <Field
+          label="Manzil"
+          value={text}
+          onChangeText={(v) => {
+            setText(v);
+            setProblem(null);
+          }}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          placeholder={displayServer(BUILT_IN_API_URL) || 'https://28maktab.uz'}
+          returnKeyType="go"
+          onSubmitEditing={() => void check()}
+          error={problem}
+        />
+        <Button title="Tekshirish va saqlash" icon={Server} full loading={checking} disabled={!text.trim()} onPress={() => void check()} />
+        {BUILT_IN_API_URL && current !== BUILT_IN_API_URL ? <Button title={`Standart: ${displayServer(BUILT_IN_API_URL)}`} variant="secondary" full onPress={() => void backToBuiltIn()} /> : null}
+      </View>
+    </Sheet>
   );
 }
 
@@ -106,4 +222,5 @@ const styles = StyleSheet.create({
   form: { marginTop: -44, marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: T.radius.xl, borderWidth: StyleSheet.hairlineWidth, gap: 16 },
   alert: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: T.radius.md },
   link: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
+  server: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 12, borderRadius: T.radius.md, borderWidth: 1 },
 });

@@ -448,3 +448,37 @@ bir martalik `*_test` / `*_e2e` bazalarda.
 | Yangi E2E tekshiruvi «faqat topshirish ketadi» — eski ilova yig‘masida | **yiqildi** (aloqa qaytganda alohida `PUT …/answers` ketdi) — tekshiruv xatoni ushlashi isbotlandi |
 | `npm test` (yakuniy kod) | **416/416** (core 145, server 209, bot 62) |
 | Haqiqiy Telegram, `28maktab.uz`, LiveKit media, Eskiz SMS, telefonda APK | **sinalmagan** — bu muhitdan yopiq / VPS kerak |
+
+## 21. iPhone: sayt Safari motorida (WebKit), HTTPS orqali (2026-11-18, 08:10–10:00)
+
+Foydalanuvchi iPhone uchun saytni ilova sifatida tanladi. WebKit bu muhitda o‘rnatilmaydi (Playwright yuklash manzillari
+yopiq), shuning uchun GitHub Actions’da: `.github/workflows/iphone-safari.yml`, WebKit 26.6, har to‘plam o‘z `*_e2e`
+bazasida, sayt `https://localhost` orqali (runner uchun bir martalik test CA), telefon o‘lchamlari iPhone Safari user-agent bilan.
+
+| Urinish | Natija |
+|---|---|
+| run #1 | **failure** — `newCDPSession` faqat Chromium’da (sinov vositasi) → `settle.mjs` WebKit’da Playwright hodisalari bilan |
+| run #2 | **failure** — kirish sahifasi chiqmadi: sinov http’da edi, Safari production qoidalarini (`upgrade-insecure-requests`, `Secure` cookie) qat’iy qo‘llaydi → `https-front.mjs` (maktab serveridagi kabi HTTPS) |
+| run #3 | barcha tekshiruvlar o‘tdi (467); 22 ta konsol xatosi «Importing a module script failed» — hammasi `/app` da, kirishdan so‘ng darhol boshqa sahifa ochilganda |
+| run #4 | kirishdan keyin `settle()` → 22 → 1 (qolgani telegram-link’da xuddi shu holat) — sabab tasdiqlandi: sinov ilovaning yarim yuklangan kodini to‘xtatgan |
+| run #5 (`d76721f`) | **success** (14 daq): exam-files **61**, premium **97**, groups **114**, telegram **13**, web **119**, import **37**, phase4 **26** — muammo **0** |
+| Mahalliy, Chromium (http, standart) — o‘zgarishlardan keyin | import 37, telegram 13, groups 114, premium 97, exam-files 61, phase4 26, web 119 — muammo 0 |
+| Mahalliy, Chromium + `E2E_HTTPS=1` | import 37, telegram 13, exam-files 61, premium 97 — muammo 0 |
+| Haqiqiy iPhone (Safari, bosh ekranga o‘rnatilgan sayt) | **sinalmagan** — VPS kerak |
+
+## 22. Ilovada «Server» manzili va `npm run telefon` (2026-11-18, 10:20–12:00)
+
+Foydalanuvchi: «hozircha APK ishlasin — to‘g‘ri login va parol bilan xato chiqmasin». Sabab: `28maktab.uz` da hali
+maktab serveri yo‘q (boshqa sayt 404 JSON qaytaradi), ilova uning matnini ko‘rsatardi.
+
+| Tekshiruv | Natija |
+|---|---|
+| `mobile: npm run typecheck`, `npm run lint` (478 fayl), `npm run typecheck` | o‘tdi |
+| `expo config --type introspect` | `android:usesCleartextTraffic="true"` (plugins/lan-http.js) |
+| `npm run telefon` (bir martalik `maktab28_devphone_e2e` bazada) | xulosada `Telefon: http://<tarmoq manzili>:4000 …`; shu manzilda `/api/health` → `ok` (API tarmoqqa ochiq); Ctrl+C — hammasi to‘xtadi; baza o‘chirildi |
+| `e2e:mobile` (Expo web eksport) | **194/194** (+14): server ko‘rsatiladi; dialog ochiladi; `http://example.com` rad etiladi; boshqa sayt (Vercel kabi 404 JSON) saqlanmaydi va «28-MAKTAB serveri ishlamayapti» deb nomlanadi; haqiqiy server tekshirilib saqlanadi, «(o‘zgartirilgan)» belgisi, telefonda saqlangan; manzilda boshqa sayt bo‘lsa kirishda tushunarli xabar, «The page could not be found» ko‘rsatilmaydi; 2 skrinshot (390 px) |
+| `npm test` | **416/416** (core 145, server 209, bot 62) |
+| APK yig‘ish (GitHub, `workflow_dispatch`, `claude/server-address`) | «Ilova — yig‘ish» #8 **success** — `BUILD SUCCESSFUL in 24m 41s`, `28-maktab-0.1.0-8-sinov.apk` (64,9 MB, versionCode 8); PR tekshiruvlari: TS/JS to‘plami #9 success, iPhone WebKit #7 success |
+| Haqiqiy telefonda Wi-Fi orqali kirish | **sinalmagan** — bu muhitda telefon yo‘q |
+| Foydalanuvchi kompyuteri (Windows) — `npm run telefon` | baza, sayt, API (`0.0.0.0:4000`), **6 ta bot haqiqiy Telegram’da `ready (polling)`**; «Telefon» manzili noto‘g‘ri (VirtualBox, KI-44) → tuzatildi |
+| `packages/core/src/test/lan-ip.test.ts` | 5/5; eski mantiq foydalanuvchidagi holatda `192.168.56.1` ni tanlashi alohida tekshirildi; core 150/150 |

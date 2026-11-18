@@ -351,6 +351,8 @@ const made = [];
     engines: rootPkg.engines,
     scripts: {
       dev: 'node scripts/dev.mjs',
+      // The installed app on a phone in the same Wi-Fi uses this computer as its server (until the school has one).
+      telefon: 'node scripts/dev.mjs --telefon',
       tekshir: 'tsx scripts/doctor.ts',
       'tekshir:pdf': 'tsx scripts/check-pdf.ts',
       'env:yangila': 'node scripts/env-merge.mjs',

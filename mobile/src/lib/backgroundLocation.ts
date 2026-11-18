@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { api } from './api';
-import { API_URL } from './config';
+import { apiUrl } from './config';
 import { getBackgroundItem, removeBackgroundItem, setBackgroundItem } from './storage';
 
 /**
@@ -23,6 +23,8 @@ const UNTIL_KEY = 'm28.share.until';
  * task uses it instead of the account's sign-in, so nothing that opens the account is read on a locked phone.
  */
 const PUSH_KEY = 'm28.share.push';
+/** The server this sharing belongs to (the task may wake with the phone locked, before the app read its settings). */
+const SERVER_KEY = 'm28.share.server';
 export const backgroundSupported = true;
 
 const clock = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
@@ -35,12 +37,13 @@ TaskManager.defineTask<{ locations?: Location.LocationObject[] }>(BG_TASK, async
   if (!last) return;
   const until = Number((await getBackgroundItem(UNTIL_KEY)) ?? 0);
   const token = await getBackgroundItem(PUSH_KEY);
+  const server = (await getBackgroundItem(SERVER_KEY)) || apiUrl();
   if (!token || !until || Date.now() > until) {
     await stopBackgroundSharing({ revoke: false });
     return;
   }
   try {
-    const res = await fetch(`${API_URL}/api/location/push`, {
+    const res = await fetch(`${server}/api/location/push`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-m28-share-token': token, 'x-m28-csrf': '1' },
       body: JSON.stringify({ lat: last.coords.latitude, lng: last.coords.longitude, accuracy: last.coords.accuracy ?? null }),
@@ -71,7 +74,7 @@ export async function startBackgroundSharing(untilIso: string): Promise<'started
   } catch {
     return 'unavailable';
   }
-  if (!(await setBackgroundItem(PUSH_KEY, push.token)) || !(await setBackgroundItem(UNTIL_KEY, String(until)))) {
+  if (!(await setBackgroundItem(PUSH_KEY, push.token)) || !(await setBackgroundItem(UNTIL_KEY, String(until))) || !(await setBackgroundItem(SERVER_KEY, apiUrl()))) {
     await stopBackgroundSharing();
     return 'unavailable';
   }
@@ -101,6 +104,7 @@ export async function stopBackgroundSharing({ revoke = true }: { revoke?: boolea
   const had = await getBackgroundItem(PUSH_KEY);
   await removeBackgroundItem(PUSH_KEY);
   await removeBackgroundItem(UNTIL_KEY);
+  await removeBackgroundItem(SERVER_KEY);
   try {
     if (await Location.hasStartedLocationUpdatesAsync(BG_TASK)) await Location.stopLocationUpdatesAsync(BG_TASK);
   } catch {

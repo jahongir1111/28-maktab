@@ -3,7 +3,7 @@ import { ActivityIndicator, Image, Platform, StyleSheet, View } from 'react-nati
 import { ImageOff } from './icons';
 import { Button, Txt } from './ui';
 import { authHeaders } from '../lib/api';
-import { API_URL } from '../lib/config';
+import { apiUrl } from '../lib/config';
 import { T, useAppTheme } from '../lib/theme';
 
 const isWeb = Platform.OS === 'web';
@@ -28,7 +28,7 @@ export function AuthImage({ path, label }: { path: string; label: string }) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [attempt, setAttempt] = useState(0);
   const [webUri, setWebUri] = useState<string | null>(null);
-  const url = `${API_URL}${path}`;
+  const url = `${apiUrl()}${path}`;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-runs the request for «Qayta urinish».
   useEffect(() => {
