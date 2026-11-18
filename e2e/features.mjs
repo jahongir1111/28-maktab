@@ -18,9 +18,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { loadBrowser } from './lib/browser.mjs';
 import { trackRequests, waitForQuiet } from './lib/settle.mjs';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const kit = await loadBrowser();
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DB = process.env.E2E_WEB_DB ?? 'postgres://postgres@localhost:5433/maktab28_web_e2e';
@@ -127,7 +128,7 @@ let browser;
 const contexts = [];
 
 async function newPage(kind = 'desktop', theme = 'light') {
-  const ctx = await browser.newContext({ ...VIEWPORTS[kind], locale: 'uz-UZ', acceptDownloads: true });
+  const ctx = await browser.newContext({ ...kit.contextFor(VIEWPORTS[kind]), locale: 'uz-UZ', acceptDownloads: true });
   contexts.push(ctx);
   await ctx.addInitScript((t) => {
     try {
@@ -275,7 +276,7 @@ try {
   await resetDatabase();
   await startServer();
   await createAdmin();
-  browser = await chromium.launch();
+  browser = await kit.engine.launch();
 
   console.log('\nAdmin: imports, bell schedule, timetable');
   const admin = await newPage('desktop', 'light');

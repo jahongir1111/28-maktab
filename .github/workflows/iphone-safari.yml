@@ -1,0 +1,112 @@
+# The website as iPhone users get it — Safari's engine (WebKit) at iPhone size, with the iPhone's user agent.
+# iPhone users install the site from Safari («Ulashish» → «Bosh ekranga qo‘shish»), so its pages must work in
+# WebKit, not only in Chromium. The browser E2E suites run here with E2E_BROWSER=webkit, each on its own
+# THROWAWAY database (names contain "e2e"); only TEST-ONLY accounts, no tokens or keys.
+# WebKit is installed on the runner (it cannot be downloaded in the development sandbox).
+name: iPhone — Safari (WebKit) sinovi
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - packages/core/**
+      - packages/tokens/**
+      - server/**
+      - web/**
+      - e2e/**
+      - package-lock.json
+      - .github/workflows/iphone-safari.yml
+  pull_request:
+    paths:
+      - packages/core/**
+      - packages/tokens/**
+      - server/**
+      - web/**
+      - e2e/**
+      - package-lock.json
+      - .github/workflows/iphone-safari.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-safari-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  webkit:
+    name: Sayt — iPhone o‘lchami, Safari motori
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: test-only-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TZ: Asia/Tashkent
+      E2E_BROWSER: webkit
+      PLAYWRIGHT_VERSION: '1.63.0'
+      PLAYWRIGHT_MODULE: /tmp/pw/node_modules/playwright/index.mjs
+      PG: postgres://postgres:test-only-ci-password@localhost:5432
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Paketlar
+        run: npm ci --no-audit --no-fund
+
+      - name: Yig‘ish (production)
+        run: npm run build
+
+      - name: Playwright WebKit (Safari motori)
+        run: |
+          npm install --prefix /tmp/pw --no-save --no-package-lock --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
+          cd /tmp/pw && npx playwright install --with-deps webkit
+
+      - name: E2E — WebKit, iPhone o‘lchami
+        env:
+          E2E_WEB_DB: ${{ env.PG }}/maktab28_web_e2e
+          E2E_GROUPS_DB: ${{ env.PG }}/maktab28_groups_e2e
+          E2E_IMPORT_DB: ${{ env.PG }}/maktab28_import_e2e
+          E2E_PHASE4_DB: ${{ env.PG }}/maktab28_phase4_e2e
+          E2E_EXAMS_DB: ${{ env.PG }}/maktab28_exams_e2e
+          E2E_TELEGRAM_DB: ${{ env.PG }}/maktab28_telegram_e2e
+          E2E_PREMIUM_DB: ${{ env.PG }}/maktab28_premium_e2e
+        run: |
+          failed=()
+          for suite in exam-files premium groups telegram web import phase4; do
+            echo "::group::e2e:$suite (WebKit)"
+            mkdir -p "shots/$suite"
+            if E2E_OUT="$PWD/shots/$suite" npm run "e2e:$suite"; then
+              echo "e2e:$suite — o‘tdi"
+            else
+              failed+=("$suite")
+            fi
+            echo "::endgroup::"
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::WebKit’da o‘tmagan to‘plamlar: ${failed[*]}"
+            exit 1
+          fi
+
+      - name: Skrinshotlar
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-safari-skrinshotlar
+          path: shots/
+          retention-days: 14
+          if-no-files-found: ignore

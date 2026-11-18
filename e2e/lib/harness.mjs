@@ -12,6 +12,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
+import { loadBrowser } from './browser.mjs';
 import { trackRequests, waitForQuiet } from './settle.mjs';
 
 export const VIEWPORTS = {
@@ -23,7 +24,7 @@ export const VIEWPORTS = {
 };
 
 export async function createHarness({ root, db, out, adminLogin = 'direktor', adminName = 'Rahimova Dilnoza', adminPassword, newPassword, extraEnv = {} }) {
-  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+  const kit = await loadBrowser();
   mkdirSync(out, { recursive: true });
   const passed = [];
   const problems = [];
@@ -119,12 +120,12 @@ export async function createHarness({ root, db, out, adminLogin = 'direktor', ad
     await resetDatabase();
     await startServer();
     await createAdmin();
-    browser = await chromium.launch();
+    browser = await kit.engine.launch();
   }
 
   // ---------------- browser helpers ----------------
   async function newPage(kind = 'desktop', theme = 'light') {
-    const ctx = await browser.newContext({ ...VIEWPORTS[kind], locale: 'uz-UZ', acceptDownloads: true });
+    const ctx = await browser.newContext({ ...kit.contextFor(VIEWPORTS[kind]), locale: 'uz-UZ', acceptDownloads: true });
     contexts.push(ctx);
     await ctx.addInitScript((t) => {
       try {
