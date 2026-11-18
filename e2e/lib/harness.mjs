@@ -16,6 +16,12 @@ import { loadBrowser } from './browser.mjs';
 import { startHttpsFront } from './https-front.mjs';
 import { trackRequests, waitForQuiet } from './settle.mjs';
 
+/** Which script wrote a console message (file and line), to tell the app's own errors from the browser's. */
+const where = (m) => {
+  const { url, lineNumber } = m.location();
+  return url ? ` (${url.split('/').pop()}:${lineNumber})` : '';
+};
+
 export const VIEWPORTS = {
   phone320: { viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
   mobile: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
@@ -146,7 +152,7 @@ export async function createHarness({ root, db, out, adminLogin = 'direktor', ad
     await trackRequests(page);
     page.on('console', (m) => {
       // Failed HTTP loads are judged by the response listener (which knows deliberate probes).
-      if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`[console ${kind}/${theme}] ${m.text().slice(0, 200)} @ ${page.url()}`);
+      if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`[console ${kind}/${theme}] ${m.text().slice(0, 200)} @ ${page.url()}${where(m)}`);
     });
     page.on('pageerror', (e) => problems.push(`[pageerror ${kind}/${theme}] ${e.message.slice(0, 200)} @ ${page.url()}`));
     page.on('response', (r) => {
@@ -195,6 +201,9 @@ export async function createHarness({ root, db, out, adminLogin = 'direktor', ad
     await page.fill('#password', password);
     await page.click('form button[type=submit]');
     await page.waitForURL(/\/(app|change-password)/, { timeout: 15_000 });
+    // The app finishes loading before the next step: navigating at once cancels its half-loaded code, which
+    // Safari reports as «Importing a module script failed» (a test artefact, not something a person meets).
+    await settle(page);
   }
 
   async function firstLogin(page, user, temp) {
@@ -205,6 +214,7 @@ export async function createHarness({ root, db, out, adminLogin = 'direktor', ad
     await page.fill('#rep', newPassword);
     await page.click('form button[type=submit]');
     await page.waitForURL(/\/app$/, { timeout: 15_000 });
+    await settle(page);
   }
 
   async function settle(page) {
