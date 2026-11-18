@@ -76,6 +76,25 @@ jobs:
           npm install --prefix /tmp/pw --no-save --no-package-lock --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
           cd /tmp/pw && npx playwright install --with-deps webkit
 
+      # The site is opened over HTTPS, as on the school's server: a throwaway certificate authority made
+      # for this run only (trusted on this runner) signs the «localhost» certificate of the test front.
+      - name: HTTPS — sinov sertifikati (faqat shu runner uchun)
+        run: |
+          d=/tmp/m28-tls
+          mkdir -p "$d"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=28-MAKTAB E2E test CA" \
+            -keyout "$d/ca.key" -out "$d/ca.crt"
+          openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout "$d/localhost.key" -out "$d/localhost.csr"
+          printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' > "$d/ext.cnf"
+          openssl x509 -req -in "$d/localhost.csr" -CA "$d/ca.crt" -CAkey "$d/ca.key" -CAcreateserial -days 2 \
+            -extfile "$d/ext.cnf" -out "$d/localhost.crt"
+          sudo cp "$d/ca.crt" /usr/local/share/ca-certificates/m28-e2e-test-ca.crt
+          sudo update-ca-certificates
+          {
+            echo "E2E_TLS_CERT=$d/localhost.crt"
+            echo "E2E_TLS_KEY=$d/localhost.key"
+          } >> "$GITHUB_ENV"
+
       - name: E2E — WebKit, iPhone o‘lchami
         env:
           E2E_WEB_DB: ${{ env.PG }}/maktab28_web_e2e

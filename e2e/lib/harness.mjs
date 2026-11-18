@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { loadBrowser } from './browser.mjs';
+import { startHttpsFront } from './https-front.mjs';
 import { trackRequests, waitForQuiet } from './settle.mjs';
 
 export const VIEWPORTS = {
@@ -44,15 +45,20 @@ export async function createHarness({ root, db, out, adminLogin = 'direktor', ad
   const csv = (rows) => rows.map((r) => r.join(';')).join('\n');
 
   // ---------------- server ----------------
-  const port = await new Promise((res) => {
-    const s = createServer();
-    s.listen(0, '127.0.0.1', () => {
-      const { port: p } = s.address();
-      s.close(() => res(p));
+  const freePort = () =>
+    new Promise((res) => {
+      const s = createServer();
+      s.listen(0, '127.0.0.1', () => {
+        const { port: p } = s.address();
+        s.close(() => res(p));
+      });
     });
-  });
-  // The browser uses "localhost" (a secure context, so the production cookie flags work over http).
-  const BASE = `http://localhost:${port}`;
+  const port = await freePort();
+  // The browser uses "localhost" (a secure context, so the production cookie flags work over http in
+  // Chromium); WebKit goes through HTTPS, as on the school's server (https-front.mjs).
+  const frontPort = kit.https ? await freePort() : null;
+  const BASE = frontPort ? `https://localhost:${frontPort}` : `http://localhost:${port}`;
+  let front = null;
   const uploads = mkdtempSync(join(tmpdir(), 'm28-e2e-uploads-'));
   const env = {
     PATH: process.env.PATH,
@@ -119,8 +125,9 @@ export async function createHarness({ root, db, out, adminLogin = 'direktor', ad
   async function start() {
     await resetDatabase();
     await startServer();
+    if (frontPort) front = await startHttpsFront(port, frontPort);
     await createAdmin();
-    browser = await kit.engine.launch();
+    browser = await kit.launch();
   }
 
   // ---------------- browser helpers ----------------
@@ -300,6 +307,7 @@ export async function createHarness({ root, db, out, adminLogin = 'direktor', ad
   async function finish(title) {
     for (const c of contexts) await c.close().catch(() => undefined);
     await browser?.close().catch(() => undefined);
+    await front?.close().catch(() => undefined);
     server?.kill('SIGTERM');
     rmSync(work, { recursive: true, force: true });
     rmSync(uploads, { recursive: true, force: true });
