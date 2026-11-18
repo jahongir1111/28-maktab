@@ -68,6 +68,8 @@ xavfsizlik bandlari, qaror kutayotgan ziddiyatlar, ma’lum kamchiliklar va muhi
 | Haqiqiy AI (Claude, ChatGPT, Gemini, Groq) | kalit yo‘q, Google/OpenAI manzillari yopiq; testlarda formatlarni aynan gapiradigan o‘rinbosar | «AI sozlamalari» → «Hammasini tekshirish» |
 | Eskiz SMS | Eskiz akkaunti va tasdiqlangan shablon kerak | `npm run tekshir`, «Botlar va SMS» → «Ulanishni tekshirish» |
 | Ikkala bot haqiqiy Telegram’da (@user28_cod_bot, @super_adminuz_bot) | `api.telegram.org` yopiq; Bot API o‘rinbosarida sinalgan | tokenlar bilan `npm run tekshir`, botlarga `/start`, saytdan «Telegram akkauntini bog‘lash» va «Premium sotib olish» |
+| Safari motori (WebKit) | Playwright brauzerlarini yuklash manzillari bu muhitdan yopiq | GitHub Actions: `iphone-safari.yml` (har PR’da) |
+| Haqiqiy iPhone (Safari, bosh ekranga o‘rnatilgan sayt) | qurilma yo‘q; sayt hali internetda emas (VPS) | VPS’dan keyin: Safari → «Ulashish» → «Bosh ekranga qo‘shish», kirish, test topshirish |
 | Telefon (Expo Go), Android/iOS build | qurilma yo‘q; EAS Build — Expo akkaunti | `./hammasi.sh` → QR; EAS Build — alohida |
 | Windows kompyuteri | Linux’da pty bilan sinalgan, Windows’ning o‘zida emas | `./sayt-bot.sh` yoki `./hammasi.sh` ni ishga tushirib, chiqqan xabarni yuborish |
 | Replit | sozlanmagan, sinalmagan (`ARCHITECTURE.md` 10-bo‘lim) | 2-bosqich rejasidan keyin Replit’da |

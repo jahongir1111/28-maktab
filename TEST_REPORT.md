@@ -448,3 +448,20 @@ bir martalik `*_test` / `*_e2e` bazalarda.
 | Yangi E2E tekshiruvi «faqat topshirish ketadi» — eski ilova yig‘masida | **yiqildi** (aloqa qaytganda alohida `PUT …/answers` ketdi) — tekshiruv xatoni ushlashi isbotlandi |
 | `npm test` (yakuniy kod) | **416/416** (core 145, server 209, bot 62) |
 | Haqiqiy Telegram, `28maktab.uz`, LiveKit media, Eskiz SMS, telefonda APK | **sinalmagan** — bu muhitdan yopiq / VPS kerak |
+
+## 21. iPhone: sayt Safari motorida (WebKit), HTTPS orqali (2026-11-18, 08:10–10:00)
+
+Foydalanuvchi iPhone uchun saytni ilova sifatida tanladi. WebKit bu muhitda o‘rnatilmaydi (Playwright yuklash manzillari
+yopiq), shuning uchun GitHub Actions’da: `.github/workflows/iphone-safari.yml`, WebKit 26.6, har to‘plam o‘z `*_e2e`
+bazasida, sayt `https://localhost` orqali (runner uchun bir martalik test CA), telefon o‘lchamlari iPhone Safari user-agent bilan.
+
+| Urinish | Natija |
+|---|---|
+| run #1 | **failure** — `newCDPSession` faqat Chromium’da (sinov vositasi) → `settle.mjs` WebKit’da Playwright hodisalari bilan |
+| run #2 | **failure** — kirish sahifasi chiqmadi: sinov http’da edi, Safari production qoidalarini (`upgrade-insecure-requests`, `Secure` cookie) qat’iy qo‘llaydi → `https-front.mjs` (maktab serveridagi kabi HTTPS) |
+| run #3 | barcha tekshiruvlar o‘tdi (467); 22 ta konsol xatosi «Importing a module script failed» — hammasi `/app` da, kirishdan so‘ng darhol boshqa sahifa ochilganda |
+| run #4 | kirishdan keyin `settle()` → 22 → 1 (qolgani telegram-link’da xuddi shu holat) — sabab tasdiqlandi: sinov ilovaning yarim yuklangan kodini to‘xtatgan |
+| run #5 (`d76721f`) | **success** (14 daq): exam-files **61**, premium **97**, groups **114**, telegram **13**, web **119**, import **37**, phase4 **26** — muammo **0** |
+| Mahalliy, Chromium (http, standart) — o‘zgarishlardan keyin | import 37, telegram 13, groups 114, premium 97, exam-files 61, phase4 26, web 119 — muammo 0 |
+| Mahalliy, Chromium + `E2E_HTTPS=1` | import 37, telegram 13, exam-files 61, premium 97 — muammo 0 |
+| Haqiqiy iPhone (Safari, bosh ekranga o‘rnatilgan sayt) | **sinalmagan** — VPS kerak |

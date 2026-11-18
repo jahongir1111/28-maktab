@@ -4,6 +4,26 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-18 (kunduzi) — iPhone: sayt Safari motorida (WebKit) sinaldi; o‘zgarishlar main’da, yangi APK
+
+Sabab: foydalanuvchi «to‘liq ishlaydigan qilib ber, iPhone uchun ham» dedi va iPhone uchun **saytni ilova sifatida**
+(bepul; App Store ilovasi uchun Apple Developer akkaunti kerak bo‘lardi) tanladi. Sayt allaqachon PWA edi, lekin faqat
+Chromium’da sinalgan edi.
+
+### Qo‘shildi
+- `.github/workflows/iphone-safari.yml` — GitHub’da Safari motori (WebKit) o‘rnatiladi; sayt **HTTPS orqali** (shu runner
+  uchun bir martalik test sertifikati) ochiladi, telefon o‘lchamlari iPhone Safari sifatida; 7 ta brauzer to‘plami.
+- `e2e/lib/browser.mjs` (`E2E_BROWSER=webkit`, `E2E_HTTPS`), `e2e/lib/https-front.mjs` (sinov serveri oldida HTTPS, Caddy kabi).
+
+### O‘zgardi
+- `e2e/lib/settle.mjs` — so‘rovlarni kuzatish WebKit’da Playwright hodisalari bilan (DevTools protokoli faqat Chromium’da).
+- Brauzer sinovlari kirishdan keyin sahifa to‘liq yuklanishini kutadi: darhol boshqa sahifaga o‘tish ilovaning yarim
+  yuklangan kodini to‘xtatardi, Safari buni «Importing a module script failed» deb yozardi (22 → 0); konsol xatosida skript joyi.
+
+### Main
+- PR #2 va PR #3 foydalanuvchi so‘rovi bilan main’ga qo‘shildi (`16ba44e`); APK #7 avtomatik yig‘ildi
+  (`28-maktab-0.1.0-7-sinov.apk`, bugungi tuzatishlar bilan).
+
 ## 2026-11-18 (ertalab) — hamma funksiyalar qayta tekshirildi, ikki poyga tuzatildi
 
 Sabab: foydalanuvchi «hamma funksiyalar ishlayaptimi — Telegram bot va boshqalar» deb so‘radi. Barcha avtotestlar va E2E
