@@ -42,6 +42,8 @@ for (const kind of ['desktop', 'mobile']) {
     await page.fill('#rep', NEWPW);
     await page.click('form button[type=submit]');
     await page.waitForURL(/\/app$/);
+    // The app finishes loading before the next page is opened (see harness.mjs login()).
+    await h.settle(page);
   }
   await page.goto(`${h.BASE}/app/profile`);
   await waitForQuiet(page);

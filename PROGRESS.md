@@ -3,6 +3,22 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-18 10:00, iPhone: sayt Safari motorida (WebKit) sinaldi — VERIFIED (GitHub runner); o‘zgarishlar main’da, yangi APK
+
+- Foydalanuvchi: «to‘liq ishlaydigan qilib ber, iPhone uchun ham». Tushuntirildi: telefondan kirish uchun VPS kerak (buni
+  faqat foydalanuvchi qila oladi), App Store ilovasi — Apple Developer akkaunti (yiliga 99 $). Foydalanuvchi iPhone uchun
+  **saytni ilova sifatida** (bepul, Safari → «Bosh ekranga qo‘shish») tanladi.
+- PR #2 va PR #3 foydalanuvchi so‘rovi bilan main’ga (`16ba44e`); APK #7 avtomatik — `28-maktab-0.1.0-7-sinov.apk`,
+  `BUILD SUCCESSFUL in 16m 1s`, link foydalanuvchiga yuborildi (2026-12-18 gacha). Docker sinovi #6 (main) — success.
+- iPhone sinovi (branch `claude/iphone-safari`, PR #4): `.github/workflows/iphone-safari.yml` — WebKit 26.6, sayt HTTPS
+  orqali (bir martalik test CA), telefon o‘lchamlari iPhone Safari user-agent bilan. Yo‘lda topilgan va tuzatilgan sinov
+  muammolari: DevTools faqat Chromium’da (→ Playwright hodisalari), http’da Safari production qoidalari (→ HTTPS front),
+  kirishdan keyin darhol o‘tish yarim yuklangan kodni to‘xtatardi (→ settle). Run #5 — **success**: exam-files 61,
+  premium 97, groups 114, telegram 13, web 119, import 37, phase4 26 — muammo 0. Mahalliy Chromium — o‘zgarmadi (7 to‘plam, 0).
+- Sinalmagan: haqiqiy iPhone (VPS kerak); iPhone’dagi saytda fonda joylashuv yo‘q (faqat sahifa ochiq turganda).
+- **Keyingi aniq vazifa:** foydalanuvchi PR #4 ni merge qilishni xohlasa — merge; VPS «tayyor» bo‘lsa — docs/VPS.md bo‘yicha
+  o‘rnatish, so‘ng Android APK va iPhone (Safari → «Bosh ekranga qo‘shish») bilan haqiqiy domenda kirib tekshirish.
+
 ## CHECKPOINT — 2026-11-18 07:52, hamma funksiyalar qayta tekshirildi; ikki poyga tuzatildi — VERIFIED (haqiqiy Telegram va VPS — sinalmagan)
 
 - Foydalanuvchi savoli: «hamma funksiyalari ishlayaptimi — Telegram bot va boshqa narsalar».

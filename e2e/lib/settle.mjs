@@ -17,10 +17,37 @@ const trackers = new WeakMap();
 /** Not a «page is loading» request: the live-updates stream stays open on purpose. */
 const ignored = (url) => url.includes('/api/events') || url.startsWith('data:') || url.startsWith('blob:');
 
+/**
+ * Other engines (WebKit — Safari): no DevTools Protocol, so Playwright's own request events. The
+ * request that loads a new document in the main frame is numbered; when that document commits,
+ * whatever was sent before it (by the old document) is dropped, as above. Same-document navigations
+ * send no document request, so they drop nothing.
+ */
+function trackWithEvents(page, open) {
+  let seq = 0;
+  let documentRequest = 0;
+  page.on('request', (r) => {
+    seq += 1;
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) documentRequest = seq;
+    if (!ignored(r.url())) open.set(r, { url: r.url(), seq });
+  });
+  const done = (r) => open.delete(r);
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+  page.on('framenavigated', (frame) => {
+    if (frame !== page.mainFrame()) return;
+    for (const [r, info] of open) if (info.seq < documentRequest) open.delete(r);
+  });
+}
+
 /** Call once right after creating the page, before its first navigation — and await it. */
 export async function trackRequests(page) {
-  const open = new Map(); // DevTools request id → { url, loaderId }
+  const open = new Map(); // DevTools request id (Chromium) or Playwright request (other engines) → { url, … }
   trackers.set(page, open);
+  if (page.context().browser()?.browserType().name() !== 'chromium') {
+    trackWithEvents(page, open);
+    return page;
+  }
   const cdp = await page.context().newCDPSession(page);
   cdp.on('Network.requestWillBeSent', (e) => {
     // A redirect reuses the request id: the request is still the same one, still in flight.
