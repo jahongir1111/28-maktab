@@ -211,6 +211,25 @@ export function untarEntry(tar, wanted) {
   throw new LivekitError(`arxivda ${wanted} yo‘q`);
 }
 
+/**
+ * Which of LiveKit's console lines to show. LiveKit for Windows reports «CPU monitoring unsupported on current
+ * platform» at error level, with a Go stack trace, at every start: harmless (it only turns off placing rooms by
+ * load across several servers, which one computer does not do), but it reads like a failure. That message and its
+ * stack are left out; every other line is shown.
+ */
+export function livekitLineFilter() {
+  let inStack = false;
+  return (line) => {
+    if (/CPU monitoring unsupported on current platform/.test(line)) {
+      inStack = true;
+      return false;
+    }
+    if (inStack && (/^\t/.test(line) || /^[\w.\-/]+(\.[\w()*[\]]+)+$/.test(line))) return false;
+    inStack = false;
+    return true;
+  };
+}
+
 /** A key and a secret for one start (the secret: 48 characters, as LiveKit asks for at least 32). */
 export function newLivekitKeys() {
   return { key: `m28local${randomBytes(6).toString('hex')}`, secret: randomBytes(36).toString('base64url') };

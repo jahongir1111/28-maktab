@@ -29,8 +29,8 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { startFakeSms } from '../packages/core/src/testing/fake-sms.ts';
 // The launcher’s own helpers (scripts/lib): the same address choice and LiveKit as npm run telefon.
@@ -171,7 +171,9 @@ const PHONE_BASE = `http://${PHONE_ADDR}:${apiPort}`;
 const APP_API = PHONE_HOST ? `http://127.0.0.1:${apiPort}` : PHONE_BASE;
 
 // ======================================================================== browsers
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+// An absolute path is given to import() as a file:// URL (Windows paths are not URLs: «C:/…»).
+const pwModule = process.env.PLAYWRIGHT_MODULE?.trim() || 'playwright';
+const { chromium } = await import(isAbsolute(pwModule) ? pathToFileURL(pwModule).href : pwModule);
 const browser = await chromium.launch({
   args: [
     '--use-fake-device-for-media-stream',

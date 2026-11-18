@@ -58,13 +58,15 @@ jadval o‘zgarishi, muddat eslatmasi). Kunduzgi/tungi rejim, telefon/planshet/k
   qidiruv, fan/sinf/o‘qituvchi/sana/holat bo‘yicha filtr va saralash. Yangi dars sinfga (ixtiyoriy — ota-onalarga ham)
   sayt, ilova va Telegram orqali **«ONLAYN DARS»** xabari bilan boradi: 50 MB gacha MP4 — videoning o‘zi, kattasi yoki
   havola — dars sahifasiga tugma; takrorlanmaydi, yuborilmagani qayta yuboriladi.
-- **Jonli efir** (platformaning o‘zida, LiveKit/WebRTC) — o‘qituvchining «Jonli efir» bo‘limi: sinf yoki bir nechta guruh,
+- **Jonli efir** (platformaning o‘zida, LiveKit/WebRTC — **Zoom kerak emas**, xona sayt va ilova ichida) — o‘qituvchining «Jonli efir» bo‘limi: sinf yoki bir nechta guruh,
   sana va vaqt; efirni faqat tanlangan sinf o‘quvchilari ko‘radi, sifat internetga qarab moslashadi; mikrofon, kamera,
   to‘liq ekran, ekran ulashish; **yozib olish** (MP4 + 360p, saqlash muddati, ko‘rish tarixi). Yozuvni yuqori sifatda ko‘rish
   va saqlab olish — Premium (yoki bir martalik **3 kunlik bepul sinov**). **Ota-onalar majlisi** — ADMIN yoki sinf rahbari
   belgilaydi, sinfning bog‘langan ota-onalariga taklif («Qatnashaman» / «Bandman»), boshlanganda avtomatik ochiladi,
   yozib olish faqat oldindan aytilganda va rozilik bilan, qatnashmaganlarga yozuv va ko‘rmaguncha kunlik eslatma.
-  Batafsil va serverga o‘rnatish — [`docs/LIVE.md`](docs/LIVE.md).
+  Video-server o‘zi ishga tushadi: kompyuterda `npm run dev` / `npm run telefon` (LiveKit bir marta yuklanadi va SHA-256
+  bilan tekshiriladi), serverda `deploy/ornatish.sh`. Haqiqiy video va ovoz sinalgan (`npm run e2e:live-media`).
+  Batafsil — [`docs/LIVE.md`](docs/LIVE.md).
 - **Ota-onaning bog‘lanish arizasi** — farzand ismi-familiyasi va o‘z ismi bilan ariza; **ADMIN tasdiqlaydi**, ism bo‘yicha
   avtomatik bog‘lanmaydi.
 - **Jurnal** — «Erta ketdi» holati va izoh (ota-onaga xabar boradi), chorak / yarim yillik / yillik baho (har biri bittadan),
@@ -434,7 +436,7 @@ o‘chiring.
 | `MAX_UPLOAD_MB` | sayt + bot | standart 20 (Telegram botlar 20 MB dan katta faylni yuklab ololmaydi) |
 | `VIDEO_MAX_MB`, `VIDEO_STORAGE_GB` | sayt | onlayn dars videosi (MP4/WebM): bitta videoning eng katta hajmi (standart 500 MB) va hamma videolar uchun joy (standart 20 GB). Chegaradan o‘tadigan yoki diskda 1 GB dan kam joy qoldiradigan video qabul qilinmaydi |
 | `TZ_SCHOOL` | sayt + bot | standart `Asia/Tashkent` |
-| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (`LIVEKIT_API_URL`, `LIVE_DOMAIN`, `RECORDING_MAX_MB`) | sayt | jonli efir va majlis (LiveKit server; `docker compose --profile live`). Kalit va sir faqat serverda; bo‘sh bo‘lsa jonli efir o‘chiq va sahifalar buni aytadi — `docs/LIVE.md` |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (`LIVEKIT_API_URL`, `LIVE_DOMAIN`, `RECORDING_MAX_MB`) | sayt | jonli efir va majlis (LiveKit server). Odatda **yozish shart emas**: `npm run dev` kompyuterning o‘z LiveKit’ini, `deploy/ornatish.sh` serverdagisini o‘zi sozlaydi; boshqa server (LiveKit Cloud) uchun yoziladi. Kalit va sir faqat serverda — `docs/LIVE.md` |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | sayt (+ bot: faqat PDF/rasm importini o‘qish; Groq o‘qimaydi) | ixtiyoriy: «Ziyo» (sayt, ilova, bot) va PDF/rasm importini o‘qish. Gemini va Groq — bepul kalit bilan ham. Kalitlar faqat serverda — brauzer va telefonga hech qachon yuborilmaydi. Kiritish: `./kalit.sh` |
 | `AI_PROVIDER`, `AI_FALLBACK` | sayt | asosiy va zaxira xizmat (`anthropic`, `openai`, `gemini`, `groq`) — admin panel o‘z tartibini saqlaguncha |
 | `ANTHROPIC_MODEL`, `OPENAI_MODEL`, `GEMINI_MODEL`, `GROQ_MODEL` | sayt | modellar (standart: `claude-haiku-5-5`, `gpt-5.6-luna`, `gemini-3.8-flash`, `openai/gpt-oss-120b`); admin panelda ham o‘zgartiriladi |

@@ -50,7 +50,7 @@ import {
   programEnv,
   ROOT,
 } from './lib/common.mjs';
-import { ensureLivekit, LIVEKIT_VERSION, LivekitError, livekitApiWorks, livekitConfig, newLivekitKeys } from './lib/livekit.mjs';
+import { ensureLivekit, LIVEKIT_VERSION, LivekitError, livekitApiWorks, livekitConfig, livekitLineFilter, newLivekitKeys } from './lib/livekit.mjs';
 
 const args = new Set(process.argv.slice(2));
 const OPEN = !args.has('--no-open');
@@ -351,10 +351,11 @@ function hideSecrets(line) {
   return out;
 }
 
-function pipeLines(stream, tag, onLine) {
+/** Each line of a program's output under its tag (secrets masked); `keep(line)` false leaves a line out. */
+function pipeLines(stream, tag, onLine, keep) {
   createInterface({ input: stream }).on('line', (line) => {
     onLine?.(line);
-    say(tag, hideSecrets(line));
+    if (!keep || keep(line)) say(tag, hideSecrets(line));
   });
 }
 
@@ -383,7 +384,7 @@ function explainOutOfMemory(tag) {
 }
 
 /** Starts a program (Node.js with `cmdArgs` unless `command` names another one) whose lines go to the console under `tag`. */
-function startChild(tag, cmdArgs, cwd, env, onLine, command = process.execPath) {
+function startChild(tag, cmdArgs, cwd, env, onLine, command = process.execPath, keep = undefined) {
   const child = spawn(command, cmdArgs, {
     cwd,
     env: { ...process.env, ...env, FORCE_COLOR: COLOR ? '1' : '0', M28_DEV_PARENT_PID: String(process.pid) },
@@ -395,8 +396,8 @@ function startChild(tag, cmdArgs, cwd, env, onLine, command = process.execPath) 
     if (OUT_OF_MEMORY.test(line)) setTimeout(() => explainOutOfMemory(tag), 300);
     onLine?.(line);
   };
-  pipeLines(child.stdout, tag, watch);
-  pipeLines(child.stderr, tag, watch);
+  pipeLines(child.stdout, tag, watch, keep);
+  pipeLines(child.stderr, tag, watch, keep);
   child.on('exit', (code, signal) => {
     if (!stopping) say(tag, paint(31, `to‘xtadi (${signal ?? `kod ${code}`}) — yuqoridagi xabarga qarang`));
   });
@@ -584,7 +585,7 @@ async function liveServer({ site, apiPort, lanIp: ip }) {
   mkdirSync(dir, { recursive: true });
   const config = join(dir, 'livekit.yaml');
   writeFileSync(config, livekitConfig({ port, tcpPort, udpPort, lanIp: ip, key, secret, webhookUrl: `http://127.0.0.1:${apiPort}/hooks/livekit` }), { mode: 0o600 });
-  const child = startChild('live', ['--config', config], dir, {}, undefined, program.path);
+  const child = startChild('live', ['--config', config], dir, {}, undefined, program.path, livekitLineFilter());
   const gone = () => child.exitCode !== null || child.signalCode !== null || Boolean(child.startError);
   const up = await waitFor(async () => (await getStatus(`http://127.0.0.1:${port}/`)) === 200, 20_000, gone);
   // Answering is not enough: a signed request with this start's key must work, as the website's will.

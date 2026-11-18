@@ -4,6 +4,33 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-18 (kechqurun) — jonli efir sayt ichida: kompyuterda o‘z video-serveri, haqiqiy video sinovi
+
+Sabab: foydalanuvchi «Zoom’ga o‘tib ketmasin, faqat mening saytimda ulanib qolsin» dedi. Platformaning o‘z jonli efiri
+(LiveKit — darslar va ota-onalar majlisi sayt va ilova ichida) bor edi, lekin video-serveri hech qayerda ishga tushirilmagan
+va haqiqiy video oqimi sinalmagan edi (KI-29).
+
+### Qo‘shildi
+- `npm run dev` / `npm run telefon` / `npm run hammasi` kompyuterning o‘z jonli efir serverini ishga tushiradi
+  (`scripts/lib/livekit.mjs`): LiveKit 1.13.11 rasmiy relizi bir marta yuklanadi va kodda yozilgan SHA-256 bilan tekshiriladi
+  (mos kelmasa ishga tushirilmaydi), foydalanuvchining kesh papkasida saqlanadi; har safar yangi kalit (konsolga chiqmaydi);
+  telefon rejimida Wi-Fi manzilida; imzolangan so‘rov bilan tekshirilgach xulosada «Jonli efir: ✓ …» yoki aniq sabab.
+  O‘chirish: `--no-live`. `server/.env` da boshqa LiveKit yozilgan bo‘lsa — o‘sha ishlatiladi.
+- Telefon rejimida ilovaning jonli xona sahifasi uchun sayt (`web/dist`) o‘zi yig‘iladi (yo‘q bo‘lsa yoki kod yangilansa).
+- `deploy/ornatish.sh` jonli efirni o‘zi sozlaydi: tasodifiy kalit va sir, `COMPOSE_PROFILES=live`, ufw portlari, `live.<domen>`
+  DNS tekshiruvi, oxirida LiveKit javobi; mavjud qiymatlarga tegmaydi (`M28_LIVE=0` — jonli efirsiz).
+- `e2e/live-media.mts` (`npm run e2e:live-media`) — haqiqiy LiveKit bilan haqiqiy video va ovoz sinovi; GitHub Actions
+  `jonli-efir.yml` (Linux va Windows); `server-docker.yml` o‘rnatuvchining LiveKit’ini ham tekshiradi.
+
+### O‘zgardi
+- Yangi darsda tashqi havola (Zoom, Meet…) tanlovi yo‘q — jonli dars faqat platformada; oldin havola bilan yaratilgan
+  darslar o‘zgarmaydi.
+- Jonli xona http sahifada (telefon Wi-Fi orqali) kamera va mikrofon ishlamasligini ochiq aytadi va ularning tugmalarini
+  ko‘rsatmaydi (brauzer qoidasi, KI-45); ilovada xona butun ekranni egallaydi (bo‘sh chiziqlarsiz).
+- Ma’muriyat sahifasida «Jonli efir serveri: sozlanmagan» izohi — `npm run dev` / `deploy/ornatish.sh` uni o‘zi ishga tushirishini aytadi.
+- Sayt va sayt+bot paketlarida `scripts/lib/livekit.mjs`; sayt paketining `docker-compose.yml` `LIVEKIT_*` ni uzatadi.
+
+
 ## 2026-11-18 (tushdan keyin) — ilovada «Server» manzili, `npm run telefon`, tushunarli kirish xatosi
 
 Sabab: foydalanuvchi «hozircha APK ishlasin — to‘g‘ri login va parol bilan xato chiqmasin» dedi. APK `28maktab.uz` ga ulanadi,

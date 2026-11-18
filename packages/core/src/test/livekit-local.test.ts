@@ -28,6 +28,7 @@ type Lib = {
   newLivekitKeys: () => { key: string; secret: string };
   livekitConfig: (o: { port: number; tcpPort: number; udpPort: number; lanIp?: string | null; key: string; secret: string; webhookUrl?: string | null }) => string;
   livekitApiToken: (key: string, secret: string, video: Record<string, unknown>, ttlSeconds?: number, now?: number) => string;
+  livekitLineFilter: () => (line: string) => boolean;
 };
 const lib = (await import(pathToFileURL(join(ROOT, 'scripts/lib/livekit.mjs')).href)) as Lib;
 const common = (await import(pathToFileURL(join(ROOT, 'scripts/lib/common.mjs')).href)) as { freeUdpPort: (start: number, host?: string, avoid?: number[]) => Promise<number> };
@@ -257,6 +258,29 @@ describe('settings, keys and the API token', () => {
     await expect(new TokenVerifier(key, 'x'.repeat(48)).verify(token)).rejects.toThrow();
     const old = lib.livekitApiToken(key, secret, { roomList: true }, 60, Date.now() - 3_600_000);
     await expect(new TokenVerifier(key, secret).verify(old)).rejects.toThrow();
+  });
+
+  it('LiveKit for Windows’ harmless «CPU monitoring unsupported» error and its stack are not shown; other lines are', () => {
+    // As GitHub's Windows runner printed it at the start of npm run telefon (jonli-efir.yml).
+    const windowsStart = [
+      '2026-11-18T13:48:21.627Z\tERROR\tlivekit\thwstats/cpu_null.go:38\tCPU monitoring unsupported on current platform. Server capacity management will be disabled',
+      'github.com/livekit/protocol/utils/hwstats.newPlatformCPUMonitor',
+      '\t/home/runner/go/pkg/mod/github.com/livekit/protocol@v1.53.1-0.20261023175527-46332a036e25/utils/hwstats/cpu_null.go:38',
+      'github.com/livekit/livekit-server/pkg/telemetry/prometheus.Init',
+      '\t/home/runner/work/livekit/livekit/pkg/telemetry/prometheus/node.go:124',
+      'main.startServer',
+      '\t/home/runner/work/livekit/livekit/cmd/server/main.go:300',
+      'github.com/urfave/cli/v3.(*Command).run',
+      '\t/home/runner/go/pkg/mod/github.com/urfave/cli/v3@v3.11.0/command_run.go:382',
+      'runtime.main',
+      '\t/opt/hostedtoolcache/go/1.27.3/x64/src/runtime/proc.go:302',
+    ];
+    const real = '2026-11-18T13:50:00.000Z\tWARN\tlivekit\tservice/utils.go:85\terror handling request\t{"status": 401}';
+    const keep = lib.livekitLineFilter();
+    expect([...windowsStart, real].filter(keep)).toEqual([real]);
+    // Without that message nothing is hidden, a stack-like line included.
+    const plain = lib.livekitLineFilter();
+    expect(['main.startServer', real].filter(plain)).toEqual(['main.startServer', real]);
   });
 
   it('a busy UDP port is skipped (the media port)', async () => {
