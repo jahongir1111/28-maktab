@@ -127,7 +127,13 @@ try {
     'students split in list order',
     view.students.map((s) => `${s.fullName}=${groupIn(s)}`).join(', '),
   );
-  check((await modal.getByRole('tablist', { name: '«Asosiy» guruhlari' }).getByRole('tab').count()) === 2, 'groups modal shows a tab per group');
+  // The modal shows the new groups once its list is fetched again (a moment later, longer in WebKit): wait for them.
+  const groupTabs = modal.getByRole('tablist', { name: '«Asosiy» guruhlari' }).getByRole('tab');
+  await groupTabs
+    .nth(1)
+    .waitFor({ timeout: 10_000 })
+    .catch(() => undefined);
+  check((await groupTabs.count()) === 2, 'groups modal shows a tab per group');
   // Valiyev is in 2-guruh: ticking him in 1-guruh shows the move, and nothing is saved without confirmation.
   await memberBox(modal, 'Valiyev Vali').check();
   check(await visible(modal.locator('label.member', { hasText: 'Valiyev Vali' }).getByText('2-guruh → 1-guruh'), 3000), 'a student from another group is marked as a move');
