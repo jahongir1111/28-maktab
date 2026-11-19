@@ -154,6 +154,33 @@ if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: a
     ok "ufw: jonli efir portlari ochildi (7882/udp video, 7881/tcp va 3478/udp — UDP yopiq tarmoqlar uchun)"
   fi
 fi
+# Oracle Cloud’ning Ubuntu image’larida o‘z iptables qoidalari bor (/etc/iptables/rules.v4): SSH’dan boshqa hammasini
+# rad etadi, ufw esa u yerda o‘chiq. Bizning portlar o‘sha REJECT qatoridan oldinga qo‘yiladi — hozir ham, saqlangan
+# qoidalarda ham. Faylga faqat shu qatorlar yoziladi: Docker’ning o‘z qoidalari faylga hech qachon tushmaydi.
+if command -v iptables >/dev/null 2>&1 && [ -f /etc/iptables/rules.v4 ] && grep -q '^-A INPUT -j REJECT' /etc/iptables/rules.v4; then
+  iptables_open() { # protokol port
+    local rule n
+    rule="-p $1 -m state --state NEW -m $1 --dport $2 -j ACCEPT"
+    # shellcheck disable=SC2086 # qoida bir necha so‘zdan iborat — ataylab bo‘linadi
+    if ! iptables -C INPUT $rule 2>/dev/null; then
+      n=$(iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" { print $1; exit }')
+      # shellcheck disable=SC2086
+      if [ -n "$n" ]; then iptables -I INPUT "$n" $rule; else iptables -A INPUT $rule; fi
+    fi
+    grep -qxF -- "-A INPUT $rule" /etc/iptables/rules.v4 ||
+      sed -i "0,/^-A INPUT -j REJECT/s//-A INPUT $rule\n&/" /etc/iptables/rules.v4
+  }
+  iptables_open tcp 80
+  iptables_open tcp 443
+  iptables_open udp 443
+  if [ -n "$live_here" ]; then
+    iptables_open tcp 7881
+    iptables_open udp 7882
+    iptables_open udp 3478
+  fi
+  ok "Oracle Cloud firewall (iptables): 80, 443${live_here:+, 7881, 7882, 3478} ochildi (saqlangan qoidalarda ham)"
+  warn "Oracle Cloud: konsolda VCN → Security List ga ham shu portlar uchun Ingress qoidalari qo‘shilgan bo‘lsin (docs/ORACLE.md)"
+fi
 [ -z "$live_here" ] || warn "hosting panelida ham firewall bo‘lsa, u yerda 80, 443, 7881/tcp, 7882/udp va 3478/udp ni oching"
 
 

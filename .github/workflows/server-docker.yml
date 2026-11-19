@@ -3,10 +3,21 @@
 #   sign-in on the website and as the mobile app; a backup (pg_dump 18) with its restore test;
 #   deploy/kochirish.sh → that backup becomes the main database (moving a school's data from a computer).
 # Only TEST-ONLY passwords; no bot tokens or keys are used.
+# By hand (Actions → Run workflow) it can also run on an Arm runner (ubuntu-24.04-arm — the processor of Oracle Cloud's
+# free Ampere A1 servers) starting from the firewall rules Oracle's Ubuntu images ship with (docs/ORACLE.md).
 name: Server — Docker sinovi
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Runner: ubuntu-latest yoki ubuntu-24.04-arm (Oracle Cloud Ampere A1 kabi Arm)'
+        type: string
+        default: ubuntu-latest
+      oracle_firewall:
+        description: 'Oracle Cloud Ubuntu firewall qoidalaridan boshlash (/etc/iptables/rules.v4, REJECT)'
+        type: boolean
+        default: false
   push:
     branches: [main, master]
     paths:
@@ -45,13 +56,47 @@ concurrency:
 jobs:
   stack:
     name: O‘rnatish, kirish, zaxira va ko‘chirish
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: 60
     env:
       DIRECTOR_PASSWORD_TEST: TestOnly-Direktor-2026
       BASE: https://localhost
     steps:
       - uses: actions/checkout@v5
+
+      - name: Protsessor
+        run: uname -m && nproc && free -m | head -n 2
+
+      # As on a fresh Oracle Cloud Ubuntu server: rules.v4 lets in only SSH and rejects the rest (INPUT and FORWARD).
+      # The same rules go live too, appended after the runner's and Docker's own (its connections keep working).
+      - name: Oracle Cloud Ubuntu firewall (o‘xshatilgan)
+        if: inputs.oracle_firewall
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /etc/iptables
+          sudo tee /etc/iptables/rules.v4 >/dev/null <<'RULES'
+          *filter
+          :INPUT ACCEPT [0:0]
+          :FORWARD ACCEPT [0:0]
+          :OUTPUT ACCEPT [0:0]
+          :InstanceServices - [0:0]
+          -A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT
+          -A INPUT -p icmp -j ACCEPT
+          -A INPUT -i lo -j ACCEPT
+          -A INPUT -p udp --sport 123 -j ACCEPT
+          -A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT
+          -A INPUT -j REJECT --reject-with icmp-host-prohibited
+          -A FORWARD -j REJECT --reject-with icmp-host-prohibited
+          COMMIT
+          RULES
+          sudo iptables -A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT
+          sudo iptables -A INPUT -p icmp -j ACCEPT
+          sudo iptables -A INPUT -i lo -j ACCEPT
+          sudo iptables -A INPUT -p udp --sport 123 -j ACCEPT
+          sudo iptables -A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT
+          sudo iptables -A INPUT -j REJECT --reject-with icmp-host-prohibited
+          sudo iptables -A FORWARD -j REJECT --reject-with icmp-host-prohibited
+          sudo iptables -S INPUT
 
       - name: O‘rnatish (deploy/ornatish.sh, domen — localhost)
         run: sudo M28_DOMAIN=localhost bash deploy/ornatish.sh
@@ -81,6 +126,23 @@ jobs:
 
       # The installer set live video up by itself: its own key and secret, COMPOSE_PROFILES=live, LiveKit behind
       # Caddy on LIVE_DOMAIN (live.localhost here), and the website talking to it with that key.
+      - name: Oracle firewall — o‘rnatuvchi portlarni ochdi
+        if: inputs.oracle_firewall
+        run: |
+          set -euo pipefail
+          live=$(sudo iptables -S INPUT)
+          reject=$(echo "$live" | grep -n -- '-j REJECT' | head -n 1 | cut -d: -f1)
+          for rule in 'tcp 80' 'tcp 443' 'udp 443' 'tcp 7881' 'udp 7882' 'udp 3478'; do
+            set -- $rule
+            line="-A INPUT -p $1 -m state --state NEW -m $1 --dport $2 -j ACCEPT"
+            at=$(echo "$live" | grep -nxF -- "$line" | head -n 1 | cut -d: -f1)
+            [ -n "$at" ] && [ "$at" -lt "$reject" ] || { echo "::error::iptables: $1/$2 REJECT dan oldin ochilmagan"; exit 1; }
+            sudo awk -v l="$line" '$0 == l { f = NR } /^-A INPUT -j REJECT/ && !r { r = NR } END { exit !(f && f < r) }' /etc/iptables/rules.v4 ||
+              { echo "::error::rules.v4: $1/$2 saqlanmagan"; exit 1; }
+          done
+          if sudo grep -q DOCKER /etc/iptables/rules.v4; then echo "::error::Docker qoidalari rules.v4 ga yozilgan"; exit 1; fi
+          echo "✓ Oracle firewall: 80, 443 (tcp, udp), 7881, 7882, 3478 — REJECT dan oldin, hozir va rules.v4 da; Docker qoidalari faylda yo‘q"
+
       - name: Jonli efir serveri (LiveKit) — o‘rnatuvchi o‘zi sozladi
         run: |
           set -euo pipefail
