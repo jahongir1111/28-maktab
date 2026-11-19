@@ -4,6 +4,24 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-19 — bepul server: Oracle Cloud «Always Free» (Arm) uchun o‘rnatuvchi va qo‘llanma
+
+Sabab: foydalanuvchi «hozir serverga qo‘yish kerak, menga tekin server topib ber» dedi. Muddatsiz bepul variantlardan
+butun platformaga (sayt, 6 bot, PostgreSQL, jonli efir) yetadigani — Oracle Cloud Always Free: Ampere A1 (Arm), 2026-yil
+iyunidan **2 OCPU / 12 GB** (oldin 4/24 edi). Google Cloud bepul serveri 1 GB, AWS va Azure — vaqtinchalik kredit.
+
+### Qo‘shildi
+- `docs/ORACLE.md` — boshidan oxirigacha: ro‘yxatdan o‘tish (karta faqat tekshirish uchun, uni foydalanuvchi o‘zi
+  kiritadi), `VM.Standard.A1.Flex` 2 OCPU / 12 GB, Security List portlari (80, 443 tcp/udp, 7881/tcp, 7882/udp, 3478/udp),
+  DNS, PowerShell’dan ZIP, zaxira va (ixtiyoriy) AI kalitlarini yuborish, o‘rnatish, ko‘chirish, tekshirish, «bo‘sh server»
+  qoidasi va bepul qolish. README va `docs/VPS.md` dan havola.
+- `deploy/ornatish.sh`: Oracle Ubuntu’ning o‘z firewall’i (`/etc/iptables/rules.v4`, oxirida `REJECT`) bo‘lsa — kerakli
+  portlarni `REJECT` dan oldin ochadi, hozir va saqlangan qoidalarda (faylga faqat shu qatorlar; Docker qoidalari yozilmaydi).
+- `server-docker.yml` (qo‘lda): `runner` (masalan `ubuntu-24.04-arm`), `oracle_firewall`, `fresh_docker` (runner’dagi
+  Docker va uning qoidalari olib tashlanadi — o‘rnatuvchi Docker’ni o‘zi o‘rnatadi). Har safar: boshqa tarmoq nomlar
+  fazosidagi «tashqi kompyuter» serverga ulanadi (sayt, LiveKit signali, 7881/tcp, TURN 3478/udp — STUN javobi) va tinch
+  holatdagi xotira/protsessor sarfi yoziladi.
+
 ## 2026-11-18 (kechqurun) — jonli efir sayt ichida: kompyuterda o‘z video-serveri, haqiqiy video sinovi
 
 Sabab: foydalanuvchi «Zoom’ga o‘tib ketmasin, faqat mening saytimda ulanib qolsin» dedi. Platformaning o‘z jonli efiri

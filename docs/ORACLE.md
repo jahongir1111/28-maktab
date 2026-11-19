@@ -167,8 +167,10 @@ Kundalik buyruqlar (server ichida, `cd ~/28-maktab`): holat — `sudo docker com
 - Ampere A1 serverlari **jami 2 OCPU va 12 GB** dan oshmasin; boshqa pullik narsa yaratmang (Console’da faqat
   «Always Free-eligible» yozuvi borlarini).
 - **«Bo‘sh turgan» serverni Oracle to‘xtatishi mumkin:** 7 kun davomida protsessor (95-persentil), tarmoq va xotira —
-  uchalasi ham 20% dan past bo‘lsa. Avval email ogohlantirish keladi, server to‘xtatiladi (o‘chirilmaydi — disk joyida,
-  qayta yoqsa bo‘ladi). Oracle’ning o‘zi taklif qiladigan yechim — hisobni **Pay As You Go** ga o‘tkazish: o‘shanda
+  uchalasi ham 20% dan past bo‘lsa. Bu sizga tegishi ehtimoli bor: sinovda butun platforma tinch holatda **~0,3 GB
+  xotira va 1% dan kam protsessor** ishlatdi — 12 GB serverda 20% dan ancha past. Avval email ogohlantirish keladi,
+  server to‘xtatiladi (o‘chirilmaydi — disk va ma’lumotlar joyida): Console → Instances → `28-maktab` → **Start**.
+  Server yoqilganda sayt, botlar va jonli efir o‘zi ishga tushadi (hamma xizmat `restart: unless-stopped`). Oracle’ning o‘zi taklif qiladigan yechim — hisobni **Pay As You Go** ga o‘tkazish: o‘shanda
   to‘xtatilmaydi va «Always Free» miqdorida qolsangiz pul olinmaydi. Bu qaror sizniki: PAYG’da limitdan oshgan
   narsa kartadan yechiladi — o‘tsangiz, Console’da «Budgets» bilan oylik chegara va ogohlantirish qo‘ying.
 - Zaxira nusxalarni vaqti-vaqti bilan kompyuteringizga ham yuklab oling (`sudo sh deploy/backup.sh`, README →

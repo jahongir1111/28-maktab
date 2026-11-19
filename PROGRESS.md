@@ -3,6 +3,25 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-19 14:30, bepul server (Oracle Cloud Always Free, Arm) — o‘rnatuvchi VERIFIED (Arm runner, Oracle firewall, Docker’siz); haqiqiy Oracle — foydalanuvchi qiladi
+
+- Foydalanuvchi: «hammasi ishlaydimi? hozir serverga qo‘yish kerak, menga tekin server topib ber; limit tugashidan oldin
+  doim ZIP tashlab ber; hamma funksiya ishlashi kerak».
+- Tanlov (rasmiy manbalar bo‘yicha): **Oracle Cloud Always Free** — Ampere A1 (Arm) jami 2 OCPU / 12 GB (2026-yil 15-iyundan;
+  oldin 4/24), 200 GB disk, oyiga 10 TB trafik, muddatsiz. Boshqalar to‘g‘ri kelmaydi: Google Cloud bepul serveri 1 GB,
+  AWS (2025-yil iyulidan) va Azure — vaqtinchalik kredit.
+- Qilindi (branch `claude/live-video`, PR #6): `deploy/ornatish.sh` Oracle Ubuntu firewall’ida (`rules.v4`, `REJECT`)
+  portlarni o‘zi ochadi; `docs/ORACLE.md` — ro‘yxatdan o‘tishdan tekshirishgacha; `server-docker.yml` — Arm runner,
+  Oracle qoidalari, Docker’siz toza server, tashqi mijoz, xotira sarfi.
+- Tekshiruvlar: Arm (`aarch64`, 2 yadro) — o‘rnatuvchi Docker 29.10 ni o‘zi o‘rnatdi, Oracle qoidalari bilan butun stek,
+  tashqi mijozdan sayt / jonli efir signali / 7881 tcp / 3478 udp (STUN), zaxira + tiklash, ko‘chirish — **success**
+  (runlar `44493943628`, `44496012574`); x86 PR run ham. Tinch holatda stek ~0,27 GB, protsessor < 1% (Oracle «bo‘sh server»
+  qoidasi — KI-46). Ilova, sayt, server, bot kodi bu bosqichda o‘zgarmadi.
+- **Keyingi aniq vazifa:** foydalanuvchi `docs/ORACLE.md` bo‘yicha: Oracle hisobi (kartani o‘zi kiritadi) → A1 2 OCPU / 12 GB
+  Ubuntu 24.04 → Security List portlari → DNS (`@`, `www`, `live`) → `scp` ZIP (+ zaxira) → `sudo bash deploy/ornatish.sh`
+  → `kochirish.sh` → kompyuterdagi `npm run dev` ni to‘xtatish. Natijani (o‘rnatuvchi oxirgi qatorlari, xatosiz) kutish;
+  muammo bo‘lsa — log asosida tuzatish. PR #6 merge — foydalanuvchi so‘rasa.
+
 ## CHECKPOINT — 2026-11-18 19:30, jonli efir sayt ichida — haqiqiy video va ovoz VERIFIED (shu muhit, Windows CI); telefonda — sinalmagan
 
 - Foydalanuvchi: «Zoom’ga o‘tib ketmasin, faqat saytimda ulanib qolsin». Platformaning o‘z jonli efiri (LiveKit) bor edi,
