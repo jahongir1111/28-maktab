@@ -15,11 +15,9 @@ const OUT = join(ROOT, 'bot/assets/telegram');
 mkdirSync(OUT, { recursive: true });
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 
-// Emblem = the app icon without its tile (shield, "28", open book, graduation cap).
-const iconSvg = readFileSync(join(ROOT, 'web/public/icon.svg'), 'utf8');
-const defs = /<defs>[\s\S]*?<\/defs>/.exec(iconSvg)[0];
-const emblem = /<g filter="url\(#shadow\)">[\s\S]*?<\/g>\s*<\/svg>/.exec(iconSvg)[0].replace(/<\/svg>$/, '');
-const emblemSvg = (size) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="112 92 288 352" width="${size * (288 / 352)}" height="${size}">${defs}${emblem}</svg>`;
+// Emblem = the 3D crest of the app icon without its tile (scripts/brand: shield, «28», open book, graduation cap).
+const crestPng = readFileSync(join(ROOT, 'bot/assets/brand/crest-3d.png')).toString('base64');
+const emblemSvg = (size) => `<img src="data:image/png;base64,${crestPng}" alt="" style="display:block;height:${size}px;width:auto">`;
 
 // Lucide icons (same set as the apps), rendered as inline SVG.
 async function icon(name, size, color, stroke = 2) {
@@ -114,7 +112,7 @@ async function welcomeHtml(r) {
   background-size: 64px 64px; mask-image: radial-gradient(ellipse at 70% 40%, #000 20%, transparent 75%); }
 .tile { position: relative; flex: none; width: 330px; height: 330px; border-radius: 76px; display: grid; place-items: center;
   background: radial-gradient(circle at 30% 18%, #4a86ff, #1f57e6 40%, #0f2f9c 100%); box-shadow: 0 40px 80px rgba(2,8,24,.55), inset 0 0 0 2px rgba(255,255,255,.16); }
-.tile svg { filter: drop-shadow(0 14px 22px rgba(4,16,58,.45)); }
+.tile img { filter: drop-shadow(0 14px 22px rgba(4,16,58,.45)); }
 .txt { position: relative; display: flex; flex-direction: column; gap: 18px; }
 .eyebrow { font: 700 24px/1 'Space Grotesk', sans-serif; letter-spacing: .22em; color: #FFC94D; text-transform: uppercase; }
 h1 { font: 700 84px/1 'Space Grotesk', sans-serif; letter-spacing: -.01em; color: #fff; }

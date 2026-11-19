@@ -37,7 +37,14 @@ const config: ExpoConfig = {
   android: {
     package: 'uz.maktab28.app',
     versionCode: BUILD,
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#1559E0' },
+    // 3D crest (scripts/brand): foreground inside the safe circle, the brand gradient behind it, and a one-colour
+    // version for Android 13+ themed icons.
+    adaptiveIcon: {
+      foregroundImage: './assets/adaptive-icon.png',
+      backgroundImage: './assets/adaptive-bg.png',
+      monochromeImage: './assets/adaptive-monochrome.png',
+      backgroundColor: '#1C4FD8',
+    },
     // Camera and microphone for speaking in a live room (asked at that moment, never in the background).
     permissions: ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'],
   },
