@@ -97,6 +97,12 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     crossOriginEmbedderPolicy: false,
     hsts: isProd ? { maxAge: 31536000, includeSubDomains: true } : false,
   });
+  // Powerful browser features only for the site itself: camera and microphone (live lessons), location (a child's
+  // consented sharing), screen sharing and fullscreen (live rooms); none for embedded pages; no payments API.
+  app.addHook('onSend', async (_request, reply, payload) => {
+    reply.header('permissions-policy', 'camera=(self), microphone=(self), geolocation=(self), display-capture=(self), fullscreen=(self), payment=()');
+    return payload;
+  });
   // Smaller answers on slow mobile internet: JSON, HTML, JS and CSS are compressed (br/gzip).
   await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'] });
   await app.register(cookie);

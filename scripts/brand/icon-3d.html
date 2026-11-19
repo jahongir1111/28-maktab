@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <style>html,body{margin:0;background:transparent}canvas{display:block;width:1024px;height:1024px}</style>
@@ -113,7 +113,7 @@ async function numerals(text, height) {
 async function main() {
   const canvas = document.getElementById('c');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(2);
+  renderer.setPixelRatio(Number(params.get('dpr') ?? 2));
   renderer.setSize(1024, 1024, false);
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -222,8 +222,21 @@ async function main() {
   const c = box.getCenter(new THREE.Vector3());
   crest.position.sub(c);
 
-  renderer.render(scene, camera);
-  window.__png = canvas.toDataURL('image/png');
+  // ?frames=N: the app's intro animation — one full turn in N equal steps, starting at the rest pose (the turn
+  // ends back on frame 0; the app eases it in time), the crest centred once at rest so it does not wobble.
+  // Otherwise: the still icon.
+  const frames = Number(params.get('frames') ?? 0);
+  if (frames > 1) {
+    window.__frames = [];
+    for (let i = 0; i < frames; i++) {
+      crest.rotation.y = ROT_Y + (Math.PI * 2 * i) / frames;
+      renderer.render(scene, camera);
+      window.__frames.push(canvas.toDataURL('image/png'));
+    }
+  } else {
+    renderer.render(scene, camera);
+    window.__png = canvas.toDataURL('image/png');
+  }
   window.__done = true;
 }
 main().catch((e) => {

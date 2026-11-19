@@ -17,6 +17,7 @@ import { Manrope_600SemiBold } from '@expo-google-fonts/manrope/600SemiBold';
 import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
 import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { ToastProvider } from '../components/Feedback';
+import { Intro, INTRO_SUPPORTED } from '../components/Intro';
 // Defines the closed-app location task when the app starts (the phone may wake it): lib/backgroundLocation.ts.
 import '../lib/backgroundLocation';
 import { ApiError } from '../lib/api';
@@ -102,10 +103,12 @@ function Root({ ready }: { ready: boolean }) {
   const { status } = useAuth();
   const { scheme, c } = useAppTheme();
   const appReady = ready && status !== 'loading';
+  // The opening animation (components/Intro.tsx) plays over the first screen; the splash waits for its first frame.
+  const [intro, setIntro] = useState<'loading' | 'playing' | 'done'>(INTRO_SUPPORTED ? 'loading' : 'done');
 
   useEffect(() => {
-    if (appReady) void SplashScreen.hideAsync();
-  }, [appReady]);
+    if (appReady && intro !== 'loading') void SplashScreen.hideAsync();
+  }, [appReady, intro]);
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(c.bg);
   }, [c.bg]);
@@ -134,6 +137,7 @@ function Root({ ready }: { ready: boolean }) {
         <Stack.Screen name="change-password" options={{ animation: 'fade' }} />
         <Stack.Screen name="(app)" options={{ animation: 'fade' }} />
       </Stack>
+      {intro !== 'done' ? <Intro onReady={() => setIntro((s) => (s === 'loading' ? 'playing' : s))} onDone={() => setIntro('done')} /> : null}
     </ThemeProvider>
   );
 }

@@ -4,6 +4,38 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-19 — 3D logotip, ilovaning 3D kirish animatsiyasi, xavfsizlik tekshiruvi
+
+Sabab: foydalanuvchi «ilovaning logotipi 3D, juda zo‘r bo‘lsin», «telefondagi ilovada logotip 3D bo‘lsin va juda zo‘r
+animatsiya bilan kirsin» va «hammasini, xavfsizligini tekshir» dedi.
+
+### Qo‘shildi
+- **3D logotip** — bitta Three.js sahnasidan (oltin qalqon, ko‘k emal, «28» medali, ochiq kitob, bitiruvchi qalpoqchasi):
+  ilova belgisi (Android adaptive — old qatlam, fon, monoxrom «themed» belgi), splash, sayt belgilari (favicon, PWA,
+  maskable, apple-touch, `icon.svg`), Telegram botlarning avatar va xush kelibsiz rasmlari. Qayta yaratish —
+  `scripts/brand/README.md`.
+- **Ilovaning kirish animatsiyasi** (`mobile/src/components/Intro.tsx`): ilova ochilganda gerb 3D’da bir marta to‘liq
+  aylanadi (yon tomoni, oltin orqasi, yana old tomoni — 36 ta haqiqiy 3D render, 10° oralig‘ida, qo‘shni kadrlar yumshoq
+  almashadi) va ozgina o‘tib, joyiga qaytadi; orqada ko‘k nur va ikki oltin halqa tarqaladi, so‘ng «28-MAKTAB — Raqamli
+  maktab platformasi» yozuvi chiqadi va ekran ilovaga ochiladi. Splash bilan bir xil boshlanadi (o‘sha rang, gerb o‘sha
+  joyda va o‘lchamda; splash birinchi kadr chizilgandan keyin yopiladi — sakrash yo‘q). ~2 soniya, faqat ilova ishga
+  tushganda, bosilsa o‘tkazib yuboriladi; telefonda «Harakatni kamaytirish» yoqilgan bo‘lsa ko‘rsatilmaydi; hamma harakat
+  native driver’da. Sayt versiyasida yo‘q (`Intro.web.tsx`). Kadrlar: `scripts/brand/render-intro.mjs`,
+  `compose-intro.py` → `mobile/assets/intro/`.
+- Server javoblarida **`Permissions-Policy`**: kamera, mikrofon, joylashuv, ekran ulashish va to‘liq ekran — faqat
+  saytning o‘zi uchun (begona sahifa yoki iframe so‘ray olmaydi), to‘lov API — hech kimga.
+- Xavfsizlik sarlavhalari testi (`server/src/test/health.test.ts`): CSP (`default-src 'self'`, `frame-ancestors 'none'`,
+  skriptlarda `unsafe-inline`/`unsafe-eval` yo‘q), `nosniff`, `referrer-policy: no-referrer`, `x-powered-by` yo‘q,
+  `Permissions-Policy`.
+
+### Xavfsizlik
+- `npm audit --omit=dev` (saytga, serverga, botlarga kiradigan paketlar): **0** zaiflik. Lockfile’da faqat zaif
+  bog‘liqliklar yangilandi: `fast-uri`, `@fastify/send`, `@fastify/static`, `brace-expansion`, `minimatch`, `glob`,
+  `path-scurry` (+ `@isaacs/nonrecursive-glob-match`); boshqa paketlarga tegilmadi, `--force` ishlatilmadi.
+- Qolgani faqat ishlab chiquvchi kompyuterida: `drizzle-kit` ichidagi eski `esbuild` (moderate, faqat esbuild
+  dev-server rejimida; serverga va ZIP’ning ishlaydigan qismiga kirmaydi) — tuzatish `drizzle-kit`ni eski versiyaga
+  tushiradi, shuning uchun qoldirildi (KI-49).
+
 ## 2026-11-19 — bepul server: Oracle Cloud «Always Free» (Arm) uchun o‘rnatuvchi va qo‘llanma
 
 Sabab: foydalanuvchi «hozir serverga qo‘yish kerak, menga tekin server topib ber» dedi. Muddatsiz bepul variantlardan
