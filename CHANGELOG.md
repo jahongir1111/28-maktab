@@ -28,6 +28,13 @@ kerak, hamma tillari juda zo‘r ishlashi kerak» dedi.
 - Til ro‘yxatida faqat server biladigan tillar qoldi: O‘zbekcha (lotin), Ўзбекча (кирилл), Русский, English (oldingi 14 ta
   «tez orada» belgisi hech qachon ishlamagan edi).
 
+### Tuzatildi (o‘sha kun)
+- «Tillar» katakchasi va profildagi til tanlovi bosilganda darhol belgilanadi (server rad etsa — qaytadi); oldin server
+  javobini kutib turardi (`e2e:modules` topdi).
+- Space Grotesk shriftida kirill harflari yo‘q: kirill sarlavhalar saytda ham, ilovada ham Manrope bilan chiqadi (oldin ilova
+  sarlavhasi tizim shriftiga tushardi).
+- Platforma egasining «Muvaffaqiyatsiz kirishlar» jadvalidagi loginlar kirillga o‘tmaydi.
+
 ### Hali yo‘q
 - Rus va ingliz tillari — to‘liq tarjima kerak (yarim tarjima ko‘rsatilmaydi), KI-50.
 

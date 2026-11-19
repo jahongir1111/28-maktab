@@ -186,7 +186,8 @@ export const contrastPairs: { fg: keyof SemanticColors; bg: keyof SemanticColors
 export const fonts = {
   /** Web font-family stacks (self-hosted via @fontsource-variable). */
   web: {
-    display: "'Space Grotesk Variable', 'Space Grotesk', 'Segoe UI', system-ui, sans-serif",
+    // Space Grotesk has no Cyrillic letters: in «Ўзбекча (кирилл)» they come from Manrope (also self-hosted).
+    display: "'Space Grotesk Variable', 'Space Grotesk', 'Manrope Variable', 'Manrope', 'Segoe UI', system-ui, sans-serif",
     sans: "'Manrope Variable', 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
     mono: "ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace",
   },

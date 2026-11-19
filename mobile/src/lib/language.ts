@@ -8,6 +8,7 @@
 import { Children, cloneElement, isValidElement, type ReactNode } from 'react';
 import { toCyrillicText } from '../../../packages/core/src/i18n/cyrillic';
 import { useLanguage } from './auth';
+import { T } from './theme';
 
 export type LanguageCode = 'uz-Latn' | 'uz-Cyrl' | 'ru' | 'en';
 
@@ -57,3 +58,8 @@ export function useTr(): (text: string) => string {
 const same = (s: string) => s;
 
 export const useCyrillic = () => useLanguage() === 'uz-Cyrl';
+
+/** The heading font for screen titles: Space Grotesk, or Manrope for Cyrillic (Space Grotesk has no Cyrillic). */
+export function useTitleFont(weight: 600 | 700 = 600): string {
+  return useCyrillic() ? T.fonts.sans[weight] : T.fonts.display[weight];
+}

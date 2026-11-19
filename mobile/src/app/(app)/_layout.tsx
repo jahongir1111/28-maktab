@@ -5,9 +5,9 @@ import { OfflineBanner } from '../../components/Brand';
 import { ShareBanner } from '../../components/ShareBanner';
 import { useAuth } from '../../lib/auth';
 import { useLiveEvents } from '../../lib/live';
-import { useTr } from '../../lib/language';
+import { useTitleFont, useTr } from '../../lib/language';
 import { useOnline } from '../../lib/net';
-import { T, useAppTheme } from '../../lib/theme';
+import { useAppTheme } from '../../lib/theme';
 
 /** Signed-in area. Guards every screen below it on the client; the server guards the data. */
 export default function AppLayout() {
@@ -16,6 +16,7 @@ export default function AppLayout() {
   const online = useOnline();
   const insets = useSafeAreaInsets();
   const tr = useTr();
+  const titleFont = useTitleFont();
   useLiveEvents(status === 'signedIn' && Boolean(user) && !user?.mustChangePassword);
   if (status === 'loading') return null;
   if (status !== 'signedIn' || !user) return <Redirect href="/login" />;
@@ -26,7 +27,7 @@ export default function AppLayout() {
     headerStyle: { backgroundColor: c.bg },
     headerTintColor: c.ink,
     headerShadowVisible: false,
-    headerTitleStyle: { fontFamily: T.fonts.display[600], fontSize: 18 },
+    headerTitleStyle: { fontFamily: titleFont, fontSize: 18 },
     headerBackButtonDisplayMode: 'minimal' as const,
   };
   return (

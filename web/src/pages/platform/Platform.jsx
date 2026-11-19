@@ -593,7 +593,9 @@ export function PlatformSecurity() {
                     <tbody>
                       {d.failedSignIns.map((f) => (
                         <tr key={`${f.login}-${f.lastAt}`}>
-                          <td data-label="Login">{f.login ?? '—'}</td>
+                          <td data-label="Login" translate="no">
+                            {f.login ?? '—'}
+                          </td>
                           <td data-label="Urinishlar" className="num">
                             {f.attempts}
                           </td>

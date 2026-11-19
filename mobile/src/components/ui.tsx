@@ -27,10 +27,11 @@ import { T, useAppTheme } from '../lib/theme';
 type Variant = keyof typeof T.type;
 type Weight = 400 | 500 | 600 | 700 | 800;
 
-export function fontFor(style: TypeStyle, weight?: Weight): string {
+export function fontFor(style: TypeStyle, weight?: Weight, cyrillic = false): string {
   const w = weight ?? style.weight;
-  if (style.family === 'display') return T.fonts.display[w >= 700 ? 700 : w >= 600 ? 600 : 500];
-  return T.fonts.sans[w];
+  // Space Grotesk has no Cyrillic letters: in «Ўзбекча (кирилл)» headings are set in Manrope.
+  if (style.family === 'display' && !cyrillic) return T.fonts.display[w >= 700 ? 700 : w >= 600 ? 600 : 500];
+  return T.fonts.sans[style.family === 'display' ? (w >= 700 ? 700 : w >= 600 ? 600 : 500) : w];
 }
 
 /**
@@ -57,7 +58,7 @@ export function Txt({
       maxFontSizeMultiplier={t.family === 'display' ? 1.4 : 1.8}
       style={[
         {
-          fontFamily: fontFor(t, weight),
+          fontFamily: fontFor(t, weight, cyrillic),
           fontSize: t.size,
           lineHeight: t.lineHeight,
           letterSpacing: t.letterSpacing ?? 0,

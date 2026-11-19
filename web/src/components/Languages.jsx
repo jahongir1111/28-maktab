@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Languages } from 'lucide-react';
 import { Async, errorText } from './ui';
@@ -18,15 +19,21 @@ export function SchoolLanguages() {
   const toast = useToast();
   const { refresh } = useAuth();
   const q = useQuery({ queryKey: ['admin-languages'], queryFn: () => api.get('/api/admin/settings/languages') });
+  // The box changes at once (while saving); if the server refuses, it goes back.
+  const [draft, setDraft] = useState(null);
   const m = useMutation({
     mutationFn: (languages) => api.put('/api/admin/settings/languages', { languages }),
     onSuccess: (d) => {
       qc.setQueryData(['admin-languages'], d);
+      setDraft(null);
       void qc.invalidateQueries({ queryKey: ['public-info'] });
       void refresh();
       toast('Tillar saqlandi');
     },
-    onError: (e) => toast(errorText(e), 'error'),
+    onError: (e) => {
+      setDraft(null);
+      toast(errorText(e), 'error');
+    },
   });
   return (
     <section className="card enter enter-2" style={{ maxWidth: 860, marginTop: 16 }} aria-labelledby="languages-title">
@@ -41,7 +48,8 @@ export function SchoolLanguages() {
         {(d) => (
           <div className="stack" style={{ gap: 8 }} data-testid="school-languages">
             {d.available.map((l) => {
-              const on = d.enabled.includes(l.code);
+              const enabled = draft ?? d.enabled;
+              const on = enabled.includes(l.code);
               const fixed = l.code === 'uz-Latn';
               return (
                 <label key={l.code} className="row small" style={{ gap: 8 }}>
@@ -49,7 +57,11 @@ export function SchoolLanguages() {
                     type="checkbox"
                     checked={on}
                     disabled={fixed || !l.ready || m.isPending}
-                    onChange={(e) => m.mutate(e.target.checked ? [...d.enabled, l.code] : d.enabled.filter((c) => c !== l.code))}
+                    onChange={(e) => {
+                      const next = e.target.checked ? [...enabled, l.code] : enabled.filter((c) => c !== l.code);
+                      setDraft(next);
+                      m.mutate(next);
+                    }}
                   />
                   <strong translate="no">{l.label}</strong>
                   {fixed && <span className="badge">doim yoqilgan</span>}
@@ -72,6 +84,8 @@ export function SchoolLanguages() {
 export function MyLanguage() {
   const { user, refresh } = useAuth();
   const toast = useToast();
+  // The chosen option is marked at once; the page then opens in that language.
+  const [picked, setPicked] = useState(null);
   const m = useMutation({
     mutationFn: saveLanguage,
     onSuccess: async (code) => {
@@ -86,7 +100,10 @@ export function MyLanguage() {
         }
       }
     },
-    onError: (e) => toast(errorText(e), 'error'),
+    onError: (e) => {
+      setPicked(null);
+      toast(errorText(e), 'error');
+    },
   });
   if (!user) return null;
   const offered = user.languages ?? ['uz-Latn'];
@@ -99,7 +116,16 @@ export function MyLanguage() {
       <div className="stack" style={{ gap: 8 }} role="radiogroup" aria-labelledby="my-language-title" data-testid="my-language">
         {LANGUAGES.filter((l) => offered.includes(l.code)).map((l) => (
           <label key={l.code} className="row small" style={{ gap: 8 }}>
-            <input type="radio" name="my-language" checked={user.language === l.code} disabled={m.isPending} onChange={() => m.mutate(l.code)} />
+            <input
+              type="radio"
+              name="my-language"
+              checked={(picked ?? user.language) === l.code}
+              disabled={m.isPending}
+              onChange={() => {
+                setPicked(l.code);
+                m.mutate(l.code);
+              }}
+            />
             <span translate="no">{l.label}</span>
           </label>
         ))}

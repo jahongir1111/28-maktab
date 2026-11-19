@@ -3,6 +3,23 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-19 23:15, 3D logotip + 3D kirish animatsiyasi, xavfsizlik, tillar (uz-Latn, uz-Cyrl) — VERIFIED (shu muhit, CI); telefon va haqiqiy Telegram — sinalmagan
+
+- Foydalanuvchi: «hammasini va xavfsizligini tekshir; hamma tillar o‘quvchi, o‘qituvchi, ota-ona profilida ishlasin, admin
+  yoqsin; ZIP va APK tashla; botlar, ilova, sayt zo‘r ishlasin; logotip 3D; telefondagi ilova 3D logotip bilan zo‘r animatsiyada
+  kirsin; tekin serverga o‘zing ulab ber».
+- Qilindi: 3D logotip (`335ab90`); ilovaning 3D kirish animatsiyasi (`mobile/src/components/Intro.tsx`, 36 ta 3D render);
+  Permissions-Policy, zaif paketlar (prod audit 0), sarlavhalar testi (`c6e0eab`); tillar — ma’muriyat yoqadi, har kim
+  profilida tanlaydi, Ўзбекча (кирилл) sayt/ilova/botlarda, Ziyo ham (`0d03119` + tuzatishlar). Rus/ingliz — tarjima yo‘q,
+  yoqilmaydi (KI-50).
+- Tekshiruvlar: typecheck, lint, build — PASS; `npm test` — core 167, server 213, bot 63 PASS; e2e (alohida nusxa) — 15 to‘plam
+  PASS (TEST_REPORT §25); CI PR #6 — 4/4 success (`c6e0eab`, `0d03119`); APK — `28-maktab-android-24` (c6e0eab),
+  `28-maktab-android-25` (0d03119).
+- Server: Oracle hisobini (karta, shaxs tasdig‘i) foydalanuvchi o‘zi ochadi — `docs/ORACLE.md`; o‘rnatuvchi tayyor va sinalgan
+  (§24). Men bu yerdan uning kartasi bilan hisob ocha olmayman.
+- *Next exact task*: foydalanuvchi APK’ni telefonda sinaydi (animatsiya, kirill); Oracle serverni ochib `deploy/ornatish.sh`
+  ni ishga tushiradi; rus/ingliz tarjimasi — alohida bosqich (to‘liq lug‘at + ko‘rib chiqish).
+
 ## CHECKPOINT — 2026-11-19 14:30, bepul server (Oracle Cloud Always Free, Arm) — o‘rnatuvchi VERIFIED (Arm runner, Oracle firewall, Docker’siz); haqiqiy Oracle — foydalanuvchi qiladi
 
 - Foydalanuvchi: «hammasi ishlaydimi? hozir serverga qo‘yish kerak, menga tekin server topib ber; limit tugashidan oldin
