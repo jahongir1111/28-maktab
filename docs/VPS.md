@@ -4,6 +4,9 @@ Natija: sayt **https://28maktab.uz** da ishlaydi, mobil ilova shu serverga ulana
 o‘chiq bo‘lsa ham ishlaydi. Kompyuteringizdagi barcha ma’lumotlar (o‘quvchilar, baholar, fayllar, loginlar va
 parollar) serverga ko‘chadi.
 
+> **Bepul server kerakmi?** Oracle Cloud «Always Free» (Arm, 2 OCPU / 12 GB, muddatsiz) — [ORACLE.md](ORACLE.md):
+> u yerda kirish `root` paroli bilan emas, kalit fayli bilan (`ubuntu` foydalanuvchisi) va portlar Oracle konsolida ochiladi.
+
 Kerak bo‘ladigan buyruqlar Windows’ning o‘zidagi **PowerShell**da bajariladi (`ssh` va `scp` Windows 10/11 da bor).
 Quyida `IP` o‘rniga serveringizning IP manzilini yozasiz. Parol, token va kalitlarni hech kimga yubormang.
 

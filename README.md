@@ -888,6 +888,9 @@ serverga (`https://DOMEN`) ulanadi.
 
 Kerak: Ubuntu 22.04/24.04 (≥ 2 GB RAM, 20 GB disk), domen va uning **A yozuvi** server IP’siga; 80 va 443 portlar ochiq.
 
+**Bepul server:** Oracle Cloud «Always Free» (Arm, 2 OCPU / 12 GB) — boshidan oxirigacha: [docs/ORACLE.md](docs/ORACLE.md).
+O‘rnatuvchi Arm (aarch64) serverda ham, Oracle Ubuntu’ning firewall’i bilan ham sinalgan.
+
 **Eng oson yo‘l — bitta buyruq** (Windows’dan qadamma-qadam: [docs/VPS.md](docs/VPS.md)):
 
 ```bash
