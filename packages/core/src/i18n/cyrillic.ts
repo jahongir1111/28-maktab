@@ -349,3 +349,51 @@ export function latinLeftovers(text: string): string[] {
   }
   return left;
 }
+
+// ---------------------------------------------------------------- interface text (website, app, bots)
+
+/** English (or another Latin-script language) function words: a text full of them is not Uzbek. */
+const FOREIGN = new Set(
+  'the and of to is are was were you your with for this that what which have has will would should could from they their them she his her our who why when where how please hello thanks'.split(' '),
+);
+/** Uzbek Latin spelling has no «w», and «c» only in «ch». */
+const NOT_UZBEK = /w|c(?!h)/i;
+
+/** A text that is not Uzbek (an English exercise, a quotation): shown as written. */
+function looksForeign(text: string): boolean {
+  let words = 0;
+  let foreign = 0;
+  for (const m of text.matchAll(/[A-Za-z]+(?:[‘ʻ`'’ʼ][A-Za-z]+)*/g)) {
+    const w = m[0];
+    if (KEEP.has(w) || isName(w)) continue;
+    words++;
+    if (FOREIGN.has(w.toLowerCase()) || NOT_UZBEK.test(w)) foreign++;
+  }
+  return foreign > 0 && foreign / words >= 0.25;
+}
+
+/**
+ * Pieces of interface text that must stay exactly as written: logins and file names (aliyev.jasur,
+ * hisobot.xlsx), codes and passwords with digits (AB12cd, kitob2026), @usernames, HTML entities.
+ */
+const EXACT_TOKEN = /&(?:[a-z]+|#\d+|#x[0-9a-f]+);|(?<![\p{L}\p{N}])[\p{L}\p{N}_‘ʻ`'’ʼ-]*(?:[\p{L}][._][\p{L}\p{N}]|\p{N}[\p{L}_]|[\p{L}_]\p{N}|_)[\p{L}\p{N}._‘ʻ`'’ʼ-]*/giu;
+
+/**
+ * Interface text in Cyrillic, for someone who chose «Ўзбекча (кирилл)» (lib/languages.ts): what toCyrillic
+ * does, and also — because this runs on whole screens, not only on prepared texts — leaves alone what must
+ * not change: logins, codes and passwords, file names, @usernames, links and e-mails, and texts that are not
+ * Uzbek at all (an English homework, a quotation). Cyrillic text comes back unchanged.
+ */
+export function toCyrillicText(text: string): string {
+  if (!/[A-Za-z]/.test(text)) return text;
+  const kept: string[] = [];
+  const masked = text.replace(EXACT_TOKEN, (m) => {
+    // Only real identifiers: a dot or underscore inside a word, or digits mixed with letters.
+    if (!/[A-Za-z]/.test(m) && !m.startsWith('&')) return m;
+    kept.push(m);
+    return `${kept.length - 1}`;
+  });
+  if (looksForeign(masked.replace(PROTECTED, ' '))) return text;
+  const out = toCyrillic(masked);
+  return kept.length ? out.replace(/(\d+)/g, (_, i: string) => kept[Number(i)] ?? '') : out;
+}

@@ -61,6 +61,8 @@ import { updateSchoolProfile } from '@m28/core/services/school.js';
 import { markVerified, PASSWORD, resetData } from '@m28/core/testing/db.js';
 import { TEST_JPEG, TEST_PDF } from '@m28/core/testing/fixtures.js';
 import { account, linkCode, school, type Account } from './school.js';
+import { setSchoolLanguages } from '@m28/core/services/languages.js';
+import { forgetLanguages } from '../language.js';
 
 /**
  * The four bots run with their real handlers and the real database. Outgoing Bot API calls go over
@@ -1342,5 +1344,61 @@ describe('telegram: problems explained in plain words', () => {
     const quoted = describeTelegramError(new HttpError('Network request for getMe failed', new Error(`network timeout at: https://api.telegram.org/bot${token}/getMe`)));
     expect(quoted.message).not.toContain(token);
     expect(quoted.message).toContain('7000000009:…hijk');
+  });
+});
+
+describe('telegram bots: the person’s language', () => {
+  it('«Ўзбекча (кирилл)»: menus, answers and pop-ups in Cyrillic, Cyrillic buttons work, /til switches back', async () => {
+    const s = await school();
+    await records.addGrades(s.teacher.user, { assignmentId: s.ta.id, gradedOn: schoolToday(), entries: [{ studentId: s.student.user.id, value: 5, comment: 'Barakalla' }] });
+    const b = await linked('student', s.student, 7701);
+    const keyboardOf = (user: number) => {
+      const rm = b.calls(user, ['sendMessage', 'sendPhoto']).at(-1)?.payload.reply_markup;
+      const parsed = (typeof rm === 'string' ? JSON.parse(rm) : rm) as { keyboard?: ({ text: string } | string)[][] } | undefined;
+      return (parsed?.keyboard ?? []).flat().map((k) => (typeof k === 'string' ? k : k.text));
+    };
+
+    // Not offered by the school yet: /til says so and nothing changes.
+    await b.say(7701, '/til');
+    expect(b.last(7701)).toContain('faqat O‘zbekcha (lotin) yoqilgan');
+
+    await setSchoolLanguages(s.admin.user.id, ['uz-Latn', 'uz-Cyrl']);
+    forgetLanguages();
+    await b.say(7701, '/til');
+    await b.tap(7701, /кирилл/);
+    expect(b.toasts().at(-1)).toContain('Ўзбекча (кирилл)');
+    expect(b.last(7701)).toBe('Асосий меню:');
+    const keys = keyboardOf(7701);
+    expect(keys).toContain('⭐ Баҳолар');
+
+    // The person presses the Cyrillic button: the grades come, written in Cyrillic (the subject and the
+    // teacher's comment too); numbers stay as they are.
+    await b.say(7701, '⭐ Баҳолар');
+    expect(b.last(7701)).toContain('Математика');
+    expect(b.last(7701)).toContain('<b>5</b>');
+    expect(b.last(7701)).toContain('Баракалла');
+    expect(b.last(7701)).not.toContain('Menyudan bo‘lim tanlang');
+
+    // Saved in the profile: the website and the app see the same choice.
+    const row = await db.query.users.findFirst({ columns: { language: true }, where: eq(users.id, s.student.user.id) });
+    expect(row?.language).toBe('uz-Cyrl');
+
+    // The school turns Cyrillic off: back to O‘zbekcha (lotin) at once.
+    await setSchoolLanguages(s.admin.user.id, ['uz-Latn']);
+    forgetLanguages();
+    await b.say(7701, '/menu');
+    expect(b.last(7701)).toBe('Asosiy menyu:');
+    expect(keyboardOf(7701)).toContain('⭐ Baholar');
+
+    // On again, and the person switches back with /til.
+    await setSchoolLanguages(s.admin.user.id, ['uz-Latn', 'uz-Cyrl']);
+    forgetLanguages();
+    await b.say(7701, '/menu');
+    expect(b.last(7701)).toBe('Асосий меню:');
+    await b.say(7701, '/til');
+    await b.tap(7701, /lotin/);
+    expect(b.last(7701)).toBe('Asosiy menyu:');
+    const back = await db.query.users.findFirst({ columns: { language: true }, where: eq(users.id, s.student.user.id) });
+    expect(back?.language).toBeNull();
   });
 });

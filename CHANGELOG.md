@@ -4,6 +4,33 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-19 — tillar: ma’muriyat yoqadi, har kim o‘z profilida tanlaydi; Ўзбекча (кирилл) — sayt, ilova, botlar
+
+Sabab: foydalanuvchi «hamma tillar o‘quvchi, o‘qituvchi va ota-ona profilida ishlashi kerak, admin tomonidan yoqilishi
+kerak, hamma tillari juda zo‘r ishlashi kerak» dedi.
+
+### Qo‘shildi
+- **Ma’muriyat tillarni yoqadi**: «Maktab va sozlamalar» → «Tillar» (`GET/PUT /api/admin/settings/languages`, audit
+  «Interfeys tillari o‘zgartirildi»). O‘zbekcha (lotin) doim yoqilgan; tarjimasi tayyor bo‘lmagan til (rus, ingliz) yoqilmaydi —
+  server ham rad etadi (`language_not_ready`).
+- **Har kim o‘z profilida tanlaydi** (o‘quvchi, o‘qituvchi, ota-ona, ma’muriyat): saytda «Profil» → «Til» va sarlavhadagi til
+  tanlagich, ilovada «Ko‘proq» → «Til», botlarda `/til`. Tanlov serverda (`PUT /api/me/language`, `users.language`) — sayt,
+  ilova va 6 bot bir xil tilda; maktab tilni o‘chirsa — hamma O‘zbekcha (lotin)da, qayta yoqsa — tanlov qaytadi.
+- **Ўзбекча (кирилл)** — butun interfeys: saytning hamma sahifalari (menyu, tugmalar, jadval, xabarlar, sarlavha, placeholder),
+  ilovaning hamma ekranlari (matnlar, sarlavhalar, tablar, maydonlar), botlarning hamma xabarlari, tugmalari, bildirishnomalari
+  va qalqib chiquvchi javoblari; kirillda bosilgan menyu tugmalari ishlaydi; Ziyo (AI) ham kirillda javob beradi. Imlo —
+  `packages/core/src/i18n/cyrillic.ts` qoidalari (е/э, ё/ю/я, ц, ь, ъ, ўзлашган сўзлар). Loginlar, parol va kodlar, fayl
+  nomlari, @username, havolalar va o‘zbekcha bo‘lmagan matnlar (inglizcha mashq) yozilganicha qoladi (KI-50).
+- Ochiq sahifalarda til tanlagich maktab yoqqan tillarni ko‘rsatadi (`/api/public/info` → `languages`).
+- Migratsiya `0031_languages` (faqat qo‘shuvchi): `users.language`, `school_settings.languages` + CHECK cheklovlari.
+
+### O‘zgardi
+- Til ro‘yxatida faqat server biladigan tillar qoldi: O‘zbekcha (lotin), Ўзбекча (кирилл), Русский, English (oldingi 14 ta
+  «tez orada» belgisi hech qachon ishlamagan edi).
+
+### Hali yo‘q
+- Rus va ingliz tillari — to‘liq tarjima kerak (yarim tarjima ko‘rsatilmaydi), KI-50.
+
 ## 2026-11-19 — 3D logotip, ilovaning 3D kirish animatsiyasi, xavfsizlik tekshiruvi
 
 Sabab: foydalanuvchi «ilovaning logotipi 3D, juda zo‘r bo‘lsin», «telefondagi ilovada logotip 3D bo‘lsin va juda zo‘r

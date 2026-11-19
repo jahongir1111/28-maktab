@@ -187,6 +187,11 @@ export const users = pgTable(
      * mustChangePassword; cleared when the user sets their own password. Null = no limit (older accounts).
      */
     tempPasswordExpiresAt: ts('temp_password_expires_at'),
+    /**
+     * Interface language the person chose in their profile (lib/languages.ts). Used while their school offers
+     * it; null or a language the school turned off → O‘zbekcha (lotin).
+     */
+    language: text('language'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
@@ -197,6 +202,7 @@ export const users = pgTable(
     // The platform owner belongs to no school; everyone else to exactly one. (Compared as text: a fresh
     // database adds the enum value in the same migration transaction, where the value itself cannot be used.)
     check('users_school_role_chk', sql`(${t.role}::text = 'super_admin') = (${t.schoolId} is null)`),
+    check('users_language_chk', sql`${t.language} is null or ${t.language} in ('uz-Latn', 'uz-Cyrl', 'ru', 'en')`),
   ],
 );
 
@@ -637,6 +643,11 @@ export const schoolSettings = pgTable(
      */
     studentPasswordHash: text('student_password_hash'),
     studentPasswordSetAt: ts('student_password_set_at'),
+    /**
+     * Interface languages the administrator turned on (lib/languages.ts); O‘zbekcha (lotin) always. Each user
+     * picks one of these in their profile.
+     */
+    languages: text('languages').array().notNull().default(sql`ARRAY['uz-Latn']::text[]`),
     updatedAt: ts('updated_at').notNull().defaultNow(),
     updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
   },
@@ -645,6 +656,7 @@ export const schoolSettings = pgTable(
     check('school_settings_exam_minutes_chk', sql`${t.examDefaultMinutes} between 5 and 300`),
     check('school_settings_recording_days_chk', sql`${t.lessonRecordingDays} between 1 and 365 and ${t.meetingRecordingDays} between 1 and 365`),
     check('school_settings_login_style_chk', sql`${t.loginStyle} in ('familiya.ism', 'ism.familiya')`),
+    check('school_settings_languages_chk', sql`'uz-Latn' = any(${t.languages}) and ${t.languages} <@ ARRAY['uz-Latn', 'uz-Cyrl', 'ru', 'en']::text[]`),
   ],
 );
 

@@ -20,6 +20,7 @@ import { AlertTriangle, ChevronRight, Eye, EyeOff, Inbox, type LucideIcon } from
 import type { TypeStyle } from '@m28/tokens';
 import { errorText } from '../lib/api';
 import type { Tone } from '../lib/format';
+import { cyr, localizeChildren, useCyrillic } from '../lib/language';
 import { T, useAppTheme } from '../lib/theme';
 
 /* ---------------- Text ---------------- */
@@ -32,12 +33,27 @@ export function fontFor(style: TypeStyle, weight?: Weight): string {
   return T.fonts.sans[w];
 }
 
-export function Txt({ variant = 'body', color, weight, align, style, children, ...rest }: TextProps & { variant?: Variant; color?: string; weight?: Weight; align?: TextStyle['textAlign'] }) {
+/**
+ * Text in the app's type scale. In «Ўзбекча (кирилл)» its text is shown in Cyrillic (lib/language.ts);
+ * `raw` keeps it exactly as written (logins, codes).
+ */
+export function Txt({
+  variant = 'body',
+  color,
+  weight,
+  align,
+  style,
+  children,
+  raw,
+  ...rest
+}: TextProps & { variant?: Variant; color?: string; weight?: Weight; align?: TextStyle['textAlign']; raw?: boolean }) {
   const { c } = useAppTheme();
+  const cyrillic = useCyrillic() && !raw;
   const t: TypeStyle = T.type[variant];
   return (
     <Text
       {...rest}
+      accessibilityLabel={cyrillic && rest.accessibilityLabel ? cyr(rest.accessibilityLabel) : rest.accessibilityLabel}
       maxFontSizeMultiplier={t.family === 'display' ? 1.4 : 1.8}
       style={[
         {
@@ -52,7 +68,7 @@ export function Txt({ variant = 'body', color, weight, align, style, children, .
         style,
       ]}
     >
-      {children}
+      {cyrillic ? localizeChildren(children) : children}
     </Text>
   );
 }
@@ -347,6 +363,7 @@ export function Field({ label, hint, error, secure, style, ...input }: TextInput
   const { c } = useAppTheme();
   const [show, setShow] = useState(false);
   const [focus, setFocus] = useState(false);
+  const cyrillic = useCyrillic();
   return (
     <View style={{ gap: 6 }}>
       <Txt variant="label" color={c.ink2}>
@@ -355,7 +372,8 @@ export function Field({ label, hint, error, secure, style, ...input }: TextInput
       <View style={[styles.inputWrap, { backgroundColor: c.surface, borderColor: error ? c.danger : focus ? c.primary : c.lineInput }]}>
         <TextInput
           {...input}
-          accessibilityLabel={label}
+          placeholder={cyrillic && input.placeholder ? cyr(input.placeholder) : input.placeholder}
+          accessibilityLabel={cyrillic ? cyr(label) : label}
           secureTextEntry={secure && !show}
           placeholderTextColor={c.ink3}
           onFocus={(e) => {
@@ -391,8 +409,11 @@ export function ListRow({
   right,
   onPress,
   accessibilityLabel,
+  rawTitle,
 }: {
   title: string;
+  /** The title stays exactly as written (a language's own name, a login). */
+  rawTitle?: boolean;
   subtitle?: string;
   icon?: LucideIcon;
   iconTone?: 'blue' | 'gold' | 'cyan';
@@ -410,7 +431,7 @@ export function ListRow({
         </View>
       ) : null}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Txt variant="body" weight={700} numberOfLines={2}>
+        <Txt variant="body" weight={700} numberOfLines={2} raw={rawTitle}>
           {title}
         </Txt>
         {subtitle ? (

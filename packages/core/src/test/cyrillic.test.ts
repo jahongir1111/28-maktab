@@ -48,3 +48,33 @@ describe('toCyrillic', () => {
     expect(latinLeftovers('Сақлаш tugmasi')).toEqual(['tugmasi']);
   });
 });
+
+describe('toCyrillicText (whole screens)', () => {
+  it('writes the interface in Cyrillic', async () => {
+    const { toCyrillicText } = await import('../i18n/cyrillic.js');
+    expect(toCyrillicText('Dars jadvali')).toBe('Дарс жадвали');
+    expect(toCyrillicText('Bugun 3 ta dars bor')).toBe('Бугун 3 та дарс бор');
+    expect(toCyrillicText('O‘quvchilar ro‘yxati')).toBe('Ўқувчилар рўйхати');
+    expect(toCyrillicText('Дарс жадвали')).toBe('Дарс жадвали');
+  });
+
+  it('keeps logins, codes, passwords, file names, usernames, links and HTML entities as written', async () => {
+    const { toCyrillicText } = await import('../i18n/cyrillic.js');
+    expect(toCyrillicText('Login: aliyev.jasur')).toBe('Логин: aliyev.jasur');
+    expect(toCyrillicText('Vaqtinchalik parol: kitob2026')).toMatch(/^Вақтинчалик пароль: kitob2026$/);
+    expect(toCyrillicText('Kod: AB12cd')).toBe('Код: AB12cd');
+    expect(toCyrillicText('hisobot.xlsx yuklandi')).toBe('hisobot.xlsx юкланди');
+    expect(toCyrillicText('Bot: @maktab28_bot')).toBe('Бот: @maktab28_bot');
+    expect(toCyrillicText('Sayt: https://28maktab.uz/app')).toBe('Сайт: https://28maktab.uz/app');
+    expect(toCyrillicText('Savol &amp; javob &quot;tez&quot;')).toBe('Савол &amp; жавоб &quot;тез&quot;');
+    // A class letter is part of the reading text: «5-А синф».
+    expect(toCyrillicText('5-A sinf')).toBe('5-А синф');
+  });
+
+  it('leaves texts that are not Uzbek alone', async () => {
+    const { toCyrillicText } = await import('../i18n/cyrillic.js');
+    expect(toCyrillicText('Read the text and answer the questions')).toBe('Read the text and answer the questions');
+    expect(toCyrillicText('Homework: write a letter to your friend')).toBe('Homework: write a letter to your friend');
+    expect(toCyrillicText('Telegram orqali yuborildi')).toBe('Telegram орқали юборилди');
+  });
+});

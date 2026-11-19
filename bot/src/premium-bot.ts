@@ -38,6 +38,7 @@ import { botUsername, verifiedUserByTelegram } from '@m28/core/services/telegram
 import { schoolAccessProblem } from '@m28/core/services/schools.js';
 import { downloadFile, incomingFile, sendStoredFile } from './files.js';
 import { esc } from './format.js';
+import { knowLabels } from './language.js';
 
 type Order = NonNullable<Awaited<ReturnType<typeof orderDetails>>>;
 const UUID = '[0-9a-f-]{36}';
@@ -73,6 +74,7 @@ const decisionKeyboard = (id: string) => new InlineKeyboard().text('✅ To‘lov
 const BUY = '💎 Premium obuna olish';
 const ORDERS = '📄 Buyurtmalarim';
 /** Always at hand for buyers (a reply keyboard): buy and see one's orders. */
+knowLabels([BUY, ORDERS]);
 const buyerKeyboard = () => new Keyboard().text(BUY).text(ORDERS).resized().persistent();
 
 async function plansKeyboard(user: PremiumBotUser) {

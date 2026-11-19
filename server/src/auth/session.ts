@@ -3,10 +3,16 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { env, isProd } from '../config.js';
 import { asPlatform, db, openTenantContext, setTenant } from '@m28/core/db/index.js';
-import { isSchoolRole, schools, sessions, users, type UserRole } from '@m28/core/db/schema.js';
+import { isSchoolRole, schoolSettings, schools, sessions, users, type UserRole } from '@m28/core/db/schema.js';
+import { effectiveLanguage, type LanguageCode, READY_LANGUAGES, schoolLanguages } from '@m28/core/lib/languages.js';
 import { forbidden, unauthorized } from '@m28/core/lib/errors.js';
 import { randomToken, sha256 } from '@m28/core/lib/codes.js';
 import type { SchoolUser, SessionUser } from '@m28/core/services/access.js';
+
+/** The language in use and the ones offered (lib/languages.ts) — for the session payload. */
+export function userLanguage(chosen: string | null, offered: LanguageCode[]): { language: LanguageCode; languages: LanguageCode[] } {
+  return { language: effectiveLanguage(chosen, offered), languages: offered };
+}
 
 export const SESSION_COOKIE = isProd ? '__Host-m28_sid' : 'm28_sid';
 export const CSRF_HEADER = 'x-m28-csrf';
@@ -132,10 +138,13 @@ export function registerSessionHooks(app: FastifyInstance) {
           schoolId: users.schoolId,
           schoolName: schools.name,
           schoolStatus: schools.status,
+          language: users.language,
+          schoolLanguages: schoolSettings.languages,
         })
         .from(sessions)
         .innerJoin(users, eq(users.id, sessions.userId))
         .leftJoin(schools, eq(schools.id, users.schoolId))
+        .leftJoin(schoolSettings, eq(schoolSettings.schoolId, users.schoolId))
         .where(and(eq(sessions.id, sid), gt(sessions.expiresAt, new Date())))
         .limit(1),
     );
@@ -153,6 +162,7 @@ export function registerSessionHooks(app: FastifyInstance) {
       verified: Boolean(u.phoneVerifiedAt || u.telegramVerifiedAt),
       schoolId: owner ? null : u.schoolId,
       schoolName: owner ? null : u.schoolName,
+      ...userLanguage(u.language, owner ? [...READY_LANGUAGES] : schoolLanguages(u.schoolLanguages)),
     };
     request.sessionId = sid;
     request.authVia = presented.via;

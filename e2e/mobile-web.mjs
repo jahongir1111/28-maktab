@@ -616,6 +616,17 @@ try {
   await par.getByRole('button', { name: /Русский/ }).click();
   check(await seen(par, 'Tez orada qo‘shiladi'), 'language: unfinished languages say «Tez orada qo‘shiladi»');
   await shot(par, 'm-language');
+  // The administrator turns «Ўзбекча (кирилл)» on: the parent chooses it and the app switches at once.
+  await A('PUT', '/api/admin/settings/languages', { languages: ['uz-Latn', 'uz-Cyrl'] });
+  await go(par, '/notification-settings');
+  await go(par, '/language');
+  await par.getByRole('button', { name: /Ўзбекча \(кирилл\)/ }).click();
+  check(await seen(par, 'Танланган'), 'language: the parent chooses Cyrillic — the app is written in it');
+  check((await call(parent.token, 'GET', '/api/auth/me')).user.language === 'uz-Cyrl', 'language: the choice is saved in the profile (website and bots follow)');
+  await shot(par, 'm-language-cyrillic');
+  await par.getByRole('button', { name: /O‘zbekcha \(lotin\)/ }).click();
+  check(await seen(par, 'Tanlangan'), 'language: back to O‘zbekcha (lotin)');
+  await A('PUT', '/api/admin/settings/languages', { languages: ['uz-Latn'] });
   await done(par);
 
   // ======================================================== parents' meeting: the homeroom teacher sets it in the app

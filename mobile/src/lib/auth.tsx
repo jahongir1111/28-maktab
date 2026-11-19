@@ -137,6 +137,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+/** The interface language in use (outside the signed-in area: O‘zbekcha (lotin)). Never throws. */
+export function useLanguage(): NonNullable<SessionUser['language']> {
+  return useContext(Ctx)?.user?.language ?? 'uz-Latn';
+}
+
 export function useAuth(): AuthState {
   const v = useContext(Ctx);
   if (!v) throw new Error('useAuth outside AuthProvider');

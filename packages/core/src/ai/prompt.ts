@@ -16,11 +16,20 @@ import { getSchoolProfile } from '../services/school.js';
 import { adminStats } from '../services/stats.js';
 import { addDays, schoolToday, schoolWeekday, WEEKDAYS_UZ } from '../lib/time.js';
 import { forbidden } from '../lib/errors.js';
+import type { LanguageCode } from '../lib/languages.js';
 
 const ROLE_UZ = { admin: 'maktab ma’muriyati vakili', teacher: 'o‘qituvchi', student: 'o‘quvchi', parent: 'ota-ona' } as const;
 
+/** The answer's language follows the interface language the person chose (lib/languages.ts). */
+const LANGUAGE_RULE: Record<LanguageCode, string> = {
+  'uz-Latn': 'Javoblarni o‘zbek tilida (lotin yozuvida) yoz. Foydalanuvchi boshqa tilda yozsa, o‘sha tilda javob ber.',
+  'uz-Cyrl':
+    'Javoblarni o‘zbek tilida kirill yozuvida yoz (masalan: «Салом! Сизга қандай ёрдам бера оламан?»). Foydalanuvchi boshqa tilda yoki lotin yozuvida yozsa, o‘sha tilda va yozuvda javob ber.',
+  ru: 'Javoblarni rus tilida yoz. Foydalanuvchi boshqa tilda yozsa, o‘sha tilda javob ber.',
+  en: 'Javoblarni ingliz tilida yoz. Foydalanuvchi boshqa tilda yozsa, o‘sha tilda javob ber.',
+};
+
 const BASE_RULES = [
-  'Javoblarni o‘zbek tilida (lotin yozuvida) yoz. Foydalanuvchi boshqa tilda yozsa, o‘sha tilda javob ber.',
   'Qisqa, aniq va tushunarli yoz. Kerak bo‘lsa ro‘yxat, qadamlar va oddiy Markdown (qalin matn, ro‘yxat) ishlat.',
   'Ta’lim, o‘qish va maktab hayotiga oid savollarga yordam ber. Mavzudan tashqari yoki xavfli so‘rovlarni muloyimlik bilan rad et.',
   'Bilmagan narsangni o‘ylab topma. Maktab qoidalari, jadval, baho yoki davomat haqida faqat senga berilgan ma’lumotga tayan; ma’lumot bo‘lmasa, buni ochiq ayt va maktab ma’muriyatiga murojaat qilishni maslahat ber.',
@@ -55,7 +64,7 @@ export async function buildSystemPrompt(user: SchoolUser, includeMyData: boolean
     `Foydalanuvchi roli: ${ROLE_UZ[user.role]}. Bugun: ${WEEKDAYS_UZ[wd]}, ${today} (Toshkent vaqti).`,
     '',
     'Qoidalar:',
-    ...[...BASE_RULES, ...ROLE_RULES[user.role]].map((r) => `- ${r}`),
+    ...[LANGUAGE_RULE[user.language] ?? LANGUAGE_RULE['uz-Latn'], ...BASE_RULES, ...ROLE_RULES[user.role]].map((r) => `- ${r}`),
   ];
   if (includeMyData) {
     const context = await buildContext(user, opts.childId ?? null);

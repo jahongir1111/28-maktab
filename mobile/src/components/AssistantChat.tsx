@@ -30,6 +30,7 @@ import { Mascot } from './Brand';
 import { Sheet, useToast } from './Feedback';
 import { Markdown } from './Markdown';
 import { Badge, Button, EmptyState, ErrorView, IconButton, Skeleton, Txt, useReduceMotion } from './ui';
+import { useTr } from '../lib/language';
 
 type Suggestion = { text: string; useMyData?: boolean };
 
@@ -116,6 +117,7 @@ function Disabled({ refreshing, onRefresh }: { refreshing: boolean; onRefresh: (
 }
 
 function Chat({ status, inTab, ask }: { status: AiStatus; inTab: boolean; ask?: AssistantAsk }) {
+  const tr = useTr();
   const { user } = useAuth();
   const { c } = useAppTheme();
   const qc = useQueryClient();
@@ -418,7 +420,7 @@ function Chat({ status, inTab, ask }: { status: AiStatus; inTab: boolean; ask?: 
           <TextInput
             value={draft}
             onChangeText={setDraft}
-            placeholder="Savolingizni yozing…"
+            placeholder={tr('Savolingizni yozing…')}
             placeholderTextColor={c.ink3}
             multiline
             maxLength={4000}

@@ -6,7 +6,10 @@ const { getDefaultConfig } = require('expo/metro-config');
 const config = getDefaultConfig(__dirname);
 const tokens = path.resolve(__dirname, '../packages/tokens');
 
-config.watchFolders = [...(config.watchFolders ?? []), tokens];
+// The Uzbek Cyrillic spelling rules (one pure file, no imports) are shared with the website and the bots.
+const cyrillic = path.resolve(__dirname, '../packages/core/src/i18n');
+
+config.watchFolders = [...(config.watchFolders ?? []), tokens, cyrillic];
 config.resolver.extraNodeModules = { ...(config.resolver.extraNodeModules ?? {}), '@m28/tokens': path.join(tokens, 'src') };
 // Prefer this app's own node_modules (React Native's React version differs from the web app's).
 config.resolver.nodeModulesPaths = [path.resolve(__dirname, 'node_modules'), ...(config.resolver.nodeModulesPaths ?? [])];

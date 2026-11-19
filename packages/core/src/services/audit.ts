@@ -76,6 +76,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'plan.update': 'Tarif o‘zgartirildi',
   'school.exam_defaults': 'Testning standart davomiyligi o‘zgartirildi',
   'school.login_style': 'Yangi loginlar ko‘rinishi o‘zgartirildi',
+  'school.languages': 'Interfeys tillari o‘zgartirildi',
   'school.student_password_set': 'O‘quvchilar uchun umumiy boshlang‘ich parol o‘rnatildi',
   'school.student_password_cleared': 'O‘quvchilar uchun umumiy boshlang‘ich parol o‘chirildi',
   'school.students_applied': 'Hali kirmagan o‘quvchilarga login/parol qoidasi qo‘llandi',

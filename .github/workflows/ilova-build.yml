@@ -42,9 +42,9 @@ on:
   push:
     tags: ['ilova-v*']
     branches: [main, master]
-    paths: ['mobile/**', 'packages/tokens/**', '.github/workflows/ilova-build.yml']
+    paths: ['mobile/**', 'packages/tokens/**', 'packages/core/src/i18n/**', '.github/workflows/ilova-build.yml']
   pull_request:
-    paths: ['mobile/**', 'packages/tokens/**', '.github/workflows/ilova-build.yml']
+    paths: ['mobile/**', 'packages/tokens/**', 'packages/core/src/i18n/**', '.github/workflows/ilova-build.yml']
 
 permissions:
   contents: read

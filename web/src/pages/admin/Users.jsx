@@ -203,7 +203,11 @@ export default function AdminUsers() {
             if (temp)
               setSecret({
                 title: 'Hisob yaratildi',
-                label: `Login: ${login} · Vaqtinchalik parol`,
+                label: (
+                  <>
+                    Login: <span translate="no">{login}</span> · Vaqtinchalik parol
+                  </>
+                ),
                 value: temp,
                 note: 'Parolni foydalanuvchiga shaxsan bering. U birinchi kirishda yangi parol o‘rnatadi. Bu oyna yopilgach parol qayta ko‘rsatilmaydi.',
               });

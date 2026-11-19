@@ -22,6 +22,7 @@ import { readBotStatus } from '@m28/core/services/bots.js';
 import { aiOverview } from '@m28/core/services/ai-monitor.js';
 import { getExamDefaultMinutes, getRecordingRetention, getSchoolProfile, setExamDefaultMinutes, setRecordingRetention, updateSchoolProfile } from '@m28/core/services/school.js';
 import { applyToWaitingStudents, clearStudentPassword, getStudentAccountSettings, setLoginStyle, setStudentPassword } from '@m28/core/services/student-accounts.js';
+import { getLanguageSettings, setSchoolLanguages } from '@m28/core/services/languages.js';
 import { LOGIN_STYLES } from '@m28/core/lib/text.js';
 import { liveHealth } from '@m28/core/services/live.js';
 import { ffmpegAvailable } from '@m28/core/services/live-recordings.js';
@@ -142,6 +143,17 @@ export async function adminRoutes(app: FastifyInstance) {
     const me = requireRole(request, 'admin');
     const body = parse(z.object({ lessonDays: z.number().int().min(1).max(365), meetingDays: z.number().int().min(1).max(365) }), request.body);
     return setRecordingRetention(me.id, body);
+  });
+
+  // ---- Interface languages: which ones the school offers (each person picks one in their profile) ----
+  app.get('/api/admin/settings/languages', async (request) => {
+    requireRole(request, 'admin');
+    return getLanguageSettings();
+  });
+  app.put('/api/admin/settings/languages', async (request) => {
+    const me = requireRole(request, 'admin');
+    const body = parse(z.object({ languages: z.array(z.string().max(16)).max(10) }), request.body);
+    return setSchoolLanguages(me.id, body.languages);
   });
 
   // ---- Students' accounts: the login style of new accounts, a common first password, applying them ----

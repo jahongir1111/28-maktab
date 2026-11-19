@@ -27,6 +27,7 @@ import { tidyMarkup } from './ui.js';
 import { premiumFlow } from './premium-bot.js';
 import { flushOutbox } from './outbox.js';
 import { saveBotProfile } from '@m28/core/services/telegram-identity.js';
+import { knowLabels, languageTransformer, latinLabel } from './language.js';
 
 export const PLATFORM_WEBHOOK_PATH = '/api/telegram/webhook/platform';
 /** The owner's menu (Super Admin panel). */
@@ -88,10 +89,19 @@ const fmtTime = (d: Date | string | null | undefined) =>
   d ? new Date(d).toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 const mark = (s: string) => (s === 'ok' ? '🟢' : s === 'degraded' || s === 'unknown' ? '🟡' : s === 'not_configured' || s === 'off' ? '⚪️' : '🔴');
 
+knowLabels(Object.values(T));
+
 export function buildPlatformBot(token: string, opts: { apiRoot?: string } = {}): Bot<Ctx> {
   const bot = new Bot<Ctx>(token, { client: { apiRoot: opts.apiRoot ?? env.TELEGRAM_API_ROOT, timeoutSeconds: 75 } });
   // Keyboards without empty rows (Telegram rejects them), as in the school bots.
   bot.api.config.use((prev, method, payload, signal) => prev(method, tidyMarkup(payload), signal));
+  // The person's language (language.ts): what is sent, and Cyrillic button presses back to their labels.
+  bot.api.config.use(languageTransformer);
+  bot.use(async (ctx, next) => {
+    const pressed = ctx.message?.text ? latinLabel(ctx.message.text) : undefined;
+    if (pressed && ctx.message) ctx.message.text = pressed;
+    await next();
+  });
 
   // 0) Premium: people buy it here (private chats), administrators decide here (premium-bot.ts).
   bot.use(premiumFlow({ token, apiRoot: opts.apiRoot ?? env.TELEGRAM_API_ROOT, ownerChat: allowedChat }));

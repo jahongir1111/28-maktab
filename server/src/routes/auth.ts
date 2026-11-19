@@ -8,7 +8,8 @@ import { AppError, badRequest, unauthorized } from '@m28/core/lib/errors.js';
 import { FailureThrottle } from '@m28/core/lib/throttle.js';
 import { DUMMY_HASH_PROMISE, hashPassword, isStrongEnough, PASSWORD_RULES, verifyPassword } from '@m28/core/lib/password.js';
 import { parse } from '@m28/core/lib/validate.js';
-import { createSession, destroySession, requireAnyUser } from '../auth/session.js';
+import { createSession, destroySession, requireAnyUser, userLanguage } from '../auth/session.js';
+import { offeredLanguages } from '@m28/core/services/languages.js';
 import { checkFailedSignIns } from '@m28/core/services/platform-alerts.js';
 import { audit } from '@m28/core/services/audit.js';
 import { recordError } from '@m28/core/services/monitoring.js';
@@ -67,7 +68,14 @@ export async function authRoutes(app: FastifyInstance) {
     await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
     // Also in the user's own «Faollik tarixi»: they can see when and where (website / app) they signed in.
     await audit(db, user.id, 'auth.login', 'user', user.id, { client: body.client });
-    const publicUser = { id: user.id, role: user.role, login: user.login, fullName: user.fullName, mustChangePassword: user.mustChangePassword };
+    const publicUser = {
+      id: user.id,
+      role: user.role,
+      login: user.login,
+      fullName: user.fullName,
+      mustChangePassword: user.mustChangePassword,
+      ...userLanguage(user.language, await offeredLanguages(owner ? null : user.schoolId)),
+    };
     return token ? { user: publicUser, token } : { user: publicUser };
   });
 

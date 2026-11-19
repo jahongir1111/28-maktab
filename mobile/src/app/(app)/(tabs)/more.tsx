@@ -10,6 +10,7 @@ import { errorText } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { APP_VERSION } from '../../../lib/config';
 import { initials, ROLE_LABEL } from '../../../lib/format';
+import { LANGUAGES } from '../../../lib/language';
 import { useAiStatus, useSubscription, useUnreadCount } from '../../../lib/queries';
 import { T, useAppTheme, type ThemePref } from '../../../lib/theme';
 
@@ -61,7 +62,10 @@ export default function More() {
             {user.fullName}
           </Txt>
           <Txt variant="caption" color="#C6D3EA">
-            {ROLE_LABEL[user.role]} · {user.login}
+            {ROLE_LABEL[user.role]} ·{' '}
+            <Txt raw variant="caption" color="#C6D3EA">
+              {user.login}
+            </Txt>
           </Txt>
         </View>
       </LinearGradient>
@@ -138,7 +142,7 @@ export default function More() {
             Ko‘rinish
           </Txt>
           <Segmented label="Mavzu" value={pref} onChange={setPref} items={THEMES} />
-          <ListRow icon={Languages} title="Til" subtitle="O‘zbekcha (lotin)" onPress={() => router.push('/language')} />
+          <ListRow icon={Languages} title="Til" subtitle={LANGUAGES.find((l) => l.code === (user.language ?? 'uz-Latn'))?.label ?? 'O‘zbekcha (lotin)'} onPress={() => router.push('/language')} />
           <Txt variant="caption" color={c.ink3}>
             «Tizim» — telefon sozlamasiga qarab kunduzgi yoki tungi rejim.
           </Txt>

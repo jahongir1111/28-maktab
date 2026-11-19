@@ -6,7 +6,17 @@ export type Role = SchoolRole | 'super_admin';
 export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused' | 'left_early';
 export type Audience = 'all' | 'students' | 'parents' | 'teachers' | 'class';
 
-export type SessionUser = { id: string; role: Role; login: string; fullName: string; mustChangePassword: boolean; verified?: boolean };
+export type SessionUser = {
+  id: string;
+  role: Role;
+  login: string;
+  fullName: string;
+  mustChangePassword: boolean;
+  verified?: boolean;
+  /** Interface language in use and the ones the school offers (lib/language.ts); older servers send none. */
+  language?: 'uz-Latn' | 'uz-Cyrl' | 'ru' | 'en';
+  languages?: ('uz-Latn' | 'uz-Cyrl' | 'ru' | 'en')[];
+};
 
 /** Account verification by SMS code (GET /api/me/verification). */
 export type VerificationStatus = {

@@ -23,6 +23,7 @@ import { esc } from './format.js';
 import { botIdOf, claimPolling, closePollingLocks } from './polling-lock.js';
 import { buttonUrl, tidyMarkup } from './ui.js';
 import { rsvpButtons } from './roles/meetings.js';
+import { languageTransformer, latinLabel } from './language.js';
 
 /**
  * The Telegram bots of this process. Either one bot per role (BOT_<ROLE>_TOKEN), or one bot for every
@@ -201,6 +202,13 @@ export function buildSharedFront(token: string, roles: Role[], handlers: Map<Rol
   const front = new Bot<Context>(token, { ...(opts.botInfo ? { botInfo: opts.botInfo } : {}), client: { apiRoot: opts.apiRoot ?? env.TELEGRAM_API_ROOT, timeoutSeconds: TELEGRAM_TIMEOUT_SECONDS } });
   // Keyboards without empty rows (Telegram rejects them), as in the role bots.
   front.api.config.use((prev, method, payload, signal) => prev(method, tidyMarkup(payload), signal));
+  // The person's language (language.ts): what is sent, and Cyrillic button presses back to their labels.
+  front.api.config.use(languageTransformer);
+  front.use(async (ctx, next) => {
+    const pressed = ctx.message?.text ? latinLabel(ctx.message.text) : undefined;
+    if (pressed && ctx.message) ctx.message.text = pressed;
+    await next();
+  });
   front.use(async (ctx, next) => {
     // School records never go into groups.
     if (ctx.chat && ctx.chat.type !== 'private') return;

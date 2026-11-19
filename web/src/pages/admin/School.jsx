@@ -8,6 +8,7 @@ import { fmtDateTime } from '../../lib/format';
 import { useToast } from '../../lib/toast';
 import { passwordProblem } from '../ChangePassword';
 import { PasswordInput } from '../Login';
+import { SchoolLanguages } from '../../components/Languages';
 
 const toForm = (s) => ({
   name: s.name,
@@ -40,6 +41,7 @@ export default function AdminSchool() {
         <Async q={q}>{(s) => <SchoolForm initial={s} />}</Async>
       </section>
       <StudentAccounts />
+      <SchoolLanguages />
       <ExamDefaults />
       <RecordingSettings />
     </>

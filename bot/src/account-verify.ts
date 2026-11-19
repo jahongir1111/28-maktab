@@ -18,9 +18,11 @@ import {
   type IdentifyResult,
 } from '@m28/core/services/telegram-identity.js';
 import { esc } from './format.js';
+import { knowLabels } from './language.js';
 
 const SHARE = '📱 Raqamni yuborish';
 const CANCEL = '❌ Bekor qilish';
+knowLabels([SHARE, CANCEL]);
 const askKeyboard = () => new Keyboard().requestContact(SHARE).row().text(CANCEL).resized().oneTime();
 const removeKeyboard = { remove_keyboard: true } as const;
 

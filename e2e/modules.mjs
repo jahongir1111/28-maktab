@@ -495,6 +495,46 @@ try {
   check(await par.getByText('Mitoz — video dars').first().isVisible(), 'parent: sees the child’s online lessons (with the video lesson)');
   await layout(par, 'lessons-parent-mobile');
 
+  // ======================================================== interface languages: the administrator turns them on, people choose
+  await admin.goto(`${BASE}/app/school`);
+  await settle(admin);
+  const langs = admin.getByTestId('school-languages');
+  check(await langs.getByRole('checkbox', { name: /Русский/ }).isDisabled(), 'languages: one not translated yet cannot be turned on');
+  await langs.getByRole('checkbox', { name: /Ўзбекча \(кирилл\)/ }).check();
+  check(await toastText(admin, 'Tillar saqlandi'), 'languages: the administrator turns «Ўзбекча (кирилл)» on');
+  for (const [page, who] of [
+    [stu, 'student'],
+    [tch, 'teacher'],
+    [par, 'parent'],
+  ]) {
+    await page.goto(`${BASE}/app/profile`);
+    await settle(page);
+    await Promise.all([page.waitForEvent('load'), page.getByTestId('my-language').getByLabel('Ўзбекча (кирилл)').check()]);
+    await settle(page);
+    check((await page.evaluate(() => document.documentElement.lang)) === 'uz-Cyrl', `languages: ${who} chooses Cyrillic in the profile — the site opens in it`);
+    check(await page.getByText('Профиль ва Telegram').first().isVisible(), `languages: ${who}: the page is written in Cyrillic`);
+    check(
+      (await page
+        .locator('.num')
+        .filter({ hasText: `mod-${who}` })
+        .count()) > 0,
+      `languages: ${who}: the login stays as written`,
+    );
+    const latinLeft = await page.evaluate(() =>
+      [...document.querySelectorAll('main h1, main h2, nav a, header a, button')].map((e) => e.textContent ?? '').filter((t) => /\b(?:va|bilan|uchun|sahifa|sozlamalar)\b/.test(t)),
+    );
+    check(latinLeft.length === 0, `languages: ${who}: no Uzbek Latin left in headings, menus and buttons`, latinLeft.slice(0, 3).join(' | '));
+    if (who === 'student') await layout(page, 'cyrillic-profile-mobile');
+    // Back to O‘zbekcha (lotin) for the rest of the run (the language's own name stays in Latin).
+    await Promise.all([page.waitForEvent('load'), page.getByTestId('my-language').getByLabel('O‘zbekcha (lotin)').check()]);
+    await settle(page);
+    check(await page.getByText('Profil va Telegram').first().isVisible(), `languages: ${who} switches back to O‘zbekcha (lotin)`);
+  }
+  const offered = await (await fetch(`${BASE}/api/public/info`)).json();
+  check(JSON.stringify(offered.languages) === '["uz-Latn","uz-Cyrl"]', 'languages: the public pages offer the school’s languages');
+  await langs.getByRole('checkbox', { name: /Ўзбекча \(кирилл\)/ }).uncheck();
+  check(await toastText(admin, 'Tillar saqlandi'), 'languages: the administrator turns Cyrillic off again');
+
   // ======================================================== public pages and the school application
   const pub = await newPage('mobile');
   for (const [path, text] of [

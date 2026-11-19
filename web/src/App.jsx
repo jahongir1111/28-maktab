@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import { ToastProvider } from './lib/toast';
-import { I18nProvider } from './lib/i18n';
+import { I18nProvider, useLanguageSync } from './lib/i18n';
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
 import Setup from './pages/Setup';
@@ -49,12 +49,19 @@ function ScreenLoader() {
   );
 }
 
+/** The page's language follows the account (or, signed out, what the school offers): lib/i18n.jsx. */
+function LanguageSync() {
+  useLanguageSync();
+  return null;
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <I18nProvider>
           <AuthProvider>
+            <LanguageSync />
             <BrowserRouter>
               <ErrorBoundary>
                 <Suspense fallback={<ScreenLoader />}>

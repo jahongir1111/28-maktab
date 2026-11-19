@@ -4,6 +4,7 @@ import { aiEnabled } from '@m28/core/ai/provider.js';
 import { botUsernames } from '@m28/core/services/bots.js';
 import { parse } from '@m28/core/lib/validate.js';
 import { getSchoolProfile, publicNews } from '@m28/core/services/school.js';
+import { getLanguageSettings } from '@m28/core/services/languages.js';
 import { listPlans } from '@m28/core/services/subscriptions.js';
 import { manualPaymentSettings } from '@m28/core/services/payment-requests.js';
 import { publicCertificate } from '@m28/core/services/certificates.js';
@@ -20,6 +21,8 @@ export async function publicRoutes(app: FastifyInstance) {
       // Only the bots families and teachers use; the admin bot is not advertised publicly.
       bots: { student: usernames.student ?? null, parent: usernames.parent ?? null, teacher: usernames.teacher ?? null },
       features: { ai: aiEnabled() },
+      // The interface languages this school offers (the language picker on the public pages).
+      languages: (await getLanguageSettings()).enabled,
     };
   });
 

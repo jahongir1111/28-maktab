@@ -10,6 +10,7 @@ import { VerificationCard } from '../components/VerificationCard';
 import { TelegramIdentityCard } from '../components/TelegramIdentity';
 import { SubscriptionCard } from '../components/Subscription';
 import { StudentLocationCard } from '../components/Location';
+import { MyLanguage } from '../components/Languages';
 
 export default function Profile() {
   const { user } = useAuth();
@@ -36,6 +37,7 @@ export default function Profile() {
           {(user.role === 'student' || user.role === 'parent') && <SubscriptionCard />}
           {user.role === 'super_admin' ? <TelegramCard /> : <TelegramIdentityCard fallback={<TelegramCard />} />}
           <NotificationSettings />
+          <MyLanguage />
           <section className="card row-between">
             <div>
               <strong>Ko‘rinish</strong>
