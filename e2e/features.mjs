@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { loadBrowser } from './lib/browser.mjs';
+import { cancelledLoad, loadBrowser } from './lib/browser.mjs';
 import { startHttpsFront } from './lib/https-front.mjs';
 import { trackRequests, waitForQuiet } from './lib/settle.mjs';
 
@@ -151,9 +151,12 @@ async function newPage(kind = 'desktop', theme = 'light') {
   await trackRequests(page);
   page.on('console', (m) => {
     // Failed HTTP loads are judged by the response listener (which knows deliberate probes).
-    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`[console ${kind}/${theme}] ${m.text().slice(0, 200)} @ ${page.url()}${where(m)}`);
+    if (m.type() !== 'error' || m.text().startsWith('Failed to load resource') || cancelledLoad({ message: m.text() }, BASE)) return;
+    problems.push(`[console ${kind}/${theme}] ${m.text().slice(0, 200)} @ ${page.url()}${where(m)}`);
   });
-  page.on('pageerror', (e) => problems.push(`[pageerror ${kind}/${theme}] ${e.message.slice(0, 200)} @ ${page.url()}`));
+  page.on('pageerror', (e) => {
+    if (!cancelledLoad(e, BASE)) problems.push(`[pageerror ${kind}/${theme}] ${e.message.slice(0, 200)} @ ${page.url()}`);
+  });
   page.on('response', (r) => {
     const probe = r.request().headers()['x-e2e-probe'] === '1';
     if (r.status() >= 500 || (r.status() >= 400 && !probe)) problems.push(`[${r.status()} ${kind}/${theme}] ${r.request().method()} ${r.url().replace(BASE, '')} @ ${page.url().replace(BASE, '')}`);

@@ -12,7 +12,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
-import { loadBrowser } from './browser.mjs';
+import { cancelledLoad, loadBrowser } from './browser.mjs';
 import { startHttpsFront } from './https-front.mjs';
 import { trackRequests, waitForQuiet } from './settle.mjs';
 
@@ -152,9 +152,12 @@ export async function createHarness({ root, db, out, adminLogin = 'direktor', ad
     await trackRequests(page);
     page.on('console', (m) => {
       // Failed HTTP loads are judged by the response listener (which knows deliberate probes).
-      if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`[console ${kind}/${theme}] ${m.text().slice(0, 200)} @ ${page.url()}${where(m)}`);
+      if (m.type() !== 'error' || m.text().startsWith('Failed to load resource') || cancelledLoad({ message: m.text() }, BASE)) return;
+      problems.push(`[console ${kind}/${theme}] ${m.text().slice(0, 200)} @ ${page.url()}${where(m)}`);
     });
-    page.on('pageerror', (e) => problems.push(`[pageerror ${kind}/${theme}] ${e.message.slice(0, 200)} @ ${page.url()}`));
+    page.on('pageerror', (e) => {
+      if (!cancelledLoad(e, BASE)) problems.push(`[pageerror ${kind}/${theme}] ${e.message.slice(0, 200)} @ ${page.url()}`);
+    });
     page.on('response', (r) => {
       const h = r.request().headers();
       const expected = h['x-e2e-probe'] === '1' || page.__expectedStatus?.has(r.status());

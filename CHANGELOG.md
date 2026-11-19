@@ -22,6 +22,12 @@ iyunidan **2 OCPU / 12 GB** (oldin 4/24 edi). Google Cloud bepul serveri 1 GB, A
   fazosidagi «tashqi kompyuter» serverga ulanadi (sayt, LiveKit signali, 7881/tcp, TURN 3478/udp — STUN javobi) va tinch
   holatdagi xotira/protsessor sarfi yoziladi.
 
+### Tuzatildi
+- `e2e:live-media` (sinov): tugatilgan xonaning qayta ulanish xabarlari (LiveKit kutubxonasi, Windows’da ba’zan) endi
+  muammo sanalmaydi — faqat o‘sha xona nomi yoki tokeni bilan; boshqa xonada hamon muammo (KI-47).
+- WebKit (iPhone) sinovlari: sahifa qayta ochilganda WebKit bekor qilgan o‘z-manzil so‘rovlari («… due to access control
+  checks.») endi xato sanalmaydi; boshqa manzil yoki boshqa xabar — hamon xato (KI-48, `e2e/lib/browser.mjs`).
+
 ## 2026-11-18 (kechqurun) — jonli efir sayt ichida: kompyuterda o‘z video-serveri, haqiqiy video sinovi
 
 Sabab: foydalanuvchi «Zoom’ga o‘tib ketmasin, faqat mening saytimda ulanib qolsin» dedi. Platformaning o‘z jonli efiri

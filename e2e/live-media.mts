@@ -190,6 +190,29 @@ const EXPECTED_CONSOLE = /header has been ignored, because the URL's origin was 
  */
 const ROOM_CLOSING_CONSOLE = /data channel '[A-Z_]+' closed unexpectedly|error on (lossy|reliable|data_track_lossy): User-Initiated Abort/i;
 let roomClosing = false;
+/**
+ * A room the host has ended stays ended. If a browser was already reconnecting when LiveKit closed the room (the
+ * connections drop a moment before the «leave» arrives — seen on Windows), the library reports that reconnect
+ * failing, at error level, seconds later: «Received leave request while trying to (re)connect», a signal timeout,
+ * the refused signal WebSocket. Expected only when the message names a room that has ended (by its name, or by
+ * the access token in the signal URL); for any other room it is a problem.
+ */
+const TEARDOWN_CONSOLE =
+  /Received leave request while trying to \(re\)connect|room connection has timed out|could not establish (signal|pc) connection|WebSocket connection to '[^']*\/rtc(?:\/v\d+)?\?[^']*' failed|data channel '[A-Z_]+' closed unexpectedly|error on (lossy|reliable|data_track_lossy): User-Initiated Abort/i;
+/** `lesson.<id>` / `meeting.<id>` — the rooms the host has ended (LiveKit names them `m28.<school>.<kind>.<id>`). */
+const endedRooms = new Set<string>();
+function namesEndedRoom(text: string): boolean {
+  const names = [text];
+  const payload = /access_token=[\w-]+\.([\w-]+)\.[\w-]+/.exec(text)?.[1];
+  if (payload) {
+    try {
+      names.push(String(JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))?.video?.room ?? ''));
+    } catch {
+      /* not a LiveKit token */
+    }
+  }
+  return [...endedRooms].some((room) => names.some((n) => n.includes(`.${room}`)));
+}
 const contexts: BrowserContext[] = [];
 const VIEW = {
   desktop: { viewport: { width: 1366, height: 860 } },
@@ -223,7 +246,8 @@ async function newPage(kind: 'desktop' | 'phone', name: string, extra: Record<st
   page.on('pageerror', (e) => problems.push(`[pageerror ${name}] ${e.message.slice(0, 200)} @ ${page.url()}`));
   page.on('console', (m) => {
     const text = m.text();
-    if (m.type() !== 'error' || text.startsWith('Failed to load resource') || EXPECTED_CONSOLE.test(text) || (roomClosing && ROOM_CLOSING_CONSOLE.test(text))) return;
+    if (m.type() !== 'error' || text.startsWith('Failed to load resource') || EXPECTED_CONSOLE.test(text)) return;
+    if ((roomClosing && ROOM_CLOSING_CONSOLE.test(text)) || (TEARDOWN_CONSOLE.test(text) && namesEndedRoom(text))) return;
     problems.push(`[console ${name}] ${text.slice(-300)}`);
   });
   page.on('response', (r) => {
@@ -548,6 +572,7 @@ try {
 
   // The end, for everyone.
   roomClosing = true;
+  endedRooms.add(`lesson.${lesson.id}`);
   await tch.locator('.live-controls').getByRole('button', { name: 'Efirni tugatish' }).click();
   check(await ended(s1Phone), 'teacher ends the stream → the phone app’s room says it has ended (the server closed the LiveKit room)');
   check(await seen(s2Page, 'Efir tugagan', 20_000), '… and the website’s lesson page turns to «Efir tugagan», with the recording below');
@@ -587,6 +612,7 @@ try {
   await shot(p2Phone, 'meeting-parent-app-wifi-phone');
 
   roomClosing = true;
+  endedRooms.add(`meeting.${meeting.id}`);
   await tch.locator('.live-controls').getByRole('button', { name: 'Majlisni tugatish' }).click();
   check(await ended(p1Page), 'host ends the meeting → the parents’ rooms close');
   check(await ended(p2Phone), '… on the phone too');

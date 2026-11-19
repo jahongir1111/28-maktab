@@ -16,7 +16,11 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
 - Tekshiruvlar: Arm (`aarch64`, 2 yadro) — o‘rnatuvchi Docker 29.10 ni o‘zi o‘rnatdi, Oracle qoidalari bilan butun stek,
   tashqi mijozdan sayt / jonli efir signali / 7881 tcp / 3478 udp (STUN), zaxira + tiklash, ko‘chirish — **success**
   (runlar `44493943628`, `44496012574`); x86 PR run ham. Tinch holatda stek ~0,27 GB, protsessor < 1% (Oracle «bo‘sh server»
-  qoidasi — KI-46). Ilova, sayt, server, bot kodi bu bosqichda o‘zgarmadi.
+  qoidasi — KI-46). Ilova, sayt, server, bot kodi bu bosqichda o‘zgarmadi. `npm test` 435/435 (core 164, server 209,
+  bot 62), typecheck, lint (482), build. «Jonli efir» Windows bir marta konsol xabarlari bilan yiqildi (37/37 o‘tgan) —
+  tugatilgan xonaning qayta ulanish xabarlari; test aniqlashtirildi (KI-47), mahalliy 37/37. «iPhone» (WebKit) bir marta
+  premium 97/97 + 3 «page error» — sahifa qayta ochilganda WebKit bekor qilgan o‘z-manzil so‘rovlari (KI-48), tuzatildi;
+  mahalliy Chromium premium 97, web 119.
 - **Keyingi aniq vazifa:** foydalanuvchi `docs/ORACLE.md` bo‘yicha: Oracle hisobi (kartani o‘zi kiritadi) → A1 2 OCPU / 12 GB
   Ubuntu 24.04 → Security List portlari → DNS (`@`, `www`, `live`) → `scp` ZIP (+ zaxira) → `sudo bash deploy/ornatish.sh`
   → `kochirish.sh` → kompyuterdagi `npm run dev` ni to‘xtatish. Natijani (o‘rnatuvchi oxirgi qatorlari, xatosiz) kutish;

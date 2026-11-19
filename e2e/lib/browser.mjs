@@ -10,6 +10,20 @@
  */
 const ENGINES = ['chromium', 'webkit'];
 
+/**
+ * WebKit (Safari) cancels whatever the old page still has in flight when a new page loads — for example the
+ * refetch that a live update started a moment before `page.goto` — and reports each one as «Fetch API cannot
+ * load <url> due to access control checks.», at error level, which Playwright passes on as a page error (and
+ * may split at «https:» into a name and a message). A request to the site's own origin has no access-control
+ * check to fail: for such a URL the message is that cancellation, not a fault of the page. Any other URL, or
+ * any other message, still counts.
+ */
+export function cancelledLoad(err, base) {
+  const text = `${err?.name ?? ''}:${err?.message ?? ''}`.replace(/^(Error)?:/, '');
+  const m = /(?:Fetch API|XMLHttpRequest) cannot load (?:https?:)?[: ]*\/*([^/\s]+)\S* due to access control checks\.?$/.exec(text);
+  return Boolean(m) && m[1] === new URL(base).host;
+}
+
 export async function loadBrowser() {
   const pw = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
   const name = process.env.E2E_BROWSER || 'chromium';
