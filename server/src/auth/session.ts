@@ -81,7 +81,7 @@ export async function purgeExpiredSessions() {
 
 /**
  * The school context of every request (docs/MULTI_SCHOOL.md): opened before anything reads the database
- * — 28-MAKTAB for visitors — and switched to the signed-in user's school (platform mode for the platform
+ * — 28-Global maktab for visitors — and switched to the signed-in user's school (platform mode for the platform
  * owner) once the session is known. Reading a request body leaves the async context, so it is re-entered
  * before validation; handlers and their hooks run inside it.
  */

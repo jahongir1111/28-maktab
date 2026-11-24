@@ -5,6 +5,7 @@ import { ApiError } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import { ToastProvider } from './lib/toast';
 import { I18nProvider, useLanguageSync } from './lib/i18n';
+import { BrandSync } from './lib/brand';
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
 import Setup from './pages/Setup';
@@ -62,6 +63,7 @@ export default function App() {
         <I18nProvider>
           <AuthProvider>
             <LanguageSync />
+            <BrandSync />
             <BrowserRouter>
               <ErrorBoundary>
                 <Suspense fallback={<ScreenLoader />}>

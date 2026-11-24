@@ -288,8 +288,8 @@ async function main() {
     if (!existsSync(join(ROOT, f))) throw new Error(`Build first (npm run build): ${f} is missing`);
   const uploadDir = mkdtempSync(join(tmpdir(), 'm28-bots-e2e-'));
   await tg.start();
-  for (const r of Object.keys(TOKENS) as Role[]) tg.registerBot(TOKENS[r], { id: Number(TOKENS[r].split(':')[0]), username: `maktab28_${r}_e2e_bot`, first_name: `28-MAKTAB ${r}` });
-  tg.registerBot(GENERAL, { id: 9105, username: 'maktab28_help_e2e_bot', first_name: '28-MAKTAB yordam' });
+  for (const r of Object.keys(TOKENS) as Role[]) tg.registerBot(TOKENS[r], { id: Number(TOKENS[r].split(':')[0]), username: `maktab28_${r}_e2e_bot`, first_name: `28-Global maktab ${r}` });
+  tg.registerBot(GENERAL, { id: 9105, username: 'maktab28_help_e2e_bot', first_name: '28-Global maktab yordam' });
   await resetDatabase();
   const port = await freePort();
   const botPort = await freePort();
@@ -332,7 +332,7 @@ async function main() {
   await step('profile: commands, descriptions and avatars are set', async () => {
     for (const role of Object.keys(TOKENS) as Role[]) {
       const desc = await tg.waitFor((c) => c.token === TOKENS[role] && c.method === 'setMyDescription', { timeoutMs: 10_000 });
-      assert(String(desc.payload.description).includes('28-MAKTAB'), 'description mentions the school');
+      assert(String(desc.payload.description).includes('28-Global maktab'), 'description mentions the school');
       await tg.waitFor((c) => c.token === TOKENS[role] && c.method === 'setMyProfilePhoto', { timeoutMs: 10_000 });
     }
   });

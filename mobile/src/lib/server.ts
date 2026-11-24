@@ -2,12 +2,12 @@ import { apiUrl, BUILT_IN_API_URL, setRunApiUrl } from './config';
 import { getItem, KEYS, removeItem, setItem } from './storage';
 
 /**
- * Which 28-MAKTAB server the app talks to. The built-in address is the school's site; on the sign-in
+ * Which 28-Global maktab server the app talks to. The built-in address is the school's site; on the sign-in
  * screen it can be changed — for the school's own server, or, until the school has one, for a computer
  * running `npm run telefon` in the same Wi-Fi. Safety rules:
  *  - on the internet only https:// (passwords never travel in the clear);
  *  - plain http:// only to a private network address (192.168.…, 10.…, 172.16–31.…) or this device;
- *  - an address is kept only after it answered as a 28-MAKTAB server (its /api/health).
+ *  - an address is kept only after it answered as a 28-Global maktab server (its /api/health).
  */
 
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
@@ -49,7 +49,7 @@ export function displayServer(url: string): string {
 
 export type ServerAnswer = { ok: true; databaseDown: boolean } | { ok: false; reason: 'unreachable' | 'not_m28' | 'timeout' };
 
-/** Asks the address whether it is a 28-MAKTAB server (its /api/health answers with the server's own checks). */
+/** Asks the address whether it is a 28-Global maktab server (its /api/health answers with the server's own checks). */
 export async function probeServer(url: string, timeoutMs = 8000): Promise<ServerAnswer> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -66,15 +66,15 @@ export async function probeServer(url: string, timeoutMs = 8000): Promise<Server
 }
 
 /**
- * What to tell a person when an address does not answer as a 28-MAKTAB server: on the sign-in screen
+ * What to tell a person when an address does not answer as a 28-Global maktab server: on the sign-in screen
  * (`login`, with where to change it) or inside the address dialog itself (`dialog`).
  */
 export function serverProblemText(url: string, reason: 'unreachable' | 'not_m28' | 'timeout', where: 'login' | 'dialog' = 'login'): string {
   const at = displayServer(url) || 'server';
   if (reason === 'not_m28')
     return where === 'dialog'
-      ? `«${at}» manzilida 28-MAKTAB serveri ishlamayapti (u yerda boshqa sayt javob beryapti). Manzilni tekshiring.`
-      : `«${at}» manzilida 28-MAKTAB serveri ishlamayapti (u yerda boshqa sayt javob beryapti). Server hali ishga tushirilmagan bo‘lishi mumkin — pastdagi «Server» tugmasi orqali to‘g‘ri manzilni kiriting yoki ma’muriyatga murojaat qiling.`;
+      ? `«${at}» manzilida 28-Global maktab serveri ishlamayapti (u yerda boshqa sayt javob beryapti). Manzilni tekshiring.`
+      : `«${at}» manzilida 28-Global maktab serveri ishlamayapti (u yerda boshqa sayt javob beryapti). Server hali ishga tushirilmagan bo‘lishi mumkin — pastdagi «Server» tugmasi orqali to‘g‘ri manzilni kiriting yoki ma’muriyatga murojaat qiling.`;
   const local = /^http:\/\//.test(url);
   return local
     ? `«${at}» ga ulanib bo‘lmadi. Kompyuter yoqiqmi, unda «npm run telefon» ishlab turibdimi, telefon o‘sha Wi-Fi’dami — tekshiring.`
@@ -89,7 +89,7 @@ export async function loadSavedServer(): Promise<string> {
   return apiUrl();
 }
 
-/** Keeps an address that answered as a 28-MAKTAB server; the built-in one is simply «no saved address». */
+/** Keeps an address that answered as a 28-Global maktab server; the built-in one is simply «no saved address». */
 export async function saveServer(url: string): Promise<void> {
   if (url === BUILT_IN_API_URL) await removeItem(KEYS.server);
   else await setItem(KEYS.server, url);

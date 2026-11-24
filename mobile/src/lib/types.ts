@@ -1,4 +1,4 @@
-// Response shapes of the shared 28-MAKTAB API (same contracts as the web app).
+// Response shapes of the shared 28-Global maktab API (same contracts as the web app).
 /** The four roles inside a school. */
 export type SchoolRole = 'admin' | 'teacher' | 'student' | 'parent';
 /** Every account: the school roles and the platform owner (SUPER_ADMIN), who sees no school records. */

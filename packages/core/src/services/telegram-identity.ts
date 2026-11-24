@@ -1,5 +1,5 @@
 /**
- * Linking a person's own Telegram account to their 28-MAKTAB account through the account bot
+ * Linking a person's own Telegram account to their 28-Global maktab account through the account bot
  * (TELEGRAM_BOT_TOKEN, @user28_cod_bot). Ownership is proved both ways:
  *
  *  1. The signed-in page starts the attempt and gets a one-time deep link (15 minutes; only the hash of
@@ -172,7 +172,7 @@ export async function confirmTelegramVerification(userId: string, rawCode: strin
     const other = await asPlatform(() => db.query.telegramIdentities.findFirst({ where: and(eq(telegramIdentities.telegramUserId, tgId), ne(telegramIdentities.userId, userId)) }));
     if (other) {
       await tx.update(telegramVerifications).set({ status: 'cancelled', completedAt: now, codeHash: null }).where(eq(telegramVerifications.id, v.id));
-      return { error: conflict('Bu Telegram akkaunti boshqa 28-MAKTAB akkauntiga ulangan. Avval o‘sha akkauntdan uzing.', 'telegram_taken') };
+      return { error: conflict('Bu Telegram akkaunti boshqa 28-Global maktab akkauntiga ulangan. Avval o‘sha akkauntdan uzing.', 'telegram_taken') };
     }
     const user = await tx.query.users.findFirst({ where: eq(users.id, userId), columns: { id: true, role: true, fullName: true, isActive: true } });
     if (!user?.isActive) return { error: forbidden('Hisob faol emas') };
@@ -201,11 +201,11 @@ export async function confirmTelegramVerification(userId: string, rawCode: strin
       tx,
       'account',
       v.chatId,
-      `✅ <b>Tasdiqlash muvaffaqiyatli yakunlandi.</b>\nTelegram akkauntingiz 28-MAKTAB akkauntiga ulandi: <b>${esc(user.fullName)}</b>.\n\nBildirishnomalar shu yerga keladi. Premium — @super_adminuz_bot orqali.`,
+      `✅ <b>Tasdiqlash muvaffaqiyatli yakunlandi.</b>\nTelegram akkauntingiz 28-Global maktab akkauntiga ulandi: <b>${esc(user.fullName)}</b>.\n\nBildirishnomalar shu yerga keladi. Premium — @super_adminuz_bot orqali.`,
       { dedupeKey: `verify-linked:${v.id}` },
     );
     if (previous && previous.chatId !== v.chatId) {
-      await queueBotMessage(tx, 'account', previous.chatId, 'ℹ️ 28-MAKTAB akkauntingiz boshqa Telegram akkauntiga o‘tkazildi. Bu siz bo‘lmasangiz, maktab administratoriga murojaat qiling.', {
+      await queueBotMessage(tx, 'account', previous.chatId, 'ℹ️ 28-Global maktab akkauntingiz boshqa Telegram akkauntiga o‘tkazildi. Bu siz bo‘lmasangiz, maktab administratoriga murojaat qiling.', {
         dedupeKey: `verify-moved:${v.id}`,
       });
     }
@@ -223,7 +223,7 @@ export async function unlinkTelegramIdentity(userId: string, password: string | 
     if (!identity) throw badRequest('Telegram akkaunti ulanmagan', 'not_linked');
     await removeIdentity(tx, userId, identity.telegramUserId);
     await audit(tx, userId, 'telegram.unlink', 'user', userId, { telegramUserId: identity.telegramUserId });
-    await queueBotMessage(tx, 'account', identity.chatId, 'ℹ️ Telegram akkauntingiz 28-MAKTAB akkauntidan uzildi.', { dedupeKey: `verify-unlinked:${userId}:${Date.now()}` });
+    await queueBotMessage(tx, 'account', identity.chatId, 'ℹ️ Telegram akkauntingiz 28-Global maktab akkauntidan uzildi.', { dedupeKey: `verify-unlinked:${userId}:${Date.now()}` });
   });
 }
 

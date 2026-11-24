@@ -5,7 +5,7 @@ import { asPlatform } from '../db/tenant.js';
 
 /**
  * TEST ONLY: empties the test database between tests (vitest points DATABASE_URL at a "…test" database).
- * Runs in platform mode (every school's rows); afterwards only 28-MAKTAB exists, active, as after migrating.
+ * Runs in platform mode (every school's rows); afterwards only 28-Global maktab exists, active, as after migrating.
  */
 export async function resetData() {
   if (process.env.NODE_ENV !== 'test') throw new Error('resetData() is for tests only');
@@ -28,7 +28,7 @@ async function reset() {
     await db.execute(
       sql`truncate table schools, school_applications, users, classes, subjects, files, lesson_times, import_jobs, telegram_processed_updates, audit_logs, bot_status, ai_settings, ai_provider_status, ai_requests, ai_jobs, director_settings, phone_verifications, service_status, payments, subscriptions, subscription_plans, error_events, backup_runs, telegram_outbox, telegram_bot_profiles restart identity cascade`,
     );
-    await db.execute(sql`insert into schools (id, name, status, activated_at) values (${DEFAULT_SCHOOL_ID}, '28-MAKTAB', 'active', now())`);
+    await db.execute(sql`insert into schools (id, name, status, activated_at) values (${DEFAULT_SCHOOL_ID}, '28-Global maktab', 'active', now())`);
     // The tariffs as the migration seeds them (truncating users cascades to them).
     await db.execute(
       sql`insert into subscription_plans (id, title, months, price_tiyin, is_active, sort) values ('1m', '1 oy', 1, 2500000, true, 1), ('2m', '2 oy', 2, 4500000, true, 2), ('1y', '1 yil', 12, 24000000, true, 3), ('3y', '3 yil', 36, 60000000, true, 4)`,

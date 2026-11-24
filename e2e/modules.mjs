@@ -20,6 +20,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
 import { trackRequests, waitForQuiet } from './lib/settle.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
@@ -494,6 +495,69 @@ try {
   await settle(par);
   check(await par.getByText('Mitoz — video dars').first().isVisible(), 'parent: sees the child’s online lessons (with the video lesson)');
   await layout(par, 'lessons-parent-mobile');
+
+  // ======================================================== the site's name and logo (the administrator's «Sayt nomi va logotip»)
+  {
+    /** A real one-colour PNG (TEST-ONLY picture). */
+    const png = (w, h, [r, g, b]) => {
+      const table = Array.from({ length: 256 }, (_, n) => {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        return c >>> 0;
+      });
+      const crc = (buf) => {
+        let c = 0xffffffff;
+        for (const x of buf) c = table[(c ^ x) & 0xff] ^ (c >>> 8);
+        return (c ^ 0xffffffff) >>> 0;
+      };
+      const chunk = (type, data) => {
+        const len = Buffer.alloc(4);
+        len.writeUInt32BE(data.length);
+        const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+        const c = Buffer.alloc(4);
+        c.writeUInt32BE(crc(body));
+        return Buffer.concat([len, body, c]);
+      };
+      const ihdr = Buffer.alloc(13);
+      ihdr.writeUInt32BE(w, 0);
+      ihdr.writeUInt32BE(h, 4);
+      ihdr[8] = 8;
+      ihdr[9] = 2;
+      const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: w }, () => [r, g, b]).flat())]);
+      return Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        chunk('IHDR', ihdr),
+        chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))),
+        chunk('IEND', Buffer.alloc(0)),
+      ]);
+    };
+    await admin.goto(`${BASE}/app/school`);
+    await settle(admin);
+    const brand = admin.getByTestId('site-brand');
+    check(await brand.getByText('28-Global maktab', { exact: true }).first().isVisible(), 'brand: the site is «28-Global maktab» by default');
+    await brand.getByLabel('Sayt nomi').fill('Sinov maktabi');
+    await brand.getByRole('button', { name: 'Nomni saqlash' }).click();
+    check(await toastText(admin, 'Sayt nomi saqlandi'), 'brand: the administrator renames the site');
+    const logoFile = join(mkdtempSync(join(tmpdir(), 'm28-logo-')), 'logo.png');
+    writeFileSync(logoFile, png(300, 200, [242, 196, 90]));
+    await brand.getByTestId('logo-file').setInputFiles(logoFile);
+    check(await toastText(admin, 'Logotip yangilandi'), 'brand: the administrator uploads the school’s own logo');
+    const pub = await newPage();
+    await pub.goto(`${BASE}/about`);
+    await settle(pub);
+    check((await pub.locator('header .logo-name').first().innerText()) === 'Sinov maktabi', 'brand: the public pages show the new name');
+    const icon = pub.locator('header img.app-icon-custom').first();
+    check(await icon.isVisible(), 'brand: the public pages show the school’s logo');
+    check((await icon.evaluate((img) => img.naturalWidth)) === 512, 'brand: the logo was fitted into a 512×512 square');
+    check(((await pub.title()) ?? '').endsWith('— Sinov maktabi'), 'brand: the page title carries the new name');
+    check(((await pub.locator('link[rel="icon"]').first().getAttribute('href')) ?? '').startsWith('/api/public/logo?v='), 'brand: the browser tab icon is the school’s logo');
+    await pub.close();
+    await brand.getByRole('button', { name: 'Standart logotipga qaytarish' }).click();
+    check(await toastText(admin, 'Standart 3D logotip qaytarildi'), 'brand: back to the built-in 3D logo');
+    await brand.getByLabel('Sayt nomi').fill('28-Global maktab');
+    await brand.getByRole('button', { name: 'Nomni saqlash' }).click();
+    check(await toastText(admin, 'Sayt nomi saqlandi'), 'brand: the name is set back for the rest of the run');
+  }
 
   // ======================================================== interface languages: the administrator turns them on, people choose
   await admin.goto(`${BASE}/app/school`);

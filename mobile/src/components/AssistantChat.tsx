@@ -350,7 +350,7 @@ function Chat({ status, inTab, ask }: { status: AiStatus; inTab: boolean; ask?: 
           <View style={styles.empty}>
             <Mascot size={104} float />
             <Txt variant="titleMd" align="center" accessibilityRole="header">
-              Salom! Men Ziyo — 28-MAKTAB AI yordamchisiman.
+              Salom! Men Ziyo — 28-Global maktab AI yordamchisiman.
             </Txt>
             <Txt variant="bodySm" color={c.ink3} align="center" style={{ maxWidth: 360 }}>
               Mavzuni tushuntirish, reja tuzish yoki matn yozishda yordam beraman. Quyidagilardan birini tanlang yoki o‘z savolingizni yozing.

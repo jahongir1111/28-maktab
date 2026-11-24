@@ -15,7 +15,7 @@ import { botSummary, deliverToTelegram, generalSummary, retryPendingTelegram, st
 import { platformBotSummary, startPlatformBot, stopPlatformBot } from './platform-bot.js';
 
 /**
- * 28-MAKTAB Telegram bots — a separate process from the website/API (server/). Both use the same
+ * 28-Global maktab Telegram bots — a separate process from the website/API (server/). Both use the same
  * PostgreSQL database and the same upload directory; notifications created by the website reach
  * this process through PostgreSQL LISTEN/NOTIFY.
  */

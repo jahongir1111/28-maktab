@@ -348,7 +348,7 @@ function Chat({ status }) {
           {empty ? (
             <div className="as-empty">
               <Mascot size={112} float />
-              <h1>Salom! Men Ziyo — 28-MAKTAB AI yordamchisiman.</h1>
+              <h1>Salom! Men Ziyo — 28-Global maktab AI yordamchisiman.</h1>
               <p className="muted">Mavzuni tushuntirish, reja tuzish, matn yozish yoki savollaringizga javob topishda yordam beraman. Quyidagilardan birini tanlang yoki o‘z savolingizni yozing.</p>
               <ul className="as-suggestions">
                 {(SUGGESTIONS[user?.role ?? 'student'] ?? []).map((s) => (

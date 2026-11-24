@@ -98,7 +98,7 @@ function Settings({ data }) {
 
       {!data.canManage && (
         <div className="alert alert-info" role="status" data-testid="ai-shared">
-          <CircleAlert size={20} aria-hidden /> AI xizmatlari butun platforma uchun umumiy: ularni platforma (28-MAKTAB ma’muriyati) sozlaydi. Bu yerda holat va maktabingiz sarfi ko‘rinadi.
+          <CircleAlert size={20} aria-hidden /> AI xizmatlari butun platforma uchun umumiy: ularni platforma (28-Global maktab ma’muriyati) sozlaydi. Bu yerda holat va maktabingiz sarfi ko‘rinadi.
         </div>
       )}
       <fieldset className="card" disabled={!data.canManage} style={{ border: 0, margin: 0, minInlineSize: 0 }}>

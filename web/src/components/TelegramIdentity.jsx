@@ -9,7 +9,7 @@ import { Async, Button, Field, errorText } from './ui';
 
 const STEP_TEXT = {
   started: 'Botni oching va «Start» ni bosing.',
-  identify: 'Botga 28-MAKTAB loginingizni yoki ro‘yxatdan o‘tgan telefon raqamingizni yuboring.',
+  identify: 'Botga 28-Global maktab loginingizni yoki ro‘yxatdan o‘tgan telefon raqamingizni yuboring.',
   code_sent: 'Bot bergan 6 xonali kodni pastga kiriting.',
 };
 

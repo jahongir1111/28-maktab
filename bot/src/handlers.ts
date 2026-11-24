@@ -45,7 +45,7 @@ export type BotKit = {
 const notLinkedText = (role: Role, shared = false) =>
   (shared ? `🏫 <b>${esc(SHARED_TITLE)}</b>\n\n` : `${ROLE_ICON[role]} <b>${esc(botTitle(role))}</b>\n\n`) +
   'Botdan foydalanish uchun maktab hisobingizni ulang:\n' +
-  '1) 28-MAKTAB ilovasi yoki saytiga login va parolingiz bilan kiring\n' +
+  '1) 28-Global maktab ilovasi yoki saytiga login va parolingiz bilan kiring\n' +
   '2) Ilovada «Ko‘proq → Telegram bot», saytda «Profil va Telegram» → «Telegramni ulash»\n' +
   '3) «Telegramda ochish» tugmasi sizni shu botga qaytaradi — «Start» ni bosing.\n\n' +
   'Hisoblarni maktab ma’muriyati beradi.';

@@ -5,7 +5,7 @@
  * activated automatically. Users of a school that is not active cannot sign in (they are told why).
  *
  * Status: approved (created from an approved application, no one can sign in yet) → active (the owner
- * created its first administrator) ⇄ suspended; approved → rejected. 28-MAKTAB, the platform's own
+ * created its first administrator) ⇄ suspended; approved → rejected. 28-Global maktab, the platform's own
  * school (its public website), is active and cannot be suspended.
  */
 import { and, asc, count, eq, inArray } from 'drizzle-orm';
@@ -177,7 +177,7 @@ export async function activateSchool(ownerId: string, id: string, input: Activat
 export async function suspendSchool(ownerId: string, id: string, reason: string) {
   const why = (reason ?? '').trim().replace(/\s+/g, ' ').slice(0, 500);
   if (why.length < 3) throw badRequest('To‘xtatish sababini yozing');
-  if (id === DEFAULT_SCHOOL_ID) throw conflict('28-MAKTAB — platformaning asosiy maktabi (ochiq sayt shu maktabniki), uni to‘xtatib bo‘lmaydi', 'default_school');
+  if (id === DEFAULT_SCHOOL_ID) throw conflict('28-Global maktab — platformaning asosiy maktabi (ochiq sayt shu maktabniki), uni to‘xtatib bo‘lmaydi', 'default_school');
   await asPlatform(() =>
     db.transaction(async (tx) => {
       const s = await lockSchool(tx, id, ['active']);

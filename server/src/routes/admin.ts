@@ -7,7 +7,9 @@ import { ROLES } from '@m28/core/db/schema.js';
 import { adminStats } from '@m28/core/services/stats.js';
 import { idParam, paging, parse, text, uuid } from '@m28/core/lib/validate.js';
 import { requireRole } from '../auth/session.js';
-import { sendDownload } from '../http/multipart.js';
+import { badRequest } from '@m28/core/lib/errors.js';
+import { readMultipart, sendDownload } from '../http/multipart.js';
+import { clearSchoolLogo, LOGO_MAX_BYTES, setSchoolLogo } from '@m28/core/services/branding.js';
 import * as academic from '@m28/core/services/academic.js';
 import * as groups from '@m28/core/services/groups.js';
 import { listAudit } from '@m28/core/services/audit.js';
@@ -113,6 +115,18 @@ export async function adminRoutes(app: FastifyInstance) {
   });
 
   // ---- School profile (shown on the public website) ----
+  // ---- The site's logo (the name is the school profile's «Qisqa nom»): website, app and public pages ----
+  app.post('/api/admin/school/logo', { config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } }, async (request) => {
+    const me = requireRole(request, 'admin');
+    const { files } = await readMultipart(request, { maxFiles: 1, maxBytes: LOGO_MAX_BYTES });
+    if (!files[0]) throw badRequest('Logotip fayli yuborilmadi', 'no_file');
+    return setSchoolLogo(me.id, files[0]);
+  });
+  app.delete('/api/admin/school/logo', async (request) => {
+    const me = requireRole(request, 'admin');
+    return clearSchoolLogo(me.id);
+  });
+
   app.get('/api/admin/school', async (request) => {
     requireRole(request, 'admin');
     return { school: await getSchoolProfile() };

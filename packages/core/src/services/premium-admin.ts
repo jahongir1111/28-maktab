@@ -147,7 +147,7 @@ export async function premiumUserCard(userId: string, now = new Date()) {
     roleLabel: ROLE_UZ[u.role],
     isActive: u.isActive,
     statusLabel: u.isActive ? 'Faol' : 'O‘chirilgan (faol emas)',
-    school: school?.name ?? '28-MAKTAB',
+    school: school?.name ?? '28-Global maktab',
     telegram: identity ? { id: identity.telegramUserId, username: identity.telegramUsername } : roleLink ? { id: roleLink.telegramUserId, username: null } : null,
     eligible,
     notEligible,

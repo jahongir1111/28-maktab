@@ -225,6 +225,13 @@
       "when": 1795089811059,
       "tag": "0031_languages",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795114626765,
+      "tag": "0032_site_brand",
+      "breakpoints": true
     }
   ]
 }

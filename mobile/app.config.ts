@@ -1,7 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
 
 /**
- * 28-MAKTAB mobile app. The API address is baked in at build time:
+ * 28-Global maktab mobile app. The API address is baked in at build time:
  *   EXPO_PUBLIC_API_URL=https://28maktab.uz npx expo start
  * (leave empty only for the web preview served from the same origin as the API).
  *
@@ -15,7 +15,7 @@ const VERSION = /^\d+\.\d+\.\d+$/.test(process.env.M28_APP_VERSION ?? '') ? (pro
 const BUILD = Math.max(1, Math.floor(Number(process.env.M28_VERSION_CODE) || 1));
 
 const config: ExpoConfig = {
-  name: '28-MAKTAB',
+  name: '28-Global maktab',
   slug: 'maktab28',
   scheme: 'maktab28',
   version: VERSION,
@@ -30,8 +30,8 @@ const config: ExpoConfig = {
     config: { usesNonExemptEncryption: false },
     // Live lessons and parents' meetings (docs/LIVE.md): asked only when the person goes on air or speaks.
     infoPlist: {
-      NSCameraUsageDescription: '28-MAKTAB kamerani faqat siz jonli dars yoki ota-onalar majlisida kamerani yoqqaningizda ishlatadi.',
-      NSMicrophoneUsageDescription: '28-MAKTAB mikrofonni faqat siz jonli dars yoki ota-onalar majlisida gapirmoqchi bo‘lganingizda ishlatadi.',
+      NSCameraUsageDescription: '28-Global maktab kamerani faqat siz jonli dars yoki ota-onalar majlisida kamerani yoqqaningizda ishlatadi.',
+      NSMicrophoneUsageDescription: '28-Global maktab mikrofonni faqat siz jonli dars yoki ota-onalar majlisida gapirmoqchi bo‘lganingizda ishlatadi.',
     },
   },
   android: {
@@ -60,11 +60,11 @@ const config: ExpoConfig = {
     [
       'expo-location',
       {
-        locationWhenInUsePermission: '28-MAKTAB joylashuvingizni faqat siz ulashishni yoqqaningizda va faqat rozilik bergan ota-onangizga yuboradi.',
+        locationWhenInUsePermission: '28-Global maktab joylashuvingizni faqat siz ulashishni yoqqaningizda va faqat rozilik bergan ota-onangizga yuboradi.',
         locationAlwaysAndWhenInUsePermission:
-          '«Ilova yopiq bo‘lsa ham yuborish» ni yoqsangiz, 28-MAKTAB joylashuvingizni siz tanlagan muddat tugaguncha ilova yopiq turganda ham faqat rozilik bergan ota-onangizga yuboradi.',
+          '«Ilova yopiq bo‘lsa ham yuborish» ni yoqsangiz, 28-Global maktab joylashuvingizni siz tanlagan muddat tugaguncha ilova yopiq turganda ham faqat rozilik bergan ota-onangizga yuboradi.',
         locationAlwaysPermission:
-          '«Ilova yopiq bo‘lsa ham yuborish» ni yoqsangiz, 28-MAKTAB joylashuvingizni siz tanlagan muddat tugaguncha ilova yopiq turganda ham faqat rozilik bergan ota-onangizga yuboradi.',
+          '«Ilova yopiq bo‘lsa ham yuborish» ni yoqsangiz, 28-Global maktab joylashuvingizni siz tanlagan muddat tugaguncha ilova yopiq turganda ham faqat rozilik bergan ota-onangizga yuboradi.',
         isIosBackgroundLocationEnabled: true,
         isAndroidBackgroundLocationEnabled: true,
         isAndroidForegroundServiceEnabled: true,

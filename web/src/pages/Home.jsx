@@ -34,6 +34,7 @@ import {
   X,
 } from 'lucide-react';
 import { Logo } from '../components/Crest';
+import { useBrand } from '../lib/brand';
 import { HeroCrest } from '../components/HeroCrest';
 import { Mascot } from '../components/Mascot';
 import { Laptop, Phone, PhoneScreen, RoleScreen } from '../components/Mockups';
@@ -143,7 +144,7 @@ function HomeNav({ cta }) {
 
   return (
     <header className="home-nav" data-scrolled={scrolled || open}>
-      <Link to="/" aria-label="28-MAKTAB bosh sahifa" className="home-brand">
+      <Link to="/" aria-label="28-Global maktab bosh sahifa" className="home-brand">
         <Logo />
       </Link>
       <nav aria-label="Bo‘limlar" className="home-links">
@@ -194,6 +195,7 @@ function HomeNav({ cta }) {
 
 /* ---------------- Hero ---------------- */
 function Hero({ cta }) {
+  const { name: siteName } = useBrand();
   const ref = useRef(null);
   const frame = useRef(0);
   // Pointer parallax for the floating cards (mouse only; CSS disables it for reduced motion).
@@ -222,7 +224,7 @@ function Hero({ cta }) {
             <span className="pulse-dot" aria-hidden /> Raqamli maktab platformasi
           </span>
           <h1 id="hero-title" className="hero-title enter enter-1">
-            28-MAKTAB&nbsp;— Ta’lim, texnologiya va <span className="text-glow">kelajak</span> birgalikda.
+            <span translate="no">{siteName}</span>&nbsp;— Ta’lim, texnologiya va <span className="text-glow">kelajak</span> birgalikda.
           </h1>
           <p className="hero-lead enter enter-2">Darslar, topshiriqlar, baholar va maktab bilan aloqalar — bitta zamonaviy raqamli platformada.</p>
           <div className="hero-ctas enter enter-3">
@@ -591,7 +593,7 @@ function MobileSection() {
   const install = async () => {
     if (pwa.canPrompt) {
       const r = await pwa.prompt();
-      if (r === 'accepted') toast('28-MAKTAB telefoningizga o‘rnatildi');
+      if (r === 'accepted') toast('28-Global maktab telefoningizga o‘rnatildi');
     } else setHelp(true);
   };
   return (
@@ -601,7 +603,8 @@ function MobileSection() {
           <span className="eyebrow">Mobil</span>
           <h2 id="mobile-title">Telefoningizda ham — ilova kabi</h2>
           <p className="muted">
-            28-MAKTAB’ni Android yoki iPhone’ning bosh ekraniga o‘rnating: alohida oynada ochiladi, tez yuklanadi. Shaxsiy ma’lumotlar qurilmada saqlanmaydi — har safar serverdan xavfsiz olinadi.
+            28-Global maktabni Android yoki iPhone’ning bosh ekraniga o‘rnating: alohida oynada ochiladi, tez yuklanadi. Shaxsiy ma’lumotlar qurilmada saqlanmaydi — har safar serverdan xavfsiz
+            olinadi.
           </p>
           <ul className="check-list">
             <li>
@@ -820,7 +823,7 @@ function Footer({ info }) {
       </div>
       <div className="footer-bottom">
         <span>
-          © {new Date().getFullYear()} {s?.name ?? '28-MAKTAB'}. Barcha huquqlar himoyalangan.
+          © {new Date().getFullYear()} {s?.name ?? '28-Global maktab'}. Barcha huquqlar himoyalangan.
         </span>
         <ThemeToggle />
       </div>

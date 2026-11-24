@@ -1,5 +1,5 @@
 /**
- * Generates the Telegram bot artwork from the 28-MAKTAB emblem and design tokens:
+ * Generates the Telegram bot artwork from the 28-Global maktab emblem and design tokens:
  *   bot/assets/telegram/avatar-<role>.jpg   640×640  — profile photo (set once in @BotFather → /setuserpic)
  *   bot/assets/telegram/welcome-<role>.jpg 1280×640  — banner the bot sends with its welcome message
  *
@@ -122,7 +122,7 @@ p { font: 500 30px/1.35 'Manrope', sans-serif; color: #C6D3EA; max-width: 720px;
   border: 1.5px solid rgba(157,177,208,.28); font: 700 26px/1 'Manrope', sans-serif; color: #EAF1FB; }
 </style></head><body><div class="w"><div class="glow1"></div><div class="glow2"></div><div class="grid"></div>
 <div class="tile">${emblemSvg(250)}</div>
-<div class="txt"><div class="eyebrow">28-MAKTAB · Rasmiy bot</div><h1>${r.bot}</h1>
+<div class="txt"><div class="eyebrow">28-Global maktab · Rasmiy bot</div><h1>${r.bot}</h1>
 <p>Ta’lim, texnologiya va kelajak birgalikda.</p><div class="chips">${chips}</div></div></div></body></html>`;
 }
 

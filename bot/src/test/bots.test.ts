@@ -220,7 +220,7 @@ describe('telegram bots: linking and safety', () => {
     await b.say(901, '/start');
     const welcome = b.calls(901, ['sendPhoto']).at(-1)!;
     expect(String(welcome.payload.caption)).toContain('Assalomu alaykum, Vali');
-    expect(String(welcome.payload.caption)).toContain('28-MAKTAB · O‘quvchi boti');
+    expect(String(welcome.payload.caption)).toContain('28-Global maktab · O‘quvchi boti');
     expect(Object.keys(welcome.files)).toHaveLength(0); // …then Telegram's file_id is reused
     expect(welcome.payload.photo).toBe((first.result as { photo: { file_id: string }[] }).photo.at(-1)!.file_id);
     const keyboard = JSON.stringify(welcome.payload.reply_markup);
@@ -975,7 +975,7 @@ const SHARED_TOKEN = '7100:TEST-shared';
 const sharedInfo = {
   id: 7100,
   is_bot: true,
-  first_name: '28-MAKTAB',
+  first_name: '28-Global maktab',
   username: 'maktab28_test_bot',
   can_join_groups: false,
   can_read_all_group_messages: false,
@@ -1007,7 +1007,7 @@ class SharedBot {
 }
 
 describe('telegram: one bot for every role (TELEGRAM_BOT_TOKEN)', () => {
-  beforeAll(() => tg.registerBot(SHARED_TOKEN, { id: 7100, username: 'maktab28_test_bot', first_name: '28-MAKTAB' }));
+  beforeAll(() => tg.registerBot(SHARED_TOKEN, { id: 7100, username: 'maktab28_test_bot', first_name: '28-Global maktab' }));
 
   it('routes each user to their own role: link codes, menus and actions', async () => {
     const s = await school();
@@ -1015,7 +1015,7 @@ describe('telegram: one bot for every role (TELEGRAM_BOT_TOKEN)', () => {
 
     // Not linked: the shared bot's own wording, with linking instructions.
     await bot.say(500, '/start');
-    expect(bot.out(500)[0]).toContain('28-MAKTAB boti');
+    expect(bot.out(500)[0]).toContain('28-Global maktab boti');
     expect(bot.out(500)[0]).toContain('Telegramni ulash');
 
     await bot.say(501, `/start ${await linkCode(s.teacher)}`);
@@ -1076,7 +1076,7 @@ const GENERAL_TOKEN = '7200:TEST-general';
 const generalInfo = {
   id: 7200,
   is_bot: true,
-  first_name: '28-MAKTAB yordam',
+  first_name: '28-Global maktab yordam',
   username: 'maktab28_help_test_bot',
   can_join_groups: false,
   can_read_all_group_messages: false,
@@ -1108,7 +1108,7 @@ class HelpBot {
 }
 
 describe('telegram: the fifth bot — help, accounts and access', () => {
-  beforeAll(() => tg.registerBot(GENERAL_TOKEN, { id: 7200, username: 'maktab28_help_test_bot', first_name: '28-MAKTAB yordam' }));
+  beforeAll(() => tg.registerBot(GENERAL_TOKEN, { id: 7200, username: 'maktab28_help_test_bot', first_name: '28-Global maktab yordam' }));
 
   it('five tokens: one bot per role, and TELEGRAM_BOT_TOKEN becomes the help bot (never a sixth copy of a role bot)', () => {
     const roles = Object.fromEntries(ROLES.map((r) => [r, tokenOf(r)])) as Record<Role, string>;

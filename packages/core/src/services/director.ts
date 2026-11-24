@@ -29,7 +29,7 @@ export type DirectorResult = { status: 'off' } | { status: 'created' | 'updated'
 
 const ROLE_NAME: Record<UserRole, string> = { admin: 'administrator', teacher: 'o‘qituvchi', student: 'o‘quvchi', parent: 'ota-ona', super_admin: 'platforma egasi' };
 
-/** The director is 28-MAKTAB's (the platform's own school); a login is checked across all schools. */
+/** The director is 28-Global maktabs (the platform's own school); a login is checked across all schools. */
 export function applyDirector(input: DirectorInput): Promise<DirectorResult> {
   return withSchool(DEFAULT_SCHOOL_ID, () => apply(input));
 }

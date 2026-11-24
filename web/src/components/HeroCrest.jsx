@@ -92,7 +92,7 @@ export function HeroCrest() {
       <div className="hero-crest-static" aria-hidden={mode === '3d'}>
         <Crest size={210} />
       </div>
-      <canvas ref={canvasRef} className="hero-crest-canvas" aria-label="28-MAKTAB gerbining interaktiv 3D modeli" role="img" />
+      <canvas ref={canvasRef} className="hero-crest-canvas" aria-label="28-Global maktab gerbining interaktiv 3D modeli" role="img" />
     </div>
   );
 }

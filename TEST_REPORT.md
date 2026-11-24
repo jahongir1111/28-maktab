@@ -543,3 +543,19 @@ ochilsin». Commit’lar: `335ab90` (3D logotip), `c6e0eab` (kirish animatsiyasi
 | CI (PR #6), `d88f277` | Ilova, Server Docker, Jonli efir — success; iPhone (WebKit) — 7 to‘plamdan 6 tasi muammosiz, `groups` 113/114: test guruhlarga bo‘lishdan keyin oynadagi tablarni darhol sanagan (WebKit sekinroq chizadi) — dastur xatosi emas; test kutadigan qilindi (KI-51), mahalliy groups **114/114**, keyingi commit’da CI qayta |
 | APK | `c6e0eab` → run `44572395174`, `28-maktab-android-24` (37 MB) **success**; `0d03119` → run `44578809120`, `28-maktab-android-25` (37 MB) **success**; yakuniy commit — quyida |
 | Sinalmagan | haqiqiy telefon (APK’ni o‘rnatish, animatsiya, kirill), haqiqiy Telegram (bot tokenlari bilan), haqiqiy Oracle serveri — bu muhitdan imkonsiz |
+
+## 26. «28-Global maktab», sayt nomi va logotipi, qo‘llanma video (2026-11-24)
+
+Foydalanuvchi: «28-Maktab emas, 28-Global maktab bo‘lsin; admin profilida sayt nomi va logotipini o‘zgartirish; saytdan
+foydalanishni bitta videoda hamma uchun tushuntir».
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run typecheck`, `npm run lint`, `npm run build` | **PASS** |
+| `npm test` | **PASS**: core 168, server 216 (yangi `branding.test.ts` — 3: standart nom va 3D gerb, nomni o‘zgartirish, logotip yuklash/almashtirish/qaytarish, ETag/304, `nosniff`; soxta fayl, 16 px, > 1 MB, o‘qituvchi va CSRF’siz so‘rov rad etiladi; platforma egasi ham ko‘radi), bot 63 |
+| E2E modules (alohida nusxa) | **205/205** — yangi «brand» bo‘limi (10 ta): standart «28-Global maktab», admin nomni o‘zgartiradi, logotip yuklaydi → ochiq sahifada yangi nom, logotip (512×512), sahifa nomi, brauzer yorlig‘i belgisi; standartga qaytarish |
+| E2E mobile | **199/199** (ochilish animatsiyasi «28-Global maktab» bilan; birinchi urinishda platforma egasi uchun `/api/public/info` 500 berdi — tuzatildi, `inPublicSchool`) |
+| E2E smoke | **PASS** (bosh sahifa «28-Global maktab») |
+| Telegram rasmlar | `bot/assets/telegram/*` qayta yaratildi: «28-GLOBAL MAKTAB · RASMIY BOT» |
+| Qo‘llanma video | `28-Global-maktab-qollanma.mp4`: 1280×720, 30 kadr/s, H.264, 3:46, 23,5 MB; 41 sahna: kirish, admin (bosh panel, sayt nomi va logotip, tillar, foydalanuvchilar, import, sinflar, jadval, e’lonlar), o‘qituvchi, o‘quvchi, ota-ona, telefon ilovasi (haqiqiy ochilish animatsiyasi), botlar. Saytning o‘zi sinov bazasida (`maktab28_video_e2e`, namuna ma’lumot — videoda aytilgan) suratga olindi; kadrlar ko‘zdan kechirildi |
+| Sinalmagan | haqiqiy telefonda logotip almashishi va animatsiya, haqiqiy Telegram, foydalanuvchining serveridagi migratsiya 0032 |

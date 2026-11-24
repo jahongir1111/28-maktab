@@ -8,7 +8,7 @@ import { DEFAULT_SCHOOL_ID } from './schema.js';
  *
  *  - a request: the signed-in user's school (the platform owner works in platform mode);
  *  - a bot update: the sender's school; a background job: each active school in turn;
- *  - nothing set (scripts, tests, older code paths): 28-MAKTAB — never «all schools».
+ *  - nothing set (scripts, tests, older code paths): 28-Global maktab — never «all schools».
  */
 export type TenantContext = { schoolId: string | null; platform: boolean };
 
@@ -36,6 +36,15 @@ export function withSchool<T>(schoolId: string, fn: () => T | PromiseLike<T>): P
  */
 export function asPlatform<T>(fn: () => T | PromiseLike<T>): Promise<T> {
   return storage.run({ schoolId: null, platform: true }, async () => await fn());
+}
+
+/**
+ * The public site's school: the current one, or — for the platform owner, whose requests run in platform mode —
+ * the platform's own school (DEFAULT_SCHOOL_ID, whose site the public pages are). Read-only public data only.
+ */
+export function inPublicSchool<T>(fn: () => T | PromiseLike<T>): Promise<T> {
+  const ctx = currentTenant();
+  return withSchool(!ctx.platform && ctx.schoolId ? ctx.schoolId : DEFAULT_SCHOOL_ID, fn);
 }
 
 /** Runs `fn` for the school of a row (a user, a code…): its school, or platform mode for platform rows. */

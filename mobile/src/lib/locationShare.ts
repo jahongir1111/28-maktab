@@ -67,7 +67,7 @@ export function useShareSender(active: boolean) {
     const start = async () => {
       await refreshLocationStatus();
       if (state.permission !== 'granted') {
-        set({ error: 'Joylashuvga ruxsat berilmagan. Telefon sozlamalarida 28-MAKTAB uchun joylashuvni yoqing.' });
+        set({ error: 'Joylashuvga ruxsat berilmagan. Telefon sozlamalarida 28-Global maktab uchun joylashuvni yoqing.' });
         return;
       }
       if (state.services === false) set({ error: 'Telefonda joylashuv (GPS) o‘chiq — sozlamalardan yoqing.' });

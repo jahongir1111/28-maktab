@@ -182,7 +182,7 @@ function Sharer({ s }: { s: StudentLocation }) {
       // The phone's permission first, so nothing starts that cannot be sent.
       const perm = await Location.requestForegroundPermissionsAsync();
       await refreshLocationStatus();
-      if (perm.status !== 'granted') throw new Error('Joylashuvga ruxsat berilmadi. Telefon sozlamalarida 28-MAKTAB uchun joylashuvni yoqing.');
+      if (perm.status !== 'granted') throw new Error('Joylashuvga ruxsat berilmadi. Telefon sozlamalarida 28-Global maktab uchun joylashuvni yoqing.');
       return api.post<StudentLocation>('/api/me/location/share', { minutes, source: 'app' });
     },
     onSuccess: (d) => {

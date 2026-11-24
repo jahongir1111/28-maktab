@@ -1,6 +1,6 @@
 /**
  * The account bot's own job (TELEGRAM_BOT_TOKEN, @user28_cod_bot): linking a person's Telegram to
- * their 28-MAKTAB account (packages/core/src/services/telegram-identity.ts).
+ * their 28-Global maktab account (packages/core/src/services/telegram-identity.ts).
  *
  *   site «Telegram akkauntini bog‘lash» → t.me/<bot>?start=v_<token> → the bot asks for the login or the
  *   registered phone (never the password) → a 6-digit code here → typed back on the signed-in page.
@@ -27,9 +27,9 @@ const askKeyboard = () => new Keyboard().requestContact(SHARE).row().text(CANCEL
 const removeKeyboard = { remove_keyboard: true } as const;
 
 export const ASK_IDENTITY =
-  '🔐 <b>28-MAKTAB akkauntini tasdiqlash</b>\n\n' +
+  '🔐 <b>28-Global maktab akkauntini tasdiqlash</b>\n\n' +
   'Akkauntingizni aniqlash uchun quyidagilardan birini yuboring:\n' +
-  '• 28-MAKTAB <b>loginingiz</b> (masalan, <code>familiya.ism</code>), yoki\n' +
+  '• 28-Global maktab <b>loginingiz</b> (masalan, <code>familiya.ism</code>), yoki\n' +
   `• maktabda yozilgan <b>telefon raqamingiz</b> — pastdagi «${SHARE}» tugmasi bilan yoki yozib.\n\n` +
   '🔒 Parolingizni hech qachon yubormang — bot uni so‘ramaydi.';
 
@@ -38,14 +38,14 @@ const CLAIM_FAIL: Record<string, string> = {
   expired: 'Havolaning muddati tugagan (15 daqiqa). Saytda yoki ilovada «Telegram akkauntini bog‘lash» ni qaytadan bosing.',
   used: 'Bu havola allaqachon ishlatilgan. Kerak bo‘lsa, saytda qaytadan boshlang.',
   other_telegram: 'Bu havola boshqa Telegram akkauntida ochilgan. Saytdan yangi havola oling.',
-  telegram_taken: 'Bu Telegram akkaunti boshqa 28-MAKTAB akkauntiga ulangan. Avval o‘sha akkauntda Profil → «Telegram’ni uzish» ni bosing.',
+  telegram_taken: 'Bu Telegram akkaunti boshqa 28-Global maktab akkauntiga ulangan. Avval o‘sha akkauntda Profil → «Telegram’ni uzish» ni bosing.',
 };
 
 /** Code message: the wording asked for by the school, plus how long it lives. */
 export function codeMessage(code: string): string {
   return (
     `Tasdiqlash kodingiz: <code>${esc(code)}</code>\n\n` +
-    '28-MAKTAB saytiga yoki mobil ilovaga qayting va ushbu kodni tasdiqlash maydoniga kiriting.\n\n' +
+    '28-Global maktab saytiga yoki mobil ilovaga qayting va ushbu kodni tasdiqlash maydoniga kiriting.\n\n' +
     '⏳ Kod 5 daqiqa amal qiladi va bir marta ishlaydi. Uni hech kimga bermang.'
   );
 }

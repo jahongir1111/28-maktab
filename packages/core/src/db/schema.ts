@@ -610,7 +610,15 @@ export const schoolSettings = pgTable(
   {
     schoolId: tenantId(),
     id: smallint('id').notNull().default(1),
-    name: text('name').notNull().default('28-MAKTAB'),
+    /** The site's name (header, page titles, the app, the AI assistant); the school's administrator changes it. */
+    name: text('name').notNull().default('28-Global maktab'),
+    /**
+     * The site's own logo (uploaded by the administrator, services/branding.ts): the stored file's key and type.
+     * Null — the built-in 3D crest.
+     */
+    logoKey: text('logo_key'),
+    logoMime: text('logo_mime'),
+    logoUpdatedAt: ts('logo_updated_at'),
     /** Official full name, e.g. "… tumani 28-umumiy o‘rta ta’lim maktabi". */
     officialName: text('official_name'),
     address: text('address'),

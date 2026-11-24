@@ -313,8 +313,9 @@ export function wordToCyrillic(word: string): string {
 }
 
 /** Himoyalanadigan bo‘laklar: o‘rinbosar, HTML teg, havola, email, @username, yo‘l, kod. */
+// The platform's own name «28-Global maktab» stays as written in Cyrillic too (like the logo), suffixes included.
 const PROTECTED =
-  /(\{[^{}]*\}|<[^<>]+>|https?:\/\/[^\s<>«»"]+|[\w.+-]+@[\w-]+\.[\w.-]+|@[A-Za-z0-9_]{3,}|(?<![\w-])\/[A-Za-z0-9_\-/.:?=&%]*|`[^`]*`|\b[A-Z][A-Z0-9_]*_[A-Z0-9_]+\b|\b(?:TEST-ONLY)\b)/g;
+  /(\{[^{}]*\}|<[^<>]+>|https?:\/\/[^\s<>«»"]+|[\w.+-]+@[\w-]+\.[\w.-]+|@[A-Za-z0-9_]{3,}|(?<![\w-])\/[A-Za-z0-9_\-/.:?=&%]*|`[^`]*`|\b[A-Z][A-Z0-9_]*_[A-Z0-9_]+\b|\b(?:TEST-ONLY)\b|\b28-Global maktab[A-Za-z‘ʻ`'’ʼ]*)/g;
 /** So‘z: lotin harflari, ichida o‘‘/tutuq belgisi. */
 const WORD = /[A-Za-z]+(?:[‘ʻ`'’ʼ][A-Za-z]+)*[‘ʻ`'’ʼ]?/g;
 

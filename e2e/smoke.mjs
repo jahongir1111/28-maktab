@@ -201,7 +201,7 @@ try {
   for (const kind of ['desktop', 'mobile']) {
     for (const theme of ['light', 'dark']) {
       const p = await newPage(kind, theme);
-      await visit(p, '/', `home-${kind}-${theme}`, { expectText: '28-MAKTAB' });
+      await visit(p, '/', `home-${kind}-${theme}`, { expectText: '28-Global maktab' });
       check((await p.evaluate(() => document.documentElement.dataset.theme)) === theme, `home-${kind}-${theme}: theme applied before render`);
       await p.context().close();
     }

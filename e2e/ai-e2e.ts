@@ -260,7 +260,7 @@ async function main() {
   const uploads = mkdtempSync(join(tmpdir(), 'm28-ai-e2e-'));
   fake = await startFakeAi(0);
   await tg.start();
-  tg.registerBot(BOT_TOKEN, { id: 9301, username: BOT_USERNAME, first_name: '28-MAKTAB' });
+  tg.registerBot(BOT_TOKEN, { id: 9301, username: BOT_USERNAME, first_name: '28-Global maktab' });
   await resetDatabase();
   const port = await freePort();
   const botPort = await freePort();

@@ -535,7 +535,7 @@ export async function templateXlsx(kind: ImportKind): Promise<Buffer> {
     ...cols.map((c) => [{ value: c.title }, { value: c.required ? 'ha' : 'yo‘q' }, { value: c.hint }]),
     [],
     [{ value: 'Birinchi varaqqa ma’lumotlarni kiriting (sarlavha qatorini o‘zgartirmang).' }],
-    [{ value: 'Faylni 28-MAKTAB saytidagi «Import» bo‘limiga yoki ma’muriyat Telegram botiga yuboring.' }],
+    [{ value: 'Faylni 28-Global maktab saytidagi «Import» bo‘limiga yoki ma’muriyat Telegram botiga yuboring.' }],
   ];
   return writeXlsxFile(
     [

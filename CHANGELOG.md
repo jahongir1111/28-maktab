@@ -4,6 +4,36 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-24 — «28-Global maktab»; sayt nomi va logotipini ma’muriyat o‘zgartiradi; qo‘llanma video
+
+Sabab: foydalanuvchi «28-Maktab emas, 28-Global maktab bo‘lishi kerak; logotipni o‘zgartirsa bo‘ladigan qil — admin profilida
+sayt nomi va logotipi; saytdan foydalanishni bitta videoda hamma uchun tushuntirib ber» dedi.
+
+### O‘zgardi
+- Nom hamma joyda **«28-Global maktab»**: sayt (sarlavhalar, sahifa nomi, manifest), ilova (nomi, kirish, ochilish
+  animatsiyasi), 6 bot (matnlar va rasmlar — `bot/assets/telegram` qayta yaratildi), PDF hisobotlar. Kirill interfeysida ham
+  shu nom yozilganicha qoladi. Identifikatorlar (paket nomi, bundle id, bazalar, fayl nomlari) o‘zgarmadi — ilova yangilanishi
+  buzilmaydi.
+- SMS tasdiqlash matni o‘zgarmadi: u Eskiz’da tasdiqlangan shablon (yangi nom bilan shablonni Eskiz’da tasdiqlatgach
+  `.env`dagi `SMS_CODE_TEXT`ni almashtirish mumkin).
+
+### Qo‘shildi
+- **«Maktab va sozlamalar» → «Sayt nomi va logotip»** (ma’muriyat): sayt nomi va o‘z logotipini yuklash
+  (`POST/DELETE /api/admin/school/logo`, audit). Logotip saytning hamma sarlavhalarida, kirish sahifasida, brauzer yorlig‘ida,
+  ilovada (logo, kirish ekrani, ochilish animatsiyasi — logotip 3D’da burilib chiqadi) ko‘rinadi; «Standart logotipga
+  qaytarish» — 3D gerb qaytadi. Faqat haqiqiy PNG/JPEG/WebP (baytlari bo‘yicha), ≤ 1 MB, 64–4096 px, metama’lumot
+  o‘chiriladi; brauzer rasmni 512×512 kvadratga to‘liq sig‘diradi. Ochiq: `GET /api/public/logo?v=…`, `/api/public/info` →
+  `school.logoUrl`.
+- Migratsiya `0032_site_brand` (qo‘shuvchi): `school_settings.logo_key/logo_mime/logo_updated_at`, standart nom
+  «28-Global maktab»; nomi hali eski standart («28-MAKTAB») bo‘lgan maktab yangi nomga o‘tadi (ma’muriyat yozgan nomga
+  tegilmaydi).
+- **Qo‘llanma video** (`28-Global-maktab-qollanma.mp4`, ~4 daqiqa): saytga kirish, ma’muriyat, o‘qituvchi, o‘quvchi,
+  ota-ona, telefon ilovasi va botlar — o‘zbekcha izohlar bilan; sinov (namuna) ma’lumotlarida, videoning boshida aytilgan.
+
+### Tuzatildi
+- `/api/public/info` platforma egasi kirganda 500 qaytarardi (platforma rejimi) — endi platformaning o‘z maktabi
+  ma’lumotini beradi (`inPublicSchool`).
+
 ## 2026-11-19 — tillar: ma’muriyat yoqadi, har kim o‘z profilida tanlaydi; Ўзбекча (кирилл) — sayt, ilova, botlar
 
 Sabab: foydalanuvchi «hamma tillar o‘quvchi, o‘qituvchi va ota-ona profilida ishlashi kerak, admin tomonidan yoqilishi

@@ -88,7 +88,7 @@ export async function startBackgroundSharing(untilIso: string): Promise<'started
     activityType: Location.ActivityType.Other,
     foregroundService: {
       notificationTitle: 'Joylashuv ulashilmoqda',
-      notificationBody: `Ota-onangiz ${clock(until)} gacha ko‘radi. To‘xtatish: 28-MAKTAB → «Joylashuv».`,
+      notificationBody: `Ota-onangiz ${clock(until)} gacha ko‘radi. To‘xtatish: 28-Global maktab → «Joylashuv».`,
       notificationColor: '#C62828',
       killServiceOnDestroy: false,
     },

@@ -3,6 +3,15 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-24, «28-Global maktab» + sayt nomi va logotipi (admin) + qo‘llanma video — VERIFIED (shu muhit)
+
+- Qilindi: nom hamma joyda «28-Global maktab» (sayt, ilova, botlar, rasmlar; identifikatorlar o‘zgarmadi; SMS shabloni
+  Eskiz tasdig‘i uchun o‘zgarmadi); «Maktab va sozlamalar» → «Sayt nomi va logotip» (nom + logotip yuklash/qaytarish), sayt,
+  ilova va ochilish animatsiyasi shu nom/logotipni ko‘rsatadi; migratsiya 0032; qo‘llanma video 3:46.
+- Tekshiruvlar: TEST_REPORT §26.
+- *Next exact task*: foydalanuvchi serverda yangilaydi (migratsiya 0032 o‘zi o‘tadi), admin profilida logotipini yuklaydi;
+  APK’ni o‘rnatib ko‘radi; rus/ingliz tarjimasi — alohida bosqich.
+
 ## CHECKPOINT — 2026-11-19 23:15, 3D logotip + 3D kirish animatsiyasi, xavfsizlik, tillar (uz-Latn, uz-Cyrl) — VERIFIED (shu muhit, CI); telefon va haqiqiy Telegram — sinalmagan
 
 - Foydalanuvchi: «hammasini va xavfsizligini tekshir; hamma tillar o‘quvchi, o‘qituvchi, ota-ona profilida ishlasin, admin

@@ -11,12 +11,12 @@ import type { SessionUser } from '@m28/core/services/access.js';
 
 /**
  * The providers, their order and the connection checks are shared by every school (the keys are the
- * platform's): changed only by 28-MAKTAB's administration, the platform's own school — another school's
+ * platform's): changed only by 28-Global maktabs administration, the platform's own school — another school's
  * administrator sees the state and their own school's usage (docs/MULTI_SCHOOL.md).
  */
 const canManage = (me: SessionUser) => me.schoolId === DEFAULT_SCHOOL_ID;
 const mayManage = (me: SessionUser) => {
-  if (!canManage(me)) throw forbidden('AI xizmatlari butun platforma uchun umumiy — ularni platforma (28-MAKTAB ma’muriyati) sozlaydi');
+  if (!canManage(me)) throw forbidden('AI xizmatlari butun platforma uchun umumiy — ularni platforma (28-Global maktab ma’muriyati) sozlaydi');
 };
 
 const provider = z.enum(AI_PROVIDERS);

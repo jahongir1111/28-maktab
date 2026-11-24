@@ -5,6 +5,9 @@ import { botUsernames } from '@m28/core/services/bots.js';
 import { parse } from '@m28/core/lib/validate.js';
 import { getSchoolProfile, publicNews } from '@m28/core/services/school.js';
 import { getLanguageSettings } from '@m28/core/services/languages.js';
+import { schoolLogoFile } from '@m28/core/services/branding.js';
+import { inPublicSchool } from '@m28/core/db/tenant.js';
+import { readFile } from 'node:fs/promises';
 import { listPlans } from '@m28/core/services/subscriptions.js';
 import { manualPaymentSettings } from '@m28/core/services/payment-requests.js';
 import { publicCertificate } from '@m28/core/services/certificates.js';
@@ -16,14 +19,34 @@ export async function publicRoutes(app: FastifyInstance) {
   app.get('/api/public/info', async (_request, reply) => {
     const usernames = await botUsernames();
     reply.header('cache-control', 'public, max-age=60');
+    // Signed in as the platform owner (platform mode): the platform's own school, whose site this is.
+    const { school, languages } = await inPublicSchool(async () => ({ school: await getSchoolProfile(), languages: (await getLanguageSettings()).enabled }));
     return {
-      school: await getSchoolProfile(),
+      school,
       // Only the bots families and teachers use; the admin bot is not advertised publicly.
       bots: { student: usernames.student ?? null, parent: usernames.parent ?? null, teacher: usernames.teacher ?? null },
       features: { ai: aiEnabled() },
       // The interface languages this school offers (the language picker on the public pages).
-      languages: (await getLanguageSettings()).enabled,
+      languages,
     };
+  });
+
+  /** The school's own logo (set by its administrator); 404 — the site shows the built-in 3D crest. */
+  app.get('/api/public/logo', async (request, reply) => {
+    const file = await inPublicSchool(() => schoolLogoFile());
+    if (!file) return reply.code(404).send({ error: { code: 'no_logo', message: 'Maktab o‘z logotipini yuklamagan' } });
+    const etag = `"logo-${file.updatedAt.getTime()}"`;
+    if (request.headers['if-none-match'] === etag) return reply.code(304).send();
+    const body = await readFile(file.path);
+    return (
+      reply
+        .header('content-type', file.mime)
+        .header('etag', etag)
+        // A new logo has a new address (?v=…); the same address may be kept a day.
+        .header('cache-control', (request.query as { v?: string })?.v ? 'public, max-age=86400' : 'public, max-age=60')
+        .header('content-security-policy', "default-src 'none'; sandbox")
+        .send(body)
+    );
   });
 
   /**

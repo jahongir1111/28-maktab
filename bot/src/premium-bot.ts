@@ -100,7 +100,7 @@ async function notLinked(ctx: Context, why: string) {
   const kb = new InlineKeyboard();
   if (account) kb.url(`🔐 @${account} ni ochish`, `https://t.me/${account}`);
   await ctx.reply(
-    `${why}\n\nPremium sotib olish uchun avval Telegram akkauntingizni 28-MAKTAB akkauntingizga ${account ? `@${esc(account)}` : 'akkaunt boti'} orqali bog‘lang: saytda yoki ilovada Profil → «Telegram akkauntini bog‘lash». So‘ng shu yerda /start ni bosing.`,
+    `${why}\n\nPremium sotib olish uchun avval Telegram akkauntingizni 28-Global maktab akkauntingizga ${account ? `@${esc(account)}` : 'akkaunt boti'} orqali bog‘lang: saytda yoki ilovada Profil → «Telegram akkauntini bog‘lash». So‘ng shu yerda /start ni bosing.`,
     { parse_mode: 'HTML', reply_markup: kb.inline_keyboard.length ? kb : undefined },
   );
 }
@@ -121,7 +121,7 @@ async function home(ctx: Context, user: PremiumBotUser, planHint?: string | null
   }
   const status = await premiumStatus(user.id);
   const { kb, info } = await plansKeyboard(user);
-  const lines = [`💎 <b>28-MAKTAB Premium</b> — ${esc(user.fullName)}`, ''];
+  const lines = [`💎 <b>28-Global maktab Premium</b> — ${esc(user.fullName)}`, ''];
   lines.push(
     status.active
       ? `✅ Faol: ${esc(status.plan?.title ?? '')}, ${fmtTime(status.until)} gacha (${status.daysLeft} kun). Yangi xarid shu muddatdan keyin davom etadi.`
@@ -289,8 +289,8 @@ export function premiumFlow(opts: { token: string; apiRoot: string; ownerChat: (
     if (!r.ok) {
       if (r.reason === 'link_invalid')
         return void (await ctx.reply('Havola eskirgan yoki allaqachon ishlatilgan. Saytda yoki ilovada «Premium sotib olish» ni qayta bosing (havola 15 daqiqa amal qiladi).'));
-      if (r.reason === 'link_other_telegram') return notLinked(ctx, 'Bu havola boshqa Telegram akkauntiga bog‘langan 28-MAKTAB akkauntiga tegishli.');
-      return notLinked(ctx, 'Bu Telegram akkaunti hali 28-MAKTAB akkauntiga bog‘lanmagan.');
+      if (r.reason === 'link_other_telegram') return notLinked(ctx, 'Bu havola boshqa Telegram akkauntiga bog‘langan 28-Global maktab akkauntiga tegishli.');
+      return notLinked(ctx, 'Bu Telegram akkaunti hali 28-Global maktab akkauntiga bog‘lanmagan.');
     }
     await home(ctx, r.user, r.planId);
   });

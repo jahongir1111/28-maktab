@@ -34,7 +34,7 @@ export default function Login() {
       const u = await login(form.login.trim(), form.password);
       router.replace(u.mustChangePassword ? '/change-password' : '/home');
     } catch (e) {
-      // Not «wrong password» but no 28-MAKTAB server at this address (another site answered, or none):
+      // Not «wrong password» but no 28-Global maktab server at this address (another site answered, or none):
       // say that plainly instead of passing on whatever text the other site sent.
       if (e instanceof ApiError && looksLikeServerProblem(e)) {
         const answer = await probeServer(apiUrl());
@@ -143,12 +143,12 @@ export default function Login() {
   );
 }
 
-/** The answer looks like it came from no 28-MAKTAB server at all (worth asking the address what it is). */
+/** The answer looks like it came from no 28-Global maktab server at all (worth asking the address what it is). */
 function looksLikeServerProblem(e: ApiError): boolean {
   return e.status === 0 || e.status === 404 || e.status === 405 || e.status >= 500 || !/^[a-z0-9_]+$/.test(e.code);
 }
 
-/** Another 28-MAKTAB server: the school's own address, or a computer in the same Wi-Fi (`npm run telefon`). */
+/** Another 28-Global maktab server: the school's own address, or a computer in the same Wi-Fi (`npm run telefon`). */
 function ServerSheet({ visible, current, onClose, onSaved }: { visible: boolean; current: string; onClose: () => void; onSaved: (url: string) => void }) {
   const { c } = useAppTheme();
   const toast = useToast();

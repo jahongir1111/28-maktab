@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 /**
  * Server origin. Built in when the app is made (EXPO_PUBLIC_API_URL=https://28maktab.uz); on the sign-in
- * screen a person can point the app at another 28-MAKTAB server (lib/server.ts) — the school's own
+ * screen a person can point the app at another 28-Global maktab server (lib/server.ts) — the school's own
  * address, or a computer in the same Wi-Fi while the school has no server yet. Empty is only valid for the
  * web preview, which is served from the same origin as the API.
  */

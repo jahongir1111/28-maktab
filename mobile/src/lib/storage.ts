@@ -13,8 +13,10 @@ export const KEYS = {
   token: 'm28.session',
   theme: 'm28.theme',
   onboarded: 'm28.onboarded',
-  /** Another 28-MAKTAB server chosen on the sign-in screen (lib/server.ts); absent = the built-in one. */
+  /** Another 28-Global maktab server chosen on the sign-in screen (lib/server.ts); absent = the built-in one. */
   server: 'm28.server',
+  /** The site's name and logo seen last (lib/brand.ts), for the opening animation. */
+  brand: 'm28.brand',
 } as const;
 
 export async function getItem(key: string): Promise<string | null> {

@@ -54,6 +54,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'telegram.link': 'Telegram ulandi',
   'telegram.unlink': 'Telegram uzildi',
   'school.update': 'Maktab ma’lumotlari o‘zgartirildi',
+  'school.logo': 'Sayt logotipi yuklandi',
+  'school.logo_removed': 'Sayt logotipi standartga qaytarildi',
   'topic.create': 'Mavzu qo‘shildi',
   'topic.update': 'Mavzu o‘zgartirildi',
   'topic.delete': 'Mavzu o‘chirildi',

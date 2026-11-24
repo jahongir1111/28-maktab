@@ -11,13 +11,14 @@
  * The frames are a sprite sheet (36 renders, 10° apart); neighbouring frames are cross-faded so the slow start and
  * the settle look like smooth motion, not steps. The website build uses Intro.web.tsx (no intro).
  */
-import { useEffect, useId, useMemo, useRef } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { T } from '../lib/theme';
 import SPIN from '../../assets/intro/crest-spin.json';
+import { type Brand, BRAND_NAME, lastBrand } from '../lib/brand';
 
 const SHEET = require('../../assets/intro/crest-spin.webp');
 
@@ -41,6 +42,8 @@ const LOAD_TIMEOUT_MS = 900;
 export const INTRO_SUPPORTED = true;
 
 export function Intro({ onReady, onDone }: { onReady: () => void; onDone: () => void }) {
+  // The site's name and logo seen last time: a school with its own logo sees it turn in 3D instead of the crest.
+  const [brand, setBrand] = useState<Brand | null>(null);
   const { width, height } = useWindowDimensions();
   const glowId = `m28-intro-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const frame = useRef(new Animated.Value(0)).current;
@@ -49,7 +52,16 @@ export function Intro({ onReady, onDone }: { onReady: () => void; onDone: () => 
   const ring2 = useRef(new Animated.Value(0)).current;
   const title = useRef(new Animated.Value(0)).current;
   const fade = useRef(new Animated.Value(1)).current;
-  const state = useRef({ loaded: false, reduce: null as boolean | null, started: false, finished: false });
+  const state = useRef({
+    loaded: false,
+    reduce: null as boolean | null,
+    brand: false,
+    logo: 'none' as 'none' | 'loading' | 'ready' | 'failed',
+    started: false,
+    finished: false,
+  });
+  /** 1 — the school's own logo takes over from the crest when it turns edge-on (set before the turn starts). */
+  const useLogo = useRef(new Animated.Value(0)).current;
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const cb = useRef({ onReady, onDone });
   cb.current = { onReady, onDone };
@@ -65,9 +77,10 @@ export function Intro({ onReady, onDone }: { onReady: () => void; onDone: () => 
     };
     const maybeStart = () => {
       const s = state.current;
-      if (s.started || s.finished || !s.loaded || s.reduce === null) return;
+      if (s.started || s.finished || !s.loaded || s.reduce === null || !s.brand || s.logo === 'loading') return;
       if (s.reduce) return finish(false);
       s.started = true;
+      if (s.logo === 'ready') useLogo.setValue(1);
       cb.current.onReady();
       const t = (v: Animated.Value, toValue: number, duration: number, delay: number, easing: (x: number) => number) => Animated.timing(v, { toValue, duration, delay, easing, useNativeDriver: true });
       Animated.parallel([
@@ -80,7 +93,21 @@ export function Intro({ onReady, onDone }: { onReady: () => void; onDone: () => 
       timers.current.push(setTimeout(() => finish(true), OUT_AT));
     };
     return { finish, maybeStart };
-  }, [frame, glow, ring1, ring2, title, fade]);
+  }, [frame, glow, ring1, ring2, title, fade, useLogo]);
+
+  useEffect(() => {
+    let alive = true;
+    void lastBrand().then((b) => {
+      if (!alive) return;
+      state.current.brand = true;
+      if (b.logoUri) state.current.logo = 'loading';
+      setBrand(b);
+      api.maybeStart();
+    });
+    return () => {
+      alive = false;
+    };
+  }, [api]);
 
   useEffect(() => {
     let alive = true;
@@ -93,7 +120,13 @@ export function Intro({ onReady, onDone }: { onReady: () => void; onDone: () => 
       });
     timers.current.push(
       setTimeout(() => {
-        if (!state.current.started) api.finish(false);
+        const s = state.current;
+        if (s.started) return;
+        // A slow logo (first start offline): the crest instead; nothing ready at all: the app opens without the intro.
+        if (s.logo === 'loading') s.logo = 'failed';
+        s.brand = true;
+        api.maybeStart();
+        if (!s.started) api.finish(false);
       }, LOAD_TIMEOUT_MS),
     );
     const pending = timers.current;
@@ -115,10 +148,14 @@ export function Intro({ onReady, onDone }: { onReady: () => void; onDone: () => 
       a: cellOf(Animated.modulo(whole, N)),
       b: cellOf(Animated.modulo(Animated.add(whole, 1), N)),
       bOpacity: Animated.modulo(frame, 1),
+      // The school's own logo: the crest turns edge-on (frame 9 = 90°), the logo turns in from −90° to the front.
+      crestOpacity: Animated.subtract(1, Animated.multiply(useLogo, frame.interpolate({ inputRange: [0, 8.999, 9], outputRange: [0, 0, 1], extrapolate: 'clamp' }))),
+      logoOpacity: Animated.multiply(useLogo, frame.interpolate({ inputRange: [0, 8.999, 9], outputRange: [0, 0, 1], extrapolate: 'clamp' })),
+      logoTurn: frame.interpolate({ inputRange: [9, 18], outputRange: ['-90deg', '0deg'], extrapolate: 'clamp' }),
       // Depth while turning: a little closer at the back, back to the splash size at rest.
       scale: frame.interpolate({ inputRange: [0, N / 2, N], outputRange: [1, 1.07, 1], extrapolate: 'clamp' }),
     };
-  }, [frame]);
+  }, [frame, useLogo]);
 
   const ringSize = Math.min(width, height) * 0.62;
   const ring = (v: Animated.Value) => ({
@@ -160,6 +197,7 @@ export function Intro({ onReady, onDone }: { onReady: () => void; onDone: () => 
             width: SIZE,
             height: SIZE,
             overflow: 'hidden',
+            opacity: sheet.crestOpacity,
             transform: [{ translateX: -SPIN.restDx * K }, { translateY: -SPIN.restDy * K }, { scale: sheet.scale }],
           }}
         >
@@ -175,19 +213,43 @@ export function Intro({ onReady, onDone }: { onReady: () => void; onDone: () => 
           />
           <Animated.Image source={SHEET} fadeDuration={0} style={[sheetStyle, { opacity: sheet.bOpacity, transform: sheet.b }]} />
         </Animated.View>
+        {brand?.logoUri ? (
+          <Animated.Image
+            source={{ uri: brand.logoUri }}
+            fadeDuration={0}
+            resizeMode="contain"
+            onLoad={() => {
+              if (state.current.logo !== 'loading') return;
+              state.current.logo = 'ready';
+              api.maybeStart();
+            }}
+            onError={() => {
+              if (state.current.logo !== 'loading') return;
+              state.current.logo = 'failed';
+              api.maybeStart();
+            }}
+            style={{
+              position: 'absolute',
+              width: SPLASH_CREST_DP,
+              height: SPLASH_CREST_DP,
+              opacity: sheet.logoOpacity,
+              transform: [{ perspective: 900 }, { rotateY: sheet.logoTurn }, { scale: sheet.scale }],
+            }}
+          />
+        ) : null}
       </View>
       <Animated.View
         pointerEvents="none"
         style={[styles.titleWrap, { marginTop: SPLASH_CREST_DP / 2 + 30 }, { opacity: title, transform: [{ translateY: title.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}
       >
-        <Animated.Text style={styles.title} allowFontScaling={false}>
-          28-MAKTAB
+        <Animated.Text style={[styles.title, /[\u0400-\u04FF]/.test(brand?.name ?? '') && { fontFamily: T.fonts.sans[700] }]} allowFontScaling={false} numberOfLines={2} adjustsFontSizeToFit>
+          {brand?.name ?? BRAND_NAME}
         </Animated.Text>
         <Animated.Text style={styles.subtitle} allowFontScaling={false}>
           Raqamli maktab platformasi
         </Animated.Text>
       </Animated.View>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => api.finish(true)} accessibilityRole="button" accessibilityLabel="28-MAKTAB" accessibilityHint="Ilovaga o‘tish" />
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => api.finish(true)} accessibilityRole="button" accessibilityLabel={brand?.name ?? BRAND_NAME} accessibilityHint="Ilovaga o‘tish" />
     </Animated.View>
   );
 }
@@ -197,6 +259,6 @@ const styles = StyleSheet.create({
   center: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute', borderWidth: 1.5, borderColor: '#F2C45A' },
   titleWrap: { position: 'absolute', top: '50%', left: 0, right: 0, alignItems: 'center', gap: 6 },
-  title: { color: '#FFFFFF', fontFamily: T.fonts.display[700], fontSize: 28, letterSpacing: 4 },
+  title: { color: '#FFFFFF', fontFamily: T.fonts.display[700], fontSize: 26, letterSpacing: 1.5, textAlign: 'center', paddingHorizontal: 24 },
   subtitle: { color: '#C6D3EA', fontFamily: T.fonts.sans[500], fontSize: 14, letterSpacing: 0.4 },
 });

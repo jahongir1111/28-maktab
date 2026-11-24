@@ -162,7 +162,7 @@ export default function More() {
             />
           ) : null}
           <ListRow icon={KeyRound} iconTone="gold" title="Parolni o‘zgartirish" onPress={() => router.push('/password')} />
-          <ListRow icon={Info} title="Ilova versiyasi" subtitle={`28-MAKTAB ${APP_VERSION}`} />
+          <ListRow icon={Info} title="Ilova versiyasi" subtitle={`28-Global maktab ${APP_VERSION}`} />
         </View>
       </Card>
 

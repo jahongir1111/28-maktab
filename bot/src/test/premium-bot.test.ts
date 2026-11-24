@@ -189,7 +189,7 @@ describe('Premium bot', () => {
     const admin = await linkedAccount('admin', 'admin1', ADMIN);
     await updateManualPaymentSettings(admin.user.id, { enabled: true, cardNumber: '8600123456789012' });
     await p.say(STRANGER, '/start');
-    expect(p.last(STRANGER)).toContain('Telegram akkauntingizni 28-MAKTAB akkauntingizga');
+    expect(p.last(STRANGER)).toContain('Telegram akkauntingizni 28-Global maktab akkauntingizga');
     await p.say(STRANGER, `/start p_${randomUUID().replace(/-/g, '')}`);
     expect(p.last(STRANGER)).toContain('Havola eskirgan');
     await linkedAccount('student', 'student1', STU);

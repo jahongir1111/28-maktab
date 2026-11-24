@@ -135,7 +135,7 @@ describe('several schools on one platform', () => {
     expect((await b.admin.patch(`/api/admin/classes/${aClass.id}`, { name: '5-B' })).statusCode).toBe(404);
     expect((await a.client.get(`/api/students/${bStudent.id}/overview`)).statusCode).toBe(404);
 
-    // The AI providers are the platform's (shared keys): only 28-MAKTAB's administration changes them.
+    // The AI providers are the platform's (shared keys): only 28-Global maktabs administration changes them.
     expect(json(await a.client.get('/api/admin/ai')).canManage).toBe(true);
     const bAi = json(await b.admin.get('/api/admin/ai'));
     expect(bAi.canManage).toBe(false);

@@ -9,6 +9,7 @@ import { useToast } from '../../lib/toast';
 import { passwordProblem } from '../ChangePassword';
 import { PasswordInput } from '../Login';
 import { SchoolLanguages } from '../../components/Languages';
+import { SiteBrand } from '../../components/SiteBrand';
 
 const toForm = (s) => ({
   name: s.name,
@@ -37,6 +38,7 @@ export default function AdminSchool() {
           </Link>
         }
       />
+      <SiteBrand />
       <section className="card enter enter-1" style={{ maxWidth: 860 }}>
         <Async q={q}>{(s) => <SchoolForm initial={s} />}</Async>
       </section>
@@ -449,7 +451,11 @@ function SchoolForm({ initial }) {
   const set = (k) => (e) => setF((prev) => ({ ...prev, [k]: e.target.value }));
 
   const m = useMutation({
-    mutationFn: () => api.put('/api/admin/school', f),
+    // The site's name is saved in «Sayt nomi va logotip» (components/SiteBrand.jsx), not here.
+    mutationFn: () => {
+      const { name: _name, ...rest } = f;
+      return api.put('/api/admin/school', rest);
+    },
     onSuccess: (d) => {
       qc.setQueryData(['admin-school'], d.school);
       void qc.invalidateQueries({ queryKey: ['public-info'] });
@@ -469,14 +475,9 @@ function SchoolForm({ initial }) {
           {errorText(m.error)}
         </div>
       )}
-      <div className="form-grid cols-2">
-        <Field label="Qisqa nom" htmlFor="sc-name" hint="Sayt sarlavhasi va AI yordamchida ishlatiladi">
-          <input id="sc-name" className="input" value={f.name} onChange={set('name')} maxLength={80} required />
-        </Field>
-        <Field label="Rasmiy nomi" htmlFor="sc-official" hint="Masalan: … tumani 28-umumiy o‘rta ta’lim maktabi">
-          <input id="sc-official" className="input" value={f.officialName} onChange={set('officialName')} maxLength={200} />
-        </Field>
-      </div>
+      <Field label="Rasmiy nomi" htmlFor="sc-official" hint="Masalan: … tumani 28-umumiy o‘rta ta’lim maktabi">
+        <input id="sc-official" className="input" value={f.officialName} onChange={set('officialName')} maxLength={200} />
+      </Field>
       <Field label="Manzil" htmlFor="sc-address">
         <input id="sc-address" className="input" value={f.address} onChange={set('address')} maxLength={300} autoComplete="street-address" />
       </Field>
