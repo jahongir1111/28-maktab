@@ -120,7 +120,7 @@ tile.resize((160, 160), Image.LANCZOS).quantize(colors=256, method=Image.Quantiz
 b64 = base64.b64encode(buf.getvalue()).decode()
 open(f'{OUT}/icon.svg', 'w').write(
     '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 160" width="512" height="512">'
-    '<title>28-MAKTAB</title>'
+    '<title>28-Global maktab</title>'
     f'<image width="160" height="160" xlink:href="data:image/png;base64,{b64}" href="data:image/png;base64,{b64}"/></svg>\n'
 )
 # The crest alone (transparent) for artwork made elsewhere (Telegram bot avatars and banners).

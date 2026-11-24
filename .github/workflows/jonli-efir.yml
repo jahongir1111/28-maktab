@@ -141,12 +141,12 @@ jobs:
           rm -rf web/dist
           node scripts/dev.mjs --telefon --no-open --no-bot < /dev/null > dev.log 2>&1 &
           for i in $(seq 1 150); do
-            grep -q '28-MAKTAB ishlayapti' dev.log && break
+            grep -q '28-Global maktab ishlayapti' dev.log && break
             grep -q '^✗' dev.log && break
             sleep 4
           done
           cat dev.log
-          grep -q '28-MAKTAB ishlayapti' dev.log || { echo "::error::npm run telefon ishga tushmadi"; exit 1; }
+          grep -q '28-Global maktab ishlayapti' dev.log || { echo "::error::npm run telefon ishga tushmadi"; exit 1; }
           line=$(grep 'Jonli efir:' dev.log)
           echo "$line"
           echo "$line" | grep -q '✓' || { echo "::error::jonli efir serveri ishlamadi"; exit 1; }
@@ -157,7 +157,7 @@ jobs:
           curl -fsS "http://${lk#ws://}/" | grep -qx OK
           echo "✓ LiveKit tarmoq manzilida javob beradi"
           curl -fsS -D headers.txt -o page.html "$api/live/lesson/00000000-0000-4000-8000-000000000000"
-          grep -q '<title>28-MAKTAB' page.html
+          grep -q '<title>28-Global maktab' page.html
           grep -i '^content-security-policy' headers.txt | grep -q "connect-src[^;]*$lk"
           echo "✓ ilovaning jonli efir sahifasi telefon manzilida ochiladi, CSP LiveKit manziliga ruxsat beradi"
           exe="$(cygpath -u "$LOCALAPPDATA")/28-maktab/livekit/1.13.11/livekit-server.exe"

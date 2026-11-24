@@ -96,7 +96,7 @@ async function main() {
   const kind = KINDS[kindWord];
   const columns = TEMPLATE_COLUMNS[kind].map((c) => ({ key: c.key, title: c.title, hint: c.hint }));
   const env = settings();
-  out(paint(1, '\n28-MAKTAB — PDF/rasm importini haqiqiy AI bilan tekshirish'));
+  out(paint(1, '\n28-Global maktab — PDF/rasm importini haqiqiy AI bilan tekshirish'));
   out(`   Fayl: ${file} (${mime}, ${(size / 1024).toFixed(0)} KB) · tur: ${kindWord}`);
   out('   Har bir kalitli xizmat hujjatni alohida o‘qiydi; bazaga hech narsa yozilmaydi.\n');
 

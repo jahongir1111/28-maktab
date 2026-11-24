@@ -272,7 +272,7 @@ const made = [];
     name,
     version: rootPkg.version,
     private: true,
-    description: '28-MAKTAB website (web/), its API (server/) and the Telegram bots (bot/) — started together with ./sayt-bot.sh',
+    description: '28-Global maktab website (web/), its API (server/) and the Telegram bots (bot/) — started together with ./sayt-bot.sh',
     workspaces: rootPkg.workspaces,
     engines: rootPkg.engines,
     scripts,
@@ -299,7 +299,7 @@ const made = [];
     name,
     version: rootPkg.version,
     private: true,
-    description: '28-MAKTAB Telegram bots (admin, teacher, student, parent) — a separate program that shares the database with the website',
+    description: '28-Global maktab Telegram bots (admin, teacher, student, parent) — a separate program that shares the database with the website',
     workspaces: ['packages/*', 'bot'],
     engines: rootPkg.engines,
     scripts: {
@@ -354,7 +354,7 @@ const made = [];
     name,
     version: rootPkg.version,
     private: true,
-    description: '28-MAKTAB website (web/) and its API (server/) — also used by the mobile app',
+    description: '28-Global maktab website (web/) and its API (server/) — also used by the mobile app',
     workspaces: ['packages/*', 'server', 'web'],
     engines: rootPkg.engines,
     scripts: {

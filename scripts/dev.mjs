@@ -732,7 +732,7 @@ async function main() {
   process.on('SIGHUP', () => void shutdown(0));
   stopWhenInputEnds();
 
-  print(paint(1, '\n28-MAKTAB — npm run dev (ishlab chiqish rejimi)\n'));
+  print(paint(1, '\n28-Global maktab — npm run dev (ishlab chiqish rejimi)\n'));
   for (const note of computerHealth().notes) say('dev', paint(33, note));
   db = await database();
   await migrate(tsx, db.url);
@@ -896,7 +896,7 @@ async function main() {
     [
       '',
       line,
-      paint(1, ' 28-MAKTAB ishlayapti'),
+      paint(1, ' 28-Global maktab ishlayapti'),
       `   Sayt:    ${paint(1, webUrl)}`,
       `   API:     http://localhost:${apiPort}/api/health`,
       `   Baza:    ${db.label}`,

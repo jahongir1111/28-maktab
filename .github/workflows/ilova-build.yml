@@ -198,7 +198,7 @@ jobs:
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --clobber
           else
-            gh release create "$tag" "${files[@]}" --title "28-MAKTAB ilova ${tag#ilova-v}" \
+            gh release create "$tag" "${files[@]}" --title "28-Global maktab ilova ${tag#ilova-v}" \
               --notes "Android ilova. APK — telefonga o‘rnatish (Sozlamalar → «Noma’lum manbalardan o‘rnatish»ga ruxsat). AAB — Google Play uchun. Sayt manzili: $EXPO_PUBLIC_API_URL"
           fi
 
