@@ -173,6 +173,8 @@ export function LanguageSwitcher({ compact }) {
   const offered = useOfferedLanguages() ?? ['uz-Latn'];
   const stats = useLanguageStats(offered);
   const shown = offered.includes(LANG) ? offered : [LANG, ...offered];
+  // Nothing to choose while the school offers one language (the header keeps its room on a phone).
+  if (shown.length < 2) return null;
   const label = (code) => {
     const s = stats.get(code);
     const name = languageName(code);

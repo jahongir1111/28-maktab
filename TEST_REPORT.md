@@ -559,3 +559,34 @@ foydalanishni bitta videoda hamma uchun tushuntir».
 | Telegram rasmlar | `bot/assets/telegram/*` qayta yaratildi: «28-GLOBAL MAKTAB · RASMIY BOT» |
 | Qo‘llanma video | `28-Global-maktab-qollanma.mp4`: 1280×720, 30 kadr/s, H.264, 3:46, 23,5 MB; 41 sahna: kirish, admin (bosh panel, sayt nomi va logotip, tillar, foydalanuvchilar, import, sinflar, jadval, e’lonlar), o‘qituvchi, o‘quvchi, ota-ona, telefon ilovasi (haqiqiy ochilish animatsiyasi), botlar. Saytning o‘zi sinov bazasida (`maktab28_video_e2e`, namuna ma’lumot — videoda aytilgan) suratga olindi; kadrlar ko‘zdan kechirildi |
 | Sinalmagan | haqiqiy telefonda logotip almashishi va animatsiya, haqiqiy Telegram, foydalanuvchining serveridagi migratsiya 0032 |
+
+## 27. Chat, jonli efir kamerasi va yozuvga rozilik, yozuvlarni boshqarish, dunyo tillari, saytni to‘liq tekshirish (2026-11-25)
+
+Foydalanuvchi: yangi talablar PDF’i (jonli efir old kamera / web-kamera bilan, rozilik bilan yozib olish, yozuvlarni
+boshqarish, butun dunyo tillari, mobil ilovada jonli joylashuv) va «chat tizimi qolib ketgan — uni ham qil, saytni to‘liq
+tekshir, xatolarni tuzat». Commit’lar: `e2b2e1d` (chat), `5b7dc50` (jonli efir, yozuvlar, xarita), `5e6131a` + `ed2a74c`
+(tillar), so‘ng shu bo‘limdagi tuzatishlar.
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run typecheck` (hamma paketlar + mobil), `npm run lint` (biome), `npm run build` | **PASS** |
+| `npm test` (test bazalari `maktab28_test`, `maktab28_bot_test`) | **PASS**: core 168, server 231 (yangi: `chat.test` 5, `rls-coverage` 1, `i18n.test` 7, `languages.test` 4, `live.test` 15), bot 66 (yangi: chat-bot 2, inglizcha menyu 1) |
+| E2E — har biri o‘z bir martalik bazasida, Chromium, production build | smoke **97** ✓ · modules **205/205** · mobile **205/205** · live **96/96** · live-media **43/43** (haqiqiy LiveKit, media loopback orqali — `E2E_PHONE_HOST`; yangi: old kamera so‘ralishi, brauzer kamerani rad etsa aniq xabar va xonada qolish) · web **119/119** · groups **114/114** · import **37/37** · phase4 **26/26** · exam-files **61/61** · telegram **13/13** · premium **97/97** · resilience **18/18** · bots **31/31** · all-bots **16/16** · ai **21/21** · chat **40/40** · i18n **28/28** |
+| Crawler (`e2e/crawl.mts`, yangi): 5 rol × menyudagi har sahifa × kompyuter (kunduzgi) va telefon (tungi) — sahifa ochiladi (boshqa joyga otilmaydi), xato ekrani yo‘q, sarlavha bor, yon tomonga chiqmaydi, konsol xatosi va kutilmagan 4xx/5xx yo‘q | birinchi o‘tishda **11 muammo** topildi va tuzatildi (pastda); tuzatishlardan keyin **646/646** |
+| CI (PR #6), `ed2a74c` | Ilova yig‘ish, Server Docker, iPhone (WebKit, 7 to‘plam), Jonli efir — Linux **success**; Jonli efir — Windows **failure**: runner’da ffmpeg yo‘q edi (`ffmpeg: command not found`, kodga bog‘liq emas) — workflow tuzatildi (Chocolatey + PATH) |
+
+**Topilgan va tuzatilgan xatolar**
+
+1. Til almashganda sahifa qayta-qayta yuklanardi (sessiya yuklanguncha 60 s keshlangan ochiq sahifa tillari hisobga olinardi) —
+   endi faqat mehmonga, va 10 soniyada ko‘pi bilan 3 marta.
+2. «Chat» sahifasida sarlavha (h1) yo‘q edi — ekran o‘quvchilar uchun qo‘shildi.
+3. «E’lonlar»: yozish formasi administratorda ham, o‘qituvchida ham ikkala ro‘yxatni so‘rardi — har safar 403; endi har rol
+   faqat o‘zinikini so‘raydi.
+4. «Maktab va sozlamalar» telefonda (390 px) yon tomonga 19 px chiqib ketardi (fieldset va uzun holat belgisi) — tuzatildi.
+5. Kirillda yozilgan qidiruv lotin ma’lumotni topmasdi (KI-50 (2)) — 6 ta qidiruv ikki yozuvda qidiradi.
+6. Til tanlagich maktab bitta til taklif qilganda ham ko‘rinardi va telefondagi sarlavhani siqardi — endi faqat tanlov bo‘lsa.
+7. E2E to‘plamlari eski til siyosatini kutardi («Tez orada qo‘shiladi») — yangi siyosatga (istalgan til, holati foiz bilan)
+   moslashtirildi.
+
+**Sinalmagan (bu muhitdan imkonsiz)**: haqiqiy telefonda old kamera va ilovadagi RTL, haqiqiy Telegram (tokenlar bilan), haqiqiy
+AI kaliti bilan tarjimani to‘ldirish (lokal o‘rinbosar bilan sinaldi), foydalanuvchi serveridagi migratsiyalar 0033–0035.

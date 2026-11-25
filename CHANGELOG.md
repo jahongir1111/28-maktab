@@ -4,6 +4,40 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-25 — chat; jonli efirda kamera va yozuvga rozilik; yozuvlarni boshqarish; dunyo tillari; ilovada xarita
+
+Sabab: foydalanuvchi yangi talablar PDF’ini berdi («jonli efir telefon old kamerasi yoki kompyuter kamerasi bilan, yozib
+olish rozilik bilan, yozuvlarni boshqarish, butun dunyo tillari, mobil ilovada jonli joylashuv») va «chat tizimi qolib ketgan —
+uni ham qil, saytni to‘liq tekshir, xatolarni tuzat» dedi.
+
+### Qo‘shildi
+- **Chat** (`e2b2e1d`): ota-ona ↔ farzandining o‘qituvchisi, xodimlar o‘zaro, ma’muriyat ↔ hamma; o‘quvchi va platforma
+  egasida yo‘q. Kim kimga yoza olishi serverda har so‘rovda tekshiriladi. Sayt «Chat» (ro‘yxat + suhbat, real vaqt, o‘qildi
+  belgilari), ilova «Ko‘proq» → «Chat», botlarda «💬 Chat» va ogohlantirish ostida «✍️ Javob yozish»; 15 daqiqada o‘chirish,
+  shikoyat (ma’muriyat faqat shu xabarni ko‘radi), 20 xabar/daqiqa. Migratsiya `0033_chat` (RLS bilan).
+- **Jonli efir kamerasi** (`5b7dc50`): telefonda old kamera standart, kamerani almashtirish; ruxsat rad etilsa, kamera yoki
+  mikrofon yo‘q/band bo‘lsa — aniq xabar va muqobil; boshlovchida qatnashchilarning mikrofon/kamera holati.
+- **Yozuvga rozilik**: «Yozib olish» doim tasdiq oynasi bilan, qatnashchilarga 3 soniya oldin ogohlantirish, keyin doimiy
+  «YOZIB OLINMOQDA».
+- **Yozuvlarni boshqarish**: nomi, «Asosiy material» (auditoriya uchun Premium’siz), darsning bitta sinf/guruhiga cheklash
+  (boshqalarga — URL taxmin qilinsa ham 404), hajmi va holati ko‘rinadi. Migratsiya `0034_recording_manage`.
+- **Ilovada xarita**: ota-ona farzandining oxirgi joylashuvini xaritada (aniqlik doirasi, oxirgi yangilanish) ko‘radi; o‘quvchi
+  kim ko‘rayotganini ko‘radi.
+- **Dunyo tillari** (`5e6131a`): 265 tilli BCP 47 katalog (yozuv va mintaqa variantlari alohida, LTR/RTL), matn kalitlari va
+  4212 ta manba matn, en/ru/ar tarjima paketlari («avtomatik», to‘liq emas — foizi ko‘rsatiladi), tarjimasiz matn o‘zbekcha
+  (lotin) qoladi; ma’muriyat istalgan tilni yoqadi, har kim profilida tanlaydi (sayt, ilova, botlar); arabcha kabi tillarda
+  sahifa o‘ngdan chapga; sana, son, valyuta — tilning o‘z qoidasi bilan; platforma egasi uchun «Tarjimalar» (tahrir,
+  «Tekshirildi», AI bilan to‘ldirish, JSON eksport). Migratsiya `0035_translations` (til tekshiruvi BCP 47 shakliga kengaydi —
+  ma’lumot o‘zgarmaydi).
+- `npm run e2e:chat`, `e2e:i18n`; `e2e/stack-suites.mts` (smoke, modules, live, mobile — har biri yangi bir martalik bazada);
+  `e2e/crawl.mts` (har rolning har menyu sahifasi, kompyuter va telefon).
+
+### Tuzatildi
+- Til almashganda sahifa qayta-qayta yuklanardi: sessiya yuklanguncha ochiq sahifaning (60 soniya keshlangan) tillar ro‘yxati
+  hisobga olinardi. Endi u faqat mehmonga qo‘llanadi; bundan tashqari 10 soniyada ko‘pi bilan 3 marta qayta yuklanadi.
+- Kirillda yozilgan qidiruv lotin yozuvidagi ma’lumotni topmasdi (KI-50 (2)) — foydalanuvchilar, chat, kutubxona, onlayn
+  darslar, Premium va eksport qidiruvlari ikki yozuvda qidiradi.
+
 ## 2026-11-24 — «28-Global maktab»; sayt nomi va logotipini ma’muriyat o‘zgartiradi; qo‘llanma video
 
 Sabab: foydalanuvchi «28-Maktab emas, 28-Global maktab bo‘lishi kerak; logotipni o‘zgartirsa bo‘ladigan qil — admin profilida

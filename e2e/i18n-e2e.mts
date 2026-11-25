@@ -120,7 +120,10 @@ try {
   await login(owner, 'platforma', OWNER_PASSWORD);
   await owner.goto(`${BASE}/app/translations`);
   await settle(owner);
-  await owner.getByTestId('translation-languages').getByRole('button', { name: /English/ }).click();
+  await owner
+    .getByTestId('translation-languages')
+    .getByRole('button', { name: /English/ })
+    .click();
   await settle(owner);
   const first = owner.locator('.tr-row').first();
   check(await visible(first), 'untranslated texts are listed');

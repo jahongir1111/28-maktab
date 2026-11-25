@@ -595,15 +595,40 @@ try {
 
   // Parent 1 on a computer: may speak (no recording announced) — turns on the microphone and the camera.
   const p1Page = people.p1!;
+  // What the room asks the browser for: the front (selfie) camera on a phone, any webcam on a computer.
+  await p1Page.addInitScript(() => {
+    const w = window as unknown as { __gum: unknown[] };
+    w.__gum = [];
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => {
+      w.__gum.push(c);
+      return real(c);
+    };
+  });
   await p1Page.goto(`${BASE}/live/meeting/${meeting.id}`);
   await p1Page.getByRole('button', { name: 'Mikrofonni yoqish' }).click();
   await p1Page.getByRole('button', { name: 'Kamerani yoqish' }).click();
   check(await pictureOf(p1Page, hostCam), 'parent (computer): sees the host');
+  const asked = JSON.stringify(await p1Page.evaluate(() => (window as unknown as { __gum: unknown[] }).__gum));
+  check(/"facingMode":(\{"ideal":)?"user"/.test(asked), 'the camera is asked as the front one (facingMode «user»; a webcam ignores it)', asked.slice(0, 300));
   const parentCam = 'Aliyeva Malika kamerasi';
   check(await pictureOf(tch, parentCam, 30_000), 'host: the parent’s camera arrives');
   const c = await received(tch, parentCam);
   check(c.decodedInTwoSeconds >= 10 && c.audioPacketsInTwoSeconds >= 20 && c.audioEnergy > 0, `host: the parent’s video (${c.width}×${c.height}) and voice arrive`, JSON.stringify(c));
   await shot(tch, 'meeting-host-desktop');
+
+  // Parent 2 on a computer whose browser refuses the camera: a clear message, and they stay in the room watching.
+  const p2Site = people.p2!;
+  await p2Site.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
+  });
+  await p2Site.goto(`${BASE}/live/meeting/${meeting.id}`);
+  check(await pictureOf(p2Site, hostCam), 'parent 2 (computer): sees the host');
+  await p2Site.getByRole('button', { name: 'Kamerani yoqish' }).click();
+  check(await seen(p2Site, 'Kamera uchun ruxsat berilmadi', 10_000), 'camera refused by the browser: «Kamera uchun ruxsat berilmadi» with what to do');
+  check(await pictureOf(p2Site, hostCam), 'refused camera: still in the room, watching the host');
+  await shot(p2Site, 'meeting-camera-denied-desktop');
+  await p2Site.goto(`${BASE}/app`);
 
   // Parent 2 from the phone app over Wi-Fi: watches and listens; told plainly why the microphone is not offered.
   const p2Token = await appSignIn('lm-parent2', NEW_PASSWORD);

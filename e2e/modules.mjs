@@ -563,8 +563,19 @@ try {
   await admin.goto(`${BASE}/app/school`);
   await settle(admin);
   const langs = admin.getByTestId('school-languages');
-  check(await langs.getByRole('checkbox', { name: /Русский/ }).isDisabled(), 'languages: one not translated yet cannot be turned on');
-  await langs.getByRole('checkbox', { name: /Ўзбекча \(кирилл\)/ }).check();
+  // Any language of the world catalog can be turned on; one not fully translated says how much is.
+  await admin.getByTestId('language-search').fill('Русский');
+  check(
+    await admin
+      .getByTestId('language-results')
+      .locator('.lang-row', { hasText: '· ru' })
+      .first()
+      .getByText(/to‘liq emas · [\d,]+ %/)
+      .isVisible(),
+    'languages: a language not fully translated says how much is',
+  );
+  await admin.getByTestId('language-search').fill('uz-Cyrl');
+  await admin.getByTestId('language-results').locator('.lang-row', { hasText: '· uz-Cyrl' }).getByRole('button', { name: 'Yoqish' }).click();
   check(await toastText(admin, 'Tillar saqlandi'), 'languages: the administrator turns «Ўзбекча (кирилл)» on');
   for (const [page, who] of [
     [stu, 'student'],
@@ -596,7 +607,7 @@ try {
   }
   const offered = await (await fetch(`${BASE}/api/public/info`)).json();
   check(JSON.stringify(offered.languages) === '["uz-Latn","uz-Cyrl"]', 'languages: the public pages offer the school’s languages');
-  await langs.getByRole('checkbox', { name: /Ўзбекча \(кирилл\)/ }).uncheck();
+  await langs.locator('.lang-row', { hasText: '· uz-Cyrl' }).getByRole('button', { name: 'O‘chirish' }).click();
   check(await toastText(admin, 'Tillar saqlandi'), 'languages: the administrator turns Cyrillic off again');
 
   // ======================================================== public pages and the school application
@@ -630,9 +641,8 @@ try {
   await layout(pub, 'apply-mobile');
   await pub.goto(`${BASE}/about`);
   await settle(pub);
-  await pub.locator('.lang-switch select').selectOption('ru');
-  check(await toastText(pub, 'Tez orada qo‘shiladi'), 'language picker: an unfinished language says «Tez orada qo‘shiladi»');
-  // BCP 47 (ULTIMATE §7): Uzbek in Latin script; the unfinished language changes nothing.
+  check((await pub.locator('.lang-switch select').count()) === 0, 'language picker: not shown while the school offers only O‘zbekcha (lotin)');
+  // BCP 47 (ULTIMATE §7): Uzbek in Latin script.
   check((await pub.evaluate(() => document.documentElement.lang)) === 'uz-Latn', 'the site stays in Uzbek (uz-Latn)');
 
   // ======================================================== the platform owner (SUPER_ADMIN)

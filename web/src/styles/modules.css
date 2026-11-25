@@ -746,10 +746,20 @@ ol.steps {
 .choice-group {
   display: grid;
   gap: 10px;
+  /* A fieldset is as wide as its longest word by default: on a phone it would push the page sideways. */
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 14px;
   border: 1px solid var(--glass-border);
   border-radius: var(--r-md);
+}
+.choice-group > * {
+  min-width: 0;
+}
+/* A long status («yo‘q — har o‘quvchiga …») wraps instead of widening the page. */
+.choice-group .badge {
+  white-space: normal;
 }
 .lesson-video-choice legend,
 .choice-group legend {

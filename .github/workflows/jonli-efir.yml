@@ -185,7 +185,18 @@ jobs:
         run: |
           npm install --prefix C:/pw --no-save --no-package-lock --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
           cd C:/pw && npx playwright install chromium
-          command -v ffmpeg >/dev/null || choco install ffmpeg -y --no-progress >/dev/null
+          # The runner image may come without ffmpeg: Chocolatey installs it, and its folder goes on PATH for
+          # this step and the next ones (the shell of this step does not see a PATH changed by the installer).
+          if ! command -v ffmpeg >/dev/null; then
+            choco install ffmpeg -y --no-progress
+            for d in /c/ProgramData/chocolatey/bin /c/ProgramData/chocolatey/lib/ffmpeg/tools/ffmpeg/bin; do
+              if [ -x "$d/ffmpeg.exe" ]; then
+                export PATH="$d:$PATH"
+                cygpath -w "$d" >> "$GITHUB_PATH"
+                break
+              fi
+            done
+          fi
           ffmpeg -version | head -n 1
 
       - name: Haqiqiy video va ovoz — Windows (LiveKit for Windows, Chromium)

@@ -56,7 +56,9 @@
     "e2e:chat": "tsx e2e/chat-e2e.mts",
     "package:apps": "node scripts/package-apps.mjs",
     "backup": "npm run backup -w server --",
-    "e2e:i18n": "tsx e2e/i18n-e2e.mts"
+    "e2e:i18n": "tsx e2e/i18n-e2e.mts",
+    "e2e:stack": "tsx e2e/stack-suites.mts",
+    "e2e:crawl": "tsx e2e/crawl.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

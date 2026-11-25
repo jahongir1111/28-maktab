@@ -613,17 +613,23 @@ try {
   check(prefs.categories.filter((c) => !c.telegram).length === 1, 'parent: one kind is muted for Telegram on the server');
   await shot(par, 'm-notification-settings');
   await go(par, '/language');
-  await par.getByRole('button', { name: /Русский/ }).click();
-  check(await seen(par, 'Tez orada qo‘shiladi'), 'language: unfinished languages say «Tez orada qo‘shiladi»');
+  check((await par.getByRole('button', { name: /Русский/ }).count()) === 0, 'language: a language the school did not turn on is not offered');
   await shot(par, 'm-language');
-  // The administrator turns «Ўзбекча (кирилл)» on: the parent chooses it and the app switches at once.
-  await A('PUT', '/api/admin/settings/languages', { languages: ['uz-Latn', 'uz-Cyrl'] });
+  // The administrator turns «Ўзбекча (кирилл)» and Russian on: Russian says how much of it is translated.
+  await A('PUT', '/api/admin/settings/languages', { languages: ['uz-Latn', 'uz-Cyrl', 'ru'] });
   await go(par, '/notification-settings');
   await go(par, '/language');
+  check(await seen(par, /to‘liq emas · [\d,]+ %/), 'language: Russian says it is not fully translated (and how much)');
   await par.getByRole('button', { name: /Ўзбекча \(кирилл\)/ }).click();
   check(await seen(par, 'Танланган'), 'language: the parent chooses Cyrillic — the app is written in it');
   check((await call(parent.token, 'GET', '/api/auth/me')).user.language === 'uz-Cyrl', 'language: the choice is saved in the profile (website and bots follow)');
   await shot(par, 'm-language-cyrillic');
+  // Russian: the app's texts come through its translations; what is not translated stays in Uzbek.
+  await par.getByRole('button', { name: /Русский/ }).click();
+  check(await seen(par, 'tarjima to‘liq emas'), 'language: choosing Russian says its translation is not complete');
+  check((await call(parent.token, 'GET', '/api/auth/me')).user.language === 'ru', 'language: Russian is saved in the profile');
+  check(await seen(par, 'Язык', 15_000), 'language: the screen title comes in Russian («Язык»)');
+  await shot(par, 'm-language-russian');
   await par.getByRole('button', { name: /O‘zbekcha \(lotin\)/ }).click();
   check(await seen(par, 'Tanlangan'), 'language: back to O‘zbekcha (lotin)');
   await A('PUT', '/api/admin/settings/languages', { languages: ['uz-Latn'] });

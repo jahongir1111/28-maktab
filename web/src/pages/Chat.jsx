@@ -50,7 +50,8 @@ export default function Chat() {
       <section className="chat-pane chat-list" aria-label="Suhbatlar">
         <header className="chat-head">
           <div className="chat-head-title">
-            <strong>Chat</strong>
+            {/* The page's heading (screen readers jump between headings). */}
+            <h1 className="chat-title">Chat</h1>
             <span className="tiny muted">O‘qituvchilar, ota-onalar va ma’muriyat</span>
           </div>
           <Button variant="primary" size="sm" icon={<MessageSquarePlus size={16} />} onClick={() => setComposeOpen(true)}>

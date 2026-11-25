@@ -3,6 +3,19 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-25, 4-bosqich: saytni to‘liq tekshirish va tuzatishlar — VERIFIED (shu muhit; CI — pastda)
+
+- Qilindi: hamma 18 ta e2e to‘plami har biri o‘z bir martalik bazasida yurgizildi; buning uchun `e2e/stack-suites.mts`
+  (`npm run e2e:stack` — smoke, modules, live, mobile: server, SMS va LiveKit o‘rinbosarlari bilan) va yangi crawler
+  `e2e/crawl.mts` (`npm run e2e:crawl` — 5 rol × menyudagi har sahifa × kompyuter/telefon). Jonli efirga yangi tekshiruvlar:
+  kamera old kamera sifatida so‘raladi; brauzer kamerani rad etsa — aniq xabar, odam xonada qoladi. Tuzatildi: «Chat»da
+  sarlavha yo‘qligi; «E’lonlar» formasi har safar 403 olishi; «Maktab va sozlamalar» telefonda yon tomonga chiqishi; bitta
+  tilda til tanlagich ko‘rinishi; Windows CI’da ffmpeg o‘rnatilishi; e2e to‘plamlari yangi til siyosatiga moslandi.
+- Tekshiruvlar: typecheck, lint (536 fayl), build — PASS; `npm test` — core 168, server 231, bot 66; e2e — smoke 97, modules
+  205, mobile 205, live 96, live-media 43, web 119, groups 114, import 37, phase4 26, exam-files 61, telegram 13, premium 97,
+  resilience 18, bots 31, all-bots 16, ai 21, chat 40, i18n 28, crawl 646 — hammasi 0 muammo (TEST_REPORT §27).
+- *Next exact task*: commit + push, CI natijasi, ZIP’lar, APK, yakuniy hisobot.
+
 ## CHECKPOINT — 2026-11-25, 3-bosqich: dunyo tillari (BCP 47 katalog, tarjima paketlari, RTL) — VERIFIED (shu muhit)
 
 - Qilindi: til katalogi `packages/core/src/i18n/locales.json` — 265 ta til (CLDR’dan `scripts/i18n/build-catalog.mjs`;
