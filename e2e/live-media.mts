@@ -546,7 +546,16 @@ try {
   // A recording of the real room (the browser composes the camera and the voice, uploads while on air).
   await tch.locator('.live-controls').getByRole('button', { name: 'Yozib olish' }).click();
   // The teacher confirms; everyone is told beforehand, then the badge stays while it records.
-  check(await seen(tch, 'o‘quvchilarning kamerasi va ovozi yozilmaydi', 10_000), 'teacher: «Yozib olish» says what will be recorded (not the students’ cameras or voices)');
+  // The confirmation first (a busy Windows runner with four browsers and real video can take a while to draw it).
+  const confirmDialog = tch.getByRole('dialog', { name: 'Yozib olishni boshlash' });
+  await confirmDialog.waitFor({ timeout: 30_000 }).catch(() => undefined);
+  check(
+    await confirmDialog
+      .getByText('o‘quvchilarning kamerasi va ovozi yozilmaydi')
+      .isVisible()
+      .catch(() => false),
+    'teacher: «Yozib olish» says what will be recorded (not the students’ cameras or voices)',
+  );
   await tch.getByRole('dialog').getByRole('button', { name: 'Yozib olish' }).click();
   check(await seen(s1Phone, 'soniyadan keyin boshlanadi', 10_000), 'students are told before the recording starts');
   check(await seen(s1Phone, 'YOZIB OLINMOQDA', 15_000), 'teacher records → the students see «YOZIB OLINMOQDA»');
