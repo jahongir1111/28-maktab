@@ -7,6 +7,6 @@
       "@m28/tokens": ["../packages/tokens/src/index.ts"]
     }
   },
-  "include": ["**/*.ts", "**/*.tsx", "../packages/tokens/src/**/*.ts", "../packages/core/src/i18n/cyrillic.ts"],
+  "include": ["**/*.ts", "**/*.tsx", "../packages/tokens/src/**/*.ts", "../packages/core/src/i18n/cyrillic.ts", "../packages/core/src/shared/password-rules.ts"],
   "exclude": ["node_modules", "dist-*"]
 }

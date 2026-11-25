@@ -187,11 +187,14 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/api/auth/change-password', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request, reply) => {
     const u = requireAnyUser(request);
     const body = parse(ChangeBody, request.body);
+    // The current password first: a mistyped one is named as such, never reported as a problem of the new one.
+    const row = await db.query.users.findFirst({ where: eq(users.id, u.id) });
+    if (!row || !(await verifyPassword(body.currentPassword, row.passwordHash))) {
+      throw badRequest(row?.mustChangePassword ? 'Vaqtinchalik parol noto‘g‘ri — tizimga kirishda yozgan parolingizni kiriting' : 'Joriy parol noto‘g‘ri', 'invalid_credentials');
+    }
+    if (body.newPassword === body.currentPassword) throw badRequest('Yangi parol eskisidan farq qilishi kerak');
     const weak = passwordProblem(body.newPassword, u.login);
     if (weak) throw badRequest(weak, 'weak_password');
-    if (body.newPassword === body.currentPassword) throw badRequest('Yangi parol eskisidan farq qilishi kerak');
-    const row = await db.query.users.findFirst({ where: eq(users.id, u.id) });
-    if (!row || !(await verifyPassword(body.currentPassword, row.passwordHash))) throw badRequest('Joriy parol noto‘g‘ri', 'invalid_credentials');
     // The school's common first password is known to every student: it cannot become anyone's own password.
     if (await isCommonStudentPassword(body.newPassword)) throw badRequest('Bu maktabning umumiy boshlang‘ich paroli — o‘zingizga boshqa parol tanlang', 'common_password');
 

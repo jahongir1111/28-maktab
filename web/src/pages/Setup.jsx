@@ -5,6 +5,7 @@ import { ShieldCheck } from 'lucide-react';
 import { Button, Field, errorText } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { passwordProblem } from '../lib/password';
 import { AuthLayout, PasswordInput } from './Login';
 
 /** The setup code arrives in the address as #kod=4821-7365 when `npm run dev` opens this page. */
@@ -12,8 +13,6 @@ function codeFromAddress() {
   const m = /(?:^|[#&])(?:kod|code)=([\d\s-]{8,12})/.exec(window.location.hash);
   return m ? m[1].trim() : '';
 }
-
-const strongEnough = (p) => p.length >= 8 && /[A-Za-zЀ-ӿ]/.test(p) && /\d/.test(p);
 
 /**
  * First administrator of a fresh installation. The server allows it only while there is no
@@ -37,7 +36,8 @@ export default function Setup() {
 
   const set = (key) => (e) => setForm({ ...form, [key]: typeof e === 'string' ? e : e.target.value });
   const mismatch = form.repeat !== '' && form.repeat !== form.password;
-  const weak = form.password !== '' && !strongEnough(form.password);
+  // The server's own rule (length, the most used passwords, not made of the login), said while it is typed.
+  const weak = form.password !== '' ? passwordProblem(form.password, form.login) : null;
 
   async function submit(e) {
     e.preventDefault();
@@ -105,8 +105,8 @@ export default function Setup() {
         <Field label="Familiya va ism" htmlFor="setup-name">
           <input id="setup-name" className="input" value={form.fullName} onChange={set('fullName')} autoComplete="name" required />
         </Field>
-        <Field label="Parol" htmlFor="setup-password" hint="Kamida 8 belgi, harf va raqam." error={weak ? 'Kamida 8 belgi, harf va raqam qatnashsin' : null}>
-          <PasswordInput id="setup-password" value={form.password} onChange={set('password')} autoComplete="new-password" invalid={weak} />
+        <Field label="Parol" htmlFor="setup-password" hint="Kamida 8 belgi, harf va raqam." error={weak}>
+          <PasswordInput id="setup-password" value={form.password} onChange={set('password')} autoComplete="new-password" invalid={Boolean(weak)} />
         </Field>
         <Field label="Parolni takrorlang" htmlFor="setup-repeat" error={mismatch ? 'Parollar bir xil emas' : null}>
           <PasswordInput id="setup-repeat" value={form.repeat} onChange={set('repeat')} autoComplete="new-password" invalid={mismatch} />
@@ -116,7 +116,7 @@ export default function Setup() {
           variant="primary"
           className="btn-block"
           loading={busy}
-          disabled={!form.code || !form.login.trim() || form.fullName.trim().length < 3 || !strongEnough(form.password) || form.repeat !== form.password}
+          disabled={!form.code || !form.login.trim() || form.fullName.trim().length < 3 || !form.password || Boolean(weak) || form.repeat !== form.password}
           icon={<ShieldCheck size={18} />}
         >
           Administratorni yaratish va kirish

@@ -321,6 +321,11 @@
       "text": "Текущий (временный) пароль",
       "status": "auto"
     },
+    "52sqkiz3i3": {
+      "source": "Joriy parol",
+      "text": "Текущий пароль",
+      "status": "auto"
+    },
     "2utitr5jcf": {
       "source": "Juma",
       "text": "Пятница",
@@ -349,6 +354,11 @@
     "1dwxzfgpc4h": {
       "source": "Kamida {0} belgi, harf va raqam",
       "text": "Минимум {0} символов, буквы и цифры",
+      "status": "auto"
+    },
+    "1doqb63bszh": {
+      "source": "Kamida {0} belgi, harf va raqam; loginingizga o‘xshamasin",
+      "text": "Минимум {0} символов, буквы и цифры; не похож на ваш логин",
       "status": "auto"
     },
     "14alfhtleyz": {
@@ -391,6 +401,11 @@
       "text": "Войти",
       "status": "auto"
     },
+    "1w1xvuk1dhw": {
+      "source": "Ko‘pi bilan {0} belgi",
+      "text": "Не более {0} символов",
+      "status": "auto"
+    },
     "24t469qzu3b": {
       "source": "Ko‘rinish",
       "text": "Оформление",
@@ -429,6 +444,11 @@
     "1xdu51m3ikr": {
       "source": "Login",
       "text": "Логин",
+      "status": "auto"
+    },
+    "emhch0v9lx": {
+      "source": "Loginingiz:",
+      "text": "Ваш логин:",
       "status": "auto"
     },
     "ennhq63w5g": {
@@ -1014,6 +1034,11 @@
     "44zmkhs3u2": {
       "source": "Uzish",
       "text": "Отключить",
+      "status": "auto"
+    },
+    "g4ae0d7kez": {
+      "source": "Vaqtinchalik parol noto‘g‘ri — tizimga kirishda yozgan parolingizni kiriting",
+      "text": "Временный пароль неверен — введите пароль, с которым вы вошли",
       "status": "auto"
     },
     "5qftdrcz3z": {

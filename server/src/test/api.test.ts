@@ -75,6 +75,28 @@ describe('auth', () => {
     expect((await t.get('/api/teacher/assignments')).statusCode).toBe(200);
   });
 
+  it('password change: the current password is checked first; a password made of the login is refused with the reason', async () => {
+    const admin = await userClient(app, 'admin', 'admin2');
+    const created = json(await admin.client.post('/api/admin/users', { role: 'teacher', login: 'rustamov.jahongir', fullName: 'Rustamov Jahongir' }));
+    const t = new Client(app);
+    expect((await t.post('/api/auth/login', { login: 'rustamov.jahongir', password: created.temporaryPassword })).statusCode).toBe(200);
+
+    // A mistyped temporary password is named as such — not reported as a problem of the new one.
+    const wrong = await t.post('/api/auth/change-password', { currentPassword: 'notthetemp1234', newPassword: 'Jahongir2026' });
+    expect([wrong.statusCode, json(wrong).error.code]).toEqual([400, 'invalid_credentials']);
+    expect(json(wrong).error.message).toMatch(/^Vaqtinchalik parol noto‘g‘ri/);
+
+    // The login with digits: refused, and the message names the part of the login.
+    const like = await t.post('/api/auth/change-password', { currentPassword: created.temporaryPassword, newPassword: 'Jahongir2026' });
+    expect([like.statusCode, json(like).error.code]).toEqual([400, 'weak_password']);
+    expect(json(like).error.message).toContain('«jahongir»');
+
+    // The login beside a word of its own is accepted.
+    const ok = await t.post('/api/auth/change-password', { currentPassword: created.temporaryPassword, newPassword: 'Jahongir-Quyosh-77' });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect((await t.get('/api/teacher/assignments')).statusCode).toBe(200);
+  });
+
   it('deactivation revokes existing sessions immediately', async () => {
     const { admin, teacher } = await setupSchool();
     expect((await teacher.client.get('/api/teacher/assignments')).statusCode).toBe(200);

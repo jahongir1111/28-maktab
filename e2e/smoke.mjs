@@ -115,7 +115,16 @@ async function login(page, user, password) {
 
 async function changePassword(page, current) {
   await page.waitForURL(/change-password/);
+  // The page names the account's login, and a new password made of it is refused while it is typed, before any save.
+  const login = ((await page.textContent('[data-testid=own-login] b')) ?? '').trim();
+  check(login.length >= 3, 'change-password page shows the own login', login);
   await page.fill('#cur', current);
+  const madeOfLogin = `${login.replace(/[^a-z]/g, '')}2026`;
+  await page.fill('#new', madeOfLogin);
+  await page.fill('#rep', madeOfLogin);
+  const said = (await page.textContent('.field:has(#new) .field-error')) ?? '';
+  check(/loginingizga|topish oson/.test(said), `${login}: a new password made of the login is refused while typing`, said);
+  check(await page.isDisabled('form button[type=submit]'), `${login}: save stays off for a password made of the login`);
   await page.fill('#new', NEW_PASSWORD);
   await page.fill('#rep', NEW_PASSWORD);
   await page.click('form button[type=submit]');

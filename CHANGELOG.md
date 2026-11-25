@@ -4,6 +4,23 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-26 (tun) — parol almashtirish: «Parolda login bo‘lmasin» xatosi tuzatildi
+
+Sabab: egasi vaqtinchalik parolni almashtirayotganda to‘g‘ri ma’lumot kiritsa ham «Parolda login (yoki uning qismi)
+bo‘lmasin» chiqayotganini aytdi. Qoida loginning istalgan 4+ harfli qismi parol ichida bo‘lsa rad etardi («Jahongir-Quyosh-77»
+ham), sayt va ilova esa bu qoidani bilmasdi — xato faqat saqlashdan keyin, tushunarsiz holda chiqardi.
+
+- Qoida aniqlashtirildi: faqat **logindan yasalgan** parol rad etiladi — login (yoki uning qismi) + raqam/belgi, qisqa
+  qo‘shimcha yoki oson so‘z («Jahongir2026», «Rustamov.Jahongir1», «JahongirMaktab28»). Login yonida o‘z so‘zi bo‘lsa
+  («Jahongir-Quyosh-77») — qabul qilinadi. Raqamli login («jahongir2») harflari va 3 harfli login ham hisobga olinadi.
+- Qoida bitta faylda (`packages/core/src/shared/password-rules.ts`) — server, sayt va mobil ilova aynan bir qoidani
+  ishlatadi: «Yangi parol» maydoni yozish paytida nima noto‘g‘riligini aytadi («Parol loginingizga («jahongir») juda
+  o‘xshash …»), xato bo‘lsa «Saqlash» bosilmaydi. Majburiy almashtirish sahifasida login ko‘rsatiladi.
+- Server avval joriy parolni tekshiradi: noto‘g‘ri yozilgan bo‘lsa «Vaqtinchalik parol noto‘g‘ri — tizimga kirishda yozgan
+  parolingizni kiriting» (yangi parol haqidagi xato bilan aralashmaydi).
+- «Profil»dagi forma endi «Joriy parol» deydi («vaqtinchalik» faqat majburiy sahifada); o‘rnatish sahifasi va
+  `create-admin` ham login bilan tekshiradi; yangi matnlar uchun inglizcha, ruscha, arabcha tarjimalar.
+
 ## 2026-11-25 (tun) — «Sayt yaratuvchisi»
 
 - Har bir ochiq sahifa pastida «Sayt yaratuvchisi: …» va ixtiyoriy Telegram, Instagram, telefon, sayt — platforma egasi

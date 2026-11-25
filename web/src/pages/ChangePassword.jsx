@@ -4,21 +4,20 @@ import { ShieldCheck } from 'lucide-react';
 import { Button, Field, errorText } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { passwordProblem } from '../lib/password';
 import { useToast } from '../lib/toast';
 import { AuthLayout, PasswordInput } from './Login';
 
-export function passwordProblem(p) {
-  if (p.length < 8) return 'Kamida 8 belgi';
-  if (!/[A-Za-zЀ-ӿ]/.test(p)) return 'Kamida bitta harf bo‘lsin';
-  if (!/\d/.test(p)) return 'Kamida bitta raqam bo‘lsin';
-  return null;
-}
-
-export function ChangePasswordForm({ onDone }) {
+/**
+ * Current password + a new one twice. The new one is checked while it is typed with the server's own rule
+ * (length, the most used passwords, not made of the account's login), so the save is never refused for it.
+ */
+export function ChangePasswordForm({ onDone, currentLabel = 'Joriy parol' }) {
+  const { user } = useAuth();
   const [f, setF] = useState({ current: '', next: '', repeat: '' });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const problem = f.next ? passwordProblem(f.next) : null;
+  const problem = f.next ? passwordProblem(f.next, user?.login) : null;
   const mismatch = f.repeat && f.next !== f.repeat ? 'Parollar mos emas' : null;
 
   async function submit(e) {
@@ -42,10 +41,10 @@ export function ChangePasswordForm({ onDone }) {
           {error}
         </div>
       )}
-      <Field label="Joriy (vaqtinchalik) parol" htmlFor="cur">
+      <Field label={currentLabel} htmlFor="cur">
         <PasswordInput id="cur" value={f.current} onChange={(v) => setF({ ...f, current: v })} autoComplete="current-password" />
       </Field>
-      <Field label="Yangi parol" htmlFor="new" hint="Kamida 8 belgi, harf va raqam" error={problem}>
+      <Field label="Yangi parol" htmlFor="new" hint="Kamida 8 belgi, harf va raqam; loginingizga o‘xshamasin" error={problem}>
         <PasswordInput id="new" value={f.next} onChange={(v) => setF({ ...f, next: v })} autoComplete="new-password" invalid={Boolean(problem)} />
       </Field>
       <Field label="Yangi parolni takrorlang" htmlFor="rep" error={mismatch}>
@@ -69,8 +68,12 @@ export default function ChangePassword() {
         <span className="eyebrow">Xavfsizlik</span>
         <h1>Yangi parol o‘rnating</h1>
         <p className="muted">Siz vaqtinchalik parol bilan kirdingiz. Davom etish uchun faqat o‘zingiz biladigan parol o‘rnating.</p>
+        <p className="muted small" data-testid="own-login">
+          Loginingiz: <b className="num">{user.login}</b>
+        </p>
       </div>
       <ChangePasswordForm
+        currentLabel="Joriy (vaqtinchalik) parol"
         onDone={async () => {
           await refresh();
           toast('Parol yangilandi');

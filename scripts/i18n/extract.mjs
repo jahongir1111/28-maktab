@@ -31,6 +31,7 @@ const SKIP_FILE = /(\.test\.|\.d\.ts$|\/test\/|\/testing\/|\/scripts\/|i18n\/cyr
 const TEXT_PROPS = new Set([
   'title',
   'label',
+  'currentLabel',
   'placeholder',
   'aria-label',
   'alt',

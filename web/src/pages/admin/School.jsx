@@ -6,7 +6,7 @@ import { Async, Button, Field, Modal, PageHeader, errorText } from '../../compon
 import { api } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import { useToast } from '../../lib/toast';
-import { passwordProblem } from '../ChangePassword';
+import { passwordProblem } from '../../lib/password';
 import { PasswordInput } from '../Login';
 import { SchoolLanguages } from '../../components/Languages';
 import { SiteBrand } from '../../components/SiteBrand';

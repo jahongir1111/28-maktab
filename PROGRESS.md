@@ -3,6 +3,23 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-26, 11-bosqich: parol almashtirishdagi «Parolda login bo‘lmasin» xatosi — VERIFIED (shu muhit)
+
+- So‘rov (skrinshot bilan): «to‘g‘ri login bilan parol kiritsam ham shunaqa chiqaryapti — to‘g‘irlab ber». Sabab: 5-bosqichda
+  qo‘shilgan qoida loginning istalgan 4+ harfli qismi parol ichida bo‘lsa rad etardi; sayt/ilova formasi bu qoidani bilmasdi,
+  xato faqat «Saqlash»dan keyin chiqardi va joriy parol tekshirilishidan oldin edi.
+- Qilindi: qoida `packages/core/src/shared/password-rules.ts` da (importsiz, server + sayt + ilova bitta fayl). Faqat
+  logindan yasalgan parol rad etiladi (login qismi + raqam/belgi, ≤3 harfli qo‘shimcha, oson so‘z yoki klaviatura qatori);
+  login yonida o‘z so‘zi bo‘lsa — qabul. Formalar yozish paytida aytadi va «Saqlash»ni o‘chirib turadi; majburiy sahifada
+  login ko‘rsatiladi; server avval joriy parolni tekshiradi («Vaqtinchalik parol noto‘g‘ri — …»). «Profil»da «Joriy parol».
+  Setup sahifasi va `create-admin` ham login bilan. Metro `watchFolders` ga `packages/core/src/shared`. i18n: `source.json`
+  yangilandi (extract), 5 ta yangi matnga en/ru/ar tarjima (`seed.tsv`).
+- Tekshiruvlar: `units.test.ts` (+2), `api.test.ts` (+1: joriy parol avval, ««jahongir»», «Jahongir-Quyosh-77» qabul);
+  `npm test` 171/250/66, build, typecheck, lint, mobil `tsc` — PASS; e2e smoke 106 (yangi: login ko‘rinadi, logindan
+  yasalgan parol yozish paytida rad, «Saqlash» o‘chiq — 3 rol), modules 205, live 96 — 0 muammo.
+- *Next exact task*: foydalanuvchi yangilangan ZIP’dan ishga tushiradi (`npm run dev`); APK keyingi yig‘ilishda ilova
+  formasi ham shu qoidani ko‘rsatadi.
+
 ## CHECKPOINT — 2026-11-25, 10-bosqich: «Sayt yaratuvchisi» — VERIFIED (shu muhit)
 
 - So‘rov: saytda yaratuvchini (Telegram/Instagram/telefon bilan) ko‘rsatish. Platforma egasi «Platforma holati»da ism va

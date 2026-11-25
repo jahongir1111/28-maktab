@@ -73,7 +73,7 @@ async function readPassword(login: string, name: string, fromStdin: boolean): Pr
   if (fromEnv !== undefined && fromEnv !== '') return fromEnv;
   if (!process.stdin.isTTY) throw new InputError(noTerminalHelp(login, name));
   const first = await promptHidden('Parol: ');
-  const weak = passwordProblem(first);
+  const weak = passwordProblem(first, login);
   if (weak) throw new InputError(weak);
   const second = await promptHidden('Parolni takrorlang: ');
   if (first !== second) throw new InputError('Parollar bir xil emas');
@@ -106,7 +106,7 @@ async function main(): Promise<number> {
     throw new InputError('Foydalanish: npm run create-admin -- --login <login> --name "<Familiya Ism>" [--phone <telefon>]');
   }
   const password = await readPassword(login, name, values['password-stdin'] === true);
-  const weakPassword = passwordProblem(password);
+  const weakPassword = passwordProblem(password, login);
   if (weakPassword) throw new InputError(weakPassword);
   const { user } = await createUser(null, { role: 'admin', login, fullName: name, phone: values.phone ?? null, password });
   console.log(`Administrator yaratildi: ${user.login} (${user.fullName})`);
