@@ -1027,6 +1027,7 @@ function PlatformStage({ l }) {
           </div>
           <Recordings
             items={recordings}
+            lesson
             queryKey={['lesson', l.id, 'recordings']}
             empty={
               <p className="small muted" style={{ margin: 0 }}>

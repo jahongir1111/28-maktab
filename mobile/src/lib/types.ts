@@ -372,6 +372,11 @@ export type RecordingQuality = 'hq' | 'sd';
 export type RecordingAccess = { qualities: RecordingQuality[]; download: boolean; manage: boolean; premiumNeeded: boolean; freeUntil: string | null; reason: string | null };
 export type LiveRecording = {
   id: string;
+  /** The teacher's name for it (null — the date). */
+  title?: string | null;
+  /** «Asosiy material»: open without Premium in standard quality. */
+  essential?: boolean;
+  sizeBytes?: number | null;
   status: 'recording' | 'processing' | 'ready' | 'failed' | 'deleted';
   durationSec: number | null;
   width: number | null;

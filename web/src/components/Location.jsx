@@ -233,7 +233,12 @@ export function ShareControls({ s, startOnly }) {
     return (
       <div className="stack" style={{ gap: 8 }}>
         <div className="share-banner" role="status" aria-live="polite">
-          <Radio size={16} aria-hidden /> Joylashuvingiz ota-onangizga ulashilmoqda — {clockOf(s.share.until)} gacha ({SOURCE_LABEL[s.share.source] ?? s.share.source})
+          <Radio size={16} aria-hidden /> Joylashuvingiz{' '}
+          {(s.active ?? [])
+            .filter((a) => a.canSee)
+            .map((a) => a.parentName)
+            .join(', ') || 'ota-onangiz'}
+          ga ulashilmoqda — {clockOf(s.share.until)} gacha ({SOURCE_LABEL[s.share.source] ?? s.share.source})
           <Button size="sm" variant="danger" icon={<Square size={14} />} loading={stop.isPending} onClick={() => stop.mutate()}>
             To‘xtatish
           </Button>

@@ -239,6 +239,13 @@
       "when": 1795572287913,
       "tag": "0033_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795574068799,
+      "tag": "0034_recording_manage",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,8 @@ import { Badge, Button, Card, Segmented, Txt } from './ui';
 import { api, errorText } from '../lib/api';
 import { apiUrl } from '../lib/config';
 import { fmtDateTime } from '../lib/format';
+
+const mb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`);
 import { useAppTheme } from '../lib/theme';
 import type { LiveRecording, RecordingQuality } from '../lib/types';
 
@@ -155,7 +157,12 @@ export function Recordings({ items, emptyText }: { items: LiveRecording[]; empty
             <Film size={18} color={c.primaryText} />
             <View style={{ flex: 1 }}>
               <Txt variant="body" weight={700}>
-                {fmtDateTime(r.startedAt)} · {dur(r.durationSec)}
+                {r.title ?? fmtDateTime(r.startedAt)} · {dur(r.durationSec)}
+              </Txt>
+              <Txt variant="caption" color={c.ink3}>
+                {[r.title ? fmtDateTime(r.startedAt) : null, r.height ? `${r.height}p${r.hasSd ? ' (+360p)' : ''}` : null, r.sizeBytes ? mb(r.sizeBytes) : null, r.essential ? 'Asosiy material' : null]
+                  .filter(Boolean)
+                  .join(' · ')}
               </Txt>
               {r.retainUntil ? (
                 <Txt variant="caption" color={c.ink3}>
@@ -167,12 +174,12 @@ export function Recordings({ items, emptyText }: { items: LiveRecording[]; empty
               sel?.id !== r.id ? (
                 <Button title="Ko‘rish" size="sm" variant="secondary" onPress={() => setCurrent(r.id)} />
               ) : (
-                <Badge text="ochiq" tone="blue" />
+                <Badge text="tayyor · ochiq" tone="green" />
               )
             ) : r.status === 'failed' ? (
               <Badge text="xato" tone="red" />
             ) : (
-              <Badge text="tayyorlanmoqda" tone="blue" />
+              <Badge text={r.status === 'recording' ? 'yozilmoqda' : 'tayyorlanmoqda'} tone="blue" />
             )}
           </View>
           {r.status === 'ready' && r.access.download ? (

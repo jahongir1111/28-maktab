@@ -2,6 +2,7 @@ import { Linking, Platform, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Crown, ExternalLink, MapPin, Radio, ShieldCheck, StopCircle } from './icons';
+import { TileMap } from './TileMap';
 import { useToast } from './Feedback';
 import { Async, Badge, Button, Card, SectionTitle, Txt } from './ui';
 import { api, errorText } from '../lib/api';
@@ -86,10 +87,17 @@ export function ParentLocation({ studentId, childName }: { studentId: string; ch
                       {d.position.lat.toFixed(5)}, {d.position.lng.toFixed(5)}
                     </Txt>
                   </View>
+                  <TileMap
+                    lat={d.position.lat}
+                    lng={d.position.lng}
+                    accuracyM={d.position.accuracyM}
+                    live={d.position.live}
+                    label={`${childName}: ${d.position.live ? 'jonli joylashuv' : 'oxirgi ma’lum joylashuv (jonli emas)'}, aniqlik ±${Math.round(d.position.accuracyM ?? 0)} metr`}
+                  />
                   <Txt variant="caption" color={c.ink3}>
                     Oxirgi yangilanish: {ago(d.position.recordedAt)} · {d.position.source === 'telegram' ? 'Telegram' : 'mobil ilova'}
-                    {d.position.accuracyM ? ` · ±${Math.round(d.position.accuracyM)} m` : ''}
-                    {d.position.live ? '' : ' · hozir ulashilmayapti'}
+                    {d.position.accuracyM ? ` · aniqlik ±${Math.round(d.position.accuracyM)} m` : ''}
+                    {d.position.live ? '' : ' · hozir ulashilmayapti (jonli emas)'}
                   </Txt>
                   <Button title="Xaritada ochish" icon={ExternalLink} variant="secondary" onPress={() => openMap(d.position!.lat, d.position!.lng, childName)} />
                 </View>

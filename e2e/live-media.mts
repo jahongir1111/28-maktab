@@ -545,7 +545,11 @@ try {
 
   // A recording of the real room (the browser composes the camera and the voice, uploads while on air).
   await tch.locator('.live-controls').getByRole('button', { name: 'Yozib olish' }).click();
-  check(await seen(s1Phone, 'Yozib olinmoqda', 15_000), 'teacher records → the students see «Yozib olinmoqda»');
+  // The teacher confirms; everyone is told beforehand, then the badge stays while it records.
+  check(await seen(tch, 'o‘quvchilarning kamerasi va ovozi yozilmaydi', 10_000), 'teacher: «Yozib olish» says what will be recorded (not the students’ cameras or voices)');
+  await tch.getByRole('dialog').getByRole('button', { name: 'Yozib olish' }).click();
+  check(await seen(s1Phone, 'soniyadan keyin boshlanadi', 10_000), 'students are told before the recording starts');
+  check(await seen(s1Phone, 'YOZIB OLINMOQDA', 15_000), 'teacher records → the students see «YOZIB OLINMOQDA»');
   await sleep(7000);
   await tch.locator('.live-controls').getByRole('button', { name: 'To‘xtatish' }).click();
   await tch.getByRole('dialog').getByRole('button', { name: 'Saqlash' }).click();

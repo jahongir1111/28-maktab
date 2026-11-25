@@ -279,7 +279,7 @@ async function checkExtraAudiences(actor: Actor, mainAssignmentId: string, teach
   return ids;
 }
 
-async function extraAudiencesOf(lessonId: string): Promise<string[]> {
+export async function extraAudiencesOf(lessonId: string): Promise<string[]> {
   const rows = await db.select({ id: onlineLessonAudiences.assignmentId }).from(onlineLessonAudiences).where(eq(onlineLessonAudiences.lessonId, lessonId));
   return rows.map((r) => r.id);
 }
@@ -1043,7 +1043,7 @@ export async function liveLessonAttendance(actor: Actor, id: string) {
 /** The lesson's saved stream recordings (the page shows them with what this viewer may watch). */
 export async function lessonRecordings(actor: Actor, id: string) {
   await visibleLesson(actor, id);
-  return (await recordingsOf('lesson', id)).map(presentRecording);
+  return (await recordingsOf('lesson', id)).map((r) => presentRecording(r));
 }
 
 /** For services/recording-access.ts: the lesson as this viewer sees it (or not found). */

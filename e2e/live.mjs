@@ -449,7 +449,7 @@ try {
   await stu.getByRole('button', { name: 'Roziman' }).click();
   await stu.getByRole('combobox', { name: 'Ulashish muddati' }).selectOption('30');
   await stu.getByRole('button', { name: 'Ulashishni boshlash' }).click();
-  check(await seen(stu, 'Joylashuvingiz ota-onangizga ulashilmoqda'), 'student: sharing starts for 30 minutes and says so');
+  check(await seen(stu, 'ga ulashilmoqda —'), 'student: sharing starts for 30 minutes and says so');
   let pos = null;
   for (let i = 0; i < 30 && !pos; i++) {
     pos = (await must(par, 'GET', `/api/parent/children/${student.user.id}/location`)).position;
@@ -462,7 +462,7 @@ try {
   );
   await stu.goto(`${BASE}/app/grades`);
   await settle(stu);
-  check(await seen(stu, 'Joylashuvingiz ota-onangizga ulashilmoqda'), 'student: the sharing strip stays visible on other pages');
+  check(await seen(stu, 'ga ulashilmoqda —'), 'student: the sharing strip stays visible on other pages');
   await shot(stu, 'location-sharing-banner-mobile');
   await par.goto(`${BASE}/app/child/${student.user.id}`);
   await settle(par);

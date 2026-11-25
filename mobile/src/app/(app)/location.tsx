@@ -222,7 +222,12 @@ function Sharer({ s }: { s: StudentLocation }) {
           <View style={[styles.live, { backgroundColor: c.dangerSoft, borderColor: c.danger }]} accessibilityLiveRegion="polite">
             <Radio size={20} color={c.danger} />
             <Txt variant="body" weight={700} color={c.danger} style={{ flex: 1 }}>
-              Joylashuvingiz ota-onangizga ulashilmoqda — {clock(s.share.until)} gacha
+              Joylashuvingiz{' '}
+              {s.active
+                .filter((a) => a.canSee)
+                .map((a) => a.parentName)
+                .join(', ') || 'ota-onangiz'}
+              ga ulashilmoqda — {clock(s.share.until)} gacha
               {s.share.source === 'web'
                 ? ' (saytda yoqilgan: sayt sahifasi ochiq turganda yuboriladi)'
                 : bgOn

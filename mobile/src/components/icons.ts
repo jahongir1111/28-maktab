@@ -96,3 +96,4 @@ export { default as MessageCircle } from 'lucide-react-native/icons/message-circ
 export { default as Flag } from 'lucide-react-native/icons/flag';
 export { default as BellOff } from 'lucide-react-native/icons/bell-off';
 export { default as Check } from 'lucide-react-native/icons/check';
+export { default as Minus } from 'lucide-react-native/icons/minus';

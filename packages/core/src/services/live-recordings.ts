@@ -416,10 +416,15 @@ export async function recordingsOf(kind: LiveKind, refId: string): Promise<Recor
 }
 
 /** What the pages show about a recording (no storage details). */
-export function presentRecording(r: Recording) {
+export function presentRecording(r: Recording, sizes?: { hq: number | null; sd: number | null }) {
   return {
     id: r.id,
+    title: r.title,
+    essential: r.essential,
     status: r.status,
+    /** Bytes of the playable files (high quality, the 360p copy) once ready; while recording, what was uploaded. */
+    sizeBytes: sizes?.hq ?? (r.status === 'recording' || r.status === 'processing' ? r.bytes : null),
+    sdSizeBytes: sizes?.sd ?? null,
     durationSec: r.durationSec,
     width: r.width,
     height: r.height,
@@ -429,6 +434,14 @@ export function presentRecording(r: Recording) {
     retainUntil: r.retainUntil,
     error: r.status === 'failed' ? r.error : null,
   };
+}
+
+/** Sizes of the recordings' playable files, in one query. */
+export async function recordingSizes(list: Recording[]): Promise<Map<string, { hq: number | null; sd: number | null }>> {
+  const ids = [...new Set(list.flatMap((r) => [r.fileId, r.sdFileId]).filter((x): x is string => Boolean(x)))];
+  const rows = ids.length ? await db.select({ id: files.id, size: files.sizeBytes }).from(files).where(inArray(files.id, ids)) : [];
+  const size = new Map(rows.map((f) => [f.id, Number(f.size)]));
+  return new Map(list.map((r) => [r.id, { hq: r.fileId ? (size.get(r.fileId) ?? null) : null, sd: r.sdFileId ? (size.get(r.sdFileId) ?? null) : null }]));
 }
 
 /** The file of one quality ('sd' falls back to nothing when there is no standard copy). */

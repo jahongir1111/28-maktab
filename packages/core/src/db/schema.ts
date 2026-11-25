@@ -1868,6 +1868,13 @@ export const liveRecordings = pgTable(
     height: smallint('height'),
     /** The notice shown to everyone in the room while recording (meetings). */
     notice: text('notice'),
+    /** The name the teacher gives it (shown instead of the date); null — the date and time. */
+    title: text('title'),
+    /**
+     * «Asosiy material»: part of the lesson everyone must be able to watch — without Premium it stays open in
+     * standard quality for as long as it is kept (no 3-day limit). Premium still adds high quality and saving.
+     */
+    essential: boolean('essential').notNull().default(false),
     startedAt: ts('started_at').notNull().defaultNow(),
     endedAt: ts('ended_at'),
     retainUntil: ts('retain_until'),
@@ -1881,7 +1888,26 @@ export const liveRecordings = pgTable(
     index('live_recordings_retain_idx').on(t.retainUntil),
     // One recording at a time per lesson or meeting (two hosts pressing «Yozib olish» at once).
     uniqueIndex('live_recordings_open_uq').on(t.kind, t.refId).where(sql`${t.status} = 'recording'`),
+    check('live_recordings_title_chk', sql`${t.title} is null or char_length(${t.title}) between 1 and 120`),
   ],
+);
+
+/**
+ * A lesson recording narrowed to some of the lesson's classes or groups (the teacher's «Guruhga biriktirish»).
+ * No rows: everyone the lesson is for. Rows: only those classes or groups (and their parents) may watch it.
+ */
+export const liveRecordingAudiences = pgTable(
+  'live_recording_audiences',
+  {
+    schoolId: tenantId(),
+    recordingId: uuid('recording_id')
+      .notNull()
+      .references(() => liveRecordings.id, { onDelete: 'cascade' }),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => teachingAssignments.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.recordingId, t.assignmentId] }), index('live_recording_audiences_assignment_idx').on(t.assignmentId)],
 );
 
 /** Who watched a recording, when, how long and how far (the history the host sees; stops reminders). */

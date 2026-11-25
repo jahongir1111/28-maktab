@@ -72,6 +72,28 @@
 .live-rec svg {
   animation: live-pulse 1.4s var(--ease-standard) infinite;
 }
+/* «Yozib olish N soniyadan keyin boshlanadi»: told before the recording starts. */
+.live-rec-soon {
+  background: color-mix(in srgb, var(--warn, #b7791f) 16%, var(--surface));
+  color: var(--warn, #b7791f);
+}
+/* A camera or microphone problem: what happened, what to do, «Qayta urinish». */
+.live-issue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  background: var(--danger-soft);
+  color: var(--ink);
+}
+.live-issue > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--danger);
+}
 .live-stage {
   position: relative;
   overflow: hidden;

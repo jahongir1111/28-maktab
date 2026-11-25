@@ -11,6 +11,7 @@ import { AccessToken, TokenVerifier } from 'livekit-server-sdk';
 import { env as coreEnv } from '@m28/core/config.js';
 import { db, pool } from '@m28/core/db/index.js';
 import {
+  auditLogs,
   DEFAULT_SCHOOL_ID,
   liveAttendance,
   liveRecordings,
@@ -375,6 +376,66 @@ describe('live lessons', () => {
     expect((await teacher.client.del(`/api/recordings/${rec.id}`)).statusCode).toBe(200);
     expect(existsSync(storagePath(hq!.storageKey))).toBe(false);
     expect((await db.select().from(liveRecordings).where(eq(liveRecordings.id, rec.id)))[0]!.status).toBe('deleted');
+  });
+
+  it('the teacher names a recording, marks it «Asosiy material» and narrows it to one class; others cannot reach it', { timeout: 120_000 }, async () => {
+    const { teacher, teacher2, student, student2, stranger, parent, ta, ta2 } = await school();
+    // One stream for two classes (10-A and 10-B).
+    const id = json(await teacher.client.post('/api/lessons', { assignmentId: ta.id, extraAssignmentIds: [ta2.id], title: 'Optika', date: tomorrow(), time: '10:00', liveMode: 'platform' })).id;
+    await startIn(id, 5);
+    await teacher.client.post(`/api/lessons/${id}/live/start`);
+    const rec = await recordAndSave(teacher.client, `/api/lessons/${id}/recordings`);
+
+    // Size, quality, duration and status are shown; «Tayyor» only once the files are stored.
+    const listed = json(await teacher.client.get(`/api/lessons/${id}/recordings`)).items[0];
+    expect(listed).toMatchObject({ id: rec.id, status: 'ready', title: null, essential: false, height: 480, hasSd: true });
+    expect(listed.sizeBytes).toBeGreaterThan(0);
+    expect(listed.sdSizeBytes).toBeGreaterThan(0);
+
+    // Only the lesson's teacher (or the administration) manages it.
+    for (const c of [student.client, parent.client]) expect((await c.patch(`/api/recordings/${rec.id}`, { title: 'x' })).statusCode).toBe(403);
+    expect((await teacher2.client.patch(`/api/recordings/${rec.id}`, { title: 'x' })).statusCode).toBe(404);
+    expect((await teacher2.client.get(`/api/recordings/${rec.id}/audience`)).statusCode).toBe(404);
+
+    // A name instead of the date.
+    expect(json(await teacher.client.patch(`/api/recordings/${rec.id}`, { title: '  Yorug‘likning  sinishi  ' })).recording.title).toBe('Yorug‘likning sinishi');
+    expect((await teacher.client.patch(`/api/recordings/${rec.id}`, { title: 'x'.repeat(121) })).statusCode).toBe(400);
+
+    // Both classes see it at first; narrowed to 10-A, 10-B does not — not even by guessing the address.
+    const options = json(await teacher.client.get(`/api/recordings/${rec.id}/audience`));
+    expect(options.options.map((o: { assignmentId: string }) => o.assignmentId).sort()).toEqual([ta.id, ta2.id].sort());
+    expect(options.selected).toEqual([]);
+    expect((await student2.client.get(`/api/recordings/${rec.id}`)).statusCode).toBe(200);
+    expect(json(await teacher.client.patch(`/api/recordings/${rec.id}`, { assignmentIds: [ta.id] })).audience).toEqual([ta.id]);
+    expect((await student2.client.get(`/api/recordings/${rec.id}`)).statusCode).toBe(404);
+    expect((await student2.client.get(`/api/recordings/${rec.id}/file?q=sd`)).statusCode).toBe(404);
+    expect((await student2.client.post(`/api/recordings/${rec.id}/ticket`, { q: 'sd' })).statusCode).toBe(404);
+    expect(json(await student2.client.get(`/api/lessons/${id}/recordings`)).items).toEqual([]);
+    expect(json(await student.client.get(`/api/lessons/${id}/recordings`)).items.map((r: { id: string }) => r.id)).toEqual([rec.id]);
+    expect((await parent.client.get(`/api/recordings/${rec.id}`)).statusCode).toBe(200);
+    expect((await stranger.client.get(`/api/recordings/${rec.id}`)).statusCode).toBe(404);
+    // Only the lesson's own classes can be chosen.
+    expect((await teacher.client.patch(`/api/recordings/${rec.id}`, { assignmentIds: [crypto.randomUUID()] })).statusCode).toBe(400);
+    // Choosing all of them is the same as the whole lesson.
+    expect(json(await teacher.client.patch(`/api/recordings/${rec.id}`, { assignmentIds: [ta.id, ta2.id] })).audience).toEqual([]);
+    expect((await student2.client.get(`/api/recordings/${rec.id}`)).statusCode).toBe(200);
+
+    // «Asosiy material»: after the 3 free days it stays open without Premium (standard quality, no saving).
+    await db
+      .update(onlineLessons)
+      .set({ startsAt: new Date(Date.now() - 5 * 86_400_000) })
+      .where(eq(onlineLessons.id, id));
+    await db
+      .update(liveRecordings)
+      .set({ endedAt: new Date(Date.now() - 5 * 86_400_000) })
+      .where(eq(liveRecordings.id, rec.id));
+    expect(json(await student.client.get(`/api/recordings/${rec.id}`)).access).toMatchObject({ qualities: [], premiumNeeded: true });
+    expect(json(await teacher.client.patch(`/api/recordings/${rec.id}`, { essential: true })).recording.essential).toBe(true);
+    expect(json(await student.client.get(`/api/recordings/${rec.id}`)).access).toMatchObject({ qualities: ['sd'], download: false, premiumNeeded: false, freeUntil: null });
+    expect((await student.client.get(`/api/recordings/${rec.id}/file?q=sd`)).statusCode).toBe(200);
+    expect(json(await student.client.get(`/api/recordings/${rec.id}/file?q=hq`)).error.code).toBe('premium_required');
+    // Every change is audited.
+    expect((await db.select().from(auditLogs).where(eq(auditLogs.action, 'recording.update'))).length).toBe(4);
   });
 
   it('one recording at a time; an abandoned upload is kept after a while, an empty one dropped', async () => {
