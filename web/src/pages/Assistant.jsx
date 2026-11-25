@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowUp, Copy, History, MessageSquarePlus, RotateCcw, ShieldCheck, Square, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowUp, Copy, History, MessageSquarePlus, RotateCcw, ShieldCheck, Square, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
 import '../styles/assistant.css';
 import { Mascot } from '../components/Mascot';
 import { Async, Button, Empty, Modal, Skeleton, errorText } from '../components/ui';
@@ -37,7 +37,7 @@ export default function Assistant() {
   const status = useQuery({ queryKey: ['ai-status'], queryFn: () => api.get('/api/ai/status') });
   return (
     <Async q={status} skeleton={<Skeleton h={420} />}>
-      {(s) => (s.enabled ? <Chat status={s} /> : <Disabled />)}
+      {(s) => (!s.enabled ? <Disabled /> : s.access && !s.access.ok ? <NoAccess access={s.access} /> : <Chat status={s} />)}
     </Async>
   );
 }
@@ -56,6 +56,24 @@ function Disabled() {
         </p>
       ) : (
         <p className="muted">Maktab ma’muriyati yordamchini yoqqanidan so‘ng u shu yerda ishlaydi: darslarni tushuntiradi, reja tuzishga va matn yozishga yordam beradi.</p>
+      )}
+    </section>
+  );
+}
+
+/** The school's rules do not open AI for this person now — said plainly, with what to do (no payment here). */
+function NoAccess({ access }) {
+  return (
+    <section className="card as-disabled enter" data-testid="ai-no-access">
+      <Mascot size={120} float />
+      <h1>{access.code === 'ai_premium_required' ? 'AI yordamchi — Premium bilan' : access.code === 'ai_off' ? 'AI yordamchi o‘chirilgan' : 'AI yordamchi hozircha yopiq'}</h1>
+      <p className="muted">{access.message}</p>
+      {access.code === 'ai_premium_required' && (
+        <p>
+          <Link to="/app/premium" className="btn btn-primary">
+            Premium haqida
+          </Link>
+        </p>
       )}
     </section>
   );
@@ -490,6 +508,33 @@ function Chat({ status }) {
   );
 }
 
+/** 👍 / 👎 (and, for 👎, an optional word) on an answer — for the school's AI trial report. */
+function Rate({ id }) {
+  const toast = useToast();
+  const [rating, setRating] = useState(0);
+  const send = async (value) => {
+    let comment = null;
+    if (value < 0) comment = window.prompt('Nima yoqmadi? (ixtiyoriy)', '')?.trim() || null;
+    try {
+      await api.post(`/api/ai/messages/${id}/feedback`, { rating: value, comment });
+      setRating(value);
+      toast('Rahmat — bahoingiz yozildi');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  };
+  return (
+    <span className="ai-rate">
+      <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-pressed={rating === 1} aria-label="Javob foydali" onClick={() => void send(1)}>
+        <ThumbsUp size={14} aria-hidden />
+      </button>
+      <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-pressed={rating === -1} aria-label="Javob yoqmadi" onClick={() => void send(-1)}>
+        <ThumbsDown size={14} aria-hidden />
+      </button>
+    </span>
+  );
+}
+
 function Bubble({ m, onCopy, onRetry }) {
   if (m.role === 'user') {
     return (
@@ -523,6 +568,7 @@ function Bubble({ m, onCopy, onRetry }) {
               <RotateCcw size={14} aria-hidden /> Qayta yozish
             </button>
           )}
+          {m.content && m.status === 'complete' && m.id && !String(m.id).startsWith('live') && <Rate id={m.id} />}
         </div>
       </div>
     </div>

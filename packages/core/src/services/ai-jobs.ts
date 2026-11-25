@@ -13,6 +13,7 @@ import { AiProviderError, getAiProvider } from '../ai/provider.js';
 import { buildSystemPrompt } from '../ai/prompt.js';
 import { AppError } from '../lib/errors.js';
 import { addMessage, createConversation, getOwnedConversation, historyForProvider, recordTokens, refundReply, reserveReply } from './ai.js';
+import { aiAccess } from './ai-policy.js';
 import { languageChoice } from './languages.js';
 
 export const AI_JOBS_CHANNEL = 'm28_ai_jobs';
@@ -108,8 +109,11 @@ async function answer(job: AiJob): Promise<void> {
   if (!provider) {
     return finish(job.id, { status: 'error', errorCode: 'ai_disabled', errorMessage: 'Ziyo hozircha yoqilmagan: maktab ma’muriyati AI kalitini sozlashi kerak.' });
   }
-  if (!(await reserveReply(user.id, env.AI_DAILY_LIMIT))) {
-    return finish(job.id, { status: 'error', errorCode: 'ai_daily_limit', errorMessage: `Bugungi limit tugadi (${env.AI_DAILY_LIMIT} ta javob). Ertaga yana foydalanishingiz mumkin.` });
+  // The school's rules (on/off, role, trial, decision B) — the same check as the website's.
+  const access = await aiAccess(user);
+  if (!access.ok) return finish(job.id, { status: 'error', errorCode: access.code, errorMessage: access.message });
+  if (!(await reserveReply(user.id, access.dailyLimit))) {
+    return finish(job.id, { status: 'error', errorCode: 'ai_daily_limit', errorMessage: `Bugungi limit tugadi (${access.dailyLimit} ta javob). Ertaga yana foydalanishingiz mumkin.` });
   }
   const conv = (job.conversationId ? await getOwnedConversation(user.id, job.conversationId).catch(() => null) : null) ?? (await createConversation(user.id, job.question));
   await addMessage(conv.id, 'user', job.question);

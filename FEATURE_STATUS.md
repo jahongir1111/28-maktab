@@ -91,6 +91,14 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | Bitta bot — bitta polling jarayoni (shu baza): ikkinchisi kutadi, birinchisi to‘xtasa o‘zi ulanadi | VERIFIED | `polling-lock.test.ts`, `e2e:bots` (ikki haqiqiy jarayon) |
 | «Ziyo»: yangi suhbatdagi javob sekin tarmoqda ham darhol ko‘rinadi (sayt) | VERIFIED | `e2e:ai` (sekin tarmoq + sekin model ataylab; tuzatishsiz yiqiladi) |
 | «Ziyo»: xuddi shu tuzatish mobil ilovada | TESTED (kod) · BLOCKED (qurilma) | `tsc`; telefon yo‘q |
+| AI kalitlari panel orqali (shifrlangan, darhol tekshiriladi, rad etilgani saqlanmaydi; faqat «…ab12») | VERIFIED (lokal o‘rinbosar) | `ai-policy.test.ts` |
+| Pullik provayder faqat ma’muriyat tasdig‘i bilan (`paid_confirm_required`) | VERIFIED | `ai-policy.test.ts` |
+| Limit tugasa — keyingi provayder javob beradi, ma’muriyatga kuniga bir xabar | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Gemini/Groq kaliti yo‘q) | `ai-policy.test.ts` |
+| Maktab AI qoidalari: yoqish/o‘chirish, rollar, kunlik limitlar (sayt, ilova, Telegram — serverda) | VERIFIED | `ai-policy.test.ts`, bot `ai-jobs` |
+| AI 1 oylik sinov, qatnashchilar, hisobot (jurnaldan), 👍/👎 | VERIFIED | `ai-policy.test.ts` |
+| Qaror A/B — faqat sinovdan keyin, tasdiq bilan; B: Premium yoki ma’muriyat bergan AI ruxsati; avtomatik to‘lov yo‘q | VERIFIED | `ai-policy.test.ts` |
+| Jonli efir: «Qurilmalar» (kamera/mikrofon/karnay), davomiylik, tik/yotiq, «Ulanishni tekshirish» | VERIFIED (haqiqiy LiveKit + Chromium soxta qurilmalar) · BLOCKED (haqiqiy telefon/noutbuk) | `e2e:live-media` 54, `live.test.ts` |
+| Jonli efir TURN/TLS (faqat 443 ochiq tarmoqlar) | NOT IMPLEMENTED | KI-52 |
 | Telegram orqali tasdiqlash (@user28_cod_bot): bir martalik havola, login/telefon, 6 xonali kod, uzish/almashtirish parol bilan | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `telegram-identity.test.ts`, `account-verify.test.ts`, `e2e:telegram`, `e2e:mobile` |
 | Premium faqat @super_adminuz_bot orqali: buyurtma, karta (faqat botda), chek, ADMIN tasdig‘i / sababli rad; shlyuzlar olib tashlangan | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `payments.test.ts`, `premium-bot.test.ts`, `modules.test.ts`, `e2e:premium`, `e2e:modules`, `e2e:mobile` |
 | Ota-ona uchun jonli joylashuv (rozilik bilan; 2026-11-17 dan sessiya bilan — pastdagi «Jonli efir…» bo‘limi) | VERIFIED | `location.test.ts`, `e2e:premium`, `e2e:live`, `e2e:mobile` |

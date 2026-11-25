@@ -4,6 +4,25 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-25 (kechqurun) — xavfsizlik (2FA), haqiqiy jonli efir vositalari, AI 1 oylik sinov va bepul provayderlar
+
+Sabab: foydalanuvchi «saytni 0 dan tekshir, xatolarni tuzat, hakerlardan qattiq himoya» va «HAQIQIY JONLI EFIR, AI 1 OYLIK
+SINOV VA BEPUL API INTEGRATSIYASI» hujjatini berdi.
+
+- **Xavfsizlik**: ikki bosqichli himoya (TOTP, zaxira kodlar), bazadagi sirlar AES-256-GCM bilan (`SECRETS_KEY`), parol
+  qoidasi (ko‘p ishlatiladigan parollar va login qismlari), `e2e:security` (XSS, SQLi, IDOR, CSRF, traversal…).
+- **Jonli efir**: «Qurilmalar» (kamera, mikrofon, karnay; ko‘rinish va ovoz chizig‘i, efirda almashtirish), efir
+  davomiyligi, tik/yotiq rasm, ko‘zgu faqat o‘z old kamerasida, «Ulanishni tekshirish» (LiveKit’ning haqiqiy sinovi
+  alohida tasodifiy xonada: signal, WebRTC, TURN, UDP/TCP, tiklanish, mikrofon, kamera), «Dars hali boshlanmadi»,
+  `docs/LIVE.md` — «efir nega ishlamayapti» jadvali va haqiqiy qurilmalar ro‘yxati.
+- **AI**: kalitlar `.env` yoki panel orqali (shifrlangan, darhol tekshiriladi, faqat «…ab12» ko‘rinadi); pullik provayder
+  faqat ma’muriyat tasdig‘i bilan; limit tugasa — keyingi provayder va ma’muriyatga kuniga bir xabar; maktab qoidalari
+  (yoqish/o‘chirish, rollar, kunlik limitlar), 1 oylik sinov (ixtiyoriy qatnashchilar), hisobot (jurnaldan: so‘rovlar,
+  xatolar, o‘rtacha vaqt, tokenlar, limit xatolari, 👍/👎, taxminiy xarajat — kiritilgan narxlar bo‘yicha), qaror A/B
+  faqat sinovdan keyin va tasdiq bilan, o‘quvchiga AI ruxsati (B) — avtomatik to‘lov yo‘q. Migratsiya `0037_ai_policy`
+  (faqat yangi jadvallar). `docs/AI.md`.
+- Tuzatildi: `SECRETS_KEY` sozlamalar sxemasida va `.env.example` da; `multi-school` testi yangi parol qoidasiga moslandi.
+
 ## 2026-11-25 — chat; jonli efirda kamera va yozuvga rozilik; yozuvlarni boshqarish; dunyo tillari; ilovada xarita
 
 Sabab: foydalanuvchi yangi talablar PDF’ini berdi («jonli efir telefon old kamerasi yoki kompyuter kamerasi bilan, yozib

@@ -172,7 +172,14 @@ export type SchoolProfile = {
 };
 export type PublicInfo = { school: SchoolProfile; bots: { student: string | null; parent: string | null; teacher: string | null }; features: { ai: boolean } };
 
-export type AiStatus = { enabled: boolean; dailyLimit: number; usedToday: number };
+export type AiStatus = {
+  enabled: boolean;
+  dailyLimit: number;
+  usedToday: number;
+  /** The school's rules for this person (checked again by the server before every answer). */
+  access?: { ok: true; dailyLimit: number } | { ok: false; code: string; message: string };
+  trial?: { phase: 'scheduled' | 'active' | 'ended'; startsAt: string | null; endsAt: string | null } | null;
+};
 export type AiConversation = { id: string; title: string; createdAt: string; updatedAt: string };
 export type AiMessage = { id: string; role: 'user' | 'assistant'; content: string; status: 'complete' | 'error' | 'interrupted'; usedContext: boolean; createdAt: string };
 

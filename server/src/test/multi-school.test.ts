@@ -25,7 +25,7 @@ beforeEach(async () => {
 });
 
 const OWNER_PASSWORD = 'TestOnly-Owner-2026';
-const NEW_PASSWORD = 'TestOnly-NewAdmin-2026';
+const NEW_PASSWORD = 'TestOnly-NewChief-2026';
 
 async function ownerClient() {
   const applied = await applyPlatformOwner({ login: 'platforma', password: OWNER_PASSWORD, fullName: 'Platforma egasi' });

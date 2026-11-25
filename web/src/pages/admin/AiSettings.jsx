@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, CheckCircle2, CircleAlert, KeyRound, PlugZap, Save, Sparkles, XCircle } from 'lucide-react';
+import { ArrowDown, ArrowUp, CheckCircle2, CircleAlert, KeyRound, PlugZap, Save, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { Async, Button, Field, PageHeader, Skeleton, errorText } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import { useToast } from '../../lib/toast';
+import AiPolicy from './AiPolicy';
 
 const CHANNEL = { web: 'sayt', mobile: 'ilova', bot: 'Telegram', check: 'tekshiruv', import: 'import' };
 const fmtInt = (n) => (n ?? 0).toLocaleString('uz-UZ');
@@ -18,7 +19,13 @@ export default function AiSettings() {
   const q = useQuery({ queryKey: ['admin-ai'], queryFn: () => api.get('/api/admin/ai'), refetchInterval: 30_000 });
   return (
     <>
-      <PageHeader eyebrow="Ma’muriyat" title="AI sozlamalari" subtitle="«Ziyo» javoblarini qaysi xizmat beradi: asosiy va zaxira tartibi, modellar, haqiqiy holat va sarf." />
+      <PageHeader
+        eyebrow="Ma’muriyat"
+        title="AI sozlamalari"
+        subtitle="Kim va qancha foydalanadi, 1 oylik sinov va undan keyingi qaror; javoblarni qaysi xizmat beradi — tartib, kalitlar, holat va sarf."
+      />
+      <AiPolicy />
+      <h2 style={{ margin: '28px 0 12px' }}>AI xizmatlari (provayderlar)</h2>
       <Async
         q={q}
         skeleton={
@@ -47,7 +54,17 @@ function Settings({ data }) {
   const dirty = JSON.stringify(list) !== serverForm;
 
   const save = useMutation({
-    mutationFn: () => api.put('/api/admin/ai/settings', { providers: list.map(({ name, enabled, model }) => ({ name, enabled, model: model.trim() || null })) }),
+    mutationFn: (paidConfirmed) =>
+      api.put('/api/admin/ai/settings', {
+        providers: list.map(({ name, enabled, model, priceIn, priceOut }) => ({
+          name,
+          enabled,
+          model: model.trim() || null,
+          priceIn: priceIn === '' ? null : Number(priceIn),
+          priceOut: priceOut === '' ? null : Number(priceOut),
+        })),
+        paidConfirmed,
+      }),
     onSuccess: (d) => {
       qc.setQueryData(['admin-ai'], d);
       toast('AI sozlamalari saqlandi');
@@ -74,6 +91,13 @@ function Settings({ data }) {
   const patch = (i, values) => setList((prev) => prev.map((p, k) => (k === i ? { ...p, ...values } : p)));
 
   const byName = Object.fromEntries(data.providers.map((p) => [p.name, p]));
+  // A paid service is switched on only after the administrator's explicit «yes» (the server asks for it too).
+  const saveWithConsent = () => {
+    const paid = list.filter((p) => p.enabled && byName[p.name]?.paid && !byName[p.name]?.enabled);
+    if (!paid.length) return save.mutate(false);
+    const names = paid.map((p) => byName[p.name].label).join(', ');
+    if (confirm(`${names} — pullik xizmat: har bir javob uchun API hisobingizdan pul yechiladi.\n\nYoqishga ruxsat berasizmi?`)) save.mutate(true);
+  };
   const active = list.filter((p) => p.enabled && byName[p.name]?.configured);
   const anyKey = data.providers.some((p) => p.configured);
 
@@ -125,6 +149,8 @@ function Settings({ data }) {
               onMove={(dir) => move(i, dir)}
               onPatch={(values) => patch(i, values)}
               onCheck={() => check.mutate(p.name)}
+              keyInfo={data.keys?.[p.name]}
+              canManage={data.canManage}
             />
           ))}
         </div>
@@ -139,7 +165,7 @@ function Settings({ data }) {
           </div>
         )}
         <div className="row" style={{ marginTop: 16 }}>
-          <Button variant="primary" icon={<Save size={16} aria-hidden />} loading={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>
+          <Button variant="primary" icon={<Save size={16} aria-hidden />} loading={save.isPending} disabled={!dirty} onClick={() => saveWithConsent()}>
             Saqlash
           </Button>
           <Button icon={<PlugZap size={16} aria-hidden />} loading={check.isPending && check.variables === undefined} disabled={!anyKey || check.isPending} onClick={() => check.mutate(undefined)}>
@@ -160,10 +186,76 @@ function Settings({ data }) {
 }
 
 function toForm(providers) {
-  return providers.map((p) => ({ name: p.name, enabled: p.enabled, model: p.modelOverridden ? p.model : '' }));
+  return providers.map((p) => ({
+    name: p.name,
+    enabled: p.enabled,
+    model: p.modelOverridden ? p.model : '',
+    priceIn: p.priceIn === null || p.priceIn === undefined ? '' : String(p.priceIn),
+    priceOut: p.priceOut === null || p.priceOut === undefined ? '' : String(p.priceOut),
+  }));
 }
 
-function ProviderCard({ item, info, index, total, rank, check, checking, onMove, onPatch, onCheck }) {
+/**
+ * A key entered here is sealed on the server (AES-256-GCM, the server's own key) and tried at once with one tiny
+ * question; it is never shown again — only «…ab12». A key in the server's .env keeps working without one here.
+ */
+function KeyForm({ info, keyInfo }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [key, setKey] = useState('');
+  const [result, setResult] = useState(null);
+  const id = `ai-key-${info.name}`;
+  const save = useMutation({
+    mutationFn: () => api.put(`/api/admin/ai/keys/${info.name}`, { key }),
+    onSuccess: (d) => {
+      setKey('');
+      setResult(d);
+      qc.setQueryData(['admin-ai'], d);
+      toast(d.saved ? 'Kalit saqlandi va tekshirildi' : 'Provayder bu kalitni qabul qilmadi — saqlanmadi', d.saved ? undefined : 'error');
+    },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.del(`/api/admin/ai/keys/${info.name}`),
+    onSuccess: (d) => {
+      setResult(null);
+      qc.setQueryData(['admin-ai'], d);
+      toast('Paneldagi kalit o‘chirildi');
+    },
+  });
+  const source = keyInfo?.source;
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="tiny muted" data-testid={`key-source-${info.name}`}>
+        {source === 'panel'
+          ? `Kalit panelda (shifrlangan, ${keyInfo.hint}) — ishlatilmoqda`
+          : source === 'env'
+            ? 'Kalit serverdagi .env faylida — panelda kiritsangiz, paneldagisi ishlatiladi'
+            : 'Kalit yo‘q'}
+      </div>
+      <Field label="Yangi kalit" htmlFor={id} hint="Saqlangach qayta ko‘rsatilmaydi; darhol bitta kichik savol bilan tekshiriladi.">
+        <input id={id} className="input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Kalitni shu yerga qo‘ying" />
+      </Field>
+      <div className="row" style={{ gap: 6 }}>
+        <Button size="sm" icon={<KeyRound size={14} aria-hidden />} loading={save.isPending} disabled={key.trim().length < 10} onClick={() => save.mutate()}>
+          Saqlash va tekshirish
+        </Button>
+        {source === 'panel' && (
+          <Button size="sm" variant="ghost" icon={<Trash2 size={14} aria-hidden />} loading={remove.isPending} onClick={() => confirm('Paneldagi kalit o‘chirilsinmi?') && remove.mutate()}>
+            O‘chirish
+          </Button>
+        )}
+      </div>
+      {save.error && (
+        <span className="tiny field-error" role="alert">
+          {errorText(save.error)}
+        </span>
+      )}
+      {result?.check && <span className={`tiny ${result.check.ok ? 'tone-ok' : 'field-error'}`}>{result.check.message}</span>}
+    </div>
+  );
+}
+
+function ProviderCard({ item, info, index, total, rank, check, checking, onMove, onPatch, onCheck, keyInfo, canManage }) {
   const s = info.status;
   const role = !info.configured ? 'kalit yo‘q' : !item.enabled ? 'o‘chiq' : rank === 0 ? 'Asosiy' : rank > 0 ? `Zaxira ${rank}` : 'o‘chiq';
   const roleClass = rank === 0 ? 'badge-gold' : rank > 0 ? 'badge-blue' : '';
@@ -177,6 +269,7 @@ function ProviderCard({ item, info, index, total, rank, check, checking, onMove,
             {info.label}
           </h3>
           <span className={`badge ${roleClass}`}>{role}</span>
+          {info.paid ? <span className="badge badge-red">Pullik</span> : <span className="badge">Bepul tarif bor</span>}
         </div>
         <div className="row" style={{ gap: 6 }}>
           <Button size="sm" variant="ghost" icon={<ArrowUp size={16} aria-hidden />} disabled={index === 0} onClick={() => onMove(-1)} aria-label={`${info.label} — yuqoriga`} />
@@ -219,6 +312,36 @@ function ProviderCard({ item, info, index, total, rank, check, checking, onMove,
           <Field label="Model" htmlFor={id} hint={`Bo‘sh qolsa: ${info.defaultModel}`}>
             <input id={id} className="input" value={item.model} placeholder={info.defaultModel} maxLength={100} onChange={(e) => onPatch({ model: e.target.value })} spellCheck={false} />
           </Field>
+          <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+            <Field label="Narx: kiruvchi ($/1M token)" htmlFor={`${id}-pin`}>
+              <input
+                id={`${id}-pin`}
+                className="input"
+                type="number"
+                min={0}
+                max={1000}
+                step="0.01"
+                value={item.priceIn}
+                onChange={(e) => onPatch({ priceIn: e.target.value })}
+                placeholder={info.paid ? '—' : '0'}
+              />
+            </Field>
+            <Field label="chiquvchi ($/1M token)" htmlFor={`${id}-pout`}>
+              <input
+                id={`${id}-pout`}
+                className="input"
+                type="number"
+                min={0}
+                max={1000}
+                step="0.01"
+                value={item.priceOut}
+                onChange={(e) => onPatch({ priceOut: e.target.value })}
+                placeholder={info.paid ? '—' : '0'}
+              />
+            </Field>
+          </div>
+          <span className="tiny muted">Narxlar faqat hisobotdagi taxminiy xarajat uchun (provayder sahifasidagi narxni yozing; bepul tarifda — 0).</span>
+          {canManage && <KeyForm info={info} keyInfo={keyInfo} />}
         </div>
         <div className="stack" style={{ gap: 8 }}>
           <StatusLine check={check} s={s} />

@@ -996,12 +996,19 @@ export const botStatus = pgTable('bot_status', {
 // AI providers: settings chosen in the admin panel, live status, usage log, bot questions queue
 // ---------------------------------------------------------------------------------------------
 
-export type AiProviderSetting = { name: 'anthropic' | 'openai' | 'gemini' | 'groq'; enabled: boolean; model: string | null };
+export type AiProviderSetting = {
+  name: 'anthropic' | 'openai' | 'gemini' | 'groq';
+  enabled: boolean;
+  model: string | null;
+  /** The administrator's own price, USD per million input / output tokens, for the cost estimate (null: not entered). */
+  priceIn?: number | null;
+  priceOut?: number | null;
+};
 
 /**
  * One row (id = 1): the providers in priority order — the first enabled one with a key answers,
- * the next ones are fallbacks — and optional model overrides. API keys are never stored here:
- * they stay in the server's environment (.env).
+ * the next ones are fallbacks — and optional model overrides. API keys are never stored here: they are
+ * in the server's environment (.env) or, entered in the admin panel, encrypted in ai_keys.
  */
 export const aiSettings = pgTable(
   'ai_settings',
@@ -1071,6 +1078,90 @@ export const aiRequests = pgTable(
     fallback: boolean('fallback').notNull().default(false),
   },
   (t) => [index('ai_requests_created_idx').on(t.createdAt), index('ai_requests_provider_idx').on(t.provider, t.createdAt)],
+);
+
+/**
+ * AI keys entered in the admin panel (docs/AI.md): sealed with the server's key (lib/secret-box.ts, AES-256-GCM,
+ * SECRETS_KEY outside the database) — the database alone does not give the key. `hint` is the last four
+ * characters, for recognising it. Never sent to any page, log or report. A key in .env is used when none is here.
+ */
+export const aiKeys = pgTable('ai_keys', {
+  provider: text('provider').primaryKey(),
+  sealed: text('sealed').notNull(),
+  hint: text('hint').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export type AiRoleRule = { allowed: boolean; dailyLimit: number };
+export type AiRoleRules = Record<'student' | 'teacher' | 'parent' | 'admin', AiRoleRule>;
+
+/**
+ * A school's AI rules (one row per school; none = everyone, the server's daily limit): on/off, which roles and
+ * how many answers a day each, the trial (from–to, optionally only chosen people) and, after it, the
+ * administrator's own decision — «all» (A) or «premium_students» (B: students with Premium or an AI permission
+ * the administration gave). Never decided by itself; never a charge.
+ */
+export const aiPolicies = pgTable(
+  'ai_policies',
+  {
+    schoolId: tenantId().primaryKey(),
+    enabled: boolean('enabled').notNull().default(true),
+    roles: jsonb('roles').$type<AiRoleRules>().notNull(),
+    trialStartsAt: ts('trial_starts_at'),
+    trialEndsAt: ts('trial_ends_at'),
+    trialUserIds: uuid('trial_user_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    decision: text('decision'),
+    decidedAt: ts('decided_at'),
+    decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    /** The monthly price of students' AI permission the administration names (so'm × 100); information only. */
+    studentPriceTiyin: integer('student_price_tiyin'),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('ai_policies_decision_chk', sql`${t.decision} is null or ${t.decision} in ('all', 'premium_students')`),
+    check('ai_policies_price_chk', sql`${t.studentPriceTiyin} is null or ${t.studentPriceTiyin} >= 0`),
+    check('ai_policies_trial_chk', sql`${t.trialEndsAt} is null or ${t.trialStartsAt} is null or ${t.trialEndsAt} > ${t.trialStartsAt}`),
+  ],
+);
+
+/** A student's AI permission given by the administration (decision B) — e.g. after a payment it approved. */
+export const aiStudentGrants = pgTable(
+  'ai_student_grants',
+  {
+    schoolId: tenantId(),
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    until: ts('until').notNull(),
+    grantedBy: uuid('granted_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('ai_student_grants_school_idx').on(t.schoolId, t.until)],
+);
+
+/** 👍 / 👎 (and an optional word) on one of Ziyo's answers — for the trial report; one per person and answer. */
+export const aiFeedback = pgTable(
+  'ai_feedback',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    messageId: uuid('message_id')
+      .notNull()
+      .references(() => aiMessages.id, { onDelete: 'cascade' }),
+    rating: smallint('rating').notNull(),
+    comment: text('comment'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('ai_feedback_user_message_uq').on(t.userId, t.messageId),
+    index('ai_feedback_school_idx').on(t.schoolId, t.createdAt),
+    check('ai_feedback_rating_chk', sql`${t.rating} in (-1, 1)`),
+  ],
 );
 
 /**

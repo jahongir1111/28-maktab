@@ -3,6 +3,23 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-25, 7-bosqich: AI — bepul provayderlar, paneldan kalit, 1 oylik sinov, hisobot va qaror — VERIFIED (shu muhit, lokal AI o‘rinbosari)
+
+- Bepul limitlar tekshirildi (2026-11): Gemini — loyiha bo‘yicha, kunlik limit Tinch okeani yarim tunida tiklanadi,
+  2025-12 da keskin kamaytirilgan; Groq — tashkilot va model bo‘yicha, kartasiz. Aniq raqamlar o‘zgaruvchan — sayt ularni
+  o‘ylab topmaydi, haqiqiy natijani yozadi (`docs/AI.md`).
+- Qo‘shildi: panelda kalit (AES-256-GCM, `SECRETS_KEY`; darhol bitta savol bilan tekshiriladi, provayder rad etsa
+  saqlanmaydi; faqat «…ab12» va manba); pullik provayder faqat tasdiq bilan; limit tugasa keyingi provayder + ma’muriyatga
+  kuniga bir xabar; maktab qoidalari (yoqish, rollar, kunlik limit) — sayt, ilova va Telegram uchun serverda; 1 oylik sinov
+  (ixtiyoriy qatnashchilar), hisobot (jurnaldan), 👍/👎, qaror A/B faqat sinovdan keyin va tasdiq bilan, B: Premium yoki
+  ma’muriyat bergan AI ruxsati (narxni ma’muriyat belgilaydi, avtomatik to‘lov yo‘q). Migratsiya `0037_ai_policy`
+  (4 ta yangi jadval, 3 tasida RLS). Mobil ilovada «AI yordamchi hozircha yopiq» sababi bilan.
+- Tuzatildi (oldingi bosqichdan qolgan): `SECRETS_KEY` sozlamalar sxemasida yo‘q edi (`env-docs` testi), `multi-school`
+  testining paroli yangi parol qoidasiga zid edi.
+- Tekshiruvlar: `ai-policy.test.ts` 5 — PASS; `npm test` — core 169, server 246, bot 66 — PASS (multi-school tuzatilgach
+  qayta yurgizildi); typecheck (+ mobil), lint, build — PASS.
+- *Next exact task*: barcha e2e to‘plamlari, hujjatlar, commit, ZIP, APK, yakuniy hisobot.
+
 ## CHECKPOINT — 2026-11-25, 6-bosqich: jonli efir — qurilmalar, davomiylik, tik/yotiq, «Ulanishni tekshirish» — VERIFIED (shu muhit)
 
 - Sabab tahlili («efir nega ishlamaydi»): kod yo‘li (WebRTC/LiveKit, old kamera, ruxsatlar, qayta ulanish) haqiqiy LiveKit

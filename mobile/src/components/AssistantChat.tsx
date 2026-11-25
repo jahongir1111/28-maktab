@@ -89,12 +89,30 @@ export function AssistantChat({ inTab = false, ask }: { inTab?: boolean; ask?: A
         <View style={{ padding: 20 }}>
           <ErrorView error={status.error} onRetry={() => void status.refetch()} />
         </View>
+      ) : status.data.enabled && status.data.access && !status.data.access.ok ? (
+        <NoAccess message={status.data.access.message} refreshing={status.isRefetching} onRefresh={() => void status.refetch()} />
       ) : status.data.enabled ? (
         <Chat status={status.data} inTab={inTab} ask={ask} />
       ) : (
         <Disabled refreshing={status.isRefetching} onRefresh={() => void status.refetch()} />
       )}
     </View>
+  );
+}
+
+/** The school's AI rules do not open it for this person now (role, trial, Premium) — said plainly; no payment here. */
+function NoAccess({ message, refreshing, onRefresh }: { message: string; refreshing: boolean; onRefresh: () => void }) {
+  const { c } = useAppTheme();
+  return (
+    <ScrollView contentContainerStyle={styles.disabled} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} colors={[c.primary]} />}>
+      <Mascot size={120} float />
+      <Txt variant="titleMd" align="center" accessibilityRole="header">
+        AI yordamchi hozircha yopiq
+      </Txt>
+      <Txt variant="body" color={c.ink3} align="center" style={{ maxWidth: 360 }}>
+        {message}
+      </Txt>
+    </ScrollView>
   );
 }
 

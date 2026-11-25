@@ -12,7 +12,7 @@ export type AiFailureKind = 'auth' | 'quota' | 'rate_limit' | 'model' | 'network
 
 const USER_MESSAGE: Record<AiFailureKind, [AiErrorCode, string]> = {
   auth: ['misconfigured', 'AI xizmati sozlamasida muammo bor. Maktab ma’muriyatiga xabar bering.'],
-  quota: ['misconfigured', 'AI xizmati sozlamasida muammo bor. Maktab ma’muriyatiga xabar bering.'],
+  quota: ['misconfigured', 'AI xizmatining limiti tugadi (bepul kunlik limit yoki hisobdagi mablag‘). Ma’muriyatga xabar berildi — birozdan so‘ng yoki ertaga qayta urinib ko‘ring.'],
   model: ['misconfigured', 'AI xizmati sozlamasida muammo bor. Maktab ma’muriyatiga xabar bering.'],
   rate_limit: ['rate_limited', 'AI xizmati hozir band. Bir daqiqadan so‘ng qayta urinib ko‘ring.'],
   network: ['unavailable', 'AI xizmati vaqtincha ishlamayapti. Birozdan so‘ng qayta urinib ko‘ring.'],
@@ -27,7 +27,7 @@ const USER_MESSAGE: Record<AiFailureKind, [AiErrorCode, string]> = {
 /** For administrators: what the cause means and what to do. */
 export const ADMIN_HINT: Record<AiFailureKind, string> = {
   auth: 'API kaliti noto‘g‘ri yoki bekor qilingan — provayder sahifasida yangi kalit yarating va serverdagi .env ga yozing',
-  quota: 'Hisobda mablag‘ yoki oylik limit tugagan — provayder sahifasida to‘lov va limitlarni tekshiring',
+  quota: 'Bepul kunlik limit (Gemini — Tinch okeani vaqti bilan yarim tunda, Groq — 24 soatda tiklanadi) yoki hisobdagi mablag‘ tugagan: AI sozlamalarida boshqa bepul provayder kalitini qo‘shing yoki tiklanishini kuting; limitlar provayder sahifasida',
   model: 'Model topilmadi yoki bu kalitga ruxsat berilmagan — model nomini tekshiring (AI sozlamalari yoki .env)',
   rate_limit: 'So‘rovlar limiti oshdi — biroz kuting yoki provayderda limitni oshiring',
   network: 'Provayder serveriga ulanib bo‘lmadi — internet, VPN yoki proksini tekshiring',
