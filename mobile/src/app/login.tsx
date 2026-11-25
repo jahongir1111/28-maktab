@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,6 +11,7 @@ import { ApiError, errorText } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { apiConfigured, apiUrl, BUILT_IN_API_URL } from '../lib/config';
 import { displayServer, normalizeServer, probeServer, resetServer, saveServer, serverProblemText } from '../lib/server';
+import { findServerOnWifi, type Progress } from '../lib/discover';
 import { T, useAppTheme } from '../lib/theme';
 
 export default function Login() {
@@ -74,14 +75,12 @@ export default function Login() {
         </LinearGradient>
 
         <View style={[styles.form, { backgroundColor: c.surface, borderColor: c.line }, scheme === 'light' ? T.elevation.e2 : null]}>
-          {!apiConfigured() && (
-            <View style={[styles.alert, { backgroundColor: c.warningSoft }]} accessibilityRole="alert">
-              <AlertTriangle size={18} color={c.warning} />
-              <Txt variant="bodySm" color={c.warning} style={{ flex: 1 }}>
-                Server manzili kiritilmagan — pastdagi «Server» tugmasi orqali kiriting yoki ma’muriyatga xabar bering.
-              </Txt>
-            </View>
-          )}
+          <AutoFind
+            onFound={(url) => {
+              setServer(url);
+              setError(null);
+            }}
+          />
           {error && (
             <View style={[styles.alert, { backgroundColor: c.dangerSoft }]} accessibilityRole="alert" accessibilityLiveRegion="assertive">
               <AlertTriangle size={18} color={c.danger} />
@@ -189,6 +188,54 @@ function looksLikeServerProblem(e: ApiError): boolean {
   return e.status === 0 || e.status === 404 || e.status === 405 || e.status >= 500 || !/^[a-z0-9_]+$/.test(e.code);
 }
 
+/**
+ * With no server yet (no built-in address, none saved) or a Wi-Fi computer that does not answer: the app looks
+ * for the school's computer in this Wi-Fi by itself and goes straight to it (lib/discover.ts).
+ */
+function AutoFind({ onFound }: { onFound: (url: string) => void }) {
+  const { c } = useAppTheme();
+  const toast = useToast();
+  const [state, setState] = useState<'idle' | 'search' | 'none'>('idle');
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const cancel = useRef({ current: false }).current;
+  const run = useCallback(async () => {
+    setState('search');
+    setProgress(null);
+    const found = await findServerOnWifi(setProgress, cancel);
+    if (cancel.current) return;
+    if (found) {
+      await saveServer(found);
+      toast(`Server topildi: ${displayServer(found)}`);
+      setState('idle');
+      onFound(found);
+    } else setState('none');
+  }, [cancel, onFound, toast]);
+  useEffect(() => {
+    cancel.current = false;
+    void (async () => {
+      const needed = !apiConfigured() || (/^http:\/\//.test(apiUrl()) && !(await probeServer(apiUrl(), 2500)).ok);
+      if (needed && !cancel.current) await run();
+    })();
+    return () => {
+      cancel.current = true;
+    };
+  }, [cancel, run]);
+  if (state === 'idle') return null;
+  return (
+    <View style={[styles.alert, { backgroundColor: state === 'none' ? c.warningSoft : c.surface2 }]} accessibilityRole="alert" accessibilityLiveRegion="polite">
+      <AlertTriangle size={18} color={state === 'none' ? c.warning : c.ink3} />
+      <View style={{ flex: 1, gap: 8 }}>
+        <Txt variant="bodySm" color={state === 'none' ? c.warning : c.ink2}>
+          {state === 'search'
+            ? `Wi-Fi’dagi maktab kompyuteri qidirilmoqda…${progress ? ` ${Math.round((progress.done / progress.total) * 100)} %` : ''}`
+            : 'Wi-Fi’da maktab kompyuteri topilmadi. Kompyuterda «npm run hammasi» (yoki «npm run telefon») ishlab turganini va telefon o‘sha Wi-Fi’da ekanini tekshiring, so‘ng qayta qidiring yoki pastdagi «Server» orqali manzilni yozing.'}
+        </Txt>
+        {state === 'none' ? <Button title="Qayta qidirish" variant="secondary" onPress={() => void run()} /> : null}
+      </View>
+    </View>
+  );
+}
+
 /** Another 28-Global maktab server: the school's own address, or a computer in the same Wi-Fi (`npm run telefon`). */
 function ServerSheet({ visible, current, onClose, onSaved }: { visible: boolean; current: string; onClose: () => void; onSaved: (url: string) => void }) {
   const { c } = useAppTheme();
@@ -223,6 +270,21 @@ function ServerSheet({ visible, current, onClose, onSaved }: { visible: boolean;
     onSaved(n.url);
   }
 
+  const [finding, setFinding] = useState(false);
+  async function find() {
+    setFinding(true);
+    setProblem(null);
+    const found = await findServerOnWifi();
+    setFinding(false);
+    if (!found) {
+      setProblem('Wi-Fi’da maktab kompyuteri topilmadi: kompyuterda «npm run hammasi» ishlab turganini va telefon o‘sha Wi-Fi’da ekanini tekshiring.');
+      return;
+    }
+    await saveServer(found);
+    toast(`Server topildi: ${displayServer(found)}`);
+    onSaved(found);
+  }
+
   async function backToBuiltIn() {
     await resetServer();
     toast(`Standart server: ${displayServer(BUILT_IN_API_URL)}`);
@@ -252,6 +314,7 @@ function ServerSheet({ visible, current, onClose, onSaved }: { visible: boolean;
           error={problem}
         />
         <Button title="Tekshirish va saqlash" icon={Server} full loading={checking} disabled={!text.trim()} onPress={() => void check()} />
+        <Button title={finding ? 'Qidirilmoqda…' : 'Wi-Fi’dan avtomatik topish'} variant="secondary" full loading={finding} onPress={() => void find()} />
         {BUILT_IN_API_URL && current !== BUILT_IN_API_URL ? <Button title={`Standart: ${displayServer(BUILT_IN_API_URL)}`} variant="secondary" full onPress={() => void backToBuiltIn()} /> : null}
       </View>
     </Sheet>

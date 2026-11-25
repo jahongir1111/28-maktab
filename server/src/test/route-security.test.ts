@@ -30,6 +30,9 @@ afterAll(async () => {
 const PUBLIC = new Set([
   // The second step of signing in (the password was checked; a one-time challenge token is the proof).
   'POST /api/auth/2fa',
+  // The Android app's update check and download — before signing in; the same APK anyone may install.
+  'GET /api/public/app/android',
+  'GET /api/public/app/android.apk',
   'GET /api/health',
   'GET /api/auth/session',
   'POST /api/auth/login',

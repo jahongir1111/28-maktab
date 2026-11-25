@@ -99,6 +99,8 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | Qaror A/B — faqat sinovdan keyin, tasdiq bilan; B: Premium yoki ma’muriyat bergan AI ruxsati; avtomatik to‘lov yo‘q | VERIFIED | `ai-policy.test.ts` |
 | Jonli efir: «Qurilmalar» (kamera/mikrofon/karnay), davomiylik, tik/yotiq, «Ulanishni tekshirish» | VERIFIED (haqiqiy LiveKit + Chromium soxta qurilmalar) · BLOCKED (haqiqiy telefon/noutbuk) | `e2e:live-media` 54, `live.test.ts` |
 | Jonli efir TURN/TLS (faqat 443 ochiq tarmoqlar) | NOT IMPLEMENTED | KI-52 |
+| Ilova Wi-Fi’dagi kompyuter-serverni o‘zi topadi (manzil o‘zgarsa qayta) | IMPLEMENTED (tsc, JS to‘plami) · BLOCKED (haqiqiy telefon) | `docs/ILOVA.md` |
+| Ilova o‘zini yangilaydi: APK serverga qo‘yiladi, ilova taklif qiladi, Android o‘rnatadi (bitta bosish) | VERIFIED (server) · BLOCKED (haqiqiy telefon) | `app-release.test.ts` |
 | Telegram orqali tasdiqlash (@user28_cod_bot): bir martalik havola, login/telefon, 6 xonali kod, uzish/almashtirish parol bilan | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `telegram-identity.test.ts`, `account-verify.test.ts`, `e2e:telegram`, `e2e:mobile` |
 | Premium faqat @super_adminuz_bot orqali: buyurtma, karta (faqat botda), chek, ADMIN tasdig‘i / sababli rad; shlyuzlar olib tashlangan | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `payments.test.ts`, `premium-bot.test.ts`, `modules.test.ts`, `e2e:premium`, `e2e:modules`, `e2e:mobile` |
 | Ota-ona uchun jonli joylashuv (rozilik bilan; 2026-11-17 dan sessiya bilan — pastdagi «Jonli efir…» bo‘limi) | VERIFIED | `location.test.ts`, `e2e:premium`, `e2e:live`, `e2e:mobile` |

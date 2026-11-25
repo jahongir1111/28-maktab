@@ -21,6 +21,7 @@ import { commonRoutes } from './routes/common.js';
 import { publicRoutes } from './routes/public.js';
 import { aiRoutes, aiTeacherRoutes } from './routes/ai.js';
 import { aiAdminRoutes } from './routes/ai-admin.js';
+import { appReleaseRoutes } from './routes/app-release.js';
 import { verificationRoutes } from './routes/verification.js';
 import { paymentRoutes } from './routes/payments.js';
 import { locationRoutes } from './routes/location.js';
@@ -186,6 +187,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(aiRoutes);
   await app.register(aiTeacherRoutes);
   await app.register(aiAdminRoutes);
+  await app.register(appReleaseRoutes);
   await app.register(verificationRoutes);
   await app.register(paymentRoutes);
   await app.register(locationRoutes);

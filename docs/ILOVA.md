@@ -1,0 +1,51 @@
+# Android ilova: serverni o‘zi topadi va o‘zini yangilaydi
+
+## 1. Server — to‘g‘ridan-to‘g‘ri (Wi-Fi’da avtomatik)
+
+Maktabning o‘z serveri (domeni) hali yo‘q ekan, server — `npm run hammasi` (yoki `npm run telefon`) ishlab turgan
+kompyuter. Ilova manzil yozdirmaydi:
+
+- Kirish sahifasi ochilganda ilova telefonning Wi-Fi tarmog‘idagi qo‘shnilarini (192.168.x.1–254, 4000–4002 portlar)
+  so‘raydi va **28-Global maktab serveri deb javob bergan birinchi kompyuterni** o‘zi saqlaydi («Server topildi:
+  192.168.1.5:4000»). Faqat shu Wi-Fi’dagi xususiy manzillar; yuboriladigan yagona narsa — `/api/health` so‘rovi.
+- Router kompyuterga yangi manzil bersa, ilova ochilganda eski manzil javob bermasa, yana o‘zi topadi.
+- Topilmasa — sababi yoziladi (kompyuterda buyruq ishlab turibdimi, telefon o‘sha Wi-Fi’dami) va «Qayta qidirish».
+  «Server» oynasida ham «Wi-Fi’dan avtomatik topish» va qo‘lda yozish bor.
+- Windows birinchi marta so‘rasa — «Ruxsat berish» (Node.js, xususiy tarmoqlar), aks holda telefon kompyuterga ulana olmaydi.
+- Keyin domenli server bo‘lsa: APK’ni `api_url` bilan yig‘ing (GitHub → Actions → «Ilova — yig‘ish» → Run workflow →
+  «Sayt manzili» = `https://domeningiz`) — ilova to‘g‘ridan-to‘g‘ri o‘sha serverga ulanadi.
+
+## 2. Ilova o‘zini yangilaydi
+
+1. Yangi APK: GitHub → Actions → «Ilova — yig‘ish» → oxirgi muvaffaqiyatli ish → **Artifacts** →
+   `28-maktab-android-…` (ZIP ichida APK).
+2. Saytda (kompyuterda): **Ma’muriyat → Maktab va sozlamalar → «Mobil ilova (Android) yangilanishi»** → APK’ni tanlang →
+   «Serverga qo‘yish». Server versiyani fayl ichidan o‘qiydi; faqat shu ilova (`uz.maktab28.app`) va faqat yangiroq
+   versiya qabul qilinadi.
+3. Har telefondagi ilova ochilganda (va har 3 soatda qayta ochilganda) serverdan so‘raydi; yangisi bo‘lsa —
+   «Ilovaning yangi versiyasi» → **«Yangilash»**: yuklab olinadi, hajmi va MD5 summasi tekshiriladi, Android o‘rnatish
+   oynasi ochiladi → «O‘rnatish». Birinchi marta telefon «Shu manbadan ruxsat berish»ni so‘raydi — yoqing.
+   Ma’lumotlar (kirish, sozlamalar, saqlangan server) o‘chmaydi.
+
+**Muhim:**
+- Android hech bir ilovaga o‘zini **jimgina** o‘rnatishga ruxsat bermaydi — bitta «O‘rnatish» bosishi shart (bu telefon
+  xavfsizligi). Google Play’dagi ilovalarni Play o‘zi yangilaydi (Play uchun yig‘ilgan AAB’da bu funksiya yo‘q).
+- Yangi versiya **eski bilan bir xil imzo kaliti** bilan imzolangan bo‘lishi kerak, aks holda Android «Ilova o‘rnatilmadi»
+  deydi. Hozir CI APK’ni sinov (debug) kaliti bilan imzolaydi — u har yig‘ishda bir xil, yangilanish ishlaydi; lekin bu
+  kalit hammaga ma’lum. O‘z kalitingizni bir marta qo‘shing (`ANDROID_KEYSTORE_*` maxfiy kalitlari, `mobile/README.md`) —
+  keyin ilovani bir marta o‘chirib, yangisini o‘rnatish kerak bo‘ladi; shundan keyin hammasi o‘z kalitingiz bilan yangilanadi.
+- Bu funksiya 2026-11-25 dan keyingi APK’larda bor: telefondagi eski ilovani (№45 yoki eskiroq) **bir marta qo‘lda**
+  yangisi bilan almashtiring — keyingi versiyalar o‘zi keladi.
+- iPhone’da sayt Safari’dan ilova sifatida o‘rnatiladi (PWA) — u har ochilganda o‘zi yangi bo‘ladi.
+
+## 3. API
+
+| Yo‘l | Kim | Nima |
+|---|---|---|
+| `GET /api/public/app/android` | hamma (kirishdan oldin) | serverdagi APK: `versionCode`, `versionName`, hajmi, SHA-256, MD5, izoh |
+| `GET /api/public/app/android.apk` | hamma | aynan shu APK fayli |
+| `GET/POST/DELETE /api/admin/app/android` | platforma asosiy maktabi ma’muriyati | APK qo‘yish (fayl ichidan versiya o‘qiladi) / olib tashlash |
+
+Testlar: `server/src/test/app-release.test.ts` (APK manifesti — UTF-8 va UTF-16 satrlar; boshqa ilova, APK emas,
+eski yoki xuddi shu versiya rad etiladi; yuklangan fayl SHA-256 bilan aynan bir xil; faqat ma’muriyat). Haqiqiy
+telefonda sinalmagan — Wi-Fi qidiruvi va o‘rnatish oynasini telefonda tekshiring.

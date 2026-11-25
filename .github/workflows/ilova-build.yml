@@ -11,7 +11,7 @@
 #
 # Sozlamalar (repository → Settings → Secrets and variables → Actions):
 #   Variables:
-#     EXPO_PUBLIC_API_URL       sayt manzili, masalan https://28maktab.uz (bo‘sh bo‘lsa shu manzil olinadi)
+#     EXPO_PUBLIC_API_URL       sayt manzili, masalan https://28maktab.uz (bo‘sh — ilova Wi-Fi’dagi kompyuterni o‘zi topadi)
 #     EAS_PROJECT_ID            faqat iOS uchun (mobile/ papkasida bir marta: npx eas-cli init)
 #   Secrets:
 #     ANDROID_KEYSTORE_BASE64   imzo kaliti (.keystore) base64 ko‘rinishida — Google Play uchun shart;
@@ -36,7 +36,7 @@ on:
         type: boolean
         default: false
       api_url:
-        description: 'Sayt manzili (bo‘sh — EXPO_PUBLIC_API_URL o‘zgaruvchisi yoki https://28maktab.uz)'
+        description: 'Sayt manzili, masalan https://28maktab.uz (bo‘sh — EXPO_PUBLIC_API_URL o‘zgaruvchisi; u ham bo‘lmasa ilova Wi-Fi’dagi kompyuterni o‘zi topadi)'
         type: string
         required: false
   push:
@@ -57,7 +57,8 @@ env:
   EXPO_NO_TELEMETRY: '1'
   NODE_VERSION: '22'
   # The website the app talks to — baked into the app at build time.
-  EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.EXPO_PUBLIC_API_URL || 'https://28maktab.uz' }}
+  # No built-in address until the school has its own server: the app finds the computer in the Wi-Fi by itself.
+  EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.EXPO_PUBLIC_API_URL || '' }}
 
 jobs:
   check:
@@ -96,6 +97,8 @@ jobs:
     env:
       # Run workflow → the chosen format; ilova-v* tag → APK + AAB (AAB only with a signing key); push to main → APK.
       FORMAT: ${{ inputs.android || (github.ref_type == 'tag' && 'ikkalasi') || 'apk' }}
+      # app.config.ts: APK builds update themselves (REQUEST_INSTALL_PACKAGES); a Play-only build (aab) does not.
+      M28_ANDROID_FORMAT: ${{ inputs.android || (github.ref_type == 'tag' && 'ikkalasi') || 'apk' }}
       # Grows with every run: a phone installs a newer APK over the old one only when this number is larger.
       M28_VERSION_CODE: ${{ github.run_number }}
     steps:
@@ -118,7 +121,7 @@ jobs:
             if [[ ! "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::Teg ilova-vX.Y.Z ko‘rinishida bo‘lsin (masalan ilova-v1.0.0)"; exit 1; fi
             echo "M28_APP_VERSION=$v" >> "$GITHUB_ENV"
           fi
-          echo "Sayt manzili: $EXPO_PUBLIC_API_URL · versionCode: $M28_VERSION_CODE"
+          echo "Sayt manzili: ${EXPO_PUBLIC_API_URL:-yo‘q — ilova Wi-Fi’dagi kompyuterni o‘zi topadi} · versionCode: $M28_VERSION_CODE"
 
       - name: Imzo kaliti
         env:

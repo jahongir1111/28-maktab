@@ -13,6 +13,12 @@ import type { ExpoConfig } from 'expo/config';
  */
 const VERSION = /^\d+\.\d+\.\d+$/.test(process.env.M28_APP_VERSION ?? '') ? (process.env.M28_APP_VERSION as string) : '0.1.0';
 const BUILD = Math.max(1, Math.floor(Number(process.env.M28_VERSION_CODE) || 1));
+/**
+ * APK builds update themselves from the school's server (src/lib/selfUpdate.ts, docs/ILOVA.md): Android's
+ * installer is opened with the downloaded APK, which needs REQUEST_INSTALL_PACKAGES. A Google Play build
+ * (M28_ANDROID_FORMAT=aab) is updated by Play instead — without that permission.
+ */
+const SELF_UPDATE = process.env.M28_ANDROID_FORMAT !== 'aab';
 
 const config: ExpoConfig = {
   name: '28-Global maktab',
@@ -46,7 +52,7 @@ const config: ExpoConfig = {
       backgroundColor: '#1C4FD8',
     },
     // Camera and microphone for speaking in a live room (asked at that moment, never in the background).
-    permissions: ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'],
+    permissions: ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', ...(SELF_UPDATE ? ['android.permission.REQUEST_INSTALL_PACKAGES'] : [])],
   },
   web: { bundler: 'metro', output: 'single', favicon: './assets/favicon.png' },
   plugins: [
@@ -85,7 +91,7 @@ const config: ExpoConfig = {
     // Plain http only for a server in the same Wi-Fi; the app refuses http to internet addresses (plugins/lan-http.js).
     './plugins/lan-http.js',
   ],
-  ...(process.env.EAS_PROJECT_ID ? { extra: { eas: { projectId: process.env.EAS_PROJECT_ID } } } : {}),
+  extra: { selfUpdate: SELF_UPDATE, ...(process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {}) },
 };
 
 export default config;

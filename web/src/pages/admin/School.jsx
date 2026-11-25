@@ -10,6 +10,7 @@ import { passwordProblem } from '../ChangePassword';
 import { PasswordInput } from '../Login';
 import { SchoolLanguages } from '../../components/Languages';
 import { SiteBrand } from '../../components/SiteBrand';
+import AppReleaseCard from '../../components/AppReleaseCard';
 
 const toForm = (s) => ({
   name: s.name,
@@ -46,6 +47,7 @@ export default function AdminSchool() {
       <SchoolLanguages />
       <ExamDefaults />
       <RecordingSettings />
+      <AppReleaseCard />
     </>
   );
 }

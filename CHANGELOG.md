@@ -4,6 +4,13 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-25 (tun) — Android ilova: serverni o‘zi topadi va o‘zini yangilaydi
+
+- Ilova Wi-Fi’dagi maktab kompyuterini o‘zi topadi (manzil yozish shart emas), manzil o‘zgarsa qayta topadi.
+- O‘z-o‘zini yangilash: APK «Maktab va sozlamalar»da serverga qo‘yiladi, telefonlar ochilganda «Yangilash»ni taklif
+  qiladi (yuklash, tekshirish, Android o‘rnatish oynasi). `GET /api/public/app/android(.apk)`, `/api/admin/app/android`.
+- CI: ilovaning standart ichki manzili bo‘sh (server bo‘lmaguncha); `docs/ILOVA.md`.
+
 ## 2026-11-25 (kechqurun) — xavfsizlik (2FA), haqiqiy jonli efir vositalari, AI 1 oylik sinov va bepul provayderlar
 
 Sabab: foydalanuvchi «saytni 0 dan tekshir, xatolarni tuzat, hakerlardan qattiq himoya» va «HAQIQIY JONLI EFIR, AI 1 OYLIK

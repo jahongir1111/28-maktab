@@ -26,6 +26,7 @@ import { LanguageLoader } from '../lib/language';
 import { setupQueryEnvironment } from '../lib/net';
 import { installErrorReporting, reportError } from '../lib/report';
 import { loadSavedServer } from '../lib/server';
+import { UpdatePrompt } from '../components/UpdatePrompt';
 import { AppThemeProvider, T, useAppTheme } from '../lib/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -139,6 +140,7 @@ function Root({ ready }: { ready: boolean }) {
         <Stack.Screen name="change-password" options={{ animation: 'fade' }} />
         <Stack.Screen name="(app)" options={{ animation: 'fade' }} />
       </Stack>
+      {intro === 'done' ? <UpdatePrompt /> : null}
       {intro !== 'done' ? <Intro onReady={() => setIntro((s) => (s === 'loading' ? 'playing' : s))} onDone={() => setIntro('done')} /> : null}
     </ThemeProvider>
   );

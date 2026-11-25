@@ -3,6 +3,19 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-25, 9-bosqich: ilova serverni Wi-Fi’da o‘zi topadi va o‘zini yangilaydi — VERIFIED (shu muhit; telefonda — yo‘q)
+
+- So‘rov: «APK’ni ishga tushirib ber, o‘zini avtomatik yangilasin, serverni to‘g‘ridan-to‘g‘ri olsin»; foydalanuvchi: «serverim
+  hali yo‘q» (kompyuterda ishlatadi).
+- Qo‘shildi: ilova kirish sahifasida Wi-Fi’dagi kompyuterni o‘zi topadi (telefon IP’sining /24 tarmog‘i, 4000–4002 portlar,
+  `/api/health`), manzil o‘zgarsa qayta topadi; o‘z-o‘zini yangilash: ma’muriyat «Maktab va sozlamalar»da APK qo‘yadi
+  (versiya fayl ichidagi AndroidManifest’dan o‘qiladi; faqat `uz.maktab28.app`, faqat yangiroq), ilova ochilganda taklif
+  qiladi → yuklaydi (hajmi va MD5) → Android o‘rnatish oynasi (bitta bosish). CI: standart ichki manzil endi bo‘sh;
+  `REQUEST_INSTALL_PACKAGES` faqat APK’da. `docs/ILOVA.md`.
+- Tekshiruvlar: `app-release.test.ts` 2 + route-security — PASS (haqiqiy APK manifesti ham lokal tekshirildi);
+  mobil `tsc` va `expo export` (Android JS) — PASS; build, typecheck, lint — PASS; e2e smoke 97, mobile 205, crawl 646 — 0.
+- *Next exact task*: APK yig‘ilishi (CI), foydalanuvchi uni bir marta qo‘lda o‘rnatadi; keyingilari ilova ichidan.
+
 ## CHECKPOINT — 2026-11-25, 8-bosqich: to‘liq tekshiruv va topilgan xatolar — VERIFIED (shu muhit; CI — push’dan keyin)
 
 - Hamma e2e to‘plamlari yangi build bilan: smoke 97, modules 205, live 96, mobile 205, web 119, groups 114, import 37,
