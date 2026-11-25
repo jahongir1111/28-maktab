@@ -188,7 +188,7 @@ jobs:
           # The runner image may come without ffmpeg: Chocolatey installs it, and its folder goes on PATH for
           # this step and the next ones (the shell of this step does not see a PATH changed by the installer).
           if ! command -v ffmpeg >/dev/null; then
-            choco install ffmpeg -y --no-progress
+            choco install ffmpeg -y --no-progress || echo "Chocolatey: ffmpeg o‘rnatilmadi"
             for d in /c/ProgramData/chocolatey/bin /c/ProgramData/chocolatey/lib/ffmpeg/tools/ffmpeg/bin; do
               if [ -x "$d/ffmpeg.exe" ]; then
                 export PATH="$d:$PATH"
@@ -196,6 +196,15 @@ jobs:
                 break
               fi
             done
+          fi
+          # The Chocolatey feed is at times out of step (it lists an ffmpeg version it cannot serve, 2026-11-25):
+          # then the static build that BtbN/FFmpeg-Builds publishes on GitHub under the fixed «latest» address.
+          if ! command -v ffmpeg >/dev/null; then
+            curl -fsSL --retry 3 -o /c/ffmpeg.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
+            pwsh -NoProfile -Command "Expand-Archive -LiteralPath 'C:/ffmpeg.zip' -DestinationPath 'C:/ffmpeg' -Force"
+            d="$(dirname "$(ls /c/ffmpeg/*/bin/ffmpeg.exe | head -n 1)")"
+            export PATH="$d:$PATH"
+            cygpath -w "$d" >> "$GITHUB_PATH"
           fi
           ffmpeg -version | head -n 1
 

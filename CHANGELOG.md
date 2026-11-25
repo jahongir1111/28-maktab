@@ -20,6 +20,8 @@ ham), sayt va ilova esa bu qoidani bilmasdi — xato faqat saqlashdan keyin, tus
   parolingizni kiriting» (yangi parol haqidagi xato bilan aralashmaydi).
 - «Profil»dagi forma endi «Joriy parol» deydi («vaqtinchalik» faqat majburiy sahifada); o‘rnatish sahifasi va
   `create-admin` ham login bilan tekshiradi; yangi matnlar uchun inglizcha, ruscha, arabcha tarjimalar.
+- CI («Jonli efir», Windows): Chocolatey ffmpeg’ni bera olmasa (2026-11-25 dagi feed nosozligi), BtbN/FFmpeg-Builds’ning
+  GitHub’dagi statik build’i yuklanadi.
 
 ## 2026-11-25 (tun) — «Sayt yaratuvchisi»
 
