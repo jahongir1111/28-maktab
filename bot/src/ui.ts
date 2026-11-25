@@ -27,6 +27,7 @@ export const T = {
   library: '📖 Kutubxona',
   premium: '💎 Premium',
   meetings: '👪 Majlislar',
+  chat: '💬 Chat',
   // teacher
   tToday: '📅 Bugungi darslarim',
   tGiveHw: '📝 Vazifa berish',
@@ -117,7 +118,8 @@ export function menu(role: Role): Keyboard {
       .row()
       .text(T.ann)
       .text(T.notif);
-  return k.row().text(T.ziyo);
+  // Chat (parents, teachers, the administration) sits next to Ziyo on the last row.
+  return role === 'student' ? k.row().text(T.ziyo) : k.row().text(T.chat).text(T.ziyo);
 }
 
 /** While talking to «Ziyo»: start over, or leave. */

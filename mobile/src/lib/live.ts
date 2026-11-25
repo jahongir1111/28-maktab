@@ -41,6 +41,11 @@ export function applyLiveEvent(qc: QueryClient, event: string, data: Record<stri
   } else if (event === 'meeting' && typeof data.id === 'string') {
     void qc.invalidateQueries({ queryKey: ['meeting', data.id] });
     void qc.invalidateQueries({ queryKey: ['meetings'] });
+  } else if (event === 'chat') {
+    // A message, a read receipt or a deleted message: the list, the badge and the open conversation refresh.
+    void qc.invalidateQueries({ queryKey: ['chat', 'list'] });
+    void qc.invalidateQueries({ queryKey: ['chat', 'unread'] });
+    if (typeof data.c === 'string') void qc.invalidateQueries({ queryKey: ['chat', 'conversation', data.c] });
   } else if (event === 'payment') {
     if (typeof data.orderId === 'string') void qc.invalidateQueries({ queryKey: ['order', data.orderId] });
     void qc.invalidateQueries({ queryKey: ['subscription'] });

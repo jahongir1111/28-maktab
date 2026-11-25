@@ -23,6 +23,7 @@ import { esc } from './format.js';
 import { botIdOf, claimPolling, closePollingLocks } from './polling-lock.js';
 import { buttonUrl, tidyMarkup } from './ui.js';
 import { rsvpButtons } from './roles/meetings.js';
+import { chatButtons } from './roles/chat.js';
 import { languageTransformer, latinLabel } from './language.js';
 
 /**
@@ -557,6 +558,7 @@ async function sendLessonCard(api: Api, botKey: string, chatId: number, title: s
 }
 
 const MEETING_LINK = /^\/app\/meetings\/([0-9a-f-]{36})$/;
+const CHAT_LINK = /^\/app\/chat\/([0-9a-f-]{36})$/;
 
 /**
  * A parents' meeting message: the class, the day, the start and the topic (in the body), «Qatnashaman» /
@@ -660,9 +662,12 @@ async function deliver(ids: string[]): Promise<void> {
       if (examId && !examCards.has(examId)) examCards.set(examId, await examTelegramCard(examId));
       const examCard = examId ? examCards.get(examId) : null;
       const meetingId = n.kind.startsWith('meeting.') && n.link ? MEETING_LINK.exec(n.link)?.[1] : undefined;
+      const chatConversationId = n.kind === 'chat.message' && n.link ? CHAT_LINK.exec(n.link)?.[1] : undefined;
       if (card && r && r.state === 'running') await sendLessonCard(r.front.api, r.token.split(':')[0] ?? n.role, n.chatId, n.title, card, n.kind);
       else if (examCard) await sendExamCard(send, r && r.state === 'running' ? r.front.api : null, n.chatId, n.kind, n.title, examCard);
       else if (meetingId && r && r.state === 'running') await sendMeetingCard(r.front.api, n.chatId, n.kind, n.title, n.body, meetingId);
+      else if (chatConversationId && r && r.state === 'running')
+        await r.front.api.sendMessage(n.chatId, `<b>${esc(n.title)}</b>\n${esc(n.body)}`, { parse_mode: 'HTML', reply_markup: chatButtons(chatConversationId) });
       else await send(n.chatId, `<b>${esc(n.title)}</b>\n${esc(n.body)}`);
     } catch (err) {
       if (err instanceof GrammyError && err.error_code === 403) {

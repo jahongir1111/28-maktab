@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type Href, router } from 'expo-router';
-import { Bell, CheckCheck, ChevronRight, ClipboardCheck, Crown, FlaskConical, MapPin, Megaphone, NotebookPen, Star, UsersRound, Video, type LucideIcon } from '../../components/icons';
+import { Bell, CheckCheck, ChevronRight, ClipboardCheck, Crown, FlaskConical, MapPin, Megaphone, MessageCircle, NotebookPen, Star, UsersRound, Video, type LucideIcon } from '../../components/icons';
 import { useToast } from '../../components/Feedback';
 import { Screen } from '../../components/Screen';
 import { Async, Button, EmptyState, Txt } from '../../components/ui';
@@ -22,6 +22,7 @@ function iconFor(kind: string): LucideIcon {
   if (kind.startsWith('premium')) return Crown;
   if (kind.startsWith('meeting')) return UsersRound;
   if (kind.startsWith('location')) return MapPin;
+  if (kind.startsWith('chat')) return MessageCircle;
   return Bell;
 }
 
@@ -29,6 +30,7 @@ const LESSON_LINK = /^\/app\/lessons\/([0-9a-f-]{36})$/;
 const EXAM_LINK = /^\/app\/exams(?:\/[0-9a-f-]{36})?$/;
 const ATTEMPT_LINK = /^\/app\/exam-attempts\/([0-9a-f-]{36})$/;
 const MEETING_LINK = /^\/app\/meetings\/([0-9a-f-]{36})$/;
+const CHAT_LINK = /^\/app\/chat\/([0-9a-f-]{36})$/;
 
 /** The server stores website paths (`/app/...`); map the ones the app has a screen for. */
 function appRoute(link: string | null | undefined, kind = ''): Href | null {
@@ -45,6 +47,9 @@ function appRoute(link: string | null | undefined, kind = ''): Href | null {
   if (EXAM_LINK.test(link)) return '/exams';
   const attempt = ATTEMPT_LINK.exec(link);
   if (attempt) return { pathname: '/attempt/[id]', params: { id: attempt[1]! } };
+  // A chat message: the conversation.
+  const chat = CHAT_LINK.exec(link);
+  if (chat) return { pathname: '/chat/[id]', params: { id: chat[1]! } };
   // Premium given, extended, changed or cancelled by the administration: the Premium screen.
   if (link === '/app/premium') return '/premium';
   return null;

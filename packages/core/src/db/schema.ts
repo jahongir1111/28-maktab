@@ -2018,3 +2018,69 @@ export const telegramBotProfiles = pgTable(
   },
   (t) => [check('telegram_bot_profiles_purpose_chk', sql`${t.purpose} in ('account', 'premium')`)],
 );
+
+/**
+ * Chat (services/chat.ts): private one-to-one conversations inside a school — a parent and the teachers of
+ * their child's class, the administration, staff among themselves. One conversation per pair; only its two
+ * participants read it (the administration and the platform owner do not), a participant may report a message.
+ */
+export const chatConversations = pgTable(
+  'chat_conversations',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** The two people, the smaller id first, so a pair has exactly one conversation. */
+    userA: uuid('user_a')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    userB: uuid('user_b')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    lastMessageAt: ts('last_message_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('chat_conversations_pair_uq').on(t.schoolId, t.userA, t.userB),
+    index('chat_conversations_a_idx').on(t.userA, t.lastMessageAt),
+    index('chat_conversations_b_idx').on(t.userB, t.lastMessageAt),
+    check('chat_conversations_pair_chk', sql`${t.userA} < ${t.userB}`),
+  ],
+);
+
+/** Each participant's own state: what they have read, whether Telegram/app alerts are muted. */
+export const chatParticipants = pgTable(
+  'chat_participants',
+  {
+    schoolId: tenantId(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => chatConversations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    lastReadAt: ts('last_read_at'),
+    muted: boolean('muted').notNull().default(false),
+    /** Last Telegram alert for this conversation: one alert per quiet spell, not one per message. */
+    notifiedAt: ts('notified_at'),
+  },
+  (t) => [primaryKey({ columns: [t.conversationId, t.userId] }), index('chat_participants_user_idx').on(t.userId)],
+);
+
+export const chatMessages = pgTable(
+  'chat_messages',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => chatConversations.id, { onDelete: 'cascade' }),
+    senderId: uuid('sender_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Null once the sender deleted it (the row stays, so the thread keeps its shape). */
+    body: text('body'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    deletedAt: ts('deleted_at'),
+    reportedAt: ts('reported_at'),
+  },
+  (t) => [index('chat_messages_conversation_idx').on(t.conversationId, t.createdAt), check('chat_messages_body_chk', sql`${t.body} is null or char_length(${t.body}) between 1 and 2000`)],
+);

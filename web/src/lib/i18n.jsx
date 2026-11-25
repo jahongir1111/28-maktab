@@ -64,6 +64,7 @@ const KEYS = {
   'nav.library': 'Kutubxona',
   'nav.lessons': 'Onlayn darslar',
   'nav.meetings': 'Ota-onalar majlisi',
+  'nav.chat': 'Chat',
   'nav.live': 'Jonli efir',
   'nav.certificates': 'Sertifikatlar',
   'nav.myCertificates': 'Sertifikatlarim',

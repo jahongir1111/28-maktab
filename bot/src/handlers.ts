@@ -14,6 +14,7 @@ import { esc, markdownToPlain, markdownToTelegramHtml, splitMessage } from './fo
 import { renderAnnouncements, renderNotifications } from './render.js';
 import { registerAdmin } from './roles/admin.js';
 import { registerMeetings } from './roles/meetings.js';
+import { registerChat } from './roles/chat.js';
 import { registerModules } from './roles/modules.js';
 import { registerParent } from './roles/parent.js';
 import { registerStudent } from './roles/student.js';
@@ -365,6 +366,7 @@ export function buildBot(role: Role, token: string, opts: { botInfo?: UserFromGe
   if (role === 'admin') registerAdmin(kit);
   registerModules(kit);
   registerMeetings(kit);
+  registerChat(kit);
 
   bot.on(['message:document', 'message:photo'], async (ctx) => {
     const hint: Record<Role, string> = {

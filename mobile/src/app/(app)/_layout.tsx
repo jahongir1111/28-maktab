@@ -65,6 +65,9 @@ export default function AppLayout() {
         <Stack.Screen name="library" options={{ ...header, title: tr('Kutubxona') }} />
         <Stack.Screen name="notification-settings" options={{ ...header, title: tr('Bildirishnoma sozlamalari') }} />
         <Stack.Screen name="language" options={{ ...header, title: tr('Til') }} />
+        <Stack.Screen name="chat/index" options={{ ...header, title: tr('Chat') }} />
+        <Stack.Screen name="chat/new" options={{ ...header, title: tr('Yangi suhbat'), presentation: 'modal' }} />
+        <Stack.Screen name="chat/[id]" options={{ ...header, title: tr('Chat') }} />
       </Stack>
     </View>
   );

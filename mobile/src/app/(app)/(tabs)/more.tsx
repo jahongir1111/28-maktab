@@ -2,12 +2,32 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Bell, BellRing, Crown, FlaskConical, Info, KeyRound, Languages, Library, LogOut, MapPin, Megaphone, Radio, Send, ShieldCheck, Sparkles, UsersRound, Video } from '../../../components/icons';
+import {
+  Bell,
+  BellRing,
+  Crown,
+  FlaskConical,
+  Info,
+  KeyRound,
+  Languages,
+  Library,
+  LogOut,
+  MapPin,
+  Megaphone,
+  MessageCircle,
+  Radio,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  UsersRound,
+  Video,
+} from '../../../components/icons';
 import { ConfirmDialog, useToast } from '../../../components/Feedback';
 import { Screen } from '../../../components/Screen';
 import { Badge, Button, Card, ListRow, Segmented, Txt } from '../../../components/ui';
 import { errorText } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
+import { CHAT_ROLES, useChatUnread } from '../../../lib/chat';
 import { APP_VERSION } from '../../../lib/config';
 import { initials, ROLE_LABEL } from '../../../lib/format';
 import { LANGUAGES } from '../../../lib/language';
@@ -29,6 +49,7 @@ export default function More() {
   const ai = useAiStatus();
   const premiumUser = user?.role === 'student' || user?.role === 'parent';
   const sub = useSubscription(premiumUser);
+  const chatUnread = useChatUnread(Boolean(user && CHAT_ROLES.includes(user.role)));
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!user) return null;
@@ -110,6 +131,15 @@ export default function More() {
               title="Ota-onalar majlisi"
               subtitle={user.role === 'parent' ? 'Taklif, javob, jonli majlis va yozuv' : 'Majlis belgilash, jonli efir va javoblar'}
               onPress={() => router.push('/meetings')}
+            />
+          ) : null}
+          {CHAT_ROLES.includes(user.role) ? (
+            <ListRow
+              icon={MessageCircle}
+              title="Chat"
+              subtitle={chatUnread.data ? `${chatUnread.data} ta o‘qilmagan xabar` : user.role === 'parent' ? 'Farzandingiz o‘qituvchilari va ma’muriyat' : 'Ota-onalar, o‘qituvchilar va ma’muriyat'}
+              right={chatUnread.data ? <Badge text={chatUnread.data > 99 ? '99+' : String(chatUnread.data)} tone="blue" /> : undefined}
+              onPress={() => router.push('/chat')}
             />
           ) : null}
           {school ? <ListRow icon={Library} iconTone="gold" title="Kutubxona" subtitle="Kitoblar, darsliklar va fayllar" onPress={() => router.push('/library')} /> : null}

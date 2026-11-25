@@ -92,3 +92,7 @@ export { default as Wallet } from 'lucide-react-native/icons/wallet';
 export { default as Wifi } from 'lucide-react-native/icons/wifi';
 export { default as WifiOff } from 'lucide-react-native/icons/wifi-off';
 export { default as XCircle } from 'lucide-react-native/icons/circle-x';
+export { default as MessageCircle } from 'lucide-react-native/icons/message-circle';
+export { default as Flag } from 'lucide-react-native/icons/flag';
+export { default as BellOff } from 'lucide-react-native/icons/bell-off';
+export { default as Check } from 'lucide-react-native/icons/check';

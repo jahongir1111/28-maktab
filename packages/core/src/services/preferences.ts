@@ -19,6 +19,7 @@ export const NOTIFICATION_CATEGORIES = [
   { key: 'material', label: 'Materiallar va kutubxona', prefixes: ['material.', 'library.'] },
   { key: 'certificate', label: 'Sertifikatlar', prefixes: ['certificate.'] },
   { key: 'payment', label: 'To‘lov va Premium', prefixes: ['premium.', 'payment_request.'] },
+  { key: 'chat', label: 'Chat xabarlari', prefixes: ['chat.message'] },
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number]['key'];
 const KEYS = NOTIFICATION_CATEGORIES.map((c) => c.key) as string[];

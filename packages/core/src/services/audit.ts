@@ -18,6 +18,7 @@ export async function auditFor(tx: Tx, schoolId: string | null, actorId: string 
 /** Human-readable Uzbek names of audited actions (used by the activity history and audit log). */
 export const ACTION_LABELS: Record<string, string> = {
   'user.create': 'Foydalanuvchi yaratildi',
+  'chat.report': 'Chat xabari ustidan shikoyat qilindi',
   'ai.settings': 'AI sozlamalari o‘zgartirildi',
   'user.update': 'Foydalanuvchi ma’lumotlari o‘zgartirildi',
   'user.activate': 'Hisob faollashtirildi',

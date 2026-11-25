@@ -53,6 +53,7 @@
     "e2e:mobile": "node e2e/mobile-web.mjs",
     "e2e:live": "node e2e/live.mjs",
     "e2e:live-media": "tsx e2e/live-media.mts",
+    "e2e:chat": "tsx e2e/chat-e2e.mts",
     "package:apps": "node scripts/package-apps.mjs",
     "backup": "npm run backup -w server --"
   },

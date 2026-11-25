@@ -3,6 +3,21 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-25, 1-bosqich: chat (ota-ona ↔ o‘qituvchi ↔ ma’muriyat) — VERIFIED (shu muhit)
+
+- Foydalanuvchi (25-noyabr): «PDF’dagi yangi talablarni qil (jonli efir kamera, rozilik bilan yozib olish, dunyo tillari,
+  ilovada jonli joylashuv), chat tizimi qolib ketgan — uni ham qil, saytni to‘liq tekshir, xatolarni tuzat».
+- Qilindi: migratsiya `0033_chat` (3 jadval, RLS + grant); `core/services/chat.ts` (kim kimga yoza oladi — har so‘rovda
+  serverda; o‘quvchi va platforma egasida chat yo‘q; 15 daqiqada o‘chirish; shikoyat — ma’muriyat faqat shu xabarni ko‘radi;
+  20 xabar/daqiqa; Telegram ogohlantirishi — har «jim» davrda bitta, o‘qiyotgan odamga yo‘q); API `/api/chat/*`; sayt
+  «Chat» sahifasi (ro‘yxat + suhbat, real vaqt, o‘qildi belgilari, nishon); ilova «Ko‘proq» → «Chat» (3 ekran);
+  botlar «💬 Chat», ogohlantirish ostida «✍️ Javob yozish»; Telegram toifasi «Chat xabarlari».
+- Tekshiruvlar: `server` chat.test 5/5, rls-coverage 1/1 (hamma `school_id` jadvallari RLS ostida); `bot` 65/65
+  (chat-bot 2 bilan); typecheck (core, server, bot, mobile), biome — PASS; `e2e/chat-e2e.mts` (haqiqiy brauzer, production
+  build, throwaway baza) — 40/40, konsol xatosi va kutilmagan 4xx/5xx yo‘q.
+- *Next exact task*: PDF bo‘limlari — jonli efir (kamera), yozuv roziligi, yozuvlarni boshqarish, ko‘p tilli arxitektura,
+  ilovadagi joylashuv; keyin saytni to‘liq tekshirish.
+
 ## CHECKPOINT — 2026-11-24, «28-Global maktab» + sayt nomi va logotipi (admin) + qo‘llanma video — VERIFIED (shu muhit)
 
 - Qilindi: nom hamma joyda «28-Global maktab» (sayt, ilova, botlar, rasmlar; identifikatorlar o‘zgarmadi; SMS shabloni
