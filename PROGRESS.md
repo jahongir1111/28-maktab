@@ -15,8 +15,9 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
   Setup sahifasi va `create-admin` ham login bilan. Metro `watchFolders` ga `packages/core/src/shared`. i18n: `source.json`
   yangilandi (extract), 5 ta yangi matnga en/ru/ar tarjima (`seed.tsv`).
 - Tekshiruvlar: `units.test.ts` (+2), `api.test.ts` (+1: joriy parol avval, ««jahongir»», «Jahongir-Quyosh-77» qabul);
-  `npm test` 171/250/66, build, typecheck, lint, mobil `tsc` — PASS; e2e smoke 106 (yangi: login ko‘rinadi, logindan
-  yasalgan parol yozish paytida rad, «Saqlash» o‘chiq — 3 rol), modules 205, live 96 — 0 muammo.
+  `npm test` 171/250/66, build, typecheck, lint, mobil `tsc`, `expo export` (Android) — PASS; e2e smoke 106 (yangi: login
+  ko‘rinadi, logindan yasalgan parol yozish paytida rad, «Saqlash» o‘chiq — 3 rol), modules 205, live 96, mobile 205,
+  web 119, security 41, i18n 28, crawl 646 — 0 muammo (TEST_REPORT 29-bo‘lim).
 - *Next exact task*: foydalanuvchi yangilangan ZIP’dan ishga tushiradi (`npm run dev`); APK keyingi yig‘ilishda ilova
   formasi ham shu qoidani ko‘rsatadi.
 

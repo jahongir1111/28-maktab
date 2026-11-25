@@ -615,3 +615,20 @@ ham ma’muriyat ruxsati); `ai` — «Saqlash» tugmasi ikkita bo‘lib qolgan (
 `SECRETS_KEY` sxemada yo‘q edi; CI «Server — Docker sinovi» — `cap_drop: ALL` `kochirish.sh` dagi `chown` ni to‘sgan
 (endi faqat CHOWN/FOWNER/DAC_OVERRIDE root uchun qaytarildi). Haqiqiy telefon/noutbukda va haqiqiy AI kalitlari bilan
 sinalmagan — `docs/LIVE.md` 10-bo‘lim, `docs/AI.md` (KI-53).
+
+## 29. Parol almashtirish: logindan yasalgan parol qoidasi va formadagi jonli tekshiruv (2026-11-26, tun)
+
+Sabab: egasi majburiy parol almashtirishda to‘g‘ri ma’lumot bilan ham «Parolda login (yoki uning qismi) bo‘lmasin» xatosini
+ko‘rdi. Shu muhitda haqiqatan yurgizildi (Linux, PostgreSQL 16, Node 22, Chromium):
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build`, `npm run typecheck` (+ `mobile tsc`), `npm run lint` (563 fayl) | PASS |
+| `npm test` — core / server / bot | 171 / 250 / 66 — PASS |
+| `units.test.ts` — logindan yasalgan parol (7 holat rad), login + o‘z so‘zi (3 holat qabul), «jahongir2», 3 harfli login, qisqa so‘zlar | PASS |
+| `api.test.ts` — joriy parol avval tekshiriladi («Vaqtinchalik parol noto‘g‘ri»), «Jahongir2026» → ««jahongir»», «Jahongir-Quyosh-77» → 200 | PASS |
+| e2e: smoke · modules · live · mobile | **106** · 205 · 96 · 205 — 0 muammo (smoke’da yangi: sahifada login ko‘rinadi, logindan yasalgan parol yozish paytida rad etiladi va «Saqlash» o‘chiq — o‘qituvchi, o‘quvchi, ota-ona) |
+| e2e: web · security · i18n · crawl | 119 · 41 · 28 · 646 — 0 muammo |
+| `mobile: npx expo export --platform android` | PASS — qoida fayli Hermes bundle’ida (Metro `watchFolders` orqali) |
+
+Haqiqiy telefonda sinalmagan (ilova formasi keyingi APK yig‘ilishida chiqadi).
