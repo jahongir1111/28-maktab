@@ -794,6 +794,35 @@ describe('the app’s way into a room and LiveKit’s webhook', () => {
     expect((await second.post('/api/live/ticket/redeem', { ticket: t2, kind: 'lesson', id })).statusCode).toBe(401);
   });
 
+  it('«Ulanishni tekshirish»: a private, short room per check; nothing about it counts as attendance', async () => {
+    const { teacher, student, ta } = await school();
+    const anon = new Client(app);
+    expect((await anon.post('/api/live/check', {})).statusCode).toBe(401);
+    const a = json(await teacher.client.post('/api/live/check', {}));
+    const b = json(await teacher.client.post('/api/live/check', {}));
+    expect(a).toMatchObject({ publishMedia: true, expiresInSeconds: 600 });
+    expect(a.url).toBe(coreEnv.LIVEKIT_URL);
+    // Each check its own random room — no lesson's or meeting's name, no user id as the identity.
+    expect(a.room).toMatch(/^m28check\.[0-9a-f]{24}$/);
+    expect(a.room).not.toBe(b.room);
+    const claims = await verifier.verify(a.token);
+    expect(claims.sub).toBe(`check-${teacher.user.id}`);
+    expect(claims.video).toMatchObject({ room: a.room, roomJoin: true, canPublish: true, canPublishData: false });
+    expect(claims.video?.roomAdmin).toBeFalsy();
+    expect((claims.exp ?? 0) - (claims.nbf ?? Math.floor(Date.now() / 1000))).toBeLessThanOrEqual(600);
+    // A student checks receiving only (no camera or microphone test).
+    expect(json(await student.client.post('/api/live/check', {})).publishMedia).toBe(false);
+    // LiveKit's webhook for the check room is accepted and ignored.
+    const id = json(await teacher.client.post('/api/lessons', { assignmentId: ta.id, title: 'Optika', date: tomorrow(), time: '10:00', liveMode: 'platform' })).id;
+    const body = JSON.stringify({ event: 'participant_joined', room: { name: a.room }, participant: { identity: `check-${teacher.user.id}` } });
+    const at = new AccessToken(KEY, SECRET);
+    at.sha256 = createHash('sha256').update(body).digest('base64');
+    const ok = await app.inject({ method: 'POST', url: '/hooks/livekit', payload: body, headers: { 'content-type': 'application/webhook+json', authorization: await at.toJwt() } });
+    expect(ok.statusCode).toBe(200);
+    expect(await db.select().from(liveAttendance).where(eq(liveAttendance.refId, id))).toEqual([]);
+    expect(await db.select().from(liveAttendance)).toEqual([]);
+  });
+
   it('accepts only signed webhooks and records who joined', async () => {
     const { teacher, student, ta } = await school();
     const id = json(await teacher.client.post('/api/lessons', { assignmentId: ta.id, title: 'Optika', date: tomorrow(), time: '10:00', liveMode: 'platform' })).id;

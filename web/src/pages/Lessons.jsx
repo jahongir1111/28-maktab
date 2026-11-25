@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Activity,
   ArrowLeft,
   BookOpen,
   CalendarClock,
@@ -52,6 +53,7 @@ const PHASES = [
 const classOf = (l) => (l.groupName ? `${l.className} · ${l.groupName}` : l.className);
 // The live room (LiveKit) is downloaded only when a stream is opened.
 const LiveRoom = lazy(() => import('../components/LiveRoom'));
+const LiveCheck = lazy(() => import('../components/LiveCheck'));
 const topicOf = (l) => [l.topic, l.chapter].filter(Boolean).join(', ');
 
 /** The lesson's button: the live link from «Darsga kirish» on, otherwise the lesson page. */
@@ -896,6 +898,7 @@ function PlatformStage({ l }) {
   const host = user.role === 'teacher' && l.canManage;
   const params = new URLSearchParams(window.location.search);
   const [open, setOpen] = useState(params.get('live') === '1');
+  const [checking, setChecking] = useState(false);
   const recs = useQuery({
     queryKey: ['lesson', l.id, 'recordings'],
     queryFn: () => api.get(`/api/lessons/${l.id}/recordings`),
@@ -1005,21 +1008,36 @@ function PlatformStage({ l }) {
           </>
         ) : (
           <>
-            <strong>{host ? 'Efir hali boshlanmagan' : 'Efir boshlanishini kuting'}</strong>
+            <strong>{host ? 'Efir hali boshlanmagan' : 'Dars hali boshlanmadi'}</strong>
             <span className="small">
               Dars {fmtDate(l.date)}, {l.time} da. {host ? 'Boshlanishidan 1 soat oldindan efirni boshlashingiz mumkin.' : 'Ustoz efirni boshlaganda bu sahifa o‘zi ochiladi va xabar keladi.'}
             </span>
-            {host &&
-              (live.data?.configured === false ? (
-                <span className="small field-error">{live.data.message}</span>
-              ) : (
-                <Button variant="primary" icon={<Radio size={16} />} loading={start.isPending} disabled={!canStart} onClick={() => start.mutate()}>
-                  Efirni boshlash
+            <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
+              {host &&
+                (live.data?.configured === false ? (
+                  <span className="small field-error">{live.data.message}</span>
+                ) : (
+                  <Button variant="primary" icon={<Radio size={16} />} loading={start.isPending} disabled={!canStart} onClick={() => start.mutate()}>
+                    Efirni boshlash
+                  </Button>
+                ))}
+              {user.role !== 'parent' && live.data?.configured && (
+                <Button icon={<Activity size={16} />} onClick={() => setChecking(true)}>
+                  Ulanishni tekshirish
                 </Button>
-              ))}
+              )}
+            </div>
+            {!host && user.role !== 'parent' && live.data?.configured && (
+              <span className="tiny muted">Dars boshlanishidan oldin «Ulanishni tekshirish» bilan internet va qurilmangiz efirga tayyorligini bilib oling.</span>
+            )}
           </>
         )}
       </div>
+      {checking && (
+        <Suspense fallback={null}>
+          <LiveCheck onClose={() => setChecking(false)} />
+        </Suspense>
+      )}
       {(recordings.length > 0 || l.phase === 'ended') && (
         <section className="card stack" aria-labelledby="lrec-title">
           <div className="card-head" style={{ marginBottom: 0 }}>

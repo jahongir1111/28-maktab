@@ -4,7 +4,9 @@ import {
   AlertTriangle,
   Camera,
   CameraOff,
+  Activity,
   Circle,
+  Clock,
   Maximize,
   MessageSquare,
   Mic,
@@ -15,6 +17,7 @@ import {
   Radio,
   RefreshCw,
   Send,
+  Settings2,
   Signal,
   SignalLow,
   SignalZero,
@@ -27,8 +30,11 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { Button, Modal, errorText } from './ui';
+import { duration, facingOf, mediaProblem, SPEAKER_SELECTABLE } from '../lib/live-media';
 import { LiveRecorder, recordingSupported } from '../lib/recorder';
 import { useToast } from '../lib/toast';
+import LiveCheck from './LiveCheck';
+import LiveDevices from './LiveDevices';
 
 const STATE_LABEL = {
   [ConnectionState.Connecting]: 'Ulanmoqda…',
@@ -63,18 +69,48 @@ const roleOf = (p) => {
 };
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-/** A video track in a <video> element (LiveKit picks the quality for its size and the connection). */
-function VideoTrack({ track, mirror, fit = 'contain', label }) {
+/**
+ * A video track in a <video> element (LiveKit picks the quality for its size and the connection). `onShape`
+ * hears 'portrait' or 'landscape' whenever the picture's own shape changes — a phone turned while on air.
+ */
+function VideoTrack({ track, mirror, fit = 'contain', label, onShape }) {
   const el = useRef(null);
+  const shape = useRef(onShape);
+  useEffect(() => {
+    shape.current = onShape;
+  });
   useEffect(() => {
     const v = el.current;
     if (!track || !v) return undefined;
     track.attach(v);
+    const report = () => v.videoWidth && shape.current?.(v.videoHeight > v.videoWidth ? 'portrait' : 'landscape');
+    v.addEventListener('resize', report);
+    v.addEventListener('loadedmetadata', report);
     return () => {
+      v.removeEventListener('resize', report);
+      v.removeEventListener('loadedmetadata', report);
       track.detach(v);
     };
   }, [track]);
   return <video ref={el} className="live-video" data-mirror={mirror || undefined} style={{ objectFit: fit }} playsInline muted autoPlay aria-label={label} />;
+}
+
+/** How long the room has been on air (from the server's start time), ticking on its own. */
+function OnAirFor({ since }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const start = new Date(since).getTime();
+  if (!Number.isFinite(start)) return null;
+  const text = duration((now - start) / 1000);
+  return (
+    <span className="live-count" title="Efir davomiyligi" data-testid="live-elapsed">
+      <Clock size={15} aria-hidden /> {text}
+      <span className="sr-only"> efirda</span>
+    </span>
+  );
 }
 
 /** A remote voice in an <audio> element, at the room's volume. */
@@ -99,31 +135,6 @@ function AudioTrack({ track, volume }) {
 const TOUCH = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 /** The pause between «Yozib olish» and the start, so everyone in the room is told beforehand. */
 const REC_NOTICE_SEC = 3;
-
-/**
- * What went wrong with the camera or the microphone, in plain words, and what to do instead. The browser
- * (or the phone) decides about permissions — the page only asks and explains; it never works around them.
- */
-export function mediaProblem(e, what) {
-  const name = e?.name ?? '';
-  const msg = String(e?.message ?? '');
-  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError' || /permission|denied|not allowed/i.test(msg))
-    return {
-      title: `${what} uchun ruxsat berilmadi`,
-      text: 'Brauzer manzil satridagi qulf (yoki kamera) belgisini bosing → «Ruxsat berish», keyin «Qayta urinish». Telefonda: Sozlamalar → brauzer (Chrome/Safari) → Kamera va Mikrofon → Ruxsat.',
-    };
-  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError' || /not found|requested device/i.test(msg))
-    return {
-      title: `${what} topilmadi`,
-      text:
-        what === 'Kamera'
-          ? 'Kompyuterga web-kamera ulang yoki efirni telefondan oching. Hozircha ovoz va ekran ulashish bilan davom etishingiz mumkin.'
-          : 'Mikrofon yoki quloqchin ulang. Hozircha kamera va ekran bilan davom etishingiz mumkin (o‘quvchilar chatda yozadi).',
-    };
-  if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError' || /could not start|in use|busy/i.test(msg))
-    return { title: `${what} band yoki ishlamayapti`, text: `${what}ni boshqa dastur (Zoom, Telegram, kamera ilovasi) ishlatayotgan bo‘lishi mumkin — uni yoping va «Qayta urinish»ni bosing.` };
-  return { title: `${what} yoqilmadi`, text: msg ? `Brauzer javobi: ${msg}. «Qayta urinish»ni bosing yoki sahifani yangilang.` : '«Qayta urinish»ni bosing yoki sahifani yangilang.' };
-}
 
 function permissionText(name, state) {
   if (state === 'granted') return `${name}: ruxsat berilgan`;
@@ -169,6 +180,9 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
   const [recSoon, setRecSoon] = useState(0);
   const [busy, setBusy] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [shape, setShape] = useState('landscape');
+  const [devicesOpen, setDevicesOpen] = useState(false);
+  const [checkOpen, setCheckOpen] = useState(false);
   const leaving = useRef(false);
   const bump = useCallback(() => setTick((n) => n + 1), []);
 
@@ -224,6 +238,8 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
       RoomEvent.ActiveSpeakersChanged,
       RoomEvent.ParticipantMetadataChanged,
       RoomEvent.TrackStreamStateChanged,
+      RoomEvent.ActiveDeviceChanged,
+      RoomEvent.LocalTrackSubscribed,
     ];
     for (const e of events) room.on(e, bump);
     room.on(RoomEvent.ConnectionStateChanged, (s) => setState(s));
@@ -381,6 +397,8 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
   const screen = everyone.map((p) => ({ p, t: trackOf(p, Track.Source.ScreenShare) })).find((x) => x.t);
   const hostCam = trackOf(host, Track.Source.Camera);
   const hostMicOn = Boolean(trackOf(host, Track.Source.Microphone));
+  // One's own front camera is shown as in a mirror (others receive it the right way round); a back camera is not.
+  const mirrorMine = (facingOf(trackOf(local, Track.Source.Camera)) ?? (TOUCH ? facing : 'user')) === 'user';
   const main = screen ?? (hostCam ? { p: host, t: hostCam } : null);
   const others = everyone.filter((p) => trackOf(p, Track.Source.Camera) && !(main && main.p === p && main.t === trackOf(p, Track.Source.Camera)));
   const audios = remotes.flatMap((p) => [trackOf(p, Track.Source.Microphone), trackOf(p, Track.Source.ScreenShareAudio)].filter(Boolean));
@@ -420,9 +438,9 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
     if (!room) return;
     if (TOUCH) {
       // A phone: front ↔ back (the phone picks the right lens; ultra-wide and others are skipped).
-      const next = facing === 'user' ? 'environment' : 'user';
       const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack;
       if (!track) return;
+      const next = (facingOf(track) ?? facing) === 'user' ? 'environment' : 'user';
       await track.restartTrack({ facingMode: next, resolution: VideoPresets.h720.resolution });
       setFacing(next);
       return;
@@ -551,6 +569,9 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
           <Button onClick={reconnect} icon={<RefreshCw size={16} />}>
             Qayta urinish
           </Button>
+          <Button onClick={() => setCheckOpen(true)} icon={<Activity size={16} />}>
+            Ulanishni tekshirish
+          </Button>
           {onLeave && <Button onClick={onLeave}>Yopish</Button>}
           {onEnd && (
             <Button variant="danger" loading={busy === 'end'} onClick={() => void endForAll()}>
@@ -558,6 +579,7 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
             </Button>
           )}
         </div>
+        {checkOpen && <LiveCheck onClose={() => setCheckOpen(false)} />}
       </div>
     );
 
@@ -569,12 +591,18 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
         <span className="small muted">Yozuv saqlangan bo‘lsa, tayyor bo‘lgach shu sahifada chiqadi.</span>
         <div className="row">
           {ended === 'Aloqa uzildi.' && (
-            <Button variant="primary" onClick={reconnect} icon={<RefreshCw size={16} />}>
-              Qayta ulanish
-            </Button>
+            <>
+              <Button variant="primary" onClick={reconnect} icon={<RefreshCw size={16} />}>
+                Qayta ulanish
+              </Button>
+              <Button onClick={() => setCheckOpen(true)} icon={<Activity size={16} />}>
+                Ulanishni tekshirish
+              </Button>
+            </>
           )}
           {onLeave && <Button onClick={onLeave}>Yopish</Button>}
         </div>
+        {checkOpen && <LiveCheck onClose={() => setCheckOpen(false)} />}
       </div>
     );
 
@@ -597,6 +625,7 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
           <Users size={15} aria-hidden /> {everyone.length}
           <span className="sr-only"> kishi xonada</span>
         </span>
+        {info?.startedAt && <OnAirFor since={info.startedAt} />}
         {host && !isHost && (
           <span className="live-count" title={`${host.name || 'Boshlovchi'}: mikrofon ${hostMicOn ? 'yoqiq' : 'o‘chiq'}, kamera ${hostCam ? 'yoqiq' : 'o‘chiq'}`}>
             {hostMicOn ? <Mic size={15} aria-hidden /> : <MicOff size={15} aria-hidden />}
@@ -619,12 +648,13 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
         </div>
       )}
 
-      <div ref={stage} className="live-stage" data-full={full || undefined}>
+      <div ref={stage} className="live-stage" data-full={full || undefined} data-shape={main ? shape : undefined}>
         {main ? (
           <VideoTrack
             track={main.t}
-            mirror={main.p?.isLocal && main.t.source === Track.Source.Camera && facing === 'user'}
+            mirror={main.p?.isLocal && main.t.source === Track.Source.Camera && mirrorMine}
             label={main.t.source === Track.Source.ScreenShare ? 'Ekran' : `${main.p?.name ?? ''} kamerasi`}
+            onShape={setShape}
           />
         ) : (
           <div className="live-wait">
@@ -644,7 +674,7 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
           <div className="live-thumbs">
             {others.slice(0, 8).map((p) => (
               <div key={p.identity} className="live-thumb" data-speaking={p.isSpeaking || undefined}>
-                <VideoTrack track={trackOf(p, Track.Source.Camera)} mirror={p.isLocal} fit="cover" label={`${p.name} kamerasi`} />
+                <VideoTrack track={trackOf(p, Track.Source.Camera)} mirror={p.isLocal && mirrorMine} fit="cover" label={`${p.name} kamerasi`} />
                 <span className="tiny">{p.isLocal ? 'Siz' : p.name}</span>
               </div>
             ))}
@@ -711,6 +741,12 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
           >
             <MonitorUp size={18} aria-hidden />
             <span>{sharing ? 'Ekran: yoqiq' : 'Ekran'}</span>
+          </button>
+        )}
+        {(canPublish || SPEAKER_SELECTABLE) && (
+          <button type="button" className="live-btn" onClick={() => setDevicesOpen(true)} aria-label="Kamera, mikrofon va karnayni tanlash" data-testid="live-devices">
+            <Settings2 size={18} aria-hidden />
+            <span>Qurilmalar</span>
           </button>
         )}
         <label className="live-volume">
@@ -852,6 +888,7 @@ export default function LiveRoom({ title, subtitle, join, presence, onLeave, onE
           </p>
         </Modal>
       )}
+      {devicesOpen && <LiveDevices room={room} canPublish={canPublish} mirror={mirrorMine} onClose={() => setDevicesOpen(false)} />}
       {askSave && (
         <Modal
           title="Yozuvni saqlaysizmi?"

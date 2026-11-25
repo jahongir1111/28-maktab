@@ -191,6 +191,13 @@ const EXPECTED_CONSOLE = /header has been ignored, because the URL's origin was 
 const ROOM_CLOSING_CONSOLE = /data channel '[A-Z_]+' closed unexpectedly|error on (lossy|reliable|data_track_lossy): User-Initiated Abort/i;
 let roomClosing = false;
 /**
+ * «Ulanishni tekshirish» runs LiveKit's own test, which breaks its connections on purpose (forced UDP→TCP,
+ * a closed signalling socket to test resuming) — the library reports those at error level. Accepted only
+ * while that test runs, and only in its private room (`m28check.…`) or without a room name.
+ */
+const CHECK_CONSOLE = /m28check\.|websocket closed|ws closed|reconnect|could not (resume|establish)|force-(tcp|udp)|leave request|pc connection|signal connection|aborted/i;
+let checkRunning = false;
+/**
  * A room the host has ended stays ended. If a browser was already reconnecting when LiveKit closed the room (the
  * connections drop a moment before the «leave» arrives — seen on Windows), the library reports that reconnect
  * failing, at error level, seconds later: «Received leave request while trying to (re)connect», a signal timeout,
@@ -248,6 +255,7 @@ async function newPage(kind: 'desktop' | 'phone', name: string, extra: Record<st
     const text = m.text();
     if (m.type() !== 'error' || text.startsWith('Failed to load resource') || EXPECTED_CONSOLE.test(text)) return;
     if ((roomClosing && ROOM_CLOSING_CONSOLE.test(text)) || (TEARDOWN_CONSOLE.test(text) && namesEndedRoom(text))) return;
+    if (checkRunning && CHECK_CONSOLE.test(text) && !/m28\.[0-9a-f-]{36}\./.test(text)) return;
     problems.push(`[console ${name}] ${text.slice(-300)}`);
   });
   page.on('response', (r) => {
@@ -485,10 +493,75 @@ try {
   });
   await tch.goto(`${BASE}/app/lessons/${lesson.id}`);
   await waitForQuiet(tch);
+
+  // «Ulanishni tekshirish» before the lesson: LiveKit's own test against this very server, from the browser.
+  await tch.locator('.lesson-stage-empty').getByRole('button', { name: 'Ulanishni tekshirish' }).click();
+  const dlg = tch.getByRole('dialog', { name: 'Jonli efir ulanishini tekshirish' });
+  checkRunning = true;
+  await dlg.getByRole('button', { name: 'Tekshirishni boshlash' }).click();
+  const verdict = await dlg
+    .locator('.live-check-verdict')
+    .waitFor({ timeout: 150_000 })
+    .then(
+      () => dlg.locator('.live-check-verdict').getAttribute('data-tone'),
+      () => null,
+    );
+  checkRunning = false;
+  const rowState = (n: number) => dlg.locator('.live-check-list > li').nth(n).getAttribute('data-state');
+  const states = await Promise.all([0, 1, 2, 3, 4, 5, 6].map(rowState));
+  const report = (await dlg.locator('.live-check-list').innerText()).replace(/\s+/g, ' ').slice(0, 900);
+  check(verdict === 'ok' || verdict === 'warn', `connection check: a verdict from the real test — «${verdict}»`, report);
+  check(['ok', 'warn'].includes(states[0] ?? '') && ['ok', 'warn'].includes(states[1] ?? ''), `connection check: signalling ${states[0]}, WebRTC ${states[1]} (this server)`, report);
+  check(states[5] === 'ok' && states[6] === 'ok', `connection check: the teacher's microphone (${states[5]}) and camera (${states[6]}) reach the server`, report);
+  check(['ok', 'warn'].includes(states[3] ?? ''), `connection check: UDP and TCP measured (${states[3]}) — ${/kechikish \d+ ms/.test(report) ? 'with the delay in ms' : 'no numbers'}`, report);
+  check(states[2] === 'skip' || states[2] === 'ok' || states[2] === 'warn', `connection check: TURN — ${states[2]} (this computer's LiveKit has no TURN)`, report);
+  await shot(tch, 'teacher-connection-check');
+  await dlg.getByRole('button', { name: 'Yopish' }).last().click();
+
   await tch.locator('.lesson-stage-empty').getByRole('button', { name: 'Efirni boshlash' }).click();
   const hostCam = 'Karimov Rustam kamerasi';
   check(await pictureOf(tch, hostCam), 'teacher (this computer, localhost): goes on air — the camera’s picture is in the room');
   check(await seen(tch, 'Aloqa:', 20_000), 'teacher: «Aloqa: …» — connected to the live-video server');
+  // How long it has been on air: from the server's start time, ticking.
+  const elapsedNow = async () =>
+    (
+      await tch
+        .getByTestId('live-elapsed')
+        .innerText()
+        .catch(() => '')
+    )
+      .trim()
+      .split(/\s/)[0] ?? '';
+  const elapsed1 = await elapsedNow();
+  await tch.waitForTimeout(2200);
+  const elapsed2 = await elapsedNow();
+  check(/^\d+:\d{2}/.test(elapsed1) && elapsed1 !== elapsed2, `teacher: the stream's duration is shown and ticks (${elapsed1} → ${elapsed2})`);
+  // «Qurilmalar»: the camera and the microphone to choose, a preview and the microphone's loudness.
+  await tch.getByTestId('live-devices').click();
+  const dev = tch.getByRole('dialog', { name: 'Qurilmalar' });
+  const camOptions = await dev.getByTestId('dev-videoinput').locator('option').allInnerTexts();
+  const micOptions = await dev.getByTestId('dev-audioinput').locator('option').allInnerTexts();
+  check(camOptions.length >= 1 && micOptions.length >= 1, `devices: cameras [${camOptions.join(', ')}] and microphones [${micOptions.join(', ')}] to choose from`);
+  const previewOk = await dev
+    .locator('video')
+    .evaluate((v: HTMLVideoElement) => new Promise<boolean>((r) => (v.videoWidth > 0 ? r(true) : v.addEventListener('loadedmetadata', () => r(v.videoWidth > 0)))))
+    .catch(() => false);
+  check(previewOk, 'devices: the camera preview shows the picture');
+  let loud = 0;
+  for (let i = 0; i < 30 && loud === 0; i++) {
+    loud = await dev
+      .locator('.live-dev-level span')
+      .evaluate((e: HTMLElement) => Number.parseFloat(e.style.width) || 0)
+      .catch(() => 0);
+    if (!loud) await tch.waitForTimeout(150);
+  }
+  check(loud > 0, `devices: the microphone's loudness bar moves (${loud}%)`);
+  const camSelect = dev.getByTestId('dev-videoinput');
+  const firstCam = await camSelect.locator('option').last().getAttribute('value');
+  if (firstCam) await camSelect.selectOption(firstCam);
+  check((await dev.locator('.field-error').count()) === 0, 'devices: choosing the camera works on air (no error)');
+  await dev.getByRole('button', { name: 'Tayyor' }).click();
+  check(await pictureOf(tch, hostCam), 'teacher: after choosing the device the picture is still on air');
   await shot(tch, 'teacher-on-air-desktop');
 
   // Student 1 — the phone app: a ticket, the room page at the Wi-Fi address (http).

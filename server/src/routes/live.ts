@@ -6,7 +6,7 @@ import { idParam, isoDate, parse, uuid } from '@m28/core/lib/validate.js';
 import { env } from '../config.js';
 import * as recs from '@m28/core/services/live-recordings.js';
 import * as manage from '@m28/core/services/recording-manage.js';
-import { handleLiveWebhook, LIVE_OFF_MESSAGE, liveConfigured, type LiveKind } from '@m28/core/services/live.js';
+import { checkToken, handleLiveWebhook, LIVE_OFF_MESSAGE, liveConfigured, type LiveKind } from '@m28/core/services/live.js';
 import * as meetings from '@m28/core/services/meetings.js';
 import * as lessons from '@m28/core/services/online-lessons.js';
 import { recordingAccess, type Quality } from '@m28/core/services/recording-access.js';
@@ -306,6 +306,15 @@ export async function liveRoutes(app: FastifyInstance) {
     if (!access.manage) throw forbidden();
     await recs.deleteRecording(me.id, id);
     return { ok: true };
+  });
+
+  // ---------------------------------------------------------------- «Ulanishni tekshirish»
+
+  // A private test room for this person (services/live.ts checkToken): the browser runs LiveKit's connection
+  // test there. The microphone and the camera are tested only for those who speak somewhere (not students).
+  app.post('/api/live/check', { config: { rateLimit: { max: 6, timeWindow: '1 hour' } } }, async (request) => {
+    const me = requireUser(request);
+    return checkToken(me, me.role === 'teacher' || me.role === 'admin' || me.role === 'parent');
   });
 
   // ---------------------------------------------------------------- the app's way into a room

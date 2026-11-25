@@ -91,6 +91,15 @@ Yozuvlarni MP4 ga aylantirish uchun serverda **ffmpeg** kerak (Docker image’da
 - «Efirni boshlash» — boshlanishidan 1 soat oldindan. Efir boshlanganda o‘quvchilarning ochiq sahifasi o‘zi xonaga o‘tadi,
   Telegram’da «Jonli darsga kirish» tugmasi keladi. «Efirni tugatish» — hamma uchun.
 - Ishtirok: kim, qachon kirdi/chiqdi, jami vaqti — dars sahifasida «Efirda qatnashganlar».
+- Xonada: mikrofon va kamera yoqish/o‘chirish, **«Almashtirish»** (telefonda old ↔ orqa kamera, kompyuterda keyingi
+  kamera), **«Qurilmalar»** — kamera, mikrofon va (brauzer ruxsat bersa) karnay/quloqchinni ro‘yxatdan tanlash, kamera
+  ko‘rinishi va mikrofon ovoz chizig‘i bilan; efir davomida almashtiriladi. Sarlavhada: aloqa holati va sifati, xonadagilar
+  soni, **efir davomiyligi** (server boshlagan vaqtdan), boshlovchining mikrofon/kamera holati.
+- Telefonni **tik yoki yotiq** ushlab efir qilish mumkin: rasm o‘z shaklida keladi (`object-fit: contain` — kesilmaydi);
+  tik rasm kelsa, dars sahifasidagi oyna balandroq bo‘ladi. O‘z old kamerangiz sizga ko‘zgudagidek ko‘rinadi, o‘quvchilarga
+  — to‘g‘ri tomoni bilan; orqa kamera ko‘zgulanmaydi.
+- O‘quvchi: «Jonli darsga kirish», ovoz balandligi, to‘liq ekran, aloqa holati, «Qayta ulanish»; dars boshlanmagan
+  bo‘lsa — «Dars hali boshlanmadi» (sana va vaqt bilan), tugagan bo‘lsa — «Efir tugagan» va yozuvlar.
 
 ## 4. Yozib olish
 
@@ -179,9 +188,41 @@ Yozuvlarni MP4 ga aylantirish uchun serverda **ffmpeg** kerak (Docker image’da
   ulashish; video-namoyish talab qilinadi), App Store’da `NSLocationAlwaysAndWhenInUseUsageDescription` matni bor
   (`app.config.ts`). Bu sozlamalarsiz ham ilova ishlaydi — faqat ilova ochiq turganda yuboradi.
 
-## 9. Qo‘lda tekshirish (haqiqiy telefonlar bilan)
+## 9. Ulanishni tekshirish va «efir nega ishlamayapti?»
 
-Video va ovoz yo‘li avtomatik sinalgan (10-bo‘lim); haqiqiy telefon va haqiqiy tarmoqda:
+**«Ulanishni tekshirish»** — dars sahifasida (efir boshlanmasdan oldin; o‘qituvchi va o‘quvchi) va xona «ulanib
+bo‘lmadi» / «Aloqa uzildi» deganda. Server shu odam uchun alohida, tasodifiy nomli xona tokenini beradi
+(`POST /api/live/check`: 10 daqiqa, soatiga 6 marta; xona hech qaysi dars/majlisga tegishli emas, qatnashuvga
+yozilmaydi) va brauzer LiveKit’ning o‘z sinovini shu serverga qarshi yurgizadi: signal (wss), WebRTC, TURN, UDP va TCP
+(kechikish, tezlik, yo‘qolgan paketlar), uzilgandan keyin tiklanish; o‘qituvchi/ota-onada — mikrofon va kamera (qora
+kadrlar ham). Natija o‘zbekcha, LiveKit’ning asl xabarlari «Texnik tafsilotlar»da. Hech kim ko‘rmaydi, hech narsa yozilmaydi.
+
+| Belgi | Sabab | Nima qilish kerak |
+|---|---|---|
+| «Jonli efir serveri hali sozlanmagan» | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` yo‘q | 2-bo‘lim; serverda `bash deploy/ornatish.sh` |
+| Telefonda kamera/mikrofon tugmalari yo‘q, «Bu manzil xavfsiz emas» | sayt `http://192.168.…` (Wi-Fi, `npm run telefon`) orqali ochilgan — brauzerlar kamerani faqat **https** sahifaga beradi | telefondan efir qilish uchun saytni serverda (https, domen bilan) oching; Wi-Fi rejimida o‘qituvchi kompyuterdan (localhost) efir qiladi, telefonlar ko‘radi |
+| Tekshiruv: «Server bilan aloqa» o‘tmadi | LiveKit ishlamayapti, `live.<domen>` DNS A yozuvi yoki sertifikati yo‘q | `docker compose --profile live ps`, `docker compose logs livekit caddy`; DNS’da `live.<domen>` → server IP |
+| «Ulanmoqda…» da qoladi; tekshiruv: «Video-aloqa (WebRTC)» o‘tmadi | UDP 7882 / TCP 7881 / UDP 3478 yopiq | ufw/iptables (o‘rnatuvchi ochadi) **va** bulut paneli: Oracle — Security List (docs/ORACLE.md), boshqa hosting — firewall |
+| «Kamera uchun ruxsat berilmadi» / «band» | brauzer yoki telefon sozlamasi rad etgan; kamerani boshqa dastur ishlatyapti | manzil satridagi qulf → Ruxsat; Zoom/Telegram/kamera ilovasini yoping; «Qayta urinish» |
+| Tekshiruv: «TURN faqat UDP orqali (TLS’siz)» | LiveKit’ning TURN/TLS’i 443-portni talab qiladi, u yerda esa Caddy (sayt) turibdi | odatiy internetda ta’sir qilmaydi (UDP 7882 yoki TCP 7881 ishlaydi); faqat 443 ochiq tarmoqlar uchun — alohida IP yoki L4 proksi bilan TURN/TLS (KNOWN_ISSUES) |
+| Ovoz yo‘q, «Ovozni yoqish» tugmasi | brauzer avtomatik ovozni to‘sgan | tugmani bosing (bir marta) |
+
+## 10. Qo‘lda tekshirish (haqiqiy telefonlar bilan)
+
+Video va ovoz yo‘li avtomatik sinalgan (11-bo‘lim); haqiqiy telefon va haqiqiy tarmoq **bu muhitda yo‘q** — quyidagilar
+serverda (https, domen bilan) qo‘lda tekshiriladi. Har qurilmada avval «Ulanishni tekshirish» natijasini yozib oling.
+
+| # | Qurilma / holat | Kutilgan natija |
+|---|---|---|
+| 1 | Android (Chrome yoki ilova): o‘qituvchi efir | ruxsat so‘raladi → **old kamera** o‘zi tanlanadi; o‘quvchilarda tasvir va ovoz; «Almashtirish» → orqa kamera |
+| 2 | iPhone (Safari yoki PWA): o‘qituvchi efir | xuddi shunday; telefonni yotiq qilganda o‘quvchida rasm aylanadi, kesilmaydi |
+| 3 | Windows noutbuk: ichki web-kamera | o‘zi topiladi; «Qurilmalar»da kamera/mikrofon ro‘yxati, ko‘rinish, ovoz chizig‘i |
+| 4 | Tashqi USB kamera | «Qurilmalar»dan tanlanadi; efir uzilmasdan almashadi |
+| 5 | Bir nechta o‘quvchi bir vaqtda (5–30) | xonadagilar soni to‘g‘ri; har biri o‘z internetiga mos sifatda oladi |
+| 6 | Kamera/mikrofon ruxsatini rad etish | aniq xabar va «Qayta urinish»; odam xonada qoladi |
+| 7 | Internetni uzib-ulash (Wi-Fi → mobil) | «Qayta ulanmoqda…» → o‘zi tiklanadi; bo‘lmasa «Qayta ulanish» |
+| 8 | Yozib olish → saqlash → ko‘rish | «YOZIB OLINMOQDA» hammada; dars sahifasida yozuv ijro bo‘ladi |
+| 9 | Boshqa sinf o‘quvchisi | darsni ko‘rmaydi, kira olmaydi (403/404) |
 
 1. Kompyuterda `npm run telefon` — xulosada «Jonli efir: ✓». (Serverda — «Jonli efir serveri: sozlangan».)
 2. Kompyuterda o‘qituvchi: «Jonli efir» → efir rejalashtiring → «Efirni boshlash» → kamera/mikrofon ruxsati → «Yozib olish».
@@ -190,9 +231,9 @@ Video va ovoz yo‘li avtomatik sinalgan (10-bo‘lim); haqiqiy telefon va haqiq
 4. Efirni tugating → yozuv «tayyorlanmoqda» → MP4 ijro bo‘ladi; Premiumsiz akkauntda 360p, Premium/sinovda yuqori sifat.
 5. Majlis: rozilik bergan ota-ona gapira oladi, bermagan — faqat tinglaydi; qatnashmagan ota-onaga yozuv havolasi keladi.
 
-## 10. Avtomatik testlar
+## 11. Avtomatik testlar
 
-- `server/src/test/live.test.ts` (14: shu jumladan 10/15 daqiqa oldin eslatmalar va fon tokeni), `location.test.ts` (4),
+- `server/src/test/live.test.ts` (16: shu jumladan «Ulanishni tekshirish» tokeni, 10/15 daqiqa oldin eslatmalar va fon tokeni), `location.test.ts` (4),
   `bot/src/test/meetings-bot.test.ts` (3), bot joylashuv oqimi `bots.test.ts` ichida; migratsiya sinovlari (30 migratsiya,
   57 RLS jadval).
 - `e2e/live.mjs` (Playwright, soxta kamera/mikrofon, telefon va kompyuter o‘lchamlari): rejalashtirish, kim ko‘radi, efir
@@ -203,7 +244,9 @@ Video va ovoz yo‘li avtomatik sinalgan (10-bo‘lim); haqiqiy telefon va haqiq
   efirni rejalashtirish va bekor qilish, joylashuv sessiyasi (brauzer geolokatsiyasi), Premium sinov. Fon joylashuvi web
   eksportda yo‘q (brauzer) — u faqat native yig‘mada, haqiqiy telefonda tekshiriladi.
 - Media server (`packages/core/src/testing/fake-livekit.ts`) — faqat `e2e/live.mjs` uchun: tokenni tekshiradi, media yo‘q.
-- **`e2e/live-media.mts` (`npm run e2e:live-media`) — haqiqiy LiveKit bilan, haqiqiy video va ovoz** (37 tekshiruv):
+- **`e2e/live-media.mts` (`npm run e2e:live-media`) — haqiqiy LiveKit bilan, haqiqiy video va ovoz** (54 tekshiruv;
+  shu jumladan «Ulanishni tekshirish» — LiveKit’ning haqiqiy sinovi shu serverga qarshi: signal, WebRTC, UDP/TCP
+  o‘lchovlari, mikrofon va kamera; efir davomiyligi; «Qurilmalar» — ro‘yxat, ko‘rinish, ovoz chizig‘i, efirda almashtirish):
   LiveKit `npm run telefon` dagi kabi (yuklab olish + SHA-256, shu ishga tushish kaliti, Wi-Fi manzili), sayt development
   rejimida tarmoqqa ochiq. O‘qituvchi (localhost) efirga chiqadi; o‘quvchi xonani ilova kabi ochadi (chipta, `http://<Wi-Fi
   manzil>` — xavfsiz sahifa emas) va saytdan: video o‘lchami, 2 soniyada yechilgan/ko‘rsatilgan kadrlar, rasm bo‘sh emasligi

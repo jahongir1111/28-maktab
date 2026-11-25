@@ -3,6 +3,24 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-25, 6-bosqich: jonli efir — qurilmalar, davomiylik, tik/yotiq, «Ulanishni tekshirish» — VERIFIED (shu muhit)
+
+- Sabab tahlili («efir nega ishlamaydi»): kod yo‘li (WebRTC/LiveKit, old kamera, ruxsatlar, qayta ulanish) haqiqiy LiveKit
+  bilan ishlaydi (e2e). Ishlamasligining haqiqiy sabablari muhitda: (1) `LIVEKIT_*` sozlanmagan; (2) telefon saytni
+  `http://<Wi-Fi IP>` orqali ochadi — brauzer kamerani faqat https sahifaga beradi (telefondan efir faqat serverda, domen
+  bilan); (3) `live.<domen>` DNS/sertifikat; (4) UDP 7882 / TCP 7881 / UDP 3478 yopiq (Oracle’da Security List ham);
+  (5) TURN/TLS yo‘q (LiveKit uni 443-portda talab qiladi, u yerda Caddy) — faqat 443 ochiq tarmoqlar. Bularni endi
+  foydalanuvchi o‘zi ko‘radi: **«Ulanishni tekshirish»** (LiveKit’ning haqiqiy sinovi shu serverga qarshi, alohida
+  tasodifiy xonada — `POST /api/live/check`, 10 daqiqa, soatiga 6), natija o‘zbekcha va «Texnik tafsilotlar».
+- Qo‘shildi: «Qurilmalar» (kamera, mikrofon, karnay ro‘yxati; kamera ko‘rinishi; mikrofon ovoz chizig‘i; efirda
+  almashtirish), efir davomiyligi (server vaqtidan), tik rasm uchun balandroq oyna, ko‘zgu faqat o‘z old kamerasida
+  (haqiqiy `facingMode` bo‘yicha), «Dars hali boshlanmadi», LiveKit alohida `livekit` chunk (faqat efir sahifasida yuklanadi).
+- Tekshiruvlar: typecheck, lint (546 fayl), build — PASS; `live.test.ts` yangi test — PASS; `e2e:live-media` **54/54**
+  (haqiqiy LiveKit 1.13.11 + Chromium soxta kamera: tekshiruv hukmi, signal, WebRTC, UDP/TCP o‘lchovi, mikrofon va kamera;
+  davomiylik o‘sadi; qurilmalar ro‘yxati, ko‘rinish, ovoz chizig‘i, efirda almashtirish). Haqiqiy telefon/noutbukda
+  sinalmagan — `docs/LIVE.md` 10-bo‘lim ro‘yxati bo‘yicha qo‘lda.
+- *Next exact task*: AI 1 oylik sinov, bepul provayderlar (Gemini/Groq), kalitlarni paneldan xavfsiz kiritish.
+
 ## CHECKPOINT — 2026-11-25, 5-bosqich: xavfsizlik (ikki bosqichli himoya, hujumchi ko‘zi bilan e2e) — VERIFIED (shu muhit)
 
 - Foydalanuvchi: «saytni 0 dan tekshir, xatolarini tuzat, hakerlar buzib kirmasligi uchun qattiq himoya» + yangi talablar
