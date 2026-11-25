@@ -14,7 +14,10 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
 - Tekshiruvlar: typecheck, lint (536 fayl), build — PASS; `npm test` — core 168, server 231, bot 66; e2e — smoke 97, modules
   205, mobile 205, live 96, live-media 43, web 119, groups 114, import 37, phase4 26, exam-files 61, telegram 13, premium 97,
   resilience 18, bots 31, all-bots 16, ai 21, chat 40, i18n 28, crawl 646 — hammasi 0 muammo (TEST_REPORT §27).
-- *Next exact task*: commit + push, CI natijasi, ZIP’lar, APK, yakuniy hisobot.
+- CI (PR #6, `9e115a6`): Server Docker, Ilova yig‘ish, Jonli efir (Linux va Windows — haqiqiy LiveKit, video va ovoz),
+  iPhone (WebKit, 7 to‘plam) — **4/4 success**. APK: run `45578112563` → `28-maktab-android-37` (37,5 MB, `21f0148`).
+- *Next exact task*: foydalanuvchi serverda yangilaydi (migratsiyalar 0033–0035 o‘zi o‘tadi), APK’ni GitHub Actions’dan
+  yuklab o‘rnatadi; platforma egasi «Tarjimalar»da kerakli tillarni AI bilan to‘ldirib, inson tekshiradi.
 
 ## CHECKPOINT — 2026-11-25, 3-bosqich: dunyo tillari (BCP 47 katalog, tarjima paketlari, RTL) — VERIFIED (shu muhit)
 

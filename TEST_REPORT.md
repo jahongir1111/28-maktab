@@ -574,6 +574,7 @@ tekshir, xatolarni tuzat». Commit’lar: `e2b2e1d` (chat), `5b7dc50` (jonli efi
 | E2E — har biri o‘z bir martalik bazasida, Chromium, production build | smoke **97** ✓ · modules **205/205** · mobile **205/205** · live **96/96** · live-media **43/43** (haqiqiy LiveKit, media loopback orqali — `E2E_PHONE_HOST`; yangi: old kamera so‘ralishi, brauzer kamerani rad etsa aniq xabar va xonada qolish) · web **119/119** · groups **114/114** · import **37/37** · phase4 **26/26** · exam-files **61/61** · telegram **13/13** · premium **97/97** · resilience **18/18** · bots **31/31** · all-bots **16/16** · ai **21/21** · chat **40/40** · i18n **28/28** |
 | Crawler (`e2e/crawl.mts`, yangi): 5 rol × menyudagi har sahifa × kompyuter (kunduzgi) va telefon (tungi) — sahifa ochiladi (boshqa joyga otilmaydi), xato ekrani yo‘q, sarlavha bor, yon tomonga chiqmaydi, konsol xatosi va kutilmagan 4xx/5xx yo‘q | birinchi o‘tishda **11 muammo** topildi va tuzatildi (pastda); tuzatishlardan keyin **646/646** |
 | CI (PR #6), `ed2a74c` | Ilova yig‘ish, Server Docker, iPhone (WebKit, 7 to‘plam), Jonli efir — Linux **success**; Jonli efir — Windows **failure**: runner’da ffmpeg yo‘q edi (`ffmpeg: command not found`, kodga bog‘liq emas) — workflow tuzatildi (Chocolatey + PATH) |
+| CI (PR #6), `9e115a6` (yakuniy) | Server Docker, Ilova yig‘ish, Jonli efir (Linux **va Windows**), iPhone (WebKit) — **4/4 success**; APK `28-maktab-android-37` (37,5 MB) — **success** |
 
 **Topilgan va tuzatilgan xatolar**
 
