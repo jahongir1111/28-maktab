@@ -4,8 +4,8 @@
  *   28-maktab-sayt-va-bot.zip  — website + API + Telegram bots together (no mobile app) — ./sayt-bot.sh
  *   28-maktab-sayt.zip         — server/ + web/ + packages/core + packages/tokens + Docker/Caddy for the site + ./sayt.sh + ./kalit.sh
  *   28-maktab-bot.zip          — bot/ + packages/core (+ packages/tokens for one test) + ./bot.sh + ./kalit.sh
- *   28-maktab-ilova.zip        — mobile/ + packages/tokens + packages/core/src/i18n/cyrillic.ts (Uzbek Cyrillic spelling,
- *                                one file) + ./ilova.sh + .github/workflows/ilova-build.yml (GitHub Actions)
+ *   28-maktab-ilova.zip        — mobile/ + packages/tokens + packages/core/src/i18n/{cyrillic,keys}.ts (Uzbek Cyrillic
+ *                                spelling, translation keys) + ./ilova.sh + .github/workflows/ilova-build.yml (GitHub Actions)
  * Each launcher (sayt.sh, bot.sh, ilova.sh) comes with scripts/launcher.{sh,mjs}; the bot and app launchers find
  * the website's settings in a sibling folder when the packages are unpacked next to each other.
  * Only files tracked by git are copied (no .env, node_modules, dist, uploads or backups). Each Node.js
@@ -398,10 +398,12 @@ const made = [];
   const dest = join(OUT, name);
   const WORKFLOW = '.github/workflows/ilova-build.yml';
   const CYRILLIC = 'packages/core/src/i18n/cyrillic.ts';
-  requireTracked('ilova.sh', WORKFLOW, CYRILLIC, ...LAUNCHER);
+  const KEYS = 'packages/core/src/i18n/keys.ts';
+  requireTracked('ilova.sh', WORKFLOW, CYRILLIC, KEYS, ...LAUNCHER);
   // The package can be its own GitHub repository: the app is built there by GitHub Actions (mobile/README.md).
-  // The app shows «Ўзбекча (кирилл)» with the same spelling rules as the website and the bots (mobile/src/lib/language.ts).
-  const n = copyTracked(dest, ['mobile/', 'packages/tokens/', CYRILLIC, 'ilova.sh', WORKFLOW, ...LAUNCHER, '.gitattributes']);
+  // The app shows «Ўзбекча (кирилл)» with the same spelling rules as the website and the bots, and other languages
+  // with the same translation keys (mobile/src/lib/language.ts) — two dependency-free files of core.
+  const n = copyTracked(dest, ['mobile/', 'packages/tokens/', CYRILLIC, KEYS, 'ilova.sh', WORKFLOW, ...LAUNCHER, '.gitattributes']);
   cpSync(join(ROOT, 'mobile/README.md'), join(dest, 'README.md'));
   if (!existsSync(join(dest, 'mobile/package-lock.json'))) throw new Error('mobile/package-lock.json is missing');
   made.push({ file: zip(name), files: n });
