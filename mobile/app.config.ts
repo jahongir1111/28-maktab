@@ -38,6 +38,10 @@ const config: ExpoConfig = {
     infoPlist: {
       NSCameraUsageDescription: '28-Global maktab kamerani faqat siz jonli dars yoki ota-onalar majlisida kamerani yoqqaningizda ishlatadi.',
       NSMicrophoneUsageDescription: '28-Global maktab mikrofonni faqat siz jonli dars yoki ota-onalar majlisida gapirmoqchi bo‘lganingizda ishlatadi.',
+      // Until the school has its own server: the computer in the same Wi-Fi (src/lib/discover.ts). iOS asks once
+      // for the local network, and allows plain http only to local network addresses (never on the internet).
+      NSLocalNetworkUsageDescription: '28-Global maktab shu Wi-Fi’dagi maktab kompyuterini (serverni) topish va unga ulanish uchun mahalliy tarmoqdan foydalanadi.',
+      NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
     },
   },
   android: {

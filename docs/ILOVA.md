@@ -38,7 +38,28 @@ kompyuter. Ilova manzil yozdirmaydi:
   yangisi bilan almashtiring — keyingi versiyalar o‘zi keladi.
 - iPhone’da sayt Safari’dan ilova sifatida o‘rnatiladi (PWA) — u har ochilganda o‘zi yangi bo‘ladi.
 
-## 3. API
+## 3. iPhone (iOS) ilovasi
+
+Kod tayyor (bitta Expo loyihasi; iOS uchun mahalliy tarmoq ruxsati va Wi-Fi’dagi kompyuterga http — `NSLocalNetworkUsageDescription`,
+`NSAllowsLocalNetworking`). Yig‘ish GitHub’da 2026-11-25 sinab ko‘rildi: **yetishmaydi** — `EXPO_TOKEN` maxfiy kaliti va
+`EAS_PROJECT_ID` o‘zgaruvchisi. Bularni faqat repozitoriy egasi qo‘sha oladi (hisob ochish va to‘lov — sizning ishingiz):
+
+1. **Apple Developer Program** — https://developer.apple.com/programs/ (yiliga 99 USD; Apple ID bilan; tasdiqlash 1–2 kun).
+   Usiz iPhone’ga ilova o‘rnatib bo‘lmaydi (App Store yoki TestFlight orqaligina).
+2. **Expo hisobi** (bepul) — https://expo.dev → Account settings → **Access tokens** → token yarating →
+   GitHub → repozitoriy → Settings → Secrets and variables → Actions → **New repository secret**: `EXPO_TOKEN`.
+3. Kompyuterda bir marta (mobile papkasida): `npx eas-cli login`, `npx eas-cli init` → chiqqan **project ID** ni GitHub →
+   Variables → `EAS_PROJECT_ID`.
+4. Bir marta: `npx eas-cli credentials -p ios` (Apple hisobingiz bilan kiring — sertifikat va profilni EAS o‘zi yaratadi).
+5. GitHub → Actions → «Ilova — yig‘ish» → Run workflow → **iOS** belgisi. Tayyor IPA’ni `npx eas-cli submit -p ios`
+   bilan **TestFlight**’ga yuboring: foydalanuvchilar TestFlight ilovasi orqali havola bilan o‘rnatadi.
+
+iPhone’da ilova o‘zini APK kabi yangilay olmaydi (Apple bunga ruxsat bermaydi) — yangilanishlar TestFlight/App Store
+orqali o‘zi keladi. To‘lovsiz yo‘l: sayt iPhone’da Safari → «Ulashish» → «Bosh ekranga qo‘shish» (PWA); u har ochilganda
+yangi. Lekin server https bo‘lmaguncha (Wi-Fi’dagi kompyuter, http) iPhone’da kamera (efir qilish) va bildirishnomalar
+ishlamaydi — ko‘rish va eshitish ishlaydi.
+
+## 4. API
 
 | Yo‘l | Kim | Nima |
 |---|---|---|
