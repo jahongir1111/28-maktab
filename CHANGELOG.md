@@ -4,6 +4,11 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-25 (tun) — «Sayt yaratuvchisi»
+
+- Har bir ochiq sahifa pastida «Sayt yaratuvchisi: …» va ixtiyoriy Telegram, Instagram, telefon, sayt — platforma egasi
+  «Platforma holati» sahifasida kiritadi. Migratsiya `0038_site_credit`.
+
 ## 2026-11-25 (tun) — Android ilova: serverni o‘zi topadi va o‘zini yangilaydi
 
 - Ilova Wi-Fi’dagi maktab kompyuterini o‘zi topadi (manzil yozish shart emas), manzil o‘zgarsa qayta topadi.

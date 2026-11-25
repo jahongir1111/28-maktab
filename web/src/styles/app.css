@@ -1119,3 +1119,22 @@ a.lesson:hover {
   border-radius: 8px;
   text-align: center;
 }
+
+/* «Sayt yaratuvchisi» at the bottom of the public pages */
+.site-credit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.site-credit a {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 32px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

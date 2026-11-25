@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { SiteCredit } from '../components/SiteCredit';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -825,6 +826,7 @@ function Footer({ info }) {
         <span>
           © {new Date().getFullYear()} {s?.name ?? '28-Global maktab'}. Barcha huquqlar himoyalangan.
         </span>
+        <SiteCredit />
         <ThemeToggle />
       </div>
     </footer>

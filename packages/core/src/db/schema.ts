@@ -1093,6 +1093,22 @@ export const aiKeys = pgTable('ai_keys', {
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
 
+/**
+ * «Sayt yaratuvchisi» (one row, id = 1): who made the platform — shown at the bottom of every public page.
+ * Only the platform owner (SUPER_ADMIN) changes it; a school's administration cannot remove it.
+ */
+export const siteCredit = pgTable('site_credit', {
+  id: integer('id').primaryKey().default(1),
+  enabled: boolean('enabled').notNull().default(true),
+  name: text('name').notNull().default(''),
+  telegram: text('telegram'),
+  instagram: text('instagram'),
+  phone: text('phone'),
+  website: text('website'),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
 export type AiRoleRule = { allowed: boolean; dailyLimit: number };
 export type AiRoleRules = Record<'student' | 'teacher' | 'parent' | 'admin', AiRoleRule>;
 

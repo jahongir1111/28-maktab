@@ -13,6 +13,7 @@ import { manualPaymentSettings } from '@m28/core/services/payment-requests.js';
 import { publicCertificate } from '@m28/core/services/certificates.js';
 import { qrSvg } from '@m28/core/lib/qr.js';
 import { env } from '../config.js';
+import { publicCredit } from '@m28/core/services/site-credit.js';
 
 /** Endpoints for the public website — no authentication, only data meant to be public. */
 export async function publicRoutes(app: FastifyInstance) {
@@ -28,6 +29,8 @@ export async function publicRoutes(app: FastifyInstance) {
       features: { ai: aiEnabled() },
       // The interface languages this school offers (the language picker on the public pages).
       languages,
+      // «Sayt yaratuvchisi» — set by the platform owner, shown on every school's public pages.
+      credit: await publicCredit(),
     };
   });
 

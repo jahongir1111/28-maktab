@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SiteCredit } from '../components/SiteCredit';
 import { Link, NavLink, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowRight, Building2, CheckCircle2, Crown, Mail, MapPin, Phone, Send, XCircle } from 'lucide-react';
@@ -78,6 +79,7 @@ function PublicLayout({ title, description, children, noindex = false }) {
         <span className="small muted">
           © {new Date().getFullYear()} {siteName} · Beta versiya
         </span>
+        <SiteCredit />
       </footer>
     </div>
   );

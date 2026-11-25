@@ -3,6 +3,14 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-25, 10-bosqich: «Sayt yaratuvchisi» — VERIFIED (shu muhit)
+
+- So‘rov: saytda yaratuvchini (Telegram/Instagram/telefon bilan) ko‘rsatish. Platforma egasi «Platforma holati»da ism va
+  ixtiyoriy aloqalarni kiritadi; har bir ochiq sahifa pastida «Sayt yaratuvchisi: …» (maktab ma’muriyati o‘zgartira olmaydi).
+  Migratsiya `0038_site_credit` (bitta qator, platformaniki). `GET /api/public/info` → `credit`, `GET/PUT /api/platform/credit`.
+- Tekshiruvlar: `site-credit.test.ts` — PASS; build, typecheck, lint, e2e smoke — PASS.
+- *Next exact task*: foydalanuvchi ismi va aloqalarini panelda kiritadi.
+
 ## CHECKPOINT — 2026-11-25, 9-bosqich: ilova serverni Wi-Fi’da o‘zi topadi va o‘zini yangilaydi — VERIFIED (shu muhit; telefonda — yo‘q)
 
 - So‘rov: «APK’ni ishga tushirib ber, o‘zini avtomatik yangilasin, serverni to‘g‘ridan-to‘g‘ri olsin»; foydalanuvchi: «serverim
