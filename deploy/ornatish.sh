@@ -37,6 +37,22 @@ if [ "$mem_mb" -lt 3500 ] && [ "$swap_mb" -lt 1024 ] && [ ! -e /swapfile ]; then
   ok "2 GB swap qo‘shildi (/swapfile)"
 fi
 
+# Xavfsizlik: Ubuntu xavfsizlik yangilanishlari o‘zi o‘rnatiladi (unattended-upgrades) va SSH’ga parol terib
+# buzishga urinayotgan manzillar vaqtincha bloklanadi (fail2ban: 10 daqiqada 5 xato → 1 soat). SSH sozlamasiga
+# (kalit/parol bilan kirish) tegilmaydi. O‘tkazib yuborish: M28_HARDEN=0 bash deploy/ornatish.sh
+if [ "${M28_HARDEN:-1}" != "0" ] && command -v apt-get >/dev/null 2>&1; then
+  if apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unattended-upgrades fail2ban >/dev/null 2>&1; then
+    printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades
+    if [ ! -f /etc/fail2ban/jail.d/m28-sshd.local ]; then
+      printf '[sshd]\nenabled = true\nmaxretry = 5\nfindtime = 10m\nbantime = 1h\n' >/etc/fail2ban/jail.d/m28-sshd.local
+    fi
+    systemctl enable --now fail2ban >/dev/null 2>&1 && systemctl restart fail2ban >/dev/null 2>&1 || true
+    ok "xavfsizlik yangilanishlari avtomatik; SSH buzishga urinishlar bloklanadi (fail2ban)"
+  else
+    warn "unattended-upgrades / fail2ban o‘rnatilmadi (apt) — keyinroq: apt-get install unattended-upgrades fail2ban"
+  fi
+fi
+
 # ---------------------------------------------------------------- 2) Docker
 say "2/6 Docker"
 if ! command -v docker >/dev/null 2>&1; then
@@ -101,6 +117,9 @@ domain=$(current DOMAIN)
 [ -n "$domain" ] || die ".env da DOMAIN yo‘q."
 [ -n "$(current POSTGRES_PASSWORD)" ] || set_env POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 [ -n "$(current TELEGRAM_WEBHOOK_SECRET)" ] || set_env TELEGRAM_WEBHOOK_SECRET "$(openssl rand -hex 32)"
+# Bazadagi sirlarni (ikki bosqichli himoya kalitlari, paneldan kiritilgan AI kalitlari) shifrlash kaliti — bazadan
+# tashqarida (lib/secret-box.ts). Faqat yo‘q bo‘lsa yaratiladi: mavjudi almashtirilsa, o‘sha sirlar o‘qilmay qoladi.
+[ -n "$(current SECRETS_KEY)" ] || { set_env SECRETS_KEY "$(openssl rand -hex 32)" && ok "bazadagi sirlar uchun shifrlash kaliti yaratildi (.env, SECRETS_KEY)"; }
 
 # Jonli efir (docs/LIVE.md): LiveKit shu serverda, o‘z kaliti va siri bilan; docker compose uni .env dagi
 # COMPOSE_PROFILES=live orqali har safar o‘zi ishga tushiradi. Faqat yetishmagan qiymatlar qo‘shiladi: maktab

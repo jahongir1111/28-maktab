@@ -58,7 +58,8 @@
     "backup": "npm run backup -w server --",
     "e2e:i18n": "tsx e2e/i18n-e2e.mts",
     "e2e:stack": "tsx e2e/stack-suites.mts",
-    "e2e:crawl": "tsx e2e/crawl.mts"
+    "e2e:crawl": "tsx e2e/crawl.mts",
+    "e2e:security": "tsx e2e/security-e2e.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

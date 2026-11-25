@@ -413,6 +413,16 @@ function EditUserModal({ user, onClose, onReset }) {
     mutationFn: () => api.post(`/api/admin/users/${user.id}/reset-password`),
     onSuccess: (d) => onReset(d.temporaryPassword),
   });
+  // Lost phone and recovery codes: the administrator switches two-step sign-in off (audited; the person is told).
+  const resetTwoFactor = useMutation({
+    mutationFn: () => api.post(`/api/admin/users/${user.id}/2fa/reset`, {}),
+    onSuccess: () => {
+      invalidate();
+      toast('Ikki bosqichli himoya o‘chirildi — foydalanuvchiga xabar yuborildi');
+      onClose();
+    },
+    onError: (e) => toast(errorText(e), 'error'),
+  });
   // Only an unused account can be deleted; a used one is deactivated (its history stays).
   const remove = useMutation({
     mutationFn: () => api.del(`/api/admin/users/${user.id}`),
@@ -502,6 +512,14 @@ function EditUserModal({ user, onClose, onReset }) {
             </div>
           </div>
         ))}
+      {user.twoFactorAt && (
+        <div className="alert alert-gold stack" style={{ gap: 8 }}>
+          <span className="small">Ikki bosqichli himoya yoqilgan. Telefoni va zaxira kodlari yo‘qolgan bo‘lsa, o‘chirib bering — foydalanuvchiga xabar boradi.</span>
+          <Button size="sm" loading={resetTwoFactor.isPending} onClick={() => resetTwoFactor.mutate()}>
+            Ikki bosqichli himoyani o‘chirish
+          </Button>
+        </div>
+      )}
       {!confirmReset ? (
         <Button icon={<KeyRound size={16} />} onClick={() => setConfirmReset(true)}>
           Parolni tiklash

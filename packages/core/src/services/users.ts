@@ -25,6 +25,8 @@ export const publicUserColumns = {
   phoneVerifiedAt: users.phoneVerifiedAt,
   lastLoginAt: users.lastLoginAt,
   createdAt: users.createdAt,
+  /** When two-step sign-in was turned on (null = off) — never the key. */
+  twoFactorAt: users.totpEnabledAt,
 } as const;
 
 // The rule lives in a pure module (the `npm run tekshir` check uses it too); re-exported for callers.

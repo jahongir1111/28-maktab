@@ -1,9 +1,11 @@
+import { deflateSync } from 'node:zlib';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import writeXlsxFile from 'write-excel-file/node';
+import { passwordProblem } from '../lib/password.js';
 import { detectMime, pdfPageCount, pdfRisk, stripJpegMetadata, stripPngMetadata, stripWebpMetadata } from '../lib/filetype.js';
 import { classKey, loginFromName, matchKey, normalizePhone, parseClassName, parseLessonNumber, parseTimeRange, parseWeekday, tidyPersonName, tidyText } from '../lib/text.js';
 import { extractRows, splitLessonCell } from '../import/specs.js';
@@ -65,6 +67,16 @@ describe('text normalization', () => {
   });
 });
 
+describe('password choice', () => {
+  it('refuses the most used passwords, common words with digits and the login', () => {
+    for (const weak of ['parol123', 'Maktab2026', 'qwerty1234', 'maktab7777', 'Salom2024', 'x9184736', 'P@ssw0rd', 'aaaa1111']) expect(passwordProblem(weak), weak).toMatch(/topish oson/);
+    expect(passwordProblem('valiyev2026', 'valiyev.ali')).toMatch(/login/);
+    expect(passwordProblem('Ali.2026x', 'valiyev.ali')).toBeNull(); // a login part shorter than 4 letters is fine
+    for (const ok of ['Quyosh-Daryo-77', 'Tog7Olma3', 'k8Z!mq2Wx', 'Yashil olma 5 ta']) expect(passwordProblem(ok), ok).toBeNull();
+    expect(passwordProblem('short1')).toMatch(/kamida 8/);
+  });
+});
+
 describe('file checks', () => {
   it('detects types by content, not by name', () => {
     expect(detectMime(TEST_PDF)).toBe('application/pdf');
@@ -72,6 +84,29 @@ describe('file checks', () => {
     expect(pdfPageCount(TEST_PDF)).toBe(1);
     expect(pdfRisk(TEST_PDF)).toBeNull();
     expect(pdfRisk(Buffer.from('%PDF-1.4 1 0 obj<</S/JavaScript/JS(app.alert(1))>>'))).toMatch(/skript/);
+    // A name written with #xx escapes is the same name: /J#53 is /JS.
+    expect(pdfRisk(Buffer.from('%PDF-1.4 1 0 obj<</S/Java#53cript/J#53(app.alert(1))>>'))).toMatch(/skript/);
+    // A script action hidden inside a compressed object stream is found too.
+    const hidden = deflateSync(Buffer.from('2 0 << /S /JavaScript /JS (app.alert(1)) >>'));
+    const objstm = Buffer.concat([
+      Buffer.from(`%PDF-1.5\n5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${hidden.length} >>\nstream\n`, 'latin1'),
+      hidden,
+      Buffer.from('\nendstream\nendobj\n'),
+    ]);
+    expect(pdfRisk(objstm)).toMatch(/skript/);
+    // The same object stream with harmless dictionaries passes; an image stream is not unpacked.
+    const harmless = deflateSync(Buffer.from('2 0 << /Type /Page /Parent 1 0 R >>'));
+    const clean = Buffer.concat([
+      Buffer.from(`%PDF-1.5\n5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${harmless.length} >>\nstream\n`, 'latin1'),
+      harmless,
+      Buffer.from('\nendstream\nendobj\n'),
+    ]);
+    expect(pdfRisk(clean)).toBeNull();
+    // An object stream that cannot be unpacked is refused (it could hide anything).
+    const broken = Buffer.from('%PDF-1.5\n5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length 5 >>\nstream\nxxxxx\nendstream\nendobj\n', 'latin1');
+    expect(pdfRisk(broken)).toMatch(/tekshirib bo‘lmadi/);
+    expect(pdfRisk(Buffer.from('%PDF-1.7 1 0 obj<</Names<</EmbeddedFiles 2 0 R>>>>'))).toMatch(/fayl joylangan/);
+    expect(pdfRisk(Buffer.from('%PDF-1.7 1 0 obj<</AcroForm<</XFA 3 0 R>>>>'))).toMatch(/XFA/);
   });
 
   it('strips EXIF/XMP from JPEG but keeps the orientation', () => {

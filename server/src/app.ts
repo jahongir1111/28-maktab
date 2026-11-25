@@ -59,6 +59,9 @@ export function liveOrigins(url = env.LIVEKIT_URL): string[] {
   }
 }
 
+/** Every route of an app (method and URL pattern), recorded as it is registered: the security test walks them all. */
+export const ROUTES = new WeakMap<FastifyInstance, { method: string; url: string }[]>();
+
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   // AI answers follow the admin panel's provider order and every attempt is logged.
   installAiMonitor();
@@ -71,8 +74,16 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
           hooks: { logMethod: quietClientAborts },
         }
       : false,
-    trustProxy: isProd,
+    // In production the site sits behind exactly one proxy (Caddy): the client's address is the one Caddy saw.
+    // Trusting one hop (not «any») means an X-Forwarded-For sent by the client itself can never choose the
+    // address used by the per-address limits.
+    trustProxy: isProd ? (_address: string, hop: number) => hop === 0 : false,
     bodyLimit: 256 * 1024,
+  });
+  const routes: { method: string; url: string }[] = [];
+  ROUTES.set(app, routes);
+  app.addHook('onRoute', (r) => {
+    for (const method of [r.method].flat()) if (method !== 'HEAD') routes.push({ method, url: r.url });
   });
 
   await app.register(helmet, {
@@ -101,8 +112,11 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   });
   // Powerful browser features only for the site itself: camera and microphone (live lessons), location (a child's
   // consented sharing), screen sharing and fullscreen (live rooms); none for embedded pages; no payments API.
-  app.addHook('onSend', async (_request, reply, payload) => {
+  app.addHook('onSend', async (request, reply, payload) => {
     reply.header('permissions-policy', 'camera=(self), microphone=(self), geolocation=(self), display-capture=(self), fullscreen=(self), payment=()');
+    // API answers hold personal data: never kept by the browser or any cache unless a route says otherwise
+    // (the public catalog and translations, the school's logo).
+    if (request.url.startsWith('/api/') && !reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
     return payload;
   });
   // Smaller answers on slow mobile internet: JSON, HTML, JS and CSS are compressed (br/gzip).

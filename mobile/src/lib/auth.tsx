@@ -11,7 +11,8 @@ type Status = 'loading' | 'signedOut' | 'signedIn';
 type AuthState = {
   status: Status;
   user: SessionUser | null;
-  login: (login: string, password: string) => Promise<SessionUser>;
+  login: (login: string, password: string) => Promise<SessionUser | SecondStep>;
+  secondStep: (challenge: string, code: string) => Promise<SessionUser>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   /** Reloads the signed-in user from the server (e.g. after verifying the account). */
@@ -20,6 +21,9 @@ type AuthState = {
 
 const Ctx = createContext<AuthState | null>(null);
 const USER_KEY = 'm28.user';
+
+/** The password was right; the account asks for its authenticator code next (two-step sign-in). */
+export type SecondStep = { twoFactor: true; challenge: string };
 
 /**
  * Bearer-token session for the mobile app.
@@ -91,9 +95,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, [forget]);
 
-  const login = useCallback(
-    async (loginName: string, password: string) => {
-      const res = await api.post<{ user: SessionUser; token: string }>('/api/auth/login', { login: loginName, password, client: 'mobile' });
+  const signedIn = useCallback(
+    async (res: { user: SessionUser; token: string }) => {
       setApiToken(res.token);
       await setItem(KEYS.token, res.token);
       qc.clear();
@@ -103,6 +106,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [qc, remember],
   );
+
+  /** The user — or `{ twoFactor, challenge }` when the account asks for its authenticator code next. */
+  const login = useCallback(
+    async (loginName: string, password: string): Promise<SessionUser | SecondStep> => {
+      const res = await api.post<{ user?: SessionUser; token?: string; twoFactor?: boolean; challenge?: string }>('/api/auth/login', { login: loginName, password, client: 'mobile' });
+      if (res.twoFactor && res.challenge) return { twoFactor: true, challenge: res.challenge };
+      return signedIn(res as { user: SessionUser; token: string });
+    },
+    [signedIn],
+  );
+
+  /** Two-step sign-in: the 6-digit code (or a recovery code) for the challenge. */
+  const secondStep = useCallback(async (challenge: string, code: string) => signedIn(await api.post<{ user: SessionUser; token: string }>('/api/auth/2fa', { challenge, code })), [signedIn]);
 
   const changePassword = useCallback(
     async (currentPassword: string, newPassword: string) => {
@@ -133,7 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await remember(me.user);
   }, [remember]);
 
-  const value = useMemo(() => ({ status, user, login, changePassword, logout, refresh }), [status, user, login, changePassword, logout, refresh]);
+  const value = useMemo(() => ({ status, user, login, secondStep, changePassword, logout, refresh }), [status, user, login, secondStep, changePassword, logout, refresh]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

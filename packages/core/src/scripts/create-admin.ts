@@ -20,7 +20,7 @@ import { db, pool } from '../db/index.js';
 import { users } from '../db/schema.js';
 import { runMigrations } from '../db/migrate.js';
 import { AppError } from '../lib/errors.js';
-import { isStrongEnough, PASSWORD_RULES } from '../lib/password.js';
+import { passwordProblem } from '../lib/password.js';
 import { reportStartupError } from '../lib/startup.js';
 import { createUser } from '../services/users.js';
 
@@ -73,7 +73,8 @@ async function readPassword(login: string, name: string, fromStdin: boolean): Pr
   if (fromEnv !== undefined && fromEnv !== '') return fromEnv;
   if (!process.stdin.isTTY) throw new InputError(noTerminalHelp(login, name));
   const first = await promptHidden('Parol: ');
-  if (!isStrongEnough(first)) throw new InputError(PASSWORD_RULES);
+  const weak = passwordProblem(first);
+  if (weak) throw new InputError(weak);
   const second = await promptHidden('Parolni takrorlang: ');
   if (first !== second) throw new InputError('Parollar bir xil emas');
   return first;
@@ -105,7 +106,8 @@ async function main(): Promise<number> {
     throw new InputError('Foydalanish: npm run create-admin -- --login <login> --name "<Familiya Ism>" [--phone <telefon>]');
   }
   const password = await readPassword(login, name, values['password-stdin'] === true);
-  if (!isStrongEnough(password)) throw new InputError(PASSWORD_RULES);
+  const weakPassword = passwordProblem(password);
+  if (weakPassword) throw new InputError(weakPassword);
   const { user } = await createUser(null, { role: 'admin', login, fullName: name, phone: values.phone ?? null, password });
   console.log(`Administrator yaratildi: ${user.login} (${user.fullName})`);
   return 0;

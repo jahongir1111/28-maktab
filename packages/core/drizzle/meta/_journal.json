@@ -253,6 +253,13 @@
       "when": 1795575573980,
       "tag": "0035_translations",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795609283279,
+      "tag": "0036_two_factor",
+      "breakpoints": true
     }
   ]
 }

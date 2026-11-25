@@ -188,6 +188,17 @@ export const users = pgTable(
      */
     tempPasswordExpiresAt: ts('temp_password_expires_at'),
     /**
+     * Two-step sign-in (TOTP, lib/totp.ts): the authenticator key, encrypted (lib/secret-box.ts); null — off.
+     * The pending key is the one being set up until the first code confirms it.
+     */
+    totpSecret: text('totp_secret'),
+    totpPendingSecret: text('totp_pending_secret'),
+    totpEnabledAt: ts('totp_enabled_at'),
+    /** The last time step whose code was accepted: a code works once. */
+    totpLastStep: integer('totp_last_step'),
+    /** One-time recovery codes for a lost phone — only their sha256 hashes; used ones are removed. */
+    recoveryCodes: text('recovery_codes').array(),
+    /**
      * Interface language the person chose in their profile (lib/languages.ts). Used while their school offers
      * it; null or a language the school turned off → O‘zbekcha (lotin).
      */

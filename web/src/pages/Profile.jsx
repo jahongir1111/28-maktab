@@ -11,6 +11,7 @@ import { TelegramIdentityCard } from '../components/TelegramIdentity';
 import { SubscriptionCard } from '../components/Subscription';
 import { StudentLocationCard } from '../components/Location';
 import { MyLanguage } from '../components/Languages';
+import { TwoFactorCard } from '../components/TwoFactor';
 
 export default function Profile() {
   const { user } = useAuth();
@@ -52,6 +53,9 @@ export default function Profile() {
           </div>
           <ChangePasswordForm onDone={() => toast('Parol yangilandi. Boshqa qurilmalardagi sessiyalar yopildi.')} />
         </section>
+      </div>
+      <div className="enter enter-2" style={{ marginTop: 16 }}>
+        <TwoFactorCard />
       </div>
       <ActivityCard />
     </>

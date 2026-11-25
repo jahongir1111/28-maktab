@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib';
 /**
  * File type detection by content (never by the client-supplied name or MIME type) and removal of
  * privacy-sensitive metadata (EXIF GPS position, camera serials, XMP) from uploaded images.
@@ -81,11 +82,52 @@ export function detectSpreadsheet(buf: Buffer): 'xlsx' | 'xls' | null {
  * Active content we refuse to store: scripts, launch actions and embedded files. The check is a
  * best-effort scan of the raw bytes (names inside compressed object streams are not visible).
  */
+/** A name in a PDF may be written with #xx escapes: «/J#61vaScript» is «/JavaScript». */
+const unescapeNames = (s: string) => s.replace(/#([0-9a-fA-F]{2})/g, (_m, h: string) => String.fromCharCode(Number.parseInt(h, 16)));
+const PDF_RULES: [RegExp, string][] = [
+  [/\/(JavaScript|JS)\b/, 'PDF ichida skript bor — xavfsizlik uchun qabul qilinmaydi.'],
+  [/\/Launch\b/, 'PDF fayl dastur ishga tushirishga urinadi — qabul qilinmaydi.'],
+  [/\/EmbeddedFiles?\b/, 'PDF ichiga boshqa fayl joylangan — qabul qilinmaydi.'],
+  [/\/(RichMedia|XFA)\b/, 'PDF ichida faol tarkib (RichMedia yoki XFA forma) bor — qabul qilinmaydi.'],
+];
+function riskIn(text: string): string | null {
+  const t = unescapeNames(text);
+  for (const [re, message] of PDF_RULES) if (re.test(t)) return message;
+  return null;
+}
+/** How much of a PDF's object streams is unpacked to be looked into (a «zip bomb» stops there). */
+const OBJSTM_BUDGET = 64 * 1024 * 1024;
+
+/**
+ * Active content in a PDF: scripts, launching programs, embedded files, RichMedia/XFA. Looked for in the
+ * file as written (names with #xx escapes decoded) and inside compressed object streams (/Type /ObjStm), where
+ * whole dictionaries — a script action too — can be hidden from a plain search.
+ */
 export function pdfRisk(buf: Buffer): string | null {
   const s = buf.toString('latin1');
-  if (/\/JavaScript\b|\/JS\b/.test(s)) return 'PDF ichida skript bor — xavfsizlik uchun qabul qilinmaydi.';
-  if (/\/Launch\b/.test(s)) return 'PDF fayl dastur ishga tushirishga urinadi — qabul qilinmaydi.';
-  if (/\/EmbeddedFile\b/.test(s)) return 'PDF ichiga boshqa fayl joylangan — qabul qilinmaydi.';
+  const plain = riskIn(s);
+  if (plain) return plain;
+  let budget = OBJSTM_BUDGET;
+  const marker = /stream\r?\n/g;
+  for (let m = marker.exec(s); m; m = marker.exec(s)) {
+    if (s.slice(Math.max(0, m.index - 3), m.index) === 'end') continue;
+    const start = m.index + m[0].length;
+    const end = s.indexOf('endstream', start);
+    if (end < 0) break;
+    marker.lastIndex = end + 9;
+    // The stream's dictionary: from its object's start to the «stream» keyword.
+    const dict = unescapeNames(s.slice(Math.max(s.lastIndexOf(' obj', m.index), m.index - 4096, 0), m.index));
+    if (!/\/Type\s*\/ObjStm\b/.test(dict)) continue;
+    let unpacked: Buffer;
+    try {
+      unpacked = inflateSync(buf.subarray(start, end), { maxOutputLength: budget });
+    } catch {
+      return 'PDF tuzilmasini tekshirib bo‘lmadi (siqilgan qismi o‘qilmadi yoki juda katta) — boshqa dasturda qayta saqlab yuklang.';
+    }
+    budget -= unpacked.length;
+    const hidden = riskIn(unpacked.toString('latin1'));
+    if (hidden) return hidden;
+  }
   return null;
 }
 

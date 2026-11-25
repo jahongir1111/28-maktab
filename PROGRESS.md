@@ -3,6 +3,24 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-25, 5-bosqich: xavfsizlik (ikki bosqichli himoya, hujumchi ko‘zi bilan e2e) — VERIFIED (shu muhit)
+
+- Foydalanuvchi: «saytni 0 dan tekshir, xatolarini tuzat, hakerlar buzib kirmasligi uchun qattiq himoya» + yangi talablar
+  (haqiqiy jonli efir, AI 1 oylik sinov, bepul API). Bu bosqich — xavfsizlik.
+- Tekshirildi (mavjud himoya joyida): helmet + qat’iy CSP, HSTS, permissions-policy, API javoblari keshlanmaydi, per-sessiya
+  /IP limitlar, login uchun IP+login va akkaunt bo‘yicha cheklov, scrypt, cookie HttpOnly/Secure/SameSite=Strict, har
+  /api yo‘lini aylanib chiqadigan ruxsat testi, yuklamalar mazmuni bo‘yicha tekshiriladi; `npm audit --omit=dev` — 0.
+- Qo‘shildi: **ikki bosqichli himoya (TOTP)** — «Profil»da QR kod bilan yoqish, kod bir marta ishlaydi, 10 ta zaxira kod
+  (faqat xeshi saqlanadi), kirishda parol to‘g‘ri bo‘lsa ham sessiya faqat koddan keyin (sayt va ilova), 5 xato kod —
+  qaytadan parol, ma’muriyat o‘z maktabidagi odamniki uchun o‘chira oladi (audit + xabar). Bazadagi sirlar shifrlanadi
+  (`lib/secret-box.ts`, AES-256-GCM, kalit `SECRETS_KEY` — bazadan tashqarida; o‘rnatuvchi yo‘q bo‘lsa yaratadi).
+  Migratsiya `0036_two_factor` (faqat ustun qo‘shadi). `e2e/security-e2e.mts` (`npm run e2e:security`).
+- Tekshiruvlar: `two-factor.test` 4 (RFC 6238 vektorlari bilan), `route-security` 5 — PASS; `e2e:security` **41/41**
+  (saqlangan XSS e’lon/chat/fan nomida — skript ishlamaydi; SQL injection; path traversal; boshqa bola ma’lumoti (IDOR);
+  CSRF; parol taxmini → 429; chiqqandan keyingi cookie; PNG niqobidagi HTML; katta so‘rov; sarlavhalar; brauzerda 2FA);
+  lint, typecheck (+ mobil), build — PASS.
+- *Next exact task*: jonli efir (kamera/mikrofon tanlash, ulanish sifati, davomiylik, tik/yotiq, o‘z-o‘zini tekshirish).
+
 ## CHECKPOINT — 2026-11-25, 4-bosqich: saytni to‘liq tekshirish va tuzatishlar — VERIFIED (shu muhit; CI — pastda)
 
 - Qilindi: hamma 18 ta e2e to‘plami har biri o‘z bir martalik bazasida yurgizildi; buning uchun `e2e/stack-suites.mts`

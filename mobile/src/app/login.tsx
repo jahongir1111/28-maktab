@@ -14,10 +14,13 @@ import { displayServer, normalizeServer, probeServer, resetServer, saveServer, s
 import { T, useAppTheme } from '../lib/theme';
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, secondStep } = useAuth();
   const { c, scheme } = useAppTheme();
   const insets = useSafeAreaInsets();
   const [form, setForm] = useState({ login: '', password: '' });
+  // Two-step sign-in: the password was right, the authenticator code comes next.
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [server, setServer] = useState(apiUrl());
@@ -27,13 +30,20 @@ export default function Login() {
   const serverLabel = displayServer(server) || (Platform.OS === 'web' ? 'shu sayt bilan bir xil' : 'kiritilmagan');
 
   async function submit() {
-    if (!form.login.trim() || !form.password || busy) return;
+    if ((challenge ? code.trim().length < 6 : !form.login.trim() || !form.password) || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const u = await login(form.login.trim(), form.password);
+      const u = challenge ? await secondStep(challenge, code.trim()) : await login(form.login.trim(), form.password);
+      if ('twoFactor' in u) {
+        setChallenge(u.challenge);
+        setCode('');
+        return;
+      }
       router.replace(u.mustChangePassword ? '/change-password' : '/home');
     } catch (e) {
+      // An expired challenge (or 5 wrong codes): back to the password.
+      if (e instanceof ApiError && e.code === 'challenge_expired') setChallenge(null);
       // Not «wrong password» but no 28-Global maktab server at this address (another site answered, or none):
       // say that plainly instead of passing on whatever text the other site sent.
       if (e instanceof ApiError && looksLikeServerProblem(e)) {
@@ -80,28 +90,59 @@ export default function Login() {
               </Txt>
             </View>
           )}
-          <Field
-            label="Login"
-            value={form.login}
-            onChangeText={(v) => setForm((f) => ({ ...f, login: v }))}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="username"
-            textContentType="username"
-            returnKeyType="next"
-            placeholder="masalan: aliyev.a"
-          />
-          <Field
-            label="Parol"
-            secure
-            value={form.password}
-            onChangeText={(v) => setForm((f) => ({ ...f, password: v }))}
-            autoComplete="current-password"
-            textContentType="password"
-            returnKeyType="go"
-            onSubmitEditing={() => void submit()}
-          />
-          <Button title="Kirish" icon={LogIn} full loading={busy} disabled={!form.login.trim() || !form.password} onPress={() => void submit()} />
+          {challenge ? (
+            <>
+              <Txt variant="body">Telefoningizdagi autentifikator ilovasidagi 6 xonali kodni yoki zaxira kodni kiriting.</Txt>
+              <Field
+                label="Tasdiqlash kodi"
+                value={code}
+                onChangeText={setCode}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="one-time-code"
+                textContentType="oneTimeCode"
+                keyboardType="default"
+                maxLength={9}
+                returnKeyType="go"
+                onSubmitEditing={() => void submit()}
+              />
+              <Button title="Tasdiqlash" icon={LogIn} full loading={busy} disabled={code.trim().length < 6} onPress={() => void submit()} />
+              <Button
+                title="Orqaga"
+                variant="secondary"
+                full
+                onPress={() => {
+                  setChallenge(null);
+                  setError(null);
+                }}
+              />
+            </>
+          ) : (
+            <>
+              <Field
+                label="Login"
+                value={form.login}
+                onChangeText={(v) => setForm((f) => ({ ...f, login: v }))}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="username"
+                textContentType="username"
+                returnKeyType="next"
+                placeholder="masalan: aliyev.a"
+              />
+              <Field
+                label="Parol"
+                secure
+                value={form.password}
+                onChangeText={(v) => setForm((f) => ({ ...f, password: v }))}
+                autoComplete="current-password"
+                textContentType="password"
+                returnKeyType="go"
+                onSubmitEditing={() => void submit()}
+              />
+              <Button title="Kirish" icon={LogIn} full loading={busy} disabled={!form.login.trim() || !form.password} onPress={() => void submit()} />
+            </>
+          )}
           <Pressable onPress={() => router.push('/forgot')} accessibilityRole="link" style={styles.link} hitSlop={6}>
             <KeyRound size={16} color={c.primaryText} />
             <Txt variant="label" color={c.primaryText}>

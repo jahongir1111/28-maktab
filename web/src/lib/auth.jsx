@@ -23,13 +23,13 @@ export function AuthProvider({ children }) {
     retry: (count, e) => e instanceof ApiError && (e.status === 0 || e.status >= 500) && count < 2,
   });
 
-  const loginM = useMutation({
-    mutationFn: (v) => api.post('/api/auth/login', v),
-    onSuccess: (d) => {
-      qc.clear();
-      qc.setQueryData(['me'], d.user);
-    },
-  });
+  const signedIn = (d) => {
+    if (!d.user) return;
+    qc.clear();
+    qc.setQueryData(['me'], d.user);
+  };
+  const loginM = useMutation({ mutationFn: (v) => api.post('/api/auth/login', v), onSuccess: signedIn });
+  const secondM = useMutation({ mutationFn: (v) => api.post('/api/auth/2fa', v), onSuccess: signedIn });
 
   const value = {
     user: me.data ?? null,
@@ -39,7 +39,13 @@ export function AuthProvider({ children }) {
     recheck: me.refetch,
     rechecking: me.isFetching,
     loggingOut,
-    login: async (login, password) => (await loginM.mutateAsync({ login, password })).user,
+    /** The user, or `{ twoFactor: true, challenge }` when the account asks for its authenticator code next. */
+    login: async (login, password) => {
+      const d = await loginM.mutateAsync({ login, password });
+      return d.user ?? { twoFactor: true, challenge: d.challenge };
+    },
+    /** The second step: the 6-digit code (or a recovery code) for that challenge. */
+    secondStep: async (challenge, code) => (await secondM.mutateAsync({ challenge, code })).user,
     logout: async () => {
       // 1) Unmount protected screens so nothing refetches with a session that is going away.
       setLoggingOut(true);
