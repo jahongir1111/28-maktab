@@ -16,18 +16,28 @@ import { getSchoolProfile } from '../services/school.js';
 import { adminStats } from '../services/stats.js';
 import { addDays, schoolToday, schoolWeekday, WEEKDAYS_UZ } from '../lib/time.js';
 import { forbidden } from '../lib/errors.js';
-import type { LanguageCode } from '../lib/languages.js';
+import { type LanguageCode, localeInfo } from '../lib/languages.js';
 
 const ROLE_UZ = { admin: 'maktab ma’muriyati vakili', teacher: 'o‘qituvchi', student: 'o‘quvchi', parent: 'ota-ona' } as const;
 
 /** The answer's language follows the interface language the person chose (lib/languages.ts). */
-const LANGUAGE_RULE: Record<LanguageCode, string> = {
+const LANGUAGE_RULE: Record<string, string> = {
   'uz-Latn': 'Javoblarni o‘zbek tilida (lotin yozuvida) yoz. Foydalanuvchi boshqa tilda yozsa, o‘sha tilda javob ber.',
   'uz-Cyrl':
     'Javoblarni o‘zbek tilida kirill yozuvida yoz (masalan: «Салом! Сизга қандай ёрдам бера оламан?»). Foydalanuvchi boshqa tilda yoki lotin yozuvida yozsa, o‘sha tilda va yozuvda javob ber.',
   ru: 'Javoblarni rus tilida yoz. Foydalanuvchi boshqa tilda yozsa, o‘sha tilda javob ber.',
   en: 'Javoblarni ingliz tilida yoz. Foydalanuvchi boshqa tilda yozsa, o‘sha tilda javob ber.',
 };
+
+/** Any other language of the catalog: answer in it (its English name and tag — the model knows both). */
+function languageRule(tag: LanguageCode): string {
+  const rule = LANGUAGE_RULE[tag];
+  if (rule) return rule;
+  const info = localeInfo(tag);
+  return info
+    ? `Javoblarni foydalanuvchi tanlagan tilda yoz: ${info.name} (${tag}${info.autonym ? `, «${info.autonym}»` : ''}). Foydalanuvchi boshqa tilda yozsa, o‘sha tilda javob ber.`
+    : (LANGUAGE_RULE['uz-Latn'] ?? '');
+}
 
 const BASE_RULES = [
   'Qisqa, aniq va tushunarli yoz. Kerak bo‘lsa ro‘yxat, qadamlar va oddiy Markdown (qalin matn, ro‘yxat) ishlat.',
@@ -64,7 +74,7 @@ export async function buildSystemPrompt(user: SchoolUser, includeMyData: boolean
     `Foydalanuvchi roli: ${ROLE_UZ[user.role]}. Bugun: ${WEEKDAYS_UZ[wd]}, ${today} (Toshkent vaqti).`,
     '',
     'Qoidalar:',
-    ...[LANGUAGE_RULE[user.language] ?? LANGUAGE_RULE['uz-Latn'], ...BASE_RULES, ...ROLE_RULES[user.role]].map((r) => `- ${r}`),
+    ...[languageRule(user.language), ...BASE_RULES, ...ROLE_RULES[user.role]].map((r) => `- ${r}`),
   ];
   if (includeMyData) {
     const context = await buildContext(user, opts.childId ?? null);

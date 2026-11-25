@@ -21,9 +21,11 @@ import { registerStudent } from './roles/student.js';
 import { registerTeacher } from './roles/teacher.js';
 import { menu, T, tidyMarkup, ziyoKeyboard } from './ui.js';
 import { recordError } from '@m28/core/services/monitoring.js';
-import { effectiveLanguage, LANGUAGE_LABELS } from '@m28/core/lib/languages.js';
+import { coveragePercent } from '@m28/core/i18n/translations.js';
+import { effectiveLanguage, languageLabel } from '@m28/core/lib/languages.js';
+import { statsFor } from '@m28/core/services/translations.js';
 import { setUserLanguage } from '@m28/core/services/languages.js';
-import { cyrillicPayload, forgetLanguages, knowLabels, languageTransformer, latinLabel, rememberChat, schoolOffers } from './language.js';
+import { type Convert, converterFor, convertPayload, forgetLanguages, knowLabels, languageTransformer, rememberChat, schoolOffers, sourceLabel } from './language.js';
 import { schoolAccessProblem } from '@m28/core/services/schools.js';
 
 // Menu labels pressed in Cyrillic reach their handlers even right after a restart (language.ts).
@@ -31,7 +33,7 @@ knowLabels(Object.values(T));
 
 export type Me = { id: string; role: Role; fullName: string };
 /** `cyr`: this update is answered in «Ўзбекча (кирилл)» (language.ts). */
-export type BotContext = Context & { account: Me | null; cbAnswered?: boolean; cyr?: boolean };
+export type BotContext = Context & { account: Me | null; cbAnswered?: boolean; convert?: Convert | null };
 
 /** What role modules need besides the bot itself. */
 export type BotKit = {
@@ -176,9 +178,9 @@ export function buildBot(role: Role, token: string, opts: { botInfo?: UserFromGe
       // The person's language: this update's answers (pop-ups too) and their Cyrillic button presses.
       const lang = effectiveLanguage(account.language, await schoolOffers(account.schoolId));
       if (ctx.chat) rememberChat(ctx.chat.id, lang);
-      ctx.cyr = lang === 'uz-Cyrl';
-      ctx.api.config.use((prev, method, payload, signal) => prev(method, ctx.cyr ? cyrillicPayload(payload) : payload, signal));
-      const pressed = ctx.message?.text ? latinLabel(ctx.message.text) : undefined;
+      ctx.convert = await converterFor(lang).catch(() => null);
+      ctx.api.config.use((prev, method, payload, signal) => prev(method, ctx.convert ? convertPayload(payload, ctx.convert) : payload, signal));
+      const pressed = ctx.message?.text ? await sourceLabel(ctx.message.text) : undefined;
       if (pressed && ctx.message) ctx.message.text = pressed;
       await withSchool(account.schoolId, () => next());
       return;
@@ -244,7 +246,10 @@ export function buildBot(role: Role, token: string, opts: { botInfo?: UserFromGe
     const offered = await schoolOffers(me?.schoolId ?? null);
     const current = effectiveLanguage(me?.language ?? null, offered);
     const kb = new InlineKeyboard();
-    for (const code of offered) kb.text(`${code === current ? '✅ ' : ''}${LANGUAGE_LABELS[code]}`, `til:${code}`).row();
+    offered.forEach((code, i) => {
+      kb.text(`${code === current ? '✅ ' : ''}${languageLabel(code)}`, `til:${code}`);
+      if (i % 2 === 1) kb.row();
+    });
     await ctx.reply(
       offered.length > 1
         ? '🌐 <b>Til</b>\nBot, sayt va ilova tanlangan tilda ishlaydi:'
@@ -252,16 +257,19 @@ export function buildBot(role: Role, token: string, opts: { botInfo?: UserFromGe
       { parse_mode: 'HTML', reply_markup: offered.length > 1 ? kb : undefined },
     );
   });
-  bot.callbackQuery(/^til:([A-Za-z-]{2,8})$/, async (ctx) => {
+  bot.callbackQuery(/^til:([A-Za-z0-9-]{2,20})$/, async (ctx) => {
     if (!ctx.account) return void (await ctx.answerCallbackQuery());
     const me = await userForTelegram(role, ctx.from.id);
     const lang = await setUserLanguage({ id: ctx.account.id, schoolId: me?.schoolId ?? null }, ctx.match[1]!);
     forgetLanguages();
     if (ctx.chat) rememberChat(ctx.chat.id, lang);
-    ctx.cyr = lang === 'uz-Cyrl';
+    ctx.convert = await converterFor(lang).catch(() => null);
     ctx.cbAnswered = true;
-    await ctx.answerCallbackQuery({ text: `${LANGUAGE_LABELS[lang]} ✅` });
-    await ctx.editMessageText(`🌐 Til: <b>${esc(LANGUAGE_LABELS[lang])}</b>`, { parse_mode: 'HTML' }).catch(() => undefined);
+    await ctx.answerCallbackQuery({ text: `${languageLabel(lang)} ✅` });
+    // A language not fully translated says so (its untranslated texts stay in Uzbek) — never hidden.
+    const stats = await statsFor(lang).catch(() => null);
+    const note = stats?.status === 'incomplete' ? `\n⚠️ Bu tilga tarjima to‘liq emas (${coveragePercent(stats)} %) — tarjima qilinmagan matnlar o‘zbekcha (lotin) ko‘rsatiladi.` : '';
+    await ctx.editMessageText(`🌐 Til: <b>${esc(languageLabel(lang))}</b>${note}`, { parse_mode: 'HTML' }).catch(() => undefined);
     await ctx.reply('Asosiy menyu:', { reply_markup: menu(role) });
   });
 

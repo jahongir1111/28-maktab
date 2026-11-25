@@ -14,8 +14,8 @@ export type SessionUser = {
   mustChangePassword: boolean;
   verified?: boolean;
   /** Interface language in use and the ones the school offers (lib/language.ts); older servers send none. */
-  language?: 'uz-Latn' | 'uz-Cyrl' | 'ru' | 'en';
-  languages?: ('uz-Latn' | 'uz-Cyrl' | 'ru' | 'en')[];
+  language?: string;
+  languages?: string[];
 };
 
 /** Account verification by SMS code (GET /api/me/verification). */

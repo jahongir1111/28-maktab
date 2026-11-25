@@ -20,7 +20,7 @@
  * parents) are told in the app and on Telegram: one message per lesson and person (`dedupeKey`), the
  * bot retries what failed and logs the errors (bot/src/registry.ts).
  */
-import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { Readable } from 'node:stream';
 import { db, requireSchoolId, type Tx } from '../db/index.js';
 import {
@@ -50,6 +50,7 @@ import { publishToUsers } from './events.js';
 import { closeRoom, joinToken, liveConfigured, LIVE_OFF_MESSAGE, markPresence, attendanceOf } from './live.js';
 import { onRecordingReady, openRecording, presentRecording, recordingsOf } from './live-recordings.js';
 import { createNotifications, dispatchNotifications, type NotificationInput } from './notifications.js';
+import { matchAny } from '../lib/search.js';
 
 /** The «Darsga kirish» button opens this many minutes before the start. */
 export const JOIN_EARLY_MIN = 10;
@@ -514,8 +515,8 @@ function filterConds(f: LessonFilters, now: Date): SQL[] {
   if (to) c.push(lt(onlineLessons.startsAt, new Date(to.getTime() + 86_400_000)));
   const q = f.q?.trim();
   if (q) {
-    const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-    c.push(or(ilike(onlineLessons.title, like), ilike(onlineLessons.topic, like), ilike(onlineLessons.chapter, like), ilike(subjects.name, like), ilike(users.fullName, like))!);
+    const cond = matchAny([onlineLessons.title, onlineLessons.topic, onlineLessons.chapter, subjects.name, users.fullName], q);
+    if (cond) c.push(cond);
   }
   return c;
 }

@@ -4,7 +4,8 @@ import { and, eq, gt, lt } from 'drizzle-orm';
 import { env, isProd } from '../config.js';
 import { asPlatform, db, openTenantContext, setTenant } from '@m28/core/db/index.js';
 import { isSchoolRole, schoolSettings, schools, sessions, users, type UserRole } from '@m28/core/db/schema.js';
-import { effectiveLanguage, type LanguageCode, READY_LANGUAGES, schoolLanguages } from '@m28/core/lib/languages.js';
+import { effectiveLanguage, type LanguageCode, schoolLanguages } from '@m28/core/lib/languages.js';
+import { translatedLanguages } from '@m28/core/services/languages.js';
 import { forbidden, unauthorized } from '@m28/core/lib/errors.js';
 import { randomToken, sha256 } from '@m28/core/lib/codes.js';
 import type { SchoolUser, SessionUser } from '@m28/core/services/access.js';
@@ -162,7 +163,7 @@ export function registerSessionHooks(app: FastifyInstance) {
       verified: Boolean(u.phoneVerifiedAt || u.telegramVerifiedAt),
       schoolId: owner ? null : u.schoolId,
       schoolName: owner ? null : u.schoolName,
-      ...userLanguage(u.language, owner ? [...READY_LANGUAGES] : schoolLanguages(u.schoolLanguages)),
+      ...userLanguage(u.language, owner ? await translatedLanguages() : schoolLanguages(u.schoolLanguages)),
     };
     request.sessionId = sid;
     request.authVia = presented.via;

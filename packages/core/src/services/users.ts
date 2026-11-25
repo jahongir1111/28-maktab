@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ilike, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { env } from '../config.js';
 import { asPlatform, db, requireSchoolId } from '../db/index.js';
 import { classes, sessions, studentProfiles, users, type Role } from '../db/schema.js';
@@ -12,6 +12,7 @@ import { LOGIN_RE, LOGIN_RULES } from '../lib/login.js';
 import { normalizeUzPhone } from '../lib/phone.js';
 import { loginFromName, type LoginStyle } from '../lib/text.js';
 import { getLoginStyle, getStudentPasswordHash } from './school.js';
+import { matchAny } from '../lib/search.js';
 
 export const publicUserColumns = {
   id: users.id,
@@ -137,8 +138,7 @@ export async function listUsers(params: { role?: Role; q?: string; classId?: str
   if (params.role) filters.push(eq(users.role, params.role));
   if (params.classId) filters.push(eq(studentProfiles.classId, params.classId));
   if (params.q) {
-    const like = `%${params.q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
-    const cond = or(ilike(users.fullName, like), ilike(users.login, like));
+    const cond = matchAny([users.fullName, users.login], params.q);
     if (cond) filters.push(cond);
   }
   // The platform owner is not a school account: the school never lists or manages it.

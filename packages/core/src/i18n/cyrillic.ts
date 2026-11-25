@@ -398,3 +398,74 @@ export function toCyrillicText(text: string): string {
   const out = toCyrillic(masked);
   return kept.length ? out.replace(/(\d+)/g, (_, i: string) => kept[Number(i)] ?? '') : out;
 }
+
+// ---------------------------------------------------------------- Cyrillic → Latin (search)
+
+const TO_LATIN: Record<string, string> = {
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'g',
+  д: 'd',
+  ж: 'j',
+  з: 'z',
+  и: 'i',
+  й: 'y',
+  к: 'k',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ф: 'f',
+  х: 'x',
+  ц: 's',
+  ч: 'ch',
+  ш: 'sh',
+  щ: 'sh',
+  ъ: '’',
+  ы: 'i',
+  ь: '',
+  э: 'e',
+  ё: 'yo',
+  ю: 'yu',
+  я: 'ya',
+  ў: 'o‘',
+  қ: 'q',
+  ғ: 'g‘',
+  ҳ: 'h',
+};
+const VOWELS_CYR = 'аеёиоуўэюяы';
+
+/**
+ * Uzbek Cyrillic → Latin: «Шаҳзода Ўринова» → «Shahzoda O‘rinova». Used so a search typed in Cyrillic finds
+ * what is stored in Latin (lib/search.ts). е is «ye» at the start of a word and after a vowel or ъ/ь.
+ */
+export function toLatinText(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] as string;
+    const lower = ch.toLowerCase();
+    let lat: string | undefined;
+    if (lower === 'е') {
+      const prev = text[i - 1]?.toLowerCase() ?? '';
+      lat = !prev || !/[\p{L}]/u.test(prev) || VOWELS_CYR.includes(prev) || prev === 'ъ' || prev === 'ь' ? 'ye' : 'e';
+    } else lat = TO_LATIN[lower];
+    if (lat === undefined) {
+      out += ch;
+      continue;
+    }
+    if (ch !== lower && lat) {
+      // Ш → «Sh», but «SH» inside an all-capitals word.
+      const next = text[i + 1];
+      const allCaps = next !== undefined && next !== next.toLowerCase();
+      lat = allCaps ? lat.toUpperCase() : lat.charAt(0).toUpperCase() + lat.slice(1);
+    }
+    out += lat;
+  }
+  return out;
+}

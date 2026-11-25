@@ -994,3 +994,87 @@ a.lesson:hover {
     animation: none !important;
   }
 }
+
+/*
+ * LanguageNotice (lib/i18n.jsx): the page's language is not fully translated. A floating card at the bottom, so it
+ * never covers the menu or shifts the page; closed with ×.
+ */
+.lang-notice {
+  position: fixed;
+  z-index: 70;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  padding-inline: 14px 8px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--text);
+  background: color-mix(in srgb, var(--gold-bright, #ffc94d) 24%, var(--surface, #fff));
+  border: 1px solid color-mix(in srgb, var(--gold-bright, #ffc94d) 55%, transparent);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(8, 20, 45, 0.18);
+}
+.lang-notice .btn {
+  flex: none;
+}
+@media (max-width: 1023px) {
+  /* Above Ziyo's round button on phones and tablets. */
+  .lang-notice {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* «Tillar» and «Tarjimalar» (components/Languages.jsx, pages/platform/Translations.jsx). */
+.lang-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.lang-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.lang-name {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.tr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.tr-row {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.tr-source {
+  display: grid;
+  gap: 2px;
+  font-weight: 600;
+}
+@media (min-width: 900px) {
+  .tr-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: start;
+  }
+}

@@ -22,6 +22,7 @@ import { Intro, INTRO_SUPPORTED } from '../components/Intro';
 import '../lib/backgroundLocation';
 import { ApiError } from '../lib/api';
 import { AuthProvider, useAuth } from '../lib/auth';
+import { LanguageLoader } from '../lib/language';
 import { setupQueryEnvironment } from '../lib/net';
 import { installErrorReporting, reportError } from '../lib/report';
 import { loadSavedServer } from '../lib/server';
@@ -88,6 +89,7 @@ export default function RootLayout() {
         <AppThemeProvider>
           {serverLoaded ? (
             <AuthProvider>
+              <LanguageLoader />
               <ToastProvider>
                 <Root ready={fontsLoaded || Boolean(fontError)} />
               </ToastProvider>

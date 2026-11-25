@@ -10,7 +10,7 @@ import { esc } from './format.js';
 import { TELEGRAM_TIMEOUT_SECONDS } from './handlers.js';
 import { buttonUrl, tidyMarkup } from './ui.js';
 import { accountVerification } from './account-verify.js';
-import { languageTransformer, latinLabel } from './language.js';
+import { languageTransformer, sourceLabel } from './language.js';
 
 export { buttonUrl };
 
@@ -39,7 +39,7 @@ export function buildGeneralBot(token: string, opts: GeneralOptions = {}): Bot<C
   // The person's language (language.ts): what is sent, and Cyrillic button presses back to their labels.
   bot.api.config.use(languageTransformer);
   bot.use(async (ctx, next) => {
-    const pressed = ctx.message?.text ? latinLabel(ctx.message.text) : undefined;
+    const pressed = ctx.message?.text ? await sourceLabel(ctx.message.text) : undefined;
     if (pressed && ctx.message) ctx.message.text = pressed;
     await next();
   });

@@ -202,7 +202,8 @@ export const users = pgTable(
     // The platform owner belongs to no school; everyone else to exactly one. (Compared as text: a fresh
     // database adds the enum value in the same migration transaction, where the value itself cannot be used.)
     check('users_school_role_chk', sql`(${t.role}::text = 'super_admin') = (${t.schoolId} is null)`),
-    check('users_language_chk', sql`${t.language} is null or ${t.language} in ('uz-Latn', 'uz-Cyrl', 'ru', 'en')`),
+    // A BCP 47 tag from the language catalog (lib/languages.ts checks it is in the catalog).
+    check('users_language_chk', sql`${t.language} is null or ${t.language} ~ '^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$'`),
   ],
 );
 
@@ -664,7 +665,10 @@ export const schoolSettings = pgTable(
     check('school_settings_exam_minutes_chk', sql`${t.examDefaultMinutes} between 5 and 300`),
     check('school_settings_recording_days_chk', sql`${t.lessonRecordingDays} between 1 and 365 and ${t.meetingRecordingDays} between 1 and 365`),
     check('school_settings_login_style_chk', sql`${t.loginStyle} in ('familiya.ism', 'ism.familiya')`),
-    check('school_settings_languages_chk', sql`'uz-Latn' = any(${t.languages}) and ${t.languages} <@ ARRAY['uz-Latn', 'uz-Cyrl', 'ru', 'en']::text[]`),
+    check(
+      'school_settings_languages_chk',
+      sql`'uz-Latn' = any(${t.languages}) and cardinality(${t.languages}) <= 50 and array_to_string(${t.languages}, ',') ~ '^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?(,[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?)*$'`,
+    ),
   ],
 );
 
@@ -2109,4 +2113,30 @@ export const chatMessages = pgTable(
     reportedAt: ts('reported_at'),
   },
   (t) => [index('chat_messages_conversation_idx').on(t.conversationId, t.createdAt), check('chat_messages_body_chk', sql`${t.body} is null or char_length(${t.body}) between 1 and 2000`)],
+);
+
+/**
+ * Interface translations edited on the platform («Tarjimalar», the platform owner): one text of the source catalog
+ * (i18n/source.json, key = the hash of the Uzbek text) in one language. Laid over the translation packages in the
+ * code (i18n/packs/*.json): `auto` — written by a machine (AI), not checked by a person yet; `reviewed` — a person
+ * checked it. Platform-wide, not a school's: no school_id (every school sees the same translations).
+ */
+export const translations = pgTable(
+  'translations',
+  {
+    locale: text('locale').notNull(),
+    key: text('key').notNull(),
+    text: text('text').notNull(),
+    status: text('status').notNull(),
+    /** The Uzbek text translated (in normal form) — what the key stood for when it was translated. */
+    source: text('source').notNull(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.locale, t.key] }),
+    check('translations_status_chk', sql`${t.status} in ('auto', 'reviewed')`),
+    check('translations_text_chk', sql`char_length(${t.text}) between 1 and 2000`),
+    check('translations_locale_chk', sql`${t.locale} ~ '^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$'`),
+  ],
 );

@@ -1,0 +1,1260 @@
+{
+  "locale": "ru",
+  "messages": {
+    "16w6f95fw4k": {
+      "source": "AI sozlamalari",
+      "text": "Настройки ИИ",
+      "status": "auto"
+    },
+    "28t5rkjp9a2": {
+      "source": "AI yordamchi",
+      "text": "ИИ-помощник",
+      "status": "auto"
+    },
+    "13p63qo3spx": {
+      "source": "AI yordamchi Ziyo bilan suhbat",
+      "text": "Чат с ИИ-помощником Ziyo",
+      "status": "auto"
+    },
+    "x3l6wc5cby": {
+      "source": "Arizalar",
+      "text": "Заявки",
+      "status": "auto"
+    },
+    "hf4kjqgxhq": {
+      "source": "Asosiy mazmunga o‘tish",
+      "text": "Перейти к основному содержанию",
+      "status": "auto"
+    },
+    "xn8kum2n13": {
+      "source": "Asosiy menyu",
+      "text": "Главное меню",
+      "status": "auto"
+    },
+    "okgz1xrbir": {
+      "source": "Asosiy menyu:",
+      "text": "Главное меню:",
+      "status": "auto"
+    },
+    "1xntjqfye5o": {
+      "source": "Audit jurnali",
+      "text": "Журнал аудита",
+      "status": "auto"
+    },
+    "13rj87x9h0s": {
+      "source": "Baholar",
+      "text": "Оценки",
+      "status": "auto"
+    },
+    "257mtfj2dcf": {
+      "source": "Barcha bo‘limlar",
+      "text": "Все разделы",
+      "status": "auto"
+    },
+    "1dygghurb0s": {
+      "source": "Baribir yoqish",
+      "text": "Всё равно включить",
+      "status": "auto"
+    },
+    "ab7muwsfi8": {
+      "source": "Bekor qilingan",
+      "text": "Отменено",
+      "status": "auto"
+    },
+    "305o2j4xle": {
+      "source": "Bekor qilish",
+      "text": "Отмена",
+      "status": "auto"
+    },
+    "1kiahe7ofqy": {
+      "source": "Bildirishnoma sozlamalari saqlandi",
+      "text": "Настройки уведомлений сохранены",
+      "status": "auto"
+    },
+    "1cweon085rm": {
+      "source": "Bildirishnomalar",
+      "text": "Уведомления",
+      "status": "auto"
+    },
+    "ffhijd4ir3": {
+      "source": "Bildirishnomalar yo‘q",
+      "text": "Нет уведомлений",
+      "status": "auto"
+    },
+    "115p6vbhn7o": {
+      "source": "Bildirishnomalarni yoqish",
+      "text": "Включить уведомления",
+      "status": "auto"
+    },
+    "1nkk4g218k3": {
+      "source": "Bog‘lash arizalari",
+      "text": "Заявки на привязку",
+      "status": "auto"
+    },
+    "1sqtz7pohlt": {
+      "source": "Bosh panel",
+      "text": "Панель",
+      "status": "auto"
+    },
+    "1qikml60xat": {
+      "source": "Bosh sahifa",
+      "text": "Главная",
+      "status": "auto"
+    },
+    "1jkemwlzbau": {
+      "source": "Boshqa ism bilan qidirib ko‘ring.",
+      "text": "Попробуйте другое имя.",
+      "status": "auto"
+    },
+    "1w7q2t8n0hr": {
+      "source": "Botni ochish",
+      "text": "Открыть бота",
+      "status": "auto"
+    },
+    "1v1exaf8la2": {
+      "source": "Brauzer tanlovni saqlay olmadi",
+      "text": "Браузер не смог сохранить выбор",
+      "status": "auto"
+    },
+    "1nwgq04s1v0": {
+      "source": "Bu ism bo‘yicha yozish mumkin bo‘lgan odam topilmadi.",
+      "text": "Не найдено, кому можно написать, с таким именем.",
+      "status": "auto"
+    },
+    "uassp45zqh": {
+      "source": "Bu tilga tarjima to‘liq emas ({0} %). Tarjima qilinmagan matnlar o‘zbek tilida (lotin) ko‘rsatiladi.",
+      "text": "Перевод на этот язык неполный ({0} %). Непереведённые тексты показываются на узбекском (латиница).",
+      "status": "auto"
+    },
+    "1r1ekj80zcu": {
+      "source": "Bugun",
+      "text": "Сегодня",
+      "status": "auto"
+    },
+    "1fko2e0mxt9": {
+      "source": "Bunday til katalogda topilmadi.",
+      "text": "Такого языка нет в каталоге.",
+      "status": "auto"
+    },
+    "bhuj3y0rjk": {
+      "source": "Chapdagi ro‘yxatdan suhbatni oching yoki yangisini boshlang.",
+      "text": "Откройте диалог из списка или начните новый.",
+      "status": "auto"
+    },
+    "2cojxkpd8l9": {
+      "source": "Chat",
+      "text": "Чат",
+      "status": "auto"
+    },
+    "sb8rmyca4r": {
+      "source": "Chiqib bo‘lmadi: {0}",
+      "text": "Не удалось выйти: {0}",
+      "status": "auto"
+    },
+    "15iep6q94a0": {
+      "source": "Chiqilmoqda",
+      "text": "Выход…",
+      "status": "auto"
+    },
+    "19d9hl28bb6": {
+      "source": "Chiqish",
+      "text": "Выйти",
+      "status": "auto"
+    },
+    "22a9ufaioov": {
+      "source": "Chorshanba",
+      "text": "Среда",
+      "status": "auto"
+    },
+    "21ka1pmdcyg": {
+      "source": "Dars jadvali",
+      "text": "Расписание",
+      "status": "auto"
+    },
+    "1d0oftpxv4t": {
+      "source": "Darslar",
+      "text": "Уроки",
+      "status": "auto"
+    },
+    "1twpsbp487d": {
+      "source": "Darslar, vazifalar, baholar va maktab bilan aloqa — bitta zamonaviy raqamli platformada.",
+      "text": "Уроки, задания, оценки и связь со школой — на одной современной цифровой платформе.",
+      "status": "auto"
+    },
+    "wit5kl6bqm": {
+      "source": "Davomat",
+      "text": "Посещаемость",
+      "status": "auto"
+    },
+    "1coqqcpshnu": {
+      "source": "Dushanba",
+      "text": "Понедельник",
+      "status": "auto"
+    },
+    "slrkr8ian1": {
+      "source": "Enter — yuborish, Shift+Enter — yangi qator",
+      "text": "Enter — отправить, Shift+Enter — новая строка",
+      "status": "auto"
+    },
+    "3szau6hezw": {
+      "source": "Erta ketdi",
+      "text": "Ушёл раньше",
+      "status": "auto"
+    },
+    "jzhbdnufq3": {
+      "source": "Ertaga",
+      "text": "Завтра",
+      "status": "auto"
+    },
+    "21mzvd9ypv7": {
+      "source": "E’lonlar",
+      "text": "Объявления",
+      "status": "auto"
+    },
+    "keaflaaosh": {
+      "source": "Fanlar va biriktiruv",
+      "text": "Предметы и назначения",
+      "status": "auto"
+    },
+    "pqgvs0git9": {
+      "source": "Faollik tarixi",
+      "text": "История активности",
+      "status": "auto"
+    },
+    "17uwo9vt7e2": {
+      "source": "Farzandingiz o‘qituvchisiga, ota-onaga yoki ma’muriyatga yozish uchun «Yangi» tugmasini bosing.",
+      "text": "Чтобы написать учителю ребёнка, родителю или администрации, нажмите «Новый».",
+      "status": "auto"
+    },
+    "1ew1vyss0uc": {
+      "source": "Farzandlarim",
+      "text": "Мои дети",
+      "status": "auto"
+    },
+    "21z8spb0psy": {
+      "source": "Fayl juda katta.",
+      "text": "Файл слишком большой.",
+      "status": "auto"
+    },
+    "2dembjt6974": {
+      "source": "Foydalanuvchilar",
+      "text": "Пользователи",
+      "status": "auto"
+    },
+    "el87sxpelc": {
+      "source": "Hali amallar yo‘q",
+      "text": "Пока нет действий",
+      "status": "auto"
+    },
+    "1et8r7qttdm": {
+      "source": "Hali suhbat yo‘q",
+      "text": "Пока нет диалогов",
+      "status": "auto"
+    },
+    "1burl2mrwmu": {
+      "source": "Hammasini o‘qildi deb belgilash",
+      "text": "Отметить все как прочитанные",
+      "status": "auto"
+    },
+    "miqcrxnnu3": {
+      "source": "Har bir rol faqat o‘ziga ruxsat berilgan ma’lumotni ko‘radi",
+      "text": "Каждая роль видит только разрешённые ей данные",
+      "status": "auto"
+    },
+    "k5ailbx0xs": {
+      "source": "Hisobingiz yo‘qmi?",
+      "text": "Нет аккаунта?",
+      "status": "auto"
+    },
+    "22axlor44pa": {
+      "source": "Hisobotlar",
+      "text": "Отчёты",
+      "status": "auto"
+    },
+    "1jmo638mo24": {
+      "source": "Holatni yangilash",
+      "text": "Обновить статус",
+      "status": "auto"
+    },
+    "2dl68hvmotj": {
+      "source": "Hozircha maktabingizda faqat O‘zbekcha (lotin) yoqilgan.",
+      "text": "Пока в вашей школе включён только узбекский (латиница).",
+      "status": "auto"
+    },
+    "1ldd0jfim9h": {
+      "source": "Hozircha yozish mumkin bo‘lgan odam yo‘q. Ota-ona farzandiga bog‘langach, uning o‘qituvchilari shu yerda ko‘rinadi.",
+      "text": "Пока некому написать. Когда родитель будет привязан к ребёнку, здесь появятся его учителя.",
+      "status": "auto"
+    },
+    "12pkt0z0xgr": {
+      "source": "Import",
+      "text": "Импорт",
+      "status": "auto"
+    },
+    "4g1lrzxebf": {
+      "source": "Import (Excel/CSV)",
+      "text": "Импорт (Excel/CSV)",
+      "status": "auto"
+    },
+    "2667itdowoc": {
+      "source": "Imtihon va testlar",
+      "text": "Экзамены и тесты",
+      "status": "auto"
+    },
+    "111scn5yblc": {
+      "source": "Internet yo‘q — ko‘rinib turgan ma’lumotlar oxirgi yuklangani. Aloqa tiklanganda o‘zi yangilanadi.",
+      "text": "Нет интернета — показаны последние загруженные данные. Обновится, когда связь восстановится.",
+      "status": "auto"
+    },
+    "1ncna1p9cg3": {
+      "source": "Ism bo‘yicha qidirish",
+      "text": "Поиск по имени",
+      "status": "auto"
+    },
+    "2g0mxfz9ydz": {
+      "source": "Jonli efir",
+      "text": "Прямой эфир",
+      "status": "auto"
+    },
+    "ktozwz6q5u": {
+      "source": "Joriy (vaqtinchalik) parol",
+      "text": "Текущий (временный) пароль",
+      "status": "auto"
+    },
+    "2utitr5jcf": {
+      "source": "Juma",
+      "text": "Пятница",
+      "status": "auto"
+    },
+    "1y10evl3ptt": {
+      "source": "Kabinetga kirish",
+      "text": "Вход в кабинет",
+      "status": "auto"
+    },
+    "2dd22l57avb": {
+      "source": "Kamida bitta harf bo‘lsin",
+      "text": "Хотя бы одна буква",
+      "status": "auto"
+    },
+    "9wiel6bkt4": {
+      "source": "Kamida bitta raqam bo‘lsin",
+      "text": "Хотя бы одна цифра",
+      "status": "auto"
+    },
+    "18at0fduyk1": {
+      "source": "Kamida {0} belgi",
+      "text": "Минимум {0} символов",
+      "status": "auto"
+    },
+    "1dwxzfgpc4h": {
+      "source": "Kamida {0} belgi, harf va raqam",
+      "text": "Минимум {0} символов, буквы и цифры",
+      "status": "auto"
+    },
+    "14alfhtleyz": {
+      "source": "Karta o‘tkazmasi",
+      "text": "Перевод на карту",
+      "status": "auto"
+    },
+    "26h0dx3dp41": {
+      "source": "Karta to‘lovlari",
+      "text": "Оплаты картой",
+      "status": "auto"
+    },
+    "2e7fukvclbn": {
+      "source": "Kecha",
+      "text": "Вчера",
+      "status": "auto"
+    },
+    "vm6bto3po5": {
+      "source": "Kechikdi",
+      "text": "Опоздал",
+      "status": "auto"
+    },
+    "j1kzjrrml8": {
+      "source": "Keldi",
+      "text": "Присутствовал",
+      "status": "auto"
+    },
+    "271o3mba0bx": {
+      "source": "Kelmadi",
+      "text": "Отсутствовал",
+      "status": "auto"
+    },
+    "gxd1z1i3g4": {
+      "source": "Kimga yozasiz: ism bo‘yicha qidirish",
+      "text": "Кому пишете: поиск по имени",
+      "status": "auto"
+    },
+    "jdbgqyh1ve": {
+      "source": "Kirish",
+      "text": "Войти",
+      "status": "auto"
+    },
+    "24t469qzu3b": {
+      "source": "Ko‘rinish",
+      "text": "Оформление",
+      "status": "auto"
+    },
+    "2266nxodia3": {
+      "source": "Kunduzgi",
+      "text": "Светлая",
+      "status": "auto"
+    },
+    "dbwt80mifh": {
+      "source": "Kunduzgi rejim",
+      "text": "Светлая тема",
+      "status": "auto"
+    },
+    "29v1gh5wdvd": {
+      "source": "Kunduzgi rejimga o‘tish",
+      "text": "Включить светлую тему",
+      "status": "auto"
+    },
+    "viqjlh3x2i": {
+      "source": "Kunduzgi yoki tungi rejim. Tanlov shu qurilmada saqlanadi.",
+      "text": "Светлая или тёмная тема. Выбор сохраняется на этом устройстве.",
+      "status": "auto"
+    },
+    "1542nyftnoz": {
+      "source": "Kutilmagan xatolik yuz berdi",
+      "text": "Произошла непредвиденная ошибка",
+      "status": "auto"
+    },
+    "1qyo8s9qtjm": {
+      "source": "Kutubxona",
+      "text": "Библиотека",
+      "status": "auto"
+    },
+    "1xdu51m3ikr": {
+      "source": "Login",
+      "text": "Логин",
+      "status": "auto"
+    },
+    "ennhq63w5g": {
+      "source": "Maktab bergan login va parolingizni kiriting.",
+      "text": "Введите логин и пароль, выданные школой.",
+      "status": "auto"
+    },
+    "jfo7u2ydnf": {
+      "source": "Maktab va sozlamalar",
+      "text": "Школа и настройки",
+      "status": "auto"
+    },
+    "1rw1owc802o": {
+      "source": "Maktablar",
+      "text": "Школы",
+      "status": "auto"
+    },
+    "129p63c6w2k": {
+      "source": "Materiallar",
+      "text": "Материалы",
+      "status": "auto"
+    },
+    "pqgq9i67lw": {
+      "source": "Mavzular",
+      "text": "Темы",
+      "status": "auto"
+    },
+    "243ohx8lnj9": {
+      "source": "Mavzular va materiallar",
+      "text": "Темы и материалы",
+      "status": "auto"
+    },
+    "13y4w2gn8gn": {
+      "source": "Ma’muriyat",
+      "text": "Администрация",
+      "status": "auto"
+    },
+    "2ahr81eb1po": {
+      "source": "Menyu",
+      "text": "Меню",
+      "status": "auto"
+    },
+    "88g9561m0u": {
+      "source": "Menyuni ochish",
+      "text": "Открыть меню",
+      "status": "auto"
+    },
+    "24w4ym5ya4a": {
+      "source": "Menyuni yopish",
+      "text": "Закрыть меню",
+      "status": "auto"
+    },
+    "1y6br5hkwpn": {
+      "source": "Monitoring",
+      "text": "Мониторинг",
+      "status": "auto"
+    },
+    "27y11jj9zx1": {
+      "source": "Muddati o‘tgan",
+      "text": "Просрочено",
+      "status": "auto"
+    },
+    "17hox90j7eu": {
+      "source": "Obuna va to‘lovlar",
+      "text": "Подписка и оплата",
+      "status": "auto"
+    },
+    "n6aknr9dd9": {
+      "source": "Ochish",
+      "text": "Открыть",
+      "status": "auto"
+    },
+    "25obiy3p4vy": {
+      "source": "Oldingi xabarlar",
+      "text": "Предыдущие сообщения",
+      "status": "auto"
+    },
+    "1zcoiy7wqf3": {
+      "source": "Onlayn darslar",
+      "text": "Онлайн-уроки",
+      "status": "auto"
+    },
+    "2a46kdq4kwn": {
+      "source": "Orqaga",
+      "text": "Назад",
+      "status": "auto"
+    },
+    "1xh10i2894q": {
+      "source": "Ota-ona",
+      "text": "Родитель",
+      "status": "auto"
+    },
+    "t0nlkuvhrh": {
+      "source": "Ota-onalar majlisi",
+      "text": "Родительские собрания",
+      "status": "auto"
+    },
+    "1ggppjkomgt": {
+      "source": "Ovozsiz",
+      "text": "Без звука",
+      "status": "auto"
+    },
+    "gtjq0u11eh": {
+      "source": "Ovozsiz qilish",
+      "text": "Отключить звук",
+      "status": "auto"
+    },
+    "2a5opqfcr76": {
+      "source": "Ovozsiz qilish (Telegram’ga yubormaslik)",
+      "text": "Без звука (не отправлять в Telegram)",
+      "status": "auto"
+    },
+    "44dpeuoomj": {
+      "source": "O‘chirilgan foydalanuvchi",
+      "text": "Удалённый пользователь",
+      "status": "auto"
+    },
+    "g10vvuto5d": {
+      "source": "O‘chirish",
+      "text": "Удалить",
+      "status": "auto"
+    },
+    "3teeygc6tp": {
+      "source": "O‘qildi",
+      "text": "Прочитано",
+      "status": "auto"
+    },
+    "1orwsxwe0a1": {
+      "source": "O‘qituvchi",
+      "text": "Учитель",
+      "status": "auto"
+    },
+    "1r7i1o33cbj": {
+      "source": "O‘qituvchilar, ota-onalar va ma’muriyat",
+      "text": "Учителя, родители и администрация",
+      "status": "auto"
+    },
+    "n4w3x3vtht": {
+      "source": "O‘quvchi",
+      "text": "Ученик",
+      "status": "auto"
+    },
+    "1vk6awes574": {
+      "source": "O‘quvchi, o‘qituvchi va ota-onalar tanlay oladigan interfeys tillari — dunyo tillari katalogidan istalgani. Har kim o‘z profilida («Profil», ilovada «Til», botlarda /til) o‘zi xohlaganini tanlaydi — sayt, ilova va botlar shu tilda ishlaydi.",
+      "text": "Языки интерфейса, которые могут выбрать ученики, учителя и родители, — любой язык из мирового каталога. Каждый выбирает свой в профиле («Профиль», «Язык» в приложении, /til в ботах) — сайт, приложение и боты работают на нём.",
+      "status": "auto"
+    },
+    "s9gfie0nnh": {
+      "source": "Parol",
+      "text": "Пароль",
+      "status": "auto"
+    },
+    "p7mf0anz9q": {
+      "source": "Parol yangilandi",
+      "text": "Пароль обновлён",
+      "status": "auto"
+    },
+    "2ailrjf2xq2": {
+      "source": "Parol yangilandi. Boshqa qurilmalardagi sessiyalar yopildi.",
+      "text": "Пароль обновлён. Сеансы на других устройствах закрыты.",
+      "status": "auto"
+    },
+    "21h5n9ha2w3": {
+      "source": "Parolingizni unutdingizmi? Maktab ma’muriyatiga murojaat qiling — ular vaqtinchalik parol beradi.",
+      "text": "Забыли пароль? Обратитесь в администрацию школы — вам выдадут временный пароль.",
+      "status": "auto"
+    },
+    "2coxr9p4cwp": {
+      "source": "Parollar mos emas",
+      "text": "Пароли не совпадают",
+      "status": "auto"
+    },
+    "15wectdjitd": {
+      "source": "Parolni almashtirish",
+      "text": "Сменить пароль",
+      "status": "auto"
+    },
+    "245oj4618b3": {
+      "source": "Parolni ko‘rsatish",
+      "text": "Показать пароль",
+      "status": "auto"
+    },
+    "17vokscblk3": {
+      "source": "Parolni saqlash",
+      "text": "Сохранить пароль",
+      "status": "auto"
+    },
+    "5zuk0jrxrx": {
+      "source": "Parolni yashirish",
+      "text": "Скрыть пароль",
+      "status": "auto"
+    },
+    "1xvv6rvyw87": {
+      "source": "Payshanba",
+      "text": "Четверг",
+      "status": "auto"
+    },
+    "l9unw86gvf": {
+      "source": "Platforma egasi",
+      "text": "Владелец платформы",
+      "status": "auto"
+    },
+    "28nrfiz4idc": {
+      "source": "Platforma holati",
+      "text": "Состояние платформы",
+      "status": "auto"
+    },
+    "151kkwmrq4i": {
+      "source": "Premium boshqaruvi",
+      "text": "Управление Premium",
+      "status": "auto"
+    },
+    "oi5hibw5b2": {
+      "source": "Profil",
+      "text": "Профиль",
+      "status": "auto"
+    },
+    "kz4p8v5pd5": {
+      "source": "Profil va Telegram",
+      "text": "Профиль и Telegram",
+      "status": "auto"
+    },
+    "2av87tv7we9": {
+      "source": "Qayta urinish",
+      "text": "Повторить",
+      "status": "auto"
+    },
+    "pkjy4g8dox": {
+      "source": "Qaytarildi",
+      "text": "Возвращено",
+      "status": "auto"
+    },
+    "aoeptiwnz8": {
+      "source": "Qaytarilgan",
+      "text": "Возвращено",
+      "status": "auto"
+    },
+    "jif12pc107": {
+      "source": "Qidirish",
+      "text": "Поиск",
+      "status": "auto"
+    },
+    "1pzkxrr0c3b": {
+      "source": "Rad etilgan",
+      "text": "Отклонено",
+      "status": "auto"
+    },
+    "1uxsnksoarj": {
+      "source": "Raqamli maktab",
+      "text": "Цифровая школа",
+      "status": "auto"
+    },
+    "2797ycv7zl0": {
+      "source": "Ro‘yxatdan o‘tish",
+      "text": "Регистрация",
+      "status": "auto"
+    },
+    "f1ed4967k1": {
+      "source": "Sabab (ixtiyoriy)",
+      "text": "Причина (необязательно)",
+      "status": "auto"
+    },
+    "1tbrkdm3zlh": {
+      "source": "Sababli",
+      "text": "По уважительной причине",
+      "status": "auto"
+    },
+    "266k326b7if": {
+      "source": "Sahifa har {0} soniyada o‘zi qayta urinadi. Hisobingiz va ma’lumotlaringiz joyida — server javob berishi bilan davom etasiz.",
+      "text": "Страница повторяет попытку каждые {0} с. Ваш аккаунт и данные на месте — вы продолжите, как только сервер ответит.",
+      "status": "auto"
+    },
+    "1kdscrsnnp8": {
+      "source": "Saqlash",
+      "text": "Сохранить",
+      "status": "auto"
+    },
+    "jbweop39v1": {
+      "source": "Sayt, ilova va botlar shu tilda ishlaydi. Tillarni maktab ma’muriyati yoqadi.",
+      "text": "Сайт, приложение и боты работают на этом языке. Языки включает администрация школы.",
+      "status": "auto"
+    },
+    "16arz8sp58s": {
+      "source": "Sayt, telefon va Telegram botlari bitta bazada",
+      "text": "Сайт, телефон и Telegram-боты на одной базе",
+      "status": "auto"
+    },
+    "135kabikk4x": {
+      "source": "Saytda hammasi saqlanadi. Telegram’ga qaysilari yuborilishini tanlang.",
+      "text": "На сайте сохраняется всё. Выберите, что отправлять в Telegram.",
+      "status": "auto"
+    },
+    "xbdrcz2i8r": {
+      "source": "Sertifikatlar",
+      "text": "Сертификаты",
+      "status": "auto"
+    },
+    "yr9fmdnwq8": {
+      "source": "Sertifikatlarim",
+      "text": "Мои сертификаты",
+      "status": "auto"
+    },
+    "6jixzy3rq2": {
+      "source": "Server bilan aloqa yo‘q",
+      "text": "Нет связи с сервером",
+      "status": "auto"
+    },
+    "5rm8u731ip": {
+      "source": "Server bilan aloqa yo‘q — kirish hozir ishlamaydi.",
+      "text": "Нет связи с сервером — вход сейчас не работает.",
+      "status": "auto"
+    },
+    "1np8gmt97at": {
+      "source": "Server bilan aloqa yo‘q. Internetni tekshiring.",
+      "text": "Нет связи с сервером. Проверьте интернет.",
+      "status": "auto"
+    },
+    "saocbf7u84": {
+      "source": "Server hozir javob bermayapti (qayta ishga tushmoqda yoki to‘xtagan). Birozdan so‘ng qayta urinib ko‘ring.",
+      "text": "Сервер сейчас не отвечает (перезапускается или остановлен). Попробуйте чуть позже.",
+      "status": "auto"
+    },
+    "psh0bxrwfi": {
+      "source": "Serverda nosozlik ({0}). Birozdan so‘ng qayta urinib ko‘ring.",
+      "text": "Ошибка сервера ({0}). Попробуйте чуть позже.",
+      "status": "auto"
+    },
+    "1occx3zgfkt": {
+      "source": "Seshanba",
+      "text": "Вторник",
+      "status": "auto"
+    },
+    "294t22fatfj": {
+      "source": "Shanba",
+      "text": "Суббота",
+      "status": "auto"
+    },
+    "1rapiykio35": {
+      "source": "Shaxsiy",
+      "text": "Личное",
+      "status": "auto"
+    },
+    "15qp2559q67": {
+      "source": "Shikoyat maktab ma’muriyatiga yuborildi",
+      "text": "Жалоба отправлена администрации школы",
+      "status": "auto"
+    },
+    "l5defxj2be": {
+      "source": "Shikoyat qilish",
+      "text": "Пожаловаться",
+      "status": "auto"
+    },
+    "1qdnvdbk4f2": {
+      "source": "Shikoyat yuborish",
+      "text": "Отправить жалобу",
+      "status": "auto"
+    },
+    "xg59nru2ty": {
+      "source": "Sinf jurnali",
+      "text": "Классный журнал",
+      "status": "auto"
+    },
+    "23ytm6tyjv0": {
+      "source": "Sinflar",
+      "text": "Классы",
+      "status": "auto"
+    },
+    "1zbagv9cbdj": {
+      "source": "Siz vaqtinchalik parol bilan kirdingiz. Davom etish uchun faqat o‘zingiz biladigan parol o‘rnating.",
+      "text": "Вы вошли с временным паролем. Чтобы продолжить, задайте пароль, который знаете только вы.",
+      "status": "auto"
+    },
+    "242al0bih8b": {
+      "source": "Siz:",
+      "text": "Вы:",
+      "status": "auto"
+    },
+    "2c462fxzjpi": {
+      "source": "Sozlamalar",
+      "text": "Настройки",
+      "status": "auto"
+    },
+    "1p5552uygff": {
+      "source": "Suhbat",
+      "text": "Диалог",
+      "status": "auto"
+    },
+    "v3pz7f6x6g": {
+      "source": "Suhbatlar",
+      "text": "Диалоги",
+      "status": "auto"
+    },
+    "eauykhio0s": {
+      "source": "Suhbatlar ro‘yxatiga qaytish",
+      "text": "Назад к диалогам",
+      "status": "auto"
+    },
+    "14kp1yv9qvq": {
+      "source": "Suhbatlarni ism bo‘yicha qidirish",
+      "text": "Поиск диалогов по имени",
+      "status": "auto"
+    },
+    "2754fzndv9w": {
+      "source": "Suhbatni tanlang",
+      "text": "Выберите диалог",
+      "status": "auto"
+    },
+    "1r2tg3dlkyp": {
+      "source": "Tahrirlash",
+      "text": "Редактировать",
+      "status": "auto"
+    },
+    "39qs0lgtvh": {
+      "source": "Tarjima to‘liq emas",
+      "text": "Перевод неполный",
+      "status": "auto"
+    },
+    "1pxup0aw392": {
+      "source": "Tarjimalar",
+      "text": "Переводы",
+      "status": "auto"
+    },
+    "1foazq1d2s8": {
+      "source": "Tarjimalar yuklanmadi — sahifa o‘zbek tilida (lotin) ko‘rsatilmoqda. Internetni tekshirib, sahifani qayta oching.",
+      "text": "Переводы не загрузились — страница показана на узбекском (латиница). Проверьте интернет и откройте страницу заново.",
+      "status": "auto"
+    },
+    "aomp1u1of2": {
+      "source": "Tasdiq kutilmoqda",
+      "text": "Ожидает подтверждения",
+      "status": "auto"
+    },
+    "1zf2nvjmbku": {
+      "source": "Tasdiqlangan",
+      "text": "Подтверждено",
+      "status": "auto"
+    },
+    "12iadvzlscl": {
+      "source": "Ta’lim, texnologiya va",
+      "text": "Образование, технологии и",
+      "status": "auto"
+    },
+    "28aufcd3z1t": {
+      "source": "Tekshirildi",
+      "text": "Проверено",
+      "status": "auto"
+    },
+    "1u0e2a880by": {
+      "source": "Tekshirilmoqda",
+      "text": "На проверке",
+      "status": "auto"
+    },
+    "mbr7l56g9p": {
+      "source": "Tekshiruvda",
+      "text": "На проверке",
+      "status": "auto"
+    },
+    "skb0903fuo": {
+      "source": "Telegram akkauntini bog‘lash, akkaunt tasdiqlash, obuna, parol va faollik tarixi.",
+      "text": "Привязка Telegram, подтверждение аккаунта, подписка, пароль и история активности.",
+      "status": "auto"
+    },
+    "17gxxizfzzb": {
+      "source": "Telegram bot",
+      "text": "Telegram-бот",
+      "status": "auto"
+    },
+    "1lurkbajjyc": {
+      "source": "Telegram uzildi",
+      "text": "Telegram отключён",
+      "status": "auto"
+    },
+    "idbj6ww5lz": {
+      "source": "Telegramni ulash",
+      "text": "Подключить Telegram",
+      "status": "auto"
+    },
+    "7wjseq279i": {
+      "source": "Telegram’ga yuborish",
+      "text": "Отправлять в Telegram",
+      "status": "auto"
+    },
+    "pv2gkjk6mg": {
+      "source": "Tez orada qo‘shiladi",
+      "text": "Скоро появится",
+      "status": "auto"
+    },
+    "aat1pwna0b": {
+      "source": "Tezkor menyu",
+      "text": "Быстрое меню",
+      "status": "auto"
+    },
+    "vtbszcd6ko": {
+      "source": "Til",
+      "text": "Язык",
+      "status": "auto"
+    },
+    "20vdwyvt6md": {
+      "source": "Til nomi yoki kodi: English, ruscha, العربية, kaa…",
+      "text": "Название или код языка: English, ruscha, العربية, kaa…",
+      "status": "auto"
+    },
+    "4p6kfjyv77": {
+      "source": "Til qo‘shish",
+      "text": "Добавить язык",
+      "status": "auto"
+    },
+    "1omoku1waqm": {
+      "source": "Til saqlandi — sahifani qayta oching",
+      "text": "Язык сохранён — откройте страницу заново",
+      "status": "auto"
+    },
+    "1cib8lvaghc": {
+      "source": "Til: {0}",
+      "text": "Язык: {0}",
+      "status": "auto"
+    },
+    "1jtpsci6tr1": {
+      "source": "Tillar",
+      "text": "Языки",
+      "status": "auto"
+    },
+    "65ftxks5tz": {
+      "source": "Tillar saqlandi",
+      "text": "Языки сохранены",
+      "status": "auto"
+    },
+    "1phqz10augj": {
+      "source": "Tilni saqlab bo‘lmadi",
+      "text": "Не удалось сохранить язык",
+      "status": "auto"
+    },
+    "1aqb39iodob": {
+      "source": "Tizim hali sozlanmagan — avval",
+      "text": "Система ещё не настроена — сначала",
+      "status": "auto"
+    },
+    "7ycck67ir7": {
+      "source": "Tizim monitoringi",
+      "text": "Мониторинг системы",
+      "status": "auto"
+    },
+    "2euox2091rr": {
+      "source": "Topilmadi",
+      "text": "Не найдено",
+      "status": "auto"
+    },
+    "k5t8u2on5u": {
+      "source": "Topshiriqlar",
+      "text": "Задания",
+      "status": "auto"
+    },
+    "1nqe8ziopjj": {
+      "source": "To‘langan",
+      "text": "Оплачено",
+      "status": "auto"
+    },
+    "4b7kjnerdg": {
+      "source": "To‘lanmagan",
+      "text": "Не оплачено",
+      "status": "auto"
+    },
+    "21wr1lqtof7": {
+      "source": "Tungi",
+      "text": "Тёмная",
+      "status": "auto"
+    },
+    "1ztq9v4d21i": {
+      "source": "Tungi rejim",
+      "text": "Тёмная тема",
+      "status": "auto"
+    },
+    "3upgrg6lc5": {
+      "source": "Tungi rejimga o‘tish",
+      "text": "Включить тёмную тему",
+      "status": "auto"
+    },
+    "1t9m6r8ml5r": {
+      "source": "Uy vazifalari",
+      "text": "Домашние задания",
+      "status": "auto"
+    },
+    "44zmkhs3u2": {
+      "source": "Uzish",
+      "text": "Отключить",
+      "status": "auto"
+    },
+    "5qftdrcz3z": {
+      "source": "Xabar matni",
+      "text": "Текст сообщения",
+      "status": "auto"
+    },
+    "25c471zuea7": {
+      "source": "Xabar o‘chirildi",
+      "text": "Сообщение удалено",
+      "status": "auto"
+    },
+    "1fluqw28gly": {
+      "source": "Xabar ustidan shikoyat qilish",
+      "text": "Пожаловаться на сообщение",
+      "status": "auto"
+    },
+    "1p4t4usqqi1": {
+      "source": "Xabar yozing…",
+      "text": "Напишите сообщение…",
+      "status": "auto"
+    },
+    "1z4xdqma7vi": {
+      "source": "Xabarlar",
+      "text": "Сообщения",
+      "status": "auto"
+    },
+    "1liuxgska53": {
+      "source": "Xabarni o‘chirasizmi?",
+      "text": "Удалить сообщение?",
+      "status": "auto"
+    },
+    "15sawxg5xq3": {
+      "source": "Xabarni o‘chirish",
+      "text": "Удалить сообщение",
+      "status": "auto"
+    },
+    "1zk2rflj71w": {
+      "source": "Xavfsizlik",
+      "text": "Безопасность",
+      "status": "auto"
+    },
+    "28sjr2ymwkw": {
+      "source": "Xayrli kech",
+      "text": "Добрый вечер",
+      "status": "auto"
+    },
+    "284f9ixcb20": {
+      "source": "Xayrli kun",
+      "text": "Добрый день",
+      "status": "auto"
+    },
+    "15cjqr5pxtc": {
+      "source": "Xayrli tong",
+      "text": "Доброе утро",
+      "status": "auto"
+    },
+    "1rwfnhrmyf1": {
+      "source": "Xayrli tun",
+      "text": "Доброй ночи",
+      "status": "auto"
+    },
+    "22ucdgxzcin": {
+      "source": "Xush kelibsiz",
+      "text": "Добро пожаловать",
+      "status": "auto"
+    },
+    "1id57y33f94": {
+      "source": "Yakshanba",
+      "text": "Воскресенье",
+      "status": "auto"
+    },
+    "1o73crgh00l": {
+      "source": "Yangi",
+      "text": "Новый",
+      "status": "auto"
+    },
+    "1gdzj0j7sgp": {
+      "source": "Yangi baho, vazifa, davomat yoki e’lon bo‘lsa shu yerda ko‘rinadi.",
+      "text": "Здесь появятся новые оценки, задания, посещаемость и объявления.",
+      "status": "auto"
+    },
+    "1pl21mk4b3e": {
+      "source": "Yangi parol",
+      "text": "Новый пароль",
+      "status": "auto"
+    },
+    "qn4ertc17s": {
+      "source": "Yangi parol o‘rnating",
+      "text": "Установите новый пароль",
+      "status": "auto"
+    },
+    "1jwqoo3sjmn": {
+      "source": "Yangi parolni takrorlang",
+      "text": "Повторите новый пароль",
+      "status": "auto"
+    },
+    "253voxukzwt": {
+      "source": "Yangi suhbat",
+      "text": "Новый диалог",
+      "status": "auto"
+    },
+    "24clclr2me8": {
+      "source": "Yangi xabar",
+      "text": "Новое сообщение",
+      "status": "auto"
+    },
+    "13x0412amc3": {
+      "source": "Yillik",
+      "text": "Годовая",
+      "status": "auto"
+    },
+    "29vfv9pactk": {
+      "source": "Yopish",
+      "text": "Закрыть",
+      "status": "auto"
+    },
+    "1algnp0o9uu": {
+      "source": "Yoqish",
+      "text": "Включить",
+      "status": "auto"
+    },
+    "ovo0v61xei": {
+      "source": "Yuborildi",
+      "text": "Отправлено",
+      "status": "auto"
+    },
+    "1ubxncw4avy": {
+      "source": "Yuborilmoqda",
+      "text": "Отправка",
+      "status": "auto"
+    },
+    "28a65aphf0c": {
+      "source": "Yuborish",
+      "text": "Отправить",
+      "status": "auto"
+    },
+    "of5gnqsgu0": {
+      "source": "Yuklanmoqda",
+      "text": "Загрузка",
+      "status": "auto"
+    },
+    "1nfsb0hnevp": {
+      "source": "Yuklanmoqda…",
+      "text": "Загрузка…",
+      "status": "auto"
+    },
+    "6oormbe220": {
+      "source": "Yuklash to‘xtatildi.",
+      "text": "Загрузка остановлена.",
+      "status": "auto"
+    },
+    "ipnm5aaat5": {
+      "source": "Yuklash uzildi — internetni tekshirib, qayta urinib ko‘ring.",
+      "text": "Загрузка прервана — проверьте интернет и попробуйте снова.",
+      "status": "auto"
+    },
+    "26zh4pwfhr2": {
+      "source": "Ziyo — maktabning AI yordamchisi",
+      "text": "Ziyo — ИИ-помощник школы",
+      "status": "auto"
+    },
+    "1582r0qcq3r": {
+      "source": "Ziyo’dan so‘rang",
+      "text": "Спросите Ziyo",
+      "status": "auto"
+    },
+    "p5j9yuhphl": {
+      "source": "avtomatik",
+      "text": "автоматический",
+      "status": "auto"
+    },
+    "kukbad4777": {
+      "source": "birinchi administratorni yarating",
+      "text": "создайте первого администратора",
+      "status": "auto"
+    },
+    "akgeuaxkii": {
+      "source": "doim yoqilgan",
+      "text": "всегда включён",
+      "status": "auto"
+    },
+    "p7hixwyfv": {
+      "source": "kelajak",
+      "text": "будущее",
+      "status": "auto"
+    },
+    "23vis7rlfvb": {
+      "source": "manba til",
+      "text": "исходный язык",
+      "status": "auto"
+    },
+    "yje4m6fm0u": {
+      "source": "matnlarning {0} % i tarjima qilingan. Yoqsangiz, tarjima qilinmagan matnlar o‘zbek tilida (lotin) ko‘rsatiladi va bu tilni tanlaganlar sahifa tepasida shu haqda ogohlantirish ko‘radi.",
+      "text": "переведено {0} % текстов. Если включить, непереведённые тексты будут показаны на узбекском (латиница), а выбравшие этот язык увидят предупреждение вверху страницы.",
+      "status": "auto"
+    },
+    "246wnd98t2u": {
+      "source": "o‘qilmagan",
+      "text": "непрочитанные",
+      "status": "auto"
+    },
+    "1iynt7elk9v": {
+      "source": "so‘nggi {0} ta amal",
+      "text": "последние {0} действий",
+      "status": "auto"
+    },
+    "vgtdujcalh": {
+      "source": "tekshirilgan",
+      "text": "проверен",
+      "status": "auto"
+    },
+    "2an4bt3urwb": {
+      "source": "to‘liq emas",
+      "text": "неполный",
+      "status": "auto"
+    },
+    "1rrsmhab0dm": {
+      "source": "yoqilgan",
+      "text": "включён",
+      "status": "auto"
+    },
+    "1xizy5b6kai": {
+      "source": "{0}-Global maktab",
+      "text": "{0}-Global школа",
+      "status": "auto"
+    },
+    "148i39l4zd9": {
+      "source": "«Tekshirilgan» — hamma matn tarjima qilingan va inson tekshirgan. «Avtomatik» — hamma matn tarjima qilingan, bir qismini mashina (AI) yozgan. «To‘liq emas» — tarjima qilinmagan matnlar o‘zbek tilida (lotin) ko‘rsatiladi. Ўзбекча (кирилл) — butun interfeys imlo qoidalari bilan kirill yozuvida. Til o‘chirilsa, uni tanlaganlar O‘zbekcha (lotin)da ko‘radi.",
+      "text": "«Проверен» — все тексты переведены и проверены человеком. «Автоматический» — все тексты переведены, часть — машиной (ИИ). «Неполный» — непереведённые тексты показываются на узбекском (латиница). Ўзбекча (кирилл) — весь интерфейс кириллицей по правилам орфографии. Если язык выключить, выбравшие его увидят узбекский (латиница).",
+      "status": "auto"
+    },
+    "1swdwz5e14u": {
+      "source": "— birgalikda.",
+      "text": "— вместе.",
+      "status": "auto"
+    },
+    "1n4w9pc6q7w": {
+      "source": "⚠️ Bu tilga tarjima to‘liq emas ({0} %) — tarjima qilinmagan matnlar o‘zbekcha (lotin) ko‘rsatiladi.",
+      "text": "⚠️ Перевод на этот язык неполный ({0} %) — непереведённые тексты показываются на узбекском (латиница).",
+      "status": "auto"
+    }
+  }
+}

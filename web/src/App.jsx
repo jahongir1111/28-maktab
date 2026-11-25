@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import { ToastProvider } from './lib/toast';
-import { I18nProvider, useLanguageSync } from './lib/i18n';
+import { I18nProvider, LanguageNotice, useLanguageSync } from './lib/i18n';
 import { BrandSync } from './lib/brand';
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
@@ -63,6 +63,7 @@ export default function App() {
         <I18nProvider>
           <AuthProvider>
             <LanguageSync />
+            <LanguageNotice />
             <BrandSync />
             <BrowserRouter>
               <ErrorBoundary>

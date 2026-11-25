@@ -8,7 +8,7 @@
  * (file-access.ts and GET /api/library/:id/file). Only a class item notifies anyone (that class's
  * students) — a school-wide item would message everybody at once.
  */
-import { and, asc, count, desc, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { db, type Tx } from '../db/index.js';
 import { classes, files, libraryItems, studentProfiles, subjects, users, type LibraryKind } from '../db/schema.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
@@ -19,6 +19,7 @@ import { childrenOf } from './linking.js';
 import { audit } from './audit.js';
 import { deleteFileRows, publicFile, removeFromDisk, withStoredFiles } from './filestore.js';
 import { createNotifications, dispatchNotifications } from './notifications.js';
+import { matchAny } from '../lib/search.js';
 
 export type LibraryAudience = 'all' | 'students' | 'teachers' | 'class';
 export const LIBRARY_KIND_UZ: Record<LibraryKind, string> = { book: 'Kitob', textbook: 'Darslik', guide: 'Qo‘llanma', file: 'Fayl' };
@@ -161,8 +162,7 @@ export async function listLibrary(actor: Actor, opts: { q?: string; subjectId?: 
   if (opts.kind) conds.push(eq(libraryItems.kind, opts.kind));
   if (opts.gradeLevel) conds.push(eq(libraryItems.gradeLevel, opts.gradeLevel));
   if (opts.q?.trim()) {
-    const like = `%${opts.q.trim().replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
-    const c = or(ilike(libraryItems.title, like), ilike(libraryItems.author, like), ilike(libraryItems.description, like));
+    const c = matchAny([libraryItems.title, libraryItems.author, libraryItems.description], opts.q);
     if (c) conds.push(c);
   }
   const where = conds.length ? and(...conds) : undefined;

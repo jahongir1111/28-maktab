@@ -246,6 +246,13 @@
       "when": 1795574068799,
       "tag": "0034_recording_manage",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795575573980,
+      "tag": "0035_translations",
+      "breakpoints": true
     }
   ]
 }

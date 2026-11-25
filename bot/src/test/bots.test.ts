@@ -1401,4 +1401,31 @@ describe('telegram bots: the person’s language', () => {
     const back = await db.query.users.findFirst({ columns: { language: true }, where: eq(users.id, s.student.user.id) });
     expect(back?.language).toBeNull();
   });
+  it('another language: menus through its translations (untranslated lines stay Uzbek), translated buttons work, the gap is said', async () => {
+    const s = await school();
+    await records.addGrades(s.teacher.user, { assignmentId: s.ta.id, gradedOn: schoolToday(), entries: [{ studentId: s.student.user.id, value: 5, comment: 'Barakalla' }] });
+    const b = await linked('student', s.student, 7702);
+    const keyboardOf = (user: number) => {
+      const rm = b.calls(user, ['sendMessage', 'sendPhoto']).at(-1)?.payload.reply_markup;
+      const parsed = (typeof rm === 'string' ? JSON.parse(rm) : rm) as { keyboard?: ({ text: string } | string)[][] } | undefined;
+      return (parsed?.keyboard ?? []).flat().map((k) => (typeof k === 'string' ? k : k.text));
+    };
+    await setSchoolLanguages(s.admin.user.id, ['uz-Latn', 'en']);
+    forgetLanguages();
+    await b.say(7702, '/til');
+    await b.tap(7702, /English/);
+    expect(b.toasts().at(-1)).toContain('English');
+    // English is not fully translated: the bot says so, in English.
+    const edits = b.calls(7702, ['editMessageText']).map((c) => String(c.payload.text));
+    expect(edits.at(-1)).toContain('⚠️ This language is not fully translated (');
+    expect(b.last(7702)).toBe('Main menu:');
+    const keys = keyboardOf(7702);
+    // «⭐ Baholar»: the label is translated once («Baholar» → «Grades») and keeps its icon.
+    expect(keys).toContain('⭐ Grades');
+    await b.say(7702, '⭐ Grades');
+    // The grades come; what has no translation yet (the subject) stays as written.
+    expect(b.last(7702)).toContain('Matematika');
+    const row = await db.query.users.findFirst({ columns: { language: true }, where: eq(users.id, s.student.user.id) });
+    expect(row?.language).toBe('en');
+  });
 });

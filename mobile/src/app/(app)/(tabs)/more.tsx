@@ -30,7 +30,7 @@ import { useAuth } from '../../../lib/auth';
 import { CHAT_ROLES, useChatUnread } from '../../../lib/chat';
 import { APP_VERSION } from '../../../lib/config';
 import { initials, ROLE_LABEL } from '../../../lib/format';
-import { LANGUAGES } from '../../../lib/language';
+import { languageName, usePack } from '../../../lib/language';
 import { useAiStatus, useSubscription, useUnreadCount } from '../../../lib/queries';
 import { T, useAppTheme, type ThemePref } from '../../../lib/theme';
 
@@ -43,6 +43,7 @@ const THEMES: { value: ThemePref; label: string }[] = [
 /** Profile, secondary destinations, settings and sign-out. */
 export default function More() {
   const { user, logout } = useAuth();
+  const pack = usePack();
   const { c, pref, setPref } = useAppTheme();
   const toast = useToast();
   const unread = useUnreadCount().data ?? 0;
@@ -172,7 +173,7 @@ export default function More() {
             Ko‘rinish
           </Txt>
           <Segmented label="Mavzu" value={pref} onChange={setPref} items={THEMES} />
-          <ListRow icon={Languages} title="Til" subtitle={LANGUAGES.find((l) => l.code === (user.language ?? 'uz-Latn'))?.label ?? 'O‘zbekcha (lotin)'} onPress={() => router.push('/language')} />
+          <ListRow icon={Languages} title="Til" subtitle={languageName(user.language ?? 'uz-Latn', pack?.tag === user.language ? pack : null)} onPress={() => router.push('/language')} />
           <Txt variant="caption" color={c.ink3}>
             «Tizim» — telefon sozlamasiga qarab kunduzgi yoki tungi rejim.
           </Txt>

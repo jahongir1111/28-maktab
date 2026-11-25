@@ -39,6 +39,7 @@ import {
   UsersRound,
   WifiOff,
   X,
+  Languages,
 } from 'lucide-react';
 import { Logo } from './Crest';
 import { LocationBanner } from './Location';
@@ -88,6 +89,7 @@ import LessonsPage, { LessonPage } from '../pages/Lessons';
 import MeetingsPage, { MeetingPage } from '../pages/Meetings';
 import { AdminLinkRequests, AdminPaymentRequests } from '../pages/Requests';
 import { PlatformApplications, PlatformHealth, PlatformOverview, PlatformSchools, PlatformSecurity } from '../pages/platform/Platform';
+const PlatformTranslations = lazy(() => import('../pages/platform/Translations').then((m) => ({ default: m.PlatformTranslations })));
 
 // The assistant (chat UI + Markdown renderer) is only downloaded when opened.
 const Assistant = lazy(() => import('../pages/Assistant'));
@@ -174,6 +176,7 @@ const NAV = {
     { to: '/app/premium-manage', key: 'nav.premiumManage', icon: <Gift size={20} /> },
     { to: '/app/health', key: 'nav.health', icon: <Activity size={20} />, primary: true },
     { to: '/app/security', key: 'nav.security', icon: <ShieldAlert size={20} /> },
+    { to: '/app/translations', key: 'nav.translations', icon: <Languages size={20} /> },
   ],
 };
 
@@ -320,6 +323,7 @@ function RoleRoutes({ role }) {
         <Route path="applications" element={<PlatformApplications />} />
         <Route path="premium-manage" element={<PremiumManage />} />
         <Route path="security" element={<PlatformSecurity />} />
+        <Route path="translations" element={<PlatformTranslations />} />
         <Route path="health" element={<PlatformHealth />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="profile" element={<Profile />} />

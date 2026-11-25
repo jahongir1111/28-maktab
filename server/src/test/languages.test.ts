@@ -31,9 +31,8 @@ describe('interface languages', () => {
     expect(await me(student)).toMatchObject({ language: 'uz-Latn', languages: ['uz-Latn'] });
     const before = json(await admin.get(S));
     expect(before.enabled).toEqual(['uz-Latn']);
-    expect(before.available).toEqual(
-      expect.arrayContaining([expect.objectContaining({ code: 'uz-Cyrl', ready: true }), expect.objectContaining({ code: 'ru', ready: false }), expect.objectContaining({ code: 'en', ready: false })]),
-    );
+    // The turned-on languages come with how much of each is translated (O‘zbekcha (lotin): the source).
+    expect(before.languages).toEqual([expect.objectContaining({ tag: 'uz-Latn', status: 'source' })]);
 
     // Not offered yet: the choice is refused and nothing is stored.
     const early = await student.put('/api/me/language', { language: 'uz-Cyrl' });
@@ -83,13 +82,10 @@ describe('interface languages', () => {
     expect(info.languages).toEqual(['uz-Latn', 'uz-Cyrl']);
   });
 
-  it('refuses what is not ready or unknown, non-administrators and requests without the CSRF header', async () => {
+  it('refuses unknown languages, non-administrators and requests without the CSRF header', async () => {
     const { client: admin } = await userClient(app, 'admin', 'lang-admin3');
     const { client: teacher } = await userClient(app, 'teacher', 'lang-teacher3');
 
-    const ru = await admin.put(S, { languages: ['uz-Latn', 'ru'] });
-    expect(ru.statusCode).toBe(400);
-    expect(json(ru).error.code).toBe('language_not_ready');
     const unknown = await admin.put(S, { languages: ['xx'] });
     expect(unknown.statusCode).toBe(400);
     expect(json(unknown).error.code).toBe('unknown_language');
@@ -108,5 +104,16 @@ describe('interface languages', () => {
         .where(and(eq(auditLogs.action, 'school.languages'))),
     );
     expect(none).toHaveLength(0);
+  });
+
+  it('a language not fully translated can be turned on — its status says so («to‘liq emas»)', async () => {
+    const { client: admin } = await userClient(app, 'admin', 'lang-admin4');
+    const { client: teacher } = await userClient(app, 'teacher', 'lang-teacher4');
+    const ru = json(await admin.put(S, { languages: ['uz-Latn', 'ru'] }));
+    expect(ru.enabled).toEqual(['uz-Latn', 'ru']);
+    const info = ru.languages.find((l: { tag: string }) => l.tag === 'ru');
+    expect(info).toMatchObject({ status: 'incomplete', autonym: 'Русский' });
+    expect(info.translated).toBeLessThan(info.total);
+    expect(json(await teacher.put('/api/me/language', { language: 'ru' })).language).toBe('ru');
   });
 });

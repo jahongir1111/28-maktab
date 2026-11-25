@@ -8,7 +8,7 @@
  * conversations; a participant may report a message, and only then the administration sees that message.
  * Row level security keeps every school's conversations apart.
  */
-import { and, desc, eq, gt, ilike, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../db/index.js';
 import { chatConversations, chatMessages, chatParticipants, classes, parentLinks, studentProfiles, subjects, teachingAssignments, users, type Role, type UserRole } from '../db/schema.js';
@@ -17,6 +17,7 @@ import type { Actor } from './access.js';
 import { audit } from './audit.js';
 import { publishToUsers } from './events.js';
 import { createNotifications, dispatchNotifications } from './notifications.js';
+import { matchAny } from '../lib/search.js';
 
 export const CHAT_MAX_LENGTH = 2000;
 /** A burst of messages is fine, a flood is not. */
@@ -106,7 +107,7 @@ async function rateLimit(column: 'message' | 'conversation', actorId: string) {
 export async function chatContacts(actor: Actor, query?: string | null): Promise<ChatContact[]> {
   assertCanUseChat(actor);
   const q = (query ?? '').trim().slice(0, 60);
-  const nameFilter = q ? ilike(users.fullName, `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`) : undefined;
+  const nameFilter = q ? matchAny([users.fullName], q) : undefined;
   const found = new Map<string, ChatContact>();
   const add = (p: { id: string; fullName: string; role: UserRole }, about: string | null) => {
     if (p.id === actor.id) return;

@@ -20,7 +20,7 @@ import { AlertTriangle, ChevronRight, Eye, EyeOff, Inbox, type LucideIcon } from
 import type { TypeStyle } from '@m28/tokens';
 import { errorText } from '../lib/api';
 import type { Tone } from '../lib/format';
-import { cyr, localizeChildren, useCyrillic } from '../lib/language';
+import { localizeChildren, useConvert, useCyrillic } from '../lib/language';
 import { T, useAppTheme } from '../lib/theme';
 
 /* ---------------- Text ---------------- */
@@ -50,11 +50,12 @@ export function Txt({
 }: TextProps & { variant?: Variant; color?: string; weight?: Weight; align?: TextStyle['textAlign']; raw?: boolean }) {
   const { c } = useAppTheme();
   const cyrillic = useCyrillic() && !raw;
+  const convert = useConvert();
   const t: TypeStyle = T.type[variant];
   return (
     <Text
       {...rest}
-      accessibilityLabel={cyrillic && rest.accessibilityLabel ? cyr(rest.accessibilityLabel) : rest.accessibilityLabel}
+      accessibilityLabel={!raw && rest.accessibilityLabel ? convert(rest.accessibilityLabel) : rest.accessibilityLabel}
       maxFontSizeMultiplier={t.family === 'display' ? 1.4 : 1.8}
       style={[
         {
@@ -69,7 +70,7 @@ export function Txt({
         style,
       ]}
     >
-      {cyrillic ? localizeChildren(children) : children}
+      {raw ? children : localizeChildren(children, convert)}
     </Text>
   );
 }
@@ -364,7 +365,7 @@ export function Field({ label, hint, error, secure, style, ...input }: TextInput
   const { c } = useAppTheme();
   const [show, setShow] = useState(false);
   const [focus, setFocus] = useState(false);
-  const cyrillic = useCyrillic();
+  const convert = useConvert();
   return (
     <View style={{ gap: 6 }}>
       <Txt variant="label" color={c.ink2}>
@@ -373,8 +374,8 @@ export function Field({ label, hint, error, secure, style, ...input }: TextInput
       <View style={[styles.inputWrap, { backgroundColor: c.surface, borderColor: error ? c.danger : focus ? c.primary : c.lineInput }]}>
         <TextInput
           {...input}
-          placeholder={cyrillic && input.placeholder ? cyr(input.placeholder) : input.placeholder}
-          accessibilityLabel={cyrillic ? cyr(label) : label}
+          placeholder={input.placeholder ? convert(input.placeholder) : input.placeholder}
+          accessibilityLabel={convert(label)}
           secureTextEntry={secure && !show}
           placeholderTextColor={c.ink3}
           onFocus={(e) => {

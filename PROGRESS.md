@@ -3,6 +3,40 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-25, 3-bosqich: dunyo tillari (BCP 47 katalog, tarjima paketlari, RTL) — VERIFIED (shu muhit)
+
+- Qilindi: til katalogi `packages/core/src/i18n/locales.json` — 265 ta til (CLDR’dan `scripts/i18n/build-catalog.mjs`;
+  yozuv va mintaqa variantlari alohida: uz-Latn/uz-Cyrl/uz-Arab, kaa/kaa-Cyrl, pt-BR/pt-PT, zh-Hans/zh-Hant…; nomi,
+  avtonim, o‘zbekcha nomi, LTR/RTL — 29 ta RTL). Tarjima kalitlari — matnning normal shakli xeshi (`i18n/keys.ts`, sonlar
+  `{0}`); manba ro‘yxati `i18n/source.json` — 4212 ta matn (sayt, ilova, botlar, server; `scripts/i18n/extract.mjs`).
+  Paketlar `i18n/packs/{en,ru,ar}.json` (251/251/184 ta, «avtomatik»); holatlar: manba til / avtomatik / tekshirilgan /
+  to‘liq emas (foiz bilan, 100 % ga yaxlitlanmaydi). Migratsiya `0035_translations` (til tekshiruvlari BCP 47 shakliga
+  kengaydi — ma’lumot o‘zgarmaydi; `translations` jadvali). API: `/api/i18n/catalog`, `/api/i18n/messages/:tag` (ETag),
+  platforma egasi `/api/platform/translations/*` (tahrir, «tekshirildi», AI bilan to‘ldirish — «avtomatik», JSON eksport).
+  Sayt: har qanday katalog tilini maktab yoqadi (to‘liq emasini — ogohlantirib), tarjima sahifada ko‘rsatiladi, tarjimasiz
+  matn o‘zbekcha qoladi va pastda «to‘liq emas (x %)» kartasi; RTL (`styles/rtl.css`, menyu o‘ngda); sana/son/valyuta
+  Intl bilan; egasi uchun «Tarjimalar» sahifasi. Botlar — qatorma-qator tarjima, tarjima qilingan tugmalar ishlaydi, /til
+  to‘liq emasligini aytadi. Ilova — `Txt`/`useTr` tarjima bilan, paket telefonda saqlanadi, RTL keyingi ochilishda.
+  Qidiruv kirill ↔ lotin (`lib/search.ts`, KI-50 (2) yopildi). Topilgan xato tuzatildi: sessiya yuklanguncha ochiq sahifa
+  tillari (60 s keshlangan) hisobga olinib, til almashganda sahifa qayta-qayta yuklanardi — endi faqat mehmon uchun va
+  10 soniyada ko‘pi bilan 3 marta.
+- Tekshiruvlar: `npm test` — core 168, server 231, bot 66 PASS (i18n.test 7, languages.test 4, bot inglizcha menyu);
+  typecheck (hamma + mobil), biome, build — PASS; `e2e/i18n-e2e.mts` — 28/28 (inglizcha, arabcha RTL kompyuter va telefon,
+  ochiq sahifa, egasining «Tarjimalar»i), kutilmagan 4xx/5xx yo‘q.
+- Qolgan: paketlar to‘liq emas (en/ru ~6 %, ar ~4 %) — egasi «Tarjimalar»da AI bilan to‘ldirib, inson tekshiradi; ilova
+  RTL qayta ochilganda qo‘llanadi.
+- *Next exact task*: saytni to‘liq tekshirish (hamma e2e to‘plamlari, yo‘llar bo‘yicha crawler, xavfsizlik), hujjatlar,
+  ZIP va APK.
+
+## CHECKPOINT — 2026-11-25, 2-bosqich: jonli efir kamerasi, yozuvlar boshqaruvi, ilovada xarita — VERIFIED (shu muhit; `5b7dc50`)
+
+- Qilindi: jonli efirda telefon old kamerasi standart, kamerani almashtirish (`restartTrack`), ruxsat rad etilsa / kamera yo‘q
+  bo‘lsa aniq xabar va muqobil; boshlovchida mikrofon/kamera holati; yozuv — tasdiq oynasi, 3 soniyalik ogohlantirish va
+  doimiy «YOZIB OLINMOQDA». Yozuvlar: nomi, «Asosiy material» (auditoriyaga Premium’siz SD), guruhga biriktirish
+  (migratsiya `0034_recording_manage`, URL taxmin qilinsa 404), hajmi va holati. Joylashuv: o‘quvchi kim ko‘rayotganini
+  ko‘radi; ilovada ota-onaga OSM xaritasi.
+- Tekshiruvlar: server live.test 15/15, typecheck, biome, build — PASS.
+
 ## CHECKPOINT — 2026-11-25, 1-bosqich: chat (ota-ona ↔ o‘qituvchi ↔ ma’muriyat) — VERIFIED (shu muhit)
 
 - Foydalanuvchi (25-noyabr): «PDF’dagi yangi talablarni qil (jonli efir kamera, rozilik bilan yozib olish, dunyo tillari,

@@ -1,12 +1,15 @@
 import { toCyrillicText } from '../../../packages/core/src/i18n/cyrillic.ts';
 
 /**
- * «Ўзбекча (кирилл)»: the whole page is shown in Cyrillic — every text the site writes, on every page, as it
+ * The page in the chosen language, as it appears (lib/locale.js). «Ўзбекча (кирилл)»: the whole page is shown in Cyrillic — every text the site writes, on every page, as it
  * appears (lists, toasts, dialogs, the page title, placeholders and tooltips). The site's own texts are
  * Uzbek Latin; this changes only what is on the screen, never what is sent to the server, and leaves alone
  * what must stay exactly as written: what people type (inputs), logins, codes and passwords (`.num`,
  * `.code-box`, `translate="no"`, digits and dots inside a word), code (`code`, `pre`) and texts that are not
  * Uzbek (core i18n/cyrillic.ts → toCyrillicText).
+ *
+ * Another language: each text is looked up in its translations (core i18n/keys.ts); one not translated stays as
+ * written, in Uzbek (Latin). The same places are left alone in both cases.
  *
  * Runs before the browser paints (a MutationObserver callback is a microtask), so the Latin text never shows.
  */
@@ -15,10 +18,11 @@ const SKIP_SELECTOR = '[translate="no"], .notranslate, .num, .code-box, [content
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'aria-description'];
 
 const cache = new Map();
+let rule = toCyrillicText;
 function convert(s) {
   let out = cache.get(s);
   if (out === undefined) {
-    out = toCyrillicText(s);
+    out = rule(s);
     if (cache.size > 20_000) cache.clear();
     cache.set(s, out);
   }
@@ -73,10 +77,14 @@ function title() {
   }
 }
 
-/** Starts showing the page in Cyrillic (once; the language changes with a page reload). */
-export function startCyrillic() {
-  if (typeof document === 'undefined' || startCyrillic.started) return;
-  startCyrillic.started = true;
+/**
+ * Starts showing the page in another script or language (once; the language changes with a page reload):
+ * `convert(text)` gives the text to show — by default Uzbek Cyrillic.
+ */
+export function startDomLanguage(convertText = toCyrillicText) {
+  if (typeof document === 'undefined' || startDomLanguage.started) return;
+  startDomLanguage.started = true;
+  rule = convertText;
   walk(document.body);
   title();
   new MutationObserver((records) => {
@@ -89,3 +97,6 @@ export function startCyrillic() {
   const head = document.querySelector('title');
   if (head) new MutationObserver(title).observe(head, { childList: true, characterData: true, subtree: true });
 }
+
+/** «Ўзбекча (кирилл)». */
+export const startCyrillic = () => startDomLanguage(toCyrillicText);

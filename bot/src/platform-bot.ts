@@ -27,7 +27,7 @@ import { tidyMarkup } from './ui.js';
 import { premiumFlow } from './premium-bot.js';
 import { flushOutbox } from './outbox.js';
 import { saveBotProfile } from '@m28/core/services/telegram-identity.js';
-import { knowLabels, languageTransformer, latinLabel } from './language.js';
+import { knowLabels, languageTransformer, sourceLabel } from './language.js';
 
 export const PLATFORM_WEBHOOK_PATH = '/api/telegram/webhook/platform';
 /** The owner's menu (Super Admin panel). */
@@ -98,7 +98,7 @@ export function buildPlatformBot(token: string, opts: { apiRoot?: string } = {})
   // The person's language (language.ts): what is sent, and Cyrillic button presses back to their labels.
   bot.api.config.use(languageTransformer);
   bot.use(async (ctx, next) => {
-    const pressed = ctx.message?.text ? latinLabel(ctx.message.text) : undefined;
+    const pressed = ctx.message?.text ? await sourceLabel(ctx.message.text) : undefined;
     if (pressed && ctx.message) ctx.message.text = pressed;
     await next();
   });
