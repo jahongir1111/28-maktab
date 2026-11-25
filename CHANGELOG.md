@@ -8,6 +8,9 @@ da.
 
 - Har bir ochiq sahifa pastida «Sayt yaratuvchisi: …» va ixtiyoriy Telegram, Instagram, telefon, sayt — platforma egasi
   «Platforma holati» sahifasida kiritadi. Migratsiya `0038_site_credit`.
+- Standart qiymat (egasi so‘raganidek): Jahongir Rustamov, Telegram @Jahongir_master_developer, +998 33 450 86 81.
+- «Xato yoki kamchilik topsangiz — yozing»: sayt pastida, kirgandan keyingi menyuda, xato sahifasida, mobil ilovaning
+  «Yana» bo‘limida va botlarning /help javobida — dasturchining Telegram’i ochiladi (sahifa va vaqt birinchi xabarda).
 
 ## 2026-11-25 (tun) — Android ilova: serverni o‘zi topadi va o‘zini yangilaydi
 

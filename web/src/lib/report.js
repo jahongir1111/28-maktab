@@ -41,3 +41,15 @@ export function installErrorReporting() {
     reportError(r);
   });
 }
+
+/**
+ * «Xato yoki kamchilik?» — where people write about a problem: the platform maker's Telegram (from
+ * «Sayt yaratuvchisi», /api/public/info → credit), with the page and the time in the first message.
+ * Nothing is sent by itself; the person's own Telegram opens and they decide what to write.
+ */
+export function reportLink(credit, where = '') {
+  if (!credit?.telegram) return credit?.phone ? `tel:${credit.phone}` : null;
+  const page = where || (typeof window !== 'undefined' ? window.location.pathname : '');
+  const text = `Salom! 28-Global maktab saytida xato yoki kamchilik topdim.\nSahifa: ${page}\nVaqt: ${new Date().toLocaleString('uz-UZ')}\n\nNima bo‘ldi: `;
+  return `https://t.me/${credit.telegram}?text=${encodeURIComponent(text)}`;
+}

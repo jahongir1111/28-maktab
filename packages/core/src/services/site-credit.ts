@@ -13,11 +13,15 @@ import { audit } from './audit.js';
 export type SiteCredit = { enabled: boolean; name: string; telegram: string | null; instagram: string | null; phone: string | null; website: string | null };
 export type PublicCredit = Omit<SiteCredit, 'enabled'>;
 
-const empty: SiteCredit = { enabled: true, name: '', telegram: null, instagram: null, phone: null, website: null };
+/**
+ * The platform's maker, as the owner asked (2026-11-25): shown until the owner saves something else in
+ * «Platforma holati» → «Sayt yaratuvchisi». Errors and suggestions go to these contacts («Xato yoki kamchilik?»).
+ */
+export const DEFAULT_CREDIT: SiteCredit = { enabled: true, name: 'Jahongir Rustamov', telegram: 'Jahongir_master_developer', instagram: null, phone: '+998334508681', website: null };
 
 export async function getSiteCredit(): Promise<SiteCredit & { updatedAt: Date | null }> {
   const [row] = await db.select().from(siteCredit).where(eq(siteCredit.id, 1)).limit(1);
-  if (!row) return { ...empty, updatedAt: null };
+  if (!row) return { ...DEFAULT_CREDIT, updatedAt: null };
   return { enabled: row.enabled, name: row.name, telegram: row.telegram, instagram: row.instagram, phone: row.phone, website: row.website, updatedAt: row.updatedAt };
 }
 

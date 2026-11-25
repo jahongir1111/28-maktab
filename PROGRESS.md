@@ -9,7 +9,10 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
   ixtiyoriy aloqalarni kiritadi; har bir ochiq sahifa pastida «Sayt yaratuvchisi: …» (maktab ma’muriyati o‘zgartira olmaydi).
   Migratsiya `0038_site_credit` (bitta qator, platformaniki). `GET /api/public/info` → `credit`, `GET/PUT /api/platform/credit`.
 - Tekshiruvlar: `site-credit.test.ts` — PASS; build, typecheck, lint, e2e smoke — PASS.
-- *Next exact task*: foydalanuvchi ismi va aloqalarini panelda kiritadi.
+- Egasi bergan ma’lumot standart qilib qo‘yildi: Jahongir Rustamov, @Jahongir_master_developer, +998334508681 (panelda
+  o‘zgartiriladi). «Xato yoki kamchilik — yozing» havolasi: sayt pastida, ichki menyuda, xato sahifasida, mobil «Yana»da,
+  botlar /help’ida. Testlar: site-credit, bot 66 — PASS.
+- *Next exact task*: yangi APK (mobil «Yana» bo‘limidagi havola uchun) va serverga yangilash.
 
 ## CHECKPOINT — 2026-11-25, 9-bosqich: ilova serverni Wi-Fi’da o‘zi topadi va o‘zini yangilaydi — VERIFIED (shu muhit; telefonda — yo‘q)
 

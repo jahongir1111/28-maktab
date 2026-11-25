@@ -11,6 +11,7 @@ import { botTitle, givenName, ROLE_ICON, ROLE_LABEL, SECTION, SHARED_TITLE, welc
 import { downloadFile, type Incoming } from './files.js';
 import { ChatQueue, clearFlow, getFlow, setFlow } from './flow.js';
 import { esc, markdownToPlain, markdownToTelegramHtml, splitMessage } from './format.js';
+import { publicCredit } from '@m28/core/services/site-credit.js';
 import { renderAnnouncements, renderNotifications } from './render.js';
 import { registerAdmin } from './roles/admin.js';
 import { registerMeetings } from './roles/meetings.js';
@@ -233,8 +234,15 @@ export function buildBot(role: Role, token: string, opts: { botInfo?: UserFromGe
   });
 
   bot.command('help', async (ctx) => {
-    if (!ctx.account) return void (await ctx.reply(notLinkedText(role, shared), { parse_mode: 'HTML' }));
-    await ctx.reply(helpText(role), { parse_mode: 'HTML', reply_markup: menu(role) });
+    // «Xato yoki kamchilik?» — the platform maker's contact («Sayt yaratuvchisi»), for everyone, linked or not.
+    const credit = await publicCredit().catch(() => null);
+    const maker = credit?.telegram
+      ? `\n\n🛠 Xato yoki kamchilik topsangiz — dasturchiga yozing: @${credit.telegram}${credit.phone ? ` · ${credit.phone}` : ''}`
+      : credit?.phone
+        ? `\n\n🛠 Xato yoki kamchilik topsangiz — dasturchi: ${credit.phone}`
+        : '';
+    if (!ctx.account) return void (await ctx.reply(`${notLinkedText(role, shared)}${esc(maker)}`, { parse_mode: 'HTML' }));
+    await ctx.reply(`${helpText(role)}${esc(maker)}`, { parse_mode: 'HTML', reply_markup: menu(role) });
   });
 
   bot.callbackQuery('noop', (ctx) => ctx.answerCallbackQuery());

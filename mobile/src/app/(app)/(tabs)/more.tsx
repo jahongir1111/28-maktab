@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { apiUrl } from '../../../lib/config';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -174,6 +176,7 @@ export default function More() {
           </Txt>
           <Segmented label="Mavzu" value={pref} onChange={setPref} items={THEMES} />
           <ListRow icon={Languages} title="Til" subtitle={languageName(user.language ?? 'uz-Latn', pack?.tag === user.language ? pack : null)} onPress={() => router.push('/language')} />
+          <ReportRow />
           <Txt variant="caption" color={c.ink3}>
             «Tizim» — telefon sozlamasiga qarab kunduzgi yoki tungi rejim.
           </Txt>
@@ -218,3 +221,32 @@ const styles = StyleSheet.create({
   avatar: { width: 56, height: 56, borderRadius: 18, backgroundColor: '#FFC94D', alignItems: 'center', justifyContent: 'center' },
   group: { padding: 4 },
 });
+
+type Credit = { name: string; telegram: string | null; phone: string | null } | null;
+
+/**
+ * «Xato yoki kamchilik?» — the platform maker's Telegram (or phone) from «Sayt yaratuvchisi» on the server;
+ * the person's own Telegram opens with the first words ready — nothing is sent by itself.
+ */
+function ReportRow() {
+  const q = useQuery({
+    queryKey: ['public-info-credit', apiUrl()],
+    queryFn: async () => {
+      const res = await fetch(`${apiUrl()}/api/public/info`, { headers: { Accept: 'application/json' } });
+      return res.ok ? (((await res.json()) as { credit?: Credit }).credit ?? null) : null;
+    },
+    staleTime: 10 * 60_000,
+  });
+  const c = q.data;
+  if (!c || (!c.telegram && !c.phone)) return null;
+  const text = encodeURIComponent('Salom! 28-Global maktab ilovasida xato yoki kamchilik topdim.\n\nNima bo‘ldi: ');
+  const href = c.telegram ? `https://t.me/${c.telegram}?text=${text}` : `tel:${c.phone}`;
+  return (
+    <ListRow
+      icon={MessageCircle}
+      title="Xato yoki kamchilik? Dasturchiga yozing"
+      subtitle={c.telegram ? `Telegram: @${c.telegram}` : `Telefon: ${c.phone}`}
+      onPress={() => void Linking.openURL(href)}
+    />
+  );
+}

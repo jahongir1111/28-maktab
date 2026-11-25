@@ -1138,3 +1138,11 @@ a.lesson:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* «Xato yoki kamchilik? Dasturchiga yozing» under the signed-in sidebar */
+.sidebar-report {
+  display: block;
+  padding: 8px 12px 0;
+  color: var(--muted, inherit);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AtSign, Globe, Phone, Save, Send, UserRound } from 'lucide-react';
+import { AtSign, Bug, Globe, Phone, Save, Send, UserRound } from 'lucide-react';
 import { api } from '../lib/api';
+import { reportLink } from '../lib/report';
 import { useToast } from '../lib/toast';
 import { Button, Field, errorText } from './ui';
 
@@ -42,8 +43,19 @@ export function SiteCredit({ className = '' }) {
           <Globe size={14} aria-hidden /> {c.website.replace(/^https:\/\//, '')}
         </a>
       )}
+      {reportLink(c) && (
+        <a href={reportLink(c)} {...ext} data-testid="report-problem">
+          <Bug size={14} aria-hidden /> Xato yoki kamchilik topsangiz — yozing
+        </a>
+      )}
     </p>
   );
+}
+
+/** «Xato yoki kamchilik?» link for the signed-in pages and the error page (null when there is no contact). */
+export function useReportLink() {
+  const q = useQuery({ queryKey: ['public-info'], queryFn: () => api.get('/api/public/info'), staleTime: 5 * 60_000 });
+  return reportLink(q.data?.credit);
 }
 
 /** The platform owner's form: who made the site, and which contacts the public pages show (all optional). */

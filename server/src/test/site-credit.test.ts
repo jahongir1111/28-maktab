@@ -27,8 +27,10 @@ async function owner() {
 describe('«Sayt yaratuvchisi»', () => {
   it('set by the platform owner, normalised, shown on the public pages; a school administration cannot change it', async () => {
     const anon = new Client(app);
-    expect(json(await anon.get('/api/public/info')).credit).toBeNull();
+    // Before the owner saves anything: the platform maker's own contacts.
+    expect(json(await anon.get('/api/public/info')).credit).toEqual({ name: 'Jahongir Rustamov', telegram: 'Jahongir_master_developer', instagram: null, phone: '+998334508681', website: null });
     const o = await owner();
+    expect(json(await o.get('/api/platform/credit'))).toMatchObject({ enabled: true, telegram: 'Jahongir_master_developer', phone: '+998334508681' });
     const { client: admin } = await userClient(app, 'admin', 'direktor');
     const body = {
       enabled: true,

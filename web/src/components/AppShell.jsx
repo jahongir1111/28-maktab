@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { useReportLink } from './SiteCredit';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -500,6 +501,7 @@ export default function AppShell() {
             <LogOut size={18} />
           </button>
         </div>
+        <ReportProblem />
       </aside>
 
       <div className="main">
@@ -576,5 +578,16 @@ export default function AppShell() {
         </button>
       </nav>
     </div>
+  );
+}
+
+/** «Xato yoki kamchilik?» — opens the platform maker's Telegram with the page in the first message. */
+function ReportProblem() {
+  const href = useReportLink();
+  if (!href) return null;
+  return (
+    <a className="sidebar-report tiny" href={href} target="_blank" rel="noopener noreferrer" data-testid="report-problem-app">
+      Xato yoki kamchilik? Dasturchiga yozing
+    </a>
   );
 }
