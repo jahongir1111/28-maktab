@@ -12,7 +12,7 @@ export type AiFailureKind = 'auth' | 'quota' | 'rate_limit' | 'model' | 'network
 
 const USER_MESSAGE: Record<AiFailureKind, [AiErrorCode, string]> = {
   auth: ['misconfigured', 'AI xizmati sozlamasida muammo bor. Maktab ma’muriyatiga xabar bering.'],
-  quota: ['misconfigured', 'AI xizmatining limiti tugadi (bepul kunlik limit yoki hisobdagi mablag‘). Ma’muriyatga xabar berildi — birozdan so‘ng yoki ertaga qayta urinib ko‘ring.'],
+  quota: ['misconfigured', 'AI xizmatining limiti tugadi. Ma’muriyatga xabar berildi — birozdan so‘ng yoki ertaga qayta urinib ko‘ring.'],
   model: ['misconfigured', 'AI xizmati sozlamasida muammo bor. Maktab ma’muriyatiga xabar bering.'],
   rate_limit: ['rate_limited', 'AI xizmati hozir band. Bir daqiqadan so‘ng qayta urinib ko‘ring.'],
   network: ['unavailable', 'AI xizmati vaqtincha ishlamayapti. Birozdan so‘ng qayta urinib ko‘ring.'],
@@ -27,7 +27,7 @@ const USER_MESSAGE: Record<AiFailureKind, [AiErrorCode, string]> = {
 /** For administrators: what the cause means and what to do. */
 export const ADMIN_HINT: Record<AiFailureKind, string> = {
   auth: 'API kaliti noto‘g‘ri yoki bekor qilingan — provayder sahifasida yangi kalit yarating va serverdagi .env ga yozing',
-  quota: 'Bepul kunlik limit (Gemini — Tinch okeani vaqti bilan yarim tunda, Groq — 24 soatda tiklanadi) yoki hisobdagi mablag‘ tugagan: AI sozlamalarida boshqa bepul provayder kalitini qo‘shing yoki tiklanishini kuting; limitlar provayder sahifasida',
+  quota: 'Hisobda mablag‘ yoki oylik limit tugagan — provayder sahifasida to‘lov va limitlarni tekshiring',
   model: 'Model topilmadi yoki bu kalitga ruxsat berilmagan — model nomini tekshiring (AI sozlamalari yoki .env)',
   rate_limit: 'So‘rovlar limiti oshdi — biroz kuting yoki provayderda limitni oshiring',
   network: 'Provayder serveriga ulanib bo‘lmadi — internet, VPN yoki proksini tekshiring',
@@ -103,6 +103,14 @@ export function hintFor(kind: AiFailureKind, detail: string | null | undefined):
     if (freeTier || scope) return limitHint({ freeTier, scope, retryAfterSec: null });
   }
   return ADMIN_HINT[kind];
+}
+
+/**
+ * A free tier's DAILY limit ran out (Gemini «…PerDay…FreeTier», Groq «(RPD) … Upgrade to Dev Tier»): it comes
+ * back only the next day, so the administration is told (services/ai-monitor.ts), like an account out of money.
+ */
+export function isDailyFreeLimit(kind: AiFailureKind | null, detail: string | null | undefined): boolean {
+  return kind === 'rate_limit' && Boolean(detail) && FREE_TIER.test(detail as string) && scopeOf(detail as string) === 'day';
 }
 
 /** Google says «free_tier» / «FreeTier»; Groq's free plan says «Upgrade to Dev Tier». */

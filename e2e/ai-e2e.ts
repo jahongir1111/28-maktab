@@ -401,7 +401,7 @@ async function main() {
     const html = await page.content();
     for (const k of Object.values(KEYS)) assert(!html.includes(k), 'a key reached the browser');
     for (const masked of ['sk-ant-…0001', 'sk-…0002', 'AIza…0003']) assert(html.includes(masked), `masked key ${masked} shown`);
-    assert((await page.locator('p.small').first().innerText()).includes('Asosiy: Claude (Anthropic) → Zaxira 1: ChatGPT (OpenAI) → Zaxira 2: Gemini (Google)'), 'order line');
+    assert((await page.getByTestId('ai-order').innerText()).includes('Asosiy: Claude (Anthropic) → Zaxira 1: ChatGPT (OpenAI) → Zaxira 2: Gemini (Google)'), 'order line');
     await inspect(page, 'ai-settings-desktop-light');
   });
 
@@ -426,7 +426,7 @@ async function main() {
     await page.getByText('AI sozlamalari saqlandi').first().waitFor({ timeout: 10_000 });
     await page.reload();
     await settle(page);
-    const order = await page.locator('p.small').first().innerText();
+    const order = await page.getByTestId('ai-order').innerText();
     assert(order.includes('Asosiy: Gemini (Google) → Zaxira 1: ChatGPT (OpenAI)') && !order.includes('Claude'), `order after reload: ${order}`);
     const first = await page.locator('article h3').first().innerText();
     assert(first === 'Gemini (Google)', `first card after reload: ${first}`);
@@ -523,8 +523,8 @@ async function main() {
     await pg2.waitForURL(/\/(app|change-password)/, { timeout: 15_000 });
     if (pg2.url().includes('change-password')) {
       await pg2.fill('#cur', password);
-      await pg2.fill('#new', 'ZiyoE2eYangi2026');
-      await pg2.fill('#rep', 'ZiyoE2eYangi2026');
+      await pg2.fill('#new', 'QaYordamchi-Yangi-2026');
+      await pg2.fill('#rep', 'QaYordamchi-Yangi-2026');
       await pg2.click('form button[type=submit]');
       await pg2.waitForURL(/\/app$/, { timeout: 15_000 });
     }

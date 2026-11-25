@@ -247,5 +247,25 @@ describe('a school’s AI rules, the trial and the decision', () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({ title: 'AI: ChatGPT (OpenAI) limiti tugadi', link: '/app/ai-settings' });
     expect(notes[0]!.body).toMatch(/Groq/);
+    // A free tier's daily limit (Gemini «…PerDay…FreeTier», its spare free model too) is told the same way.
+    await admin.put('/api/admin/ai/settings', {
+      providers: [
+        { name: 'gemini', enabled: true },
+        { name: 'groq', enabled: true },
+        { name: 'openai', enabled: false },
+        { name: 'anthropic', enabled: false },
+      ],
+    });
+    fake.freeLimit = { 'gemini-3.8-flash': 'day', 'gemini-3.5-flash-lite': 'day' };
+    expect(events(await ask(teacher)).find((e) => e.event === 'done')?.data.message.content).toBe('Javob (Groq)');
+    let gem: (typeof notifications.$inferSelect)[] = [];
+    for (let i = 0; i < 40 && gem.length === 0; i++) {
+      await new Promise((res) => setTimeout(res, 50));
+      gem = await db
+        .select()
+        .from(notifications)
+        .where(and(eq(notifications.userId, adminUser.id), eq(notifications.title, 'AI: Gemini (Google) limiti tugadi')));
+    }
+    expect(gem).toHaveLength(1);
   });
 });

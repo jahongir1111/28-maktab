@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { startAiKeySync } from '@m28/core/services/ai-keys.js';
 import { pool } from '@m28/core/db/index.js';
 import { runMigrations } from '@m28/core/db/migrate.js';
 import { exitWithDevParent } from '@m28/core/lib/dev-parent.js';
@@ -43,6 +44,8 @@ async function main() {
     // Background work of the bot process: each job's last run and result (messages cleaned of secrets).
     jobs: jobsStatus(),
   }));
+  // AI keys entered in the admin panel (sealed in the database): the bot reads PDF/photo imports with them too.
+  startAiKeySync();
   await startBots(http); // registers webhook routes, so it runs before listen()
   await startPlatformBot(http);
   await http.listen({ host: env.BOT_HOST, port: env.BOT_PORT });

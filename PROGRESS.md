@@ -3,6 +3,20 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-25, 8-bosqich: to‘liq tekshiruv va topilgan xatolar — VERIFIED (shu muhit; CI — push’dan keyin)
+
+- Hamma e2e to‘plamlari yangi build bilan: smoke 97, modules 205, live 96, mobile 205, web 119, groups 114, import 37,
+  phase4 26, exam-files 61, telegram 13, premium 97, chat 40, i18n 28, live-media 54, resilience 18, bots 31/31,
+  all-bots 16, ai 21/21, security 41, crawl 646 — 0 muammo; `npm test` 169/246/66; build, typecheck (+ mobil), lint — PASS.
+- Topilib tuzatildi: 5-bosqichdagi `cap_drop: ALL` CI’da `kochirish.sh` ni buzgan (chown) — root uchun faqat CHOWN, FOWNER,
+  DAC_OVERRIDE qaytarildi (ilova baribir `node` foydalanuvchisi, `no-new-privileges`); yangi parol qoidasi bilan zid
+  TEST-ONLY parollar (live, ai, multi-school); `SECRETS_KEY` sxemada; pullik provayder: `.env` dagi kalit ham ruxsat
+  (aks holda PDF importi to‘xtardi); docker-compose va `.env` namunalarida standart tartib endi bepul: gemini → groq;
+  botda ham paneldagi kalitlar o‘qiladi (PDF import).
+- *Next exact task*: foydalanuvchi serverda yangilaydi (migratsiyalar 0036–0037 o‘zi o‘tadi; `SECRETS_KEY` o‘rnatuvchi
+  yaratadi), «AI sozlamalari»da Gemini/Groq bepul kalitini kiritadi va sinovni boshlaydi; haqiqiy telefonda
+  «Ulanishni tekshirish» va `docs/LIVE.md` 10-bo‘lim ro‘yxati.
+
 ## CHECKPOINT — 2026-11-25, 7-bosqich: AI — bepul provayderlar, paneldan kalit, 1 oylik sinov, hisobot va qaror — VERIFIED (shu muhit, lokal AI o‘rinbosari)
 
 - Bepul limitlar tekshirildi (2026-11): Gemini — loyiha bo‘yicha, kunlik limit Tinch okeani yarim tunida tiklanadi,

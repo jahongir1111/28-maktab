@@ -591,3 +591,27 @@ tekshir, xatolarni tuzat». Commit’lar: `e2b2e1d` (chat), `5b7dc50` (jonli efi
 
 **Sinalmagan (bu muhitdan imkonsiz)**: haqiqiy telefonda old kamera va ilovadagi RTL, haqiqiy Telegram (tokenlar bilan), haqiqiy
 AI kaliti bilan tarjimani to‘ldirish (lokal o‘rinbosar bilan sinaldi), foydalanuvchi serveridagi migratsiyalar 0033–0035.
+
+## 28. Xavfsizlik, haqiqiy jonli efir vositalari, AI 1 oylik sinov (2026-11-25, kechqurun)
+
+Shu muhitda haqiqatan yurgizildi (Linux, PostgreSQL 16, Node 22, Chromium; LiveKit 1.13.11 — haqiqiy server; AI —
+lokal o‘rinbosar `testing/fake-ai.ts`, chunki bu yerda haqiqiy Gemini/Groq kaliti yo‘q):
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build`, `npm run typecheck` (+ `mobile tsc`), `npm run lint` (550 fayl) | PASS |
+| `npm test` — core / server / bot | 169 / 246 / 66 — PASS |
+| `server/src/test/ai-policy.test.ts` | 5 — PASS (kalit shifrlanishi, rad etilgan kalit, pullik tasdiq, rollar va limitlar, sinov, qaror A/B, ruxsat, hisobot, 👍/👎, limit tugashi xabari — pullik hisob va Gemini bepul kunlik limiti) |
+| `live.test.ts` | 16 — PASS («Ulanishni tekshirish» tokeni: alohida xona, 10 daqiqa, qatnashuvga yozilmaydi) |
+| e2e: smoke · modules · live · mobile | 97 · 205 · 96 · 205 — 0 muammo |
+| e2e: web · groups · import · phase4 · exam-files · telegram | 119 · 114 · 37 · 26 · 61 · 13 — 0 muammo |
+| e2e: premium · chat · i18n · resilience · bots · all-bots · ai | 97 · 40 · 28 · 18 · 31/31 · 16 · 21/21 — 0 muammo |
+| e2e: **live-media** (haqiqiy LiveKit, soxta kamera/mikrofon) | **54** — 0 muammo (ulanish tekshiruvi hukmi, signal, WebRTC, UDP/TCP o‘lchovi, mikrofon, kamera; davomiylik; «Qurilmalar») |
+| e2e: **security** · **crawl** (5 rol × har sahifa × kompyuter/telefon) | **41** · **646** — 0 muammo |
+
+Birinchi to‘liq yurgizishda topilib tuzatildi: `live`, `ai`, `multi-school` sinovlaridagi TEST-ONLY parollar yangi parol
+qoidasiga (login qismi bo‘lmasin) zid edi; `phase4`/`exam-files` — pullik provayder standart holati (endi `.env` dagi kalit
+ham ma’muriyat ruxsati); `ai` — «Saqlash» tugmasi ikkita bo‘lib qolgan (endi «Qoidalarni saqlash»); `env-docs` —
+`SECRETS_KEY` sxemada yo‘q edi; CI «Server — Docker sinovi» — `cap_drop: ALL` `kochirish.sh` dagi `chown` ni to‘sgan
+(endi faqat CHOWN/FOWNER/DAC_OVERRIDE root uchun qaytarildi). Haqiqiy telefon/noutbukda va haqiqiy AI kalitlari bilan
+sinalmagan — `docs/LIVE.md` 10-bo‘lim, `docs/AI.md` (KI-53).

@@ -31,7 +31,7 @@ const { E2E_ADMIN_LOGIN: ADMIN_LOGIN, E2E_ADMIN_PASSWORD: ADMIN_PASSWORD, E2E_SM
 if (!ADMIN_LOGIN || !ADMIN_PASSWORD || !SMS || !LK) throw new Error('Set E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD, E2E_SMS_STANDIN, E2E_LIVEKIT_STANDIN');
 mkdirSync(OUT, { recursive: true });
 
-const NEW_PASSWORD = 'QaLive2026';
+const NEW_PASSWORD = 'QaEfir-Yangi-2026';
 /** TEST-ONLY: the school's common first password for students, and a student's own password after it. */
 const COMMON_PASSWORD = 'TestOnly-Umumiy-2026';
 const OWN_PASSWORD = 'TestOnly-Shaxsiy-77';
@@ -252,7 +252,7 @@ try {
   // Before the stream: an honest waiting state for the student.
   await stu.goto(`${BASE}/app/lessons/${lesson.id}`);
   await settle(stu);
-  check(await seen(stu, 'Efir boshlanishini kuting'), 'student: «Efir boshlanishini kuting» before the teacher goes on air');
+  check(await seen(stu, 'Dars hali boshlanmadi'), 'student: «Dars hali boshlanmadi» before the teacher goes on air');
   await shot(stu, 'lesson-waiting-mobile');
 
   // ======================================================== the teacher goes on air

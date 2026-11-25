@@ -130,7 +130,7 @@ function Settings({ data }) {
           <h2>Tartib</h2>
           <span className="tiny muted">yuqoridagi — asosiy; ishlamasa keyingisi javob beradi</span>
         </div>
-        <p className="small" style={{ marginTop: 0 }}>
+        <p className="small" style={{ marginTop: 0 }} data-testid="ai-order">
           {active.length
             ? active.map((p, i) => `${i === 0 ? 'Asosiy' : `Zaxira ${i}`}: ${byName[p.name].label}`).join(' → ')
             : 'Hozir hech bir xizmat javob bermaydi: kalit kiritilgan xizmatni yoqing.'}

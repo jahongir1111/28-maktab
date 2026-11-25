@@ -17,9 +17,11 @@ uchun sayt ularni o‘ylab topmaydi: o‘zingizning haqiqiy limitingiz Google AI
 konsolida («Limits») ko‘rinadi. Sayt haqiqiy natijani yozadi: har provayderning bugungi/haftalik so‘rovlari, xatolari,
 tokenlari, «limit tugadi» xatolari (AI sozlamalari va hisobot).
 
-**Pullik xizmat faqat ruxsat bilan.** Claude yoki ChatGPT’ni yoqishda panel ogohlantiradi va tasdiq so‘raydi; server ham
-tasdiqsiz saqlamaydi (`paid_confirm_required`). Ilgari `.env` da `AI_PROVIDER`/`AI_FALLBACK` bilan atalgan pullik
-provayder — ma’muriyatning o‘z tanlovi sifatida — ishlashda davom etadi.
+**Pullik xizmat faqat ruxsat bilan.** Claude yoki ChatGPT’ni panelda yoqishda panel ogohlantiradi va tasdiq so‘raydi;
+server ham tasdiqsiz saqlamaydi (`paid_confirm_required`). Ma’muriyatning o‘z serverdagi harakati ham ruxsat hisoblanadi:
+pullik kalitni `.env` ga o‘zingiz yozgan yoki `AI_PROVIDER`/`AI_FALLBACK` da atagan bo‘lsangiz, u avvalgidek ishlaydi.
+Panel orqali kiritilgan pullik kalit esa faqat tasdiqdan keyin ishlatiladi. Namunalar (`.env.example`) endi bepul
+tariflarni birinchi qo‘yadi: `AI_PROVIDER=gemini`, `AI_FALLBACK=groq`.
 
 ## 2. Kalitlar: `.env` yoki ma’muriyat paneli
 

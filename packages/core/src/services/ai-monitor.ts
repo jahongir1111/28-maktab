@@ -9,7 +9,7 @@ import { aiDefaultOrder, aiEnvListed, aiKey, aiKeySource, env } from '../config.
 import { db } from '../db/index.js';
 import { withSchool } from '../db/tenant.js';
 import { aiProviderStatus, aiRequests, aiSettings, type AiProviderSetting, DEFAULT_SCHOOL_ID, users } from '../db/schema.js';
-import { AiProviderError, type AiFailureKind, adminMessage, hintFor } from '../ai/errors.js';
+import { AiProviderError, type AiFailureKind, adminMessage, hintFor, isDailyFreeLimit } from '../ai/errors.js';
 import { type AiAttempt, type AiChainEntry, defaultModel, providerFor, setAiRouterHooks } from '../ai/provider.js';
 import { AI_KEY_PAGE, AI_KEY_VAR, AI_PROVIDER_LABEL, AI_PROVIDERS, AI_TERMS_NOTICE, type AiProviderName, maskSecret } from '../lib/env-files.js';
 import { badRequest } from '../lib/errors.js';
@@ -24,12 +24,19 @@ const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{1,99}$/;
 export const isPaidProvider = (name: AiProviderName): boolean => AI_KEY_PAGE[name].free === null;
 
 /**
- * Before the administrator saves a choice: the free providers, and a paid one only when the server's .env names
- * it (AI_PROVIDER / AI_FALLBACK) — a paid service is never switched on without the administration saying so.
+ * Before the administrator saves a choice: the free providers, and a paid one only by the administration's own
+ * act — its key written into the server's .env, or its name in AI_PROVIDER / AI_FALLBACK. A paid key entered in
+ * the panel is used only after the panel's «yes» (saveAiSettings). A paid service is never switched on by itself.
  */
 function defaultSettings(): AiProviderSetting[] {
   const listed = aiEnvListed();
-  return aiDefaultOrder().map((name) => ({ name, enabled: !isPaidProvider(name) || listed.includes(name), model: null, priceIn: null, priceOut: null }));
+  return aiDefaultOrder().map((name) => ({
+    name,
+    enabled: !isPaidProvider(name) || listed.includes(name) || aiKeySource(name) === 'env',
+    model: null,
+    priceIn: null,
+    priceOut: null,
+  }));
 }
 
 const price = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1000 ? Math.round(v * 1000) / 1000 : null);
@@ -125,7 +132,7 @@ export async function recordAiAttempt(a: AiAttempt): Promise<void> {
     .insert(aiProviderStatus)
     .values({ provider: a.provider, ...set })
     .onConflictDoUpdate({ target: aiProviderStatus.provider, set });
-  if (kind === 'quota' && a.meta.channel !== 'check') {
+  if ((kind === 'quota' || isDailyFreeLimit(kind, detail)) && a.meta.channel !== 'check') {
     void tellQuota(a.provider as AiProviderName, now).catch((e) => console.warn('[ai] limit xabari yuborilmadi:', e instanceof Error ? e.message.slice(0, 120) : 'xato'));
   }
 }

@@ -197,7 +197,7 @@ function PolicyForm({ data }) {
       )}
       <div className="row">
         <Button variant="primary" icon={<Save size={16} aria-hidden />} loading={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>
-          Saqlash
+          Qoidalarni saqlash
         </Button>
         <span className="tiny muted">Server har javobdan oldin shu qoidalarni tekshiradi (sayt, ilova, Telegram).</span>
       </div>

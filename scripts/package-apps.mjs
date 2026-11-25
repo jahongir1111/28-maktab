@@ -194,8 +194,9 @@ ANTHROPIC_API_KEY=
 OPENAI_API_KEY=
 GEMINI_API_KEY=
 GROQ_API_KEY=
-AI_PROVIDER=anthropic
-AI_FALLBACK=openai,gemini,groq
+# Free tiers first; paid services (anthropic, openai) only when named here or approved in the admin panel.
+AI_PROVIDER=gemini
+AI_FALLBACK=groq
 ANTHROPIC_MODEL=claude-haiku-5-5
 OPENAI_MODEL=gpt-5.6-luna
 GEMINI_MODEL=gemini-3.8-flash

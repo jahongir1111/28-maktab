@@ -26,6 +26,7 @@ describe('row level security coverage', () => {
     expect(rows.length).toBeGreaterThan(50);
     expect(rows.filter((r) => !r.rls).map((r) => r.table)).toEqual([]);
     expect(rows.filter((r) => r.policies === 0).map((r) => r.table)).toEqual(['school_applications']);
-    for (const t of ['chat_conversations', 'chat_participants', 'chat_messages', 'ai_policies', 'ai_student_grants', 'ai_feedback']) expect(rows.find((r) => r.table === t)).toMatchObject({ rls: true, policies: 1 });
+    for (const t of ['chat_conversations', 'chat_participants', 'chat_messages', 'ai_policies', 'ai_student_grants', 'ai_feedback'])
+      expect(rows.find((r) => r.table === t)).toMatchObject({ rls: true, policies: 1 });
   });
 });
