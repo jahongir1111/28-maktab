@@ -3,6 +3,25 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-26, 13-bosqich: jonli efir bitta tugmada, bepul AI kaliti, maktab hududi — VERIFIED (shu muhit; telefonda — yo‘q)
+
+- So‘rov: «APK’ni tayyorla; hamma funksiya zo‘r ishlasin; serverga qo‘yganimda avtomatik olsin; sun’iy intellekt uchun bepul
+  API kalitini qo‘yish mumkin bo‘lsin; jonli efir telefonda old kamerada, noutbuk/kompyuterda kamerasi orqali, juda oson;
+  joylashuvga ilovada va saytda ruxsat so‘rasin; maktab radiusi — undan chiqsa ota-onadan ruxsat, ruxsatdan keyin o‘chmasin».
+- Qilindi: «Hozir jonli efir» (sayt + ilova, `POST /api/lessons/live-now`, server soati, takror bosish o‘sha efirga);
+  ilovada Wi-Fi (http) serverda kamera — `mobile/modules/m28-local-proxy` (localhost yo‘naltirgich, KI-45 qisman);
+  «Ziyo’ni bepul ulash — 3 qadam» (Groq/Gemini, kalit ko‘rinishi kartada, haqiqiy tekshiruv); maktab hududi (migratsiya
+  `0039_school_zone`, `services/school-zone.ts`, administrator kartasi, ota-ona javobi sayt/ilova/Telegram, xodimlar va
+  audit jurnaliga hech narsa); «O‘zim to‘xtatmagunimcha» (oxiri suriladi, ilova fon yuborishni o‘zi qayta yoqadi, to‘xtatilsa
+  ota-onaga xabar); rozilikdan keyin joylashuv ruxsati darhol so‘raladi (ilova va sayt).
+- Tekshiruvlar: `npm test` 174/265/67, build, typecheck, lint, mobil tsc, `expo export`, barcha e2e (0 muammo; birinchi
+  yurishda topilgan 390 px tugma va AI kartasidagi 400 tuzatildi), CI 4/4 + APK run #57 — TEST_REPORT 31-bo‘lim.
+- Server avtomatik: hozir APK Wi-Fi’dagi kompyuterni o‘zi topadi; https domenli server bo‘lganda GitHub’da
+  `EXPO_PUBLIC_API_URL` o‘zgaruvchisi bilan yig‘ilgan APK o‘sha serverga o‘zi ulanadi, o‘rnatilgan ilovalar esa serverga
+  qo‘yilgan yangi APK’ni o‘zi taklif qiladi (`docs/ILOVA.md`).
+- *Next exact task*: egasi APK’ni (Actions → «28-maktab-android-57») telefonga o‘rnatib, `docs/LIVE.md` 10–12-qatorlarini
+  sinaydi; administrator «Maktab va sozlamalar» → «Maktab hududi»ni joylaydi; AI — «AI sozlamalari» → «Ziyo’ni bepul ulash».
+
 ## CHECKPOINT — 2026-11-26, 12-bosqich: penetratsion sinov, zaifliklar yopildi — VERIFIED (shu muhit)
 
 - So‘rov: «hamma funksiyalari ishlashi kerak, xatosi bo‘lmasin; kiber hujum qil, zaifligini top va o‘sha zaiflikni yop».

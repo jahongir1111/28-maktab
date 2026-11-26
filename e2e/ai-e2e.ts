@@ -31,6 +31,8 @@ const OUT = process.env.E2E_OUT ?? join(ROOT, 'e2e/shots/ai');
 const ADMIN_PASSWORD = 'AiE2eDirektor2026'; // throwaway database only
 // TEST-ONLY values: accepted by the local stand-ins only, worthless anywhere else.
 const KEYS = { anthropic: 'sk-ant-e2e-test-only-key-0001', openai: 'sk-e2e-test-only-key-0002', gemini: 'AIza-e2e-test-only-key-0003', groq: 'gsk_e2etestonlykey0004' };
+/** Pasted in the panel's «Ziyo’ni bepul ulash» (TEST-ONLY, Groq-shaped): one the provider refuses, one it accepts. */
+const PANEL_KEYS = { refused: `gsk_TESTONLYrefused${'0'.repeat(16)}`, quick: 'gsk_e2etestonlyQuickStart0005' };
 const BOT_TOKEN = '9301:E2E-shared-ai-test-only-token';
 const BOT_USERNAME = 'maktab28_ai_e2e_bot';
 const ADMIN_CHAT = 7001;
@@ -657,17 +659,25 @@ async function main() {
     assert(text.includes('console.groq.com/keys') && text.includes('Bepul tarif: openai/gpt-oss-120b') && text.includes('Ulash va tekshirish'), `quick start: ${text}`);
     await inspect(page, 'ai-free-quick-start');
     const input = quick.getByLabel('Groq (GroqCloud) kaliti');
-    // A key the provider refuses: said so, not kept, nothing switched on.
+    const connectBtn = quick.getByRole('button', { name: 'Ulash va tekshirish', exact: true });
+    // Something that is not a Groq key (a name, a sentence): said at once, nothing is sent.
     await input.fill('wrong-e2e-test-only-key-0000');
-    await quick.getByRole('button', { name: 'Ulash va tekshirish', exact: true }).click();
+    await quick.getByText('Bu Groq kalitiga o‘xshamaydi', { exact: false }).waitFor({ timeout: 5_000 });
+    assert(await connectBtn.isDisabled(), 'a key of the wrong shape cannot be sent');
+    // A Groq-shaped key the provider refuses (TEST-ONLY): said so, not kept, nothing switched on.
+    modes('ok', 'ok', 'ok', 'auth');
+    await input.fill(PANEL_KEYS.refused);
+    await connectBtn.click();
     await page.getByText('Provayder bu kalitni qabul qilmadi', { exact: false }).first().waitFor({ timeout: 20_000 });
     assert(await quick.isVisible(), 'the quick start stays after a refused key');
-    // The real (TEST-ONLY) key: one real question, «Ziyo ulandi», Groq becomes the main service.
-    await input.fill(KEYS.groq);
-    await quick.getByRole('button', { name: 'Ulash va tekshirish', exact: true }).click();
+    modes('ok', 'ok', 'ok', 'ok');
+    // A working Groq-shaped key (TEST-ONLY): one real question, «Ziyo ulandi», Groq becomes the main service.
+    const quickKey = PANEL_KEYS.quick;
+    await input.fill(quickKey);
+    await connectBtn.click();
     await page.getByText('Ziyo ulandi — haqiqiy javob keldi', { exact: false }).first().waitFor({ timeout: 20_000 });
     await page.getByTestId('ai-order').filter({ hasText: 'Asosiy: Groq (GroqCloud)' }).waitFor({ timeout: 15_000 });
-    assert(!(await page.content()).includes(KEYS.groq), 'the key reached the browser');
+    assert(!(await page.content()).includes(quickKey), 'the key reached the browser');
     await page.goto(`${base}/app/assistant`);
     await settle(page);
     const answer = await ask(page, 'Salom, ishlayapsanmi?');
@@ -742,7 +752,7 @@ async function main() {
 
   await step('no key or token in any log; no browser errors', async () => {
     for (const p of procs) {
-      for (const secret of [...Object.values(KEYS), BOT_TOKEN]) assert(!p.log.includes(secret), `a secret appeared in the ${p.name} log`);
+      for (const secret of [...Object.values(KEYS), ...Object.values(PANEL_KEYS), BOT_TOKEN]) assert(!p.log.includes(secret), `a secret appeared in the ${p.name} log`);
     }
     // Requests the scenario itself caused to fail on purpose are not page problems.
     const real = problems.filter((p) => !/\/api\/ai\/chat|\/api\/admin\/ai\/check/.test(p));

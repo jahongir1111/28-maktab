@@ -4,6 +4,34 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-26 (kunduzi) — jonli efir bitta tugmada, Ziyo’ga bepul kalit, maktab hududi va ota-ona ruxsati
+
+Egasining so‘rovi: «APK’ni tayyorla; jonli efirni telefonda old kamerada, noutbuk va kompyuterda kamerasi orqali juda oson
+qilsin; sun’iy intellekt uchun bepul API kalitini qo‘yish mumkin bo‘lsin; joylashuvga ilovada ham, saytda ham ruxsat
+so‘rasin; maktab radiusi bo‘lsin, undan tashqariga chiqsa ota-onadan ruxsat so‘rasin, ruxsat berilgandan keyin o‘chmasin».
+
+- **«Hozir jonli efir»** (sayt va ilova): sinfni tanlab bitta bosish — dars serverning soati bo‘yicha shu daqiqada yaratiladi
+  va darhol efirga chiqadi, xona kamera va mikrofon bilan ochiladi (telefonda old kamera, noutbuk/kompyuterda veb-kamera).
+  Sinfga bitta xabar («Jonli dars boshlandi»); takror bosish yangi dars yaratmaydi — o‘sha efirga qaytaradi. Faqat sinf
+  o‘qituvchisi; jonli video sozlanmagan bo‘lsa hech narsa saqlanmaydi. `POST /api/lessons/live-now`.
+- **Ilovada Wi-Fi’dagi serverda ham kamera:** xona telefonning o‘zidagi `http://localhost:<port>` orqali ochiladi (ilova
+  ichidagi `m28-local-proxy` moduli faqat 127.0.0.1 da tinglaydi va baytlarni o‘zgartirmay kompyuterga uzatadi) — brauzer
+  qoidasi bo‘yicha bu xavfsiz sahifa, shuning uchun old kamera va mikrofon ishlaydi (KI-45 qisman yopildi; telefonda sinalmagan).
+- **«Ziyo’ni bepul ulash — 3 qadam»** (AI sozlamalari): Groq yoki Gemini sahifasi → kalit yaratish → shu yerga qo‘yib «Ulash va
+  tekshirish». Server bitta kichik savol bilan haqiqiy javobni tekshiradi; provayder rad etgan kalit saqlanmaydi; o‘chirib
+  qo‘yilgan bepul xizmat yoqiladi; pullik xizmat — faqat administratorning alohida roziligi bilan. AI ulanmagan bo‘lsa Ziyo
+  sahifasi va bot shu yo‘lni ko‘rsatadi.
+- **Maktab hududi:** administrator «Maktab va sozlamalar»da xaritada markazni bosadi (yoki «Joyimni aniqlash», yoki
+  koordinatani qo‘yadi), radius (50–5000 m), vaqt va hafta kunlarini belgilaydi. Joylashuvni ulashayotgan o‘quvchi shu vaqtda
+  hududdan aniq chiqsa (GPS tebranishi va noaniq nuqta hisobga olinmaydi), uning joylashuvini ko‘radigan ota-onaga «Maktab
+  hududidan chiqdi — ruxsat berasizmi?» boradi: saytda va ilovada «Ruxsat beraman» / «Ruxsat bermayman», Telegram’da shu
+  tugmalar. Javob o‘quvchiga darhol ko‘rinadi, qaytganda ota-onaga xabar. O‘qituvchi, direktor va audit jurnaliga hech narsa
+  bormaydi; chiqishlar 7 kundan keyin o‘chiriladi. Migratsiya `0039_school_zone` (faqat qo‘shuvchi, row level security bilan).
+- **«O‘zim to‘xtatmagunimcha»:** ulashish muddatsiz — telefon yuborib turganda tugamaydi; ilova qayta ochilganda (telefon
+  qayta yonganda ham) fon yuborish o‘zi qayta yoqiladi; to‘xtatilsa ota-onaga xabar. Rozilik berilgach ilova va sayt
+  joylashuv ruxsatini darhol so‘raydi.
+- Testlar: `live.test.ts` (+1), `school-zone.test.ts` (5), `bots.test.ts` (+1), `e2e:premium` (+20 tekshiruv), `e2e:ai` (+1 qadam).
+
 ## 2026-11-26 (ertalab) — penetratsion sinov: topilgan zaifliklar yopildi
 
 Egasining so‘rovi: «kiber hujum qil, zaifligini top va yop». O‘z nusxamizga hujum (kod ko‘rigi + haqiqiy so‘rovlar), har

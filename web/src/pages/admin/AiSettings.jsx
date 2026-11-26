@@ -184,8 +184,13 @@ function Settings({ data }) {
 
 /** The free tiers, the one with no age rule recorded first (Google's terms keep the Gemini API from services for under-18s). */
 const FREE_STEPS = {
-  groq: { name: 'Groq', signIn: 'Groq sahifasini oching va kiring (yoki ro‘yxatdan o‘ting).' },
-  gemini: { name: 'Google Gemini', signIn: 'Google AI Studio sahifasini oching va Google akkauntingiz bilan kiring.' },
+  groq: { name: 'Groq', signIn: 'Groq sahifasini oching va kiring (yoki ro‘yxatdan o‘ting).', shape: /^gsk_[A-Za-z0-9]{20,250}$/, example: 'gsk_…' },
+  gemini: {
+    name: 'Google Gemini',
+    signIn: 'Google AI Studio sahifasini oching va Google akkauntingiz bilan kiring.',
+    shape: /^(AIza[A-Za-z0-9_-]{30,60}|AQ\.[A-Za-z0-9_.-]{20,250})$/,
+    example: 'AIza… yoki AQ.…',
+  },
 };
 
 /**
@@ -202,6 +207,10 @@ function FreeQuickStart({ providers }) {
   const [key, setKey] = useState('');
   const [result, setResult] = useState(null);
   const info = free.find((p) => p.name === pick);
+  // The same shape the server checks (services/ai-keys.ts): a pasted name or sentence is caught here, not sent.
+  const shape = FREE_STEPS[pick]?.shape;
+  const typed = key.trim();
+  const shapeOk = !shape || shape.test(typed);
   const connect = useMutation({
     mutationFn: async () => {
       const d = await api.put(`/api/admin/ai/keys/${pick}`, { key: key.trim() });
@@ -274,10 +283,15 @@ function FreeQuickStart({ providers }) {
                   onChange={(e) => setKey(e.target.value)}
                   placeholder="Kalitni shu yerga qo‘ying"
                 />
-                <Button variant="primary" icon={<PlugZap size={16} aria-hidden />} loading={connect.isPending} disabled={key.trim().length < 10} onClick={() => connect.mutate()}>
+                <Button variant="primary" icon={<PlugZap size={16} aria-hidden />} loading={connect.isPending} disabled={typed.length < 10 || !shapeOk} onClick={() => connect.mutate()}>
                   Ulash va tekshirish
                 </Button>
               </div>
+              {typed.length >= 4 && !shapeOk && (
+                <span className="small field-error" role="alert" style={{ display: 'block', marginTop: 6 }}>
+                  Bu {FREE_STEPS[pick]?.name} kalitiga o‘xshamaydi — «{FREE_STEPS[pick]?.example}» ko‘rinishida bo‘ladi. Kalitni to‘liq nusxalang.
+                </span>
+              )}
             </li>
           </ol>
           {connect.error && (

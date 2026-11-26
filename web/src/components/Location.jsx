@@ -98,7 +98,9 @@ export function TileMap({ lat, lng, accuracyM, height = 320, label, zone, onPick
           }}
         />
       ))}
-      {failed > 0 && failed >= tiles.length && <span className="tile-map-offline">Xarita rasmlari yuklanmadi — quyidagi tugma bilan xaritada oching</span>}
+      {failed > 0 && failed >= tiles.length && (
+        <span className="tile-map-offline">{onPick ? 'Xarita rasmlari yuklanmadi — koordinatani quyida qo‘lda kiriting' : 'Xarita rasmlari yuklanmadi — quyidagi tugma bilan xaritada oching'}</span>
+      )}
       {ring && <span className="tile-map-zone" style={{ left: ring.left, top: ring.top, width: ring.size, height: ring.size }} aria-hidden />}
       {onPick && <button type="button" className="tile-map-pick" aria-label="Maktab joyini tanlash: xaritada bosing yoki strelkalar bilan siljiting" onClick={pick} onKeyDown={nudge} />}
       {radius > 0 && <span className="tile-map-accuracy" style={{ width: radius * 2, height: radius * 2 }} aria-hidden />}

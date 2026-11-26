@@ -118,9 +118,9 @@ export function SchoolZoneCard() {
               />
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <Button type="button" icon={<Crosshair size={16} aria-hidden />} loading={locating} onClick={locate}>
-                  Joyimni aniqlash (men hozir maktabdaman)
+                  Joyimni aniqlash
                 </Button>
-                <span className="small muted">yoki xaritada maktabni bosing / koordinatani kiriting</span>
+                <span className="small muted">maktabda turgan bo‘lsangiz — joyingiz markaz bo‘ladi; yoki xaritada maktabni bosing, yoki koordinatani kiriting</span>
               </div>
               {geoError && (
                 <div className="alert alert-gold" role="status">

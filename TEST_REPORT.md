@@ -654,3 +654,23 @@ yurgizilgan tekshiruvlar (Linux, PostgreSQL 16, Node 22, Chromium):
 Topilgan qo‘shimcha xato (oldingi bosqichdan): `create-admin` endi parolni login bilan tekshiradi, `e2e/bots-e2e.ts` va
 `e2e/load.mjs` dagi TEST-ONLY parollar esa «login + raqam» edi — e2e:bots administratorsiz to‘xtardi. Sinov parollari
 almashtirildi, ikkala sinov qayta yurgizildi va o‘tdi. Haqiqiy telefon va haqiqiy GitHub imzo kaliti bilan sinalmagan.
+
+## 31. Jonli efir bitta tugmada, Ziyo’ga bepul kalit, maktab hududi va ota-ona ruxsati (2026-11-26, kunduzi)
+
+Egasining so‘rovi: APK; jonli efir telefonda old kamera, noutbuk/kompyuterda veb-kamera bilan juda oson; sun’iy intellekt
+uchun bepul kalit qo‘yish; joylashuvga ilovada va saytda ruxsat so‘rash; maktab radiusi, undan chiqsa ota-onadan ruxsat,
+ruxsatdan keyin o‘chmasin. Haqiqatan yurgizilgan tekshiruvlar (Linux, PostgreSQL 16, Node 22, Chromium; CI — GitHub):
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build`, `npm run typecheck`, `npm run lint` (573 fayl), mobil `tsc --noEmit`, `expo export --platform android` | PASS |
+| `npm test` — core / server / bot | 174 / 265 / 67 — PASS (yangi: «Hozir jonli efir» — server soati, bitta xabar, takror bosish o‘sha efirga, faqat sinf o‘qituvchisi, jonli video o‘chiq bo‘lsa hech narsa saqlanmaydi; `school-zone.test.ts` 5 — chegaradagi tebranish va noaniq nuqta chiqish emas, faqat administrator, hafta kuni/vaqt, ota-ona javobi bolaga, qaytish, xodimlar va audit jurnalida hech narsa yo‘q, «o‘zim to‘xtatmagunimcha» oxiri suriladi va to‘xtatilsa xabar; Telegram: «✅ Ruxsat beraman» tugmasi, begona ota-ona — rad) |
+| e2e: smoke · modules · live · mobile | 106 · 205 · 96 · 205 — 0 muammo (live birinchi yurishda **1 muammo topdi**: telefon kengligida (390 px) «Joyimni aniqlash (men hozir maktabdaman)» tugmasi ekrandan chiqib ketardi — matn qisqartirildi, qayta yurgizildi: 96, 0 muammo) |
+| e2e: security · web · i18n · groups · import · phase4 · exam-files · telegram · chat · resilience | 44 · 119 · 28 · 114 · 37 · 26 · 61 · 13 · 40 · 18 — 0 muammo |
+| e2e: premium | 116 — 0 muammo (yangi 20: administrator hududni joylaydi — «lat, lng» bir maydonga, xaritada doira; o‘quvchi saytda rozi bo‘ladi va «O‘zim to‘xtatmagunimcha»ni yoqadi; hududdan chiqish → ota-onaga savol, xabar havolasi «Joylashuv»ni ochadi, «Ruxsat beraman» → bola ko‘radi; direktor javobida hech narsa yo‘q; to‘xtatilsa ota-onaga xabar) |
+| e2e: ai | 22/22 (birinchi yurishda **2 qadam yiqildi**: noto‘g‘ri ko‘rinishdagi kalit serverga yuborilib 400 qaytardi. Endi karta kalit ko‘rinishini o‘zi tekshiradi va aytadi («Bu Groq kalitiga o‘xshamaydi — «gsk_…»»), provayder rad etgan kalit — «saqlanmadi», ishlaydigan kalit — «Ziyo ulandi — haqiqiy javob keldi», Ziyo shu xizmat bilan javob beradi; kalitlar sahifada va loglarda yo‘q) |
+| e2e: bots · all-bots · live-media · crawl | 31/31 · 16 · 54 · 646 — 0 muammo (crawl ham o‘sha 390 px xatoni topgan edi — tuzatishdan keyin 646, 0) |
+| GitHub CI (commit `7f48fa8`) | Server Docker, Ilova (PR tekshiruvi), iPhone Safari (WebKit — premium bilan), Jonli efir haqiqiy video (Linux + Windows) — 4/4 PASS; **APK yig‘masi** (workflow_dispatch, run #57) — `Android (apk)` 26 daq, PASS (yangi `m28-local-proxy` Kotlin moduli bilan) |
+
+Sinalmagan (bu muhitda imkoni yo‘q): haqiqiy telefonda old kamera Wi-Fi (http) serverda, haqiqiy GPS bilan hududdan chiqish,
+telefon qayta yonganda fon ulashishning davom etishi — `docs/LIVE.md` qo‘lda sinov jadvali (10–12-qatorlar), KI-45, KI-56.
