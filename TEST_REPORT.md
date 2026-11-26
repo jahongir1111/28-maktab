@@ -632,3 +632,25 @@ ko‘rdi. Shu muhitda haqiqatan yurgizildi (Linux, PostgreSQL 16, Node 22, Chrom
 | `mobile: npx expo export --platform android` | PASS — qoida fayli Hermes bundle’ida (Metro `watchFolders` orqali) |
 
 Haqiqiy telefonda sinalmagan (ilova formasi keyingi APK yig‘ilishida chiqadi).
+
+## 30. Penetratsion sinov va zaifliklarni yopish (2026-11-26, ertalab)
+
+Egasining so‘rovi: «hamma funksiyalar ishlasin, xato bo‘lmasin; kiber hujum qil, zaiflikni top va yop». Hujum faqat shu
+muhitdagi o‘z nusxamizga (lokal server, sinov bazalari). Topilmalar va tuzatishlar — `AUDIT.md`, 12-bo‘lim. Haqiqatan
+yurgizilgan tekshiruvlar (Linux, PostgreSQL 16, Node 22, Chromium):
+
+| Tekshiruv | Natija |
+|---|---|
+| Hujum testlari **tuzatishdan oldin** (`pentest.test.ts`) | 4 tasi yiqildi — zaiflik tasdiqlandi: soxta tokenli 7 ariza qabul qilindi (5 bo‘lishi kerak); 80 anonim xato xabari → egaga 79 ogohlantirish; `issues.csv` da `=1+1` formula bo‘lib qoldi |
+| Xuddi shu testlar tuzatishdan keyin + yangilari | `pentest.test.ts` 7/7, `throttle.test.ts` 3/3, `app-release.test.ts` 4/4 (ZIP bomba 200 MB, sinov kaliti aniqlanishi) — PASS |
+| `npm run build`, `npm run typecheck`, `npm run lint` (567 fayl) | PASS |
+| `npm test` — core / server / bot | 174 / 259 / 66 — PASS |
+| e2e: smoke · modules · live · mobile | 106 · 205 · 96 · 205 — 0 muammo |
+| e2e: security (production build, proksisiz) | 44 — 0 muammo (yangi: soxta `X-Forwarded-For` qulfni ochmaydi; soxta `Bearer` tokenlar yangi limit bermaydi; «bu brauzer avval kirgan» cookie HttpOnly / SameSite=Strict / Secure) |
+| e2e: web · i18n · groups · import · phase4 · exam-files · telegram · premium · chat · resilience | 119 · 28 · 114 · 37 · 26 · 61 · 13 · 97 · 40 · 18 — 0 muammo |
+| e2e: bots · all-bots · ai · live-media · crawl | 31/31 · 16 · 21/21 · 54 · 646 — 0 muammo |
+| Yuklama sinovi (`e2e/load.mjs`, lokal production, 60 o‘quvchi) | 4793 so‘rov hammasi 200 (p95 82.8 ms), bir lahzada 300 ta — 200, jonli yangilanish 60/60, 429 yo‘q |
+
+Topilgan qo‘shimcha xato (oldingi bosqichdan): `create-admin` endi parolni login bilan tekshiradi, `e2e/bots-e2e.ts` va
+`e2e/load.mjs` dagi TEST-ONLY parollar esa «login + raqam» edi — e2e:bots administratorsiz to‘xtardi. Sinov parollari
+almashtirildi, ikkala sinov qayta yurgizildi va o‘tdi. Haqiqiy telefon va haqiqiy GitHub imzo kaliti bilan sinalmagan.

@@ -388,7 +388,19 @@ export const ENV_FILES = ['.env', 'server/.env', 'bot/.env'];
  * with the other names they accept for them; everything else (packages/core) both read.
  * packages/core/src/test/env-docs.test.ts keeps these lists in step with the programs.
  */
-export const SITE_ONLY_VARS = ['HOST', 'PORT', 'SESSION_TTL_DAYS', 'RATE_LIMIT_PER_MIN', 'LOG_LEVEL', 'M28_SETUP_CODE', 'VIDEO_MAX_MB', 'VIDEO_STORAGE_GB', ...DIRECTOR_VARS, ...OWNER_VARS];
+export const SITE_ONLY_VARS = [
+  'HOST',
+  'PORT',
+  'SESSION_TTL_DAYS',
+  'RATE_LIMIT_PER_MIN',
+  'TRUST_PROXY',
+  'LOG_LEVEL',
+  'M28_SETUP_CODE',
+  'VIDEO_MAX_MB',
+  'VIDEO_STORAGE_GB',
+  ...DIRECTOR_VARS,
+  ...OWNER_VARS,
+];
 export const BOT_ONLY_VARS = [...BOT_VARS, ...BOT_SETTING_VARS, 'TELEGRAM_MODE', 'TELEGRAM_WEBHOOK_SECRET', 'TELEGRAM_WEBHOOK_BASE_URL', 'TELEGRAM_API_ROOT', 'BOT_HOST', 'BOT_PORT'];
 /** Other names accepted for settings (packages/core/src/lib/env-files.ts, applyEnvAliases). */
 export const ENV_ALIASES = [

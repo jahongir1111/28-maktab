@@ -3,6 +3,22 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-11-26, 12-bosqich: penetratsion sinov, zaifliklar yopildi — VERIFIED (shu muhit)
+
+- So‘rov: «hamma funksiyalari ishlashi kerak, xatosi bo‘lmasin; kiber hujum qil, zaifligini top va o‘sha zaiflikni yop».
+- Hujum o‘z nusxamizga: kod ko‘rigi + `inject` va production build’ga HTTP so‘rovlar. 9 topilma (`AUDIT.md` 12-bo‘lim):
+  P-1 soxta token bilan cheklovlarni chetlab o‘tish (yuqori), P-2 `X-Forwarded-For` (KI-01), P-3 anonim xato xabarlari
+  bilan egaga ogohlantirish oqimi, P-4 CSV injection, P-5 qulfni xotira bilan ochish, P-6 hisobni qulflash (DoS),
+  P-7 APK ZIP bomba — **yopildi**; P-8 APK ochiq sinov kaliti — ogohlantirish qo‘shildi, to‘liq yechim egasida (KI-54);
+  P-9 Wi-Fi rejimi — BY DESIGN (KI-55).
+- Yangi fayllar: `server/src/auth/device.ts`, `packages/core/src/lib/csv.ts`, `server/src/test/pentest.test.ts`,
+  `packages/core/src/test/throttle.test.ts`. Sozlama: `TRUST_PROXY` (standart 0, Docker’da 1). Migratsiya yo‘q.
+- Tekshiruvlar: build, typecheck, lint, `npm test` 174/259/66, barcha e2e (jumladan bots 31/31, crawl 646, security 44)
+  va yuklama sinovi — 0 muammo (TEST_REPORT 30-bo‘lim). Oldingi bosqichdan qolgan xato topildi va tuzatildi
+  (bots/load sinov parollari «login + raqam» edi).
+- *Next exact task*: egasi `mobile/README.md` bo‘yicha o‘z Android imzo kalitini GitHub Secrets’ga qo‘shadi (KI-54),
+  o‘quvchilar uchun https domenli server (`docs/ORACLE.md`).
+
 ## CHECKPOINT — 2026-11-26, 11-bosqich: parol almashtirishdagi «Parolda login bo‘lmasin» xatosi — VERIFIED (shu muhit)
 
 - So‘rov (skrinshot bilan): «to‘g‘ri login bilan parol kiritsam ham shunaqa chiqaryapti — to‘g‘irlab ber». Sabab: 5-bosqichda

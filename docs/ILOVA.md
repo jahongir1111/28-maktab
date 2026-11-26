@@ -34,6 +34,12 @@ kompyuter. Ilova manzil yozdirmaydi:
   deydi. Hozir CI APK’ni sinov (debug) kaliti bilan imzolaydi — u har yig‘ishda bir xil, yangilanish ishlaydi; lekin bu
   kalit hammaga ma’lum. O‘z kalitingizni bir marta qo‘shing (`ANDROID_KEYSTORE_*` maxfiy kalitlari, `mobile/README.md`) —
   keyin ilovani bir marta o‘chirib, yangisini o‘rnatish kerak bo‘ladi; shundan keyin hammasi o‘z kalitingiz bilan yangilanadi.
+- **Xavfsizlik (penetratsion sinov, 2026-11-26):** sinov kaliti Expo/React Native shablonlari bilan hammaga tarqatilgan
+  (SHA-256 `FA:C6:17:45:…:3B:9C`). U bilan imzolangan ilovani istalgan kishi o‘z «yangilanishi» bilan almashtira oladi:
+  Wi-Fi’da (http, shifrlanmagan) shu tarmoqdagi qurilma serverga o‘xshab javob bersa yoki ma’muriyat hisobi o‘g‘irlansa.
+  Shuning uchun server sinov kaliti bilan imzolangan APK’ni qabul qiladi, lekin «Maktab va sozlamalar → Mobil ilova»da
+  ma’muriyatga ogohlantirish ko‘rsatadi (ochiq javobda bu ko‘rinmaydi). O‘quvchilarga tarqatishdan oldin: o‘z kalitingiz
+  (yuqoridagi `ANDROID_KEYSTORE_*`) va https manzilli server (`docs/ORACLE.md`). Wi-Fi rejimi — faqat sinov uchun.
 - Bu funksiya 2026-11-25 dan keyingi APK’larda bor: telefondagi eski ilovani (№45 yoki eskiroq) **bir marta qo‘lda**
   yangisi bilan almashtiring — keyingi versiyalar o‘zi keladi.
 - iPhone’da sayt Safari’dan ilova sifatida o‘rnatiladi (PWA) — u har ochilganda o‘zi yangi bo‘ladi.

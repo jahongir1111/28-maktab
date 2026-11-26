@@ -8,7 +8,7 @@
  * (`<UPLOAD_DIR>/.keys/secret-box.key`). Losing the key only loses those secrets: people set two-step sign-in
  * again and the administrator enters the AI key again.
  */
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { env } from '../config.js';
@@ -54,6 +54,15 @@ function key(): Buffer {
   }
   cached = k;
   return k;
+}
+
+/**
+ * HMAC-SHA256 of `data` with a key derived for `purpose` from the secrets key (never the key itself): signed
+ * values the server gives out and later checks (e.g. «this browser signed in before» — server/src/auth/device.ts).
+ */
+export function mac(purpose: string, data: string): Buffer {
+  const derived = createHmac('sha256', key()).update(`m28:${purpose}`).digest();
+  return createHmac('sha256', derived).update(data).digest();
 }
 
 /** Encrypts a secret for the database: «sb1:<iv>.<tag>.<data>» (base64url). */

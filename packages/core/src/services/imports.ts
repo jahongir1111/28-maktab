@@ -17,6 +17,7 @@ import { AiProviderError } from '../ai/provider.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { detectMime, detectSpreadsheet } from '../lib/filetype.js';
 import { temporaryPassword } from '../lib/codes.js';
+import { csvCell } from '../lib/csv.js';
 import { hashPassword } from '../lib/password.js';
 import { safeFileName } from '../lib/text.js';
 import { flush, loadContext, runPlan, type Credential } from '../import/plan.js';
@@ -461,11 +462,6 @@ export async function expireImports(now = new Date()) {
 }
 
 // ---------------- Downloads ----------------
-
-const csvCell = (v: string | number) => {
-  const s = String(v);
-  return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 
 type IssueRow = { row: number; column?: string; message: string; level: string; sheet?: string; className?: string; group?: string; subject?: string; suggestion?: string };
 const REPORT_COLUMNS = ['Fayl', 'Varaq', 'Qator', 'Sinf', 'Guruh', 'Fan', 'Ustun', 'Daraja', 'Xato', 'Tavsiya'] as const;

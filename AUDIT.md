@@ -226,3 +226,31 @@ va Google/OpenAI manzillari yopiq. Haqiqiy kalit bilan: foydalanuvchi kompyuteri
 Kichik va xavfsiz (ma’lumot o‘zgartirmaydi, migratsiya yo‘q): to‘liq `/health` (+ `/api/health` kengaytirildi, eski
 maydonlar saqlangan), kirish auditi, Groq kalitini niqoblash, robots.txt / sitemap.xml / Open Graph, Secret nomlari
 moslashtirildi. Fayllar, testlar va natijalar: `PROGRESS.md`.
+
+## 12. Penetratsion sinov (2026-11-26)
+
+Egasining so‘rovi: «kiber hujum qil, zaifligini top va o‘sha zaiflikni yop». Hujum shu muhitda **o‘z nusxamizga** qilindi
+(lokal server, sinov bazalari; boshqa tizimga hech narsa yuborilmadi): kod ko‘rigi + haqiqiy so‘rovlar (Fastify `inject` va
+production build’ga HTTP orqali). Har bir topilma avval hujum testi bilan **tasdiqlandi** (tuzatishdan oldin test yiqildi),
+keyin yopildi; testlar doimiy regressiya sifatida qoldi: `server/src/test/pentest.test.ts`, `packages/core/src/test/throttle.test.ts`,
+`server/src/test/app-release.test.ts`, `e2e/security-e2e.mts`.
+
+| # | Daraja | Zaiflik | Hujum dalili (tuzatishdan oldin) | Tuzatish | Holat |
+|---|---|---|---|---|---|
+| P-1 | Yuqori | Har qanday cheklov «sessiya tokeni» bo‘yicha hisoblanardi — tekshirilmagan tokenga ham. Har so‘rovga tasodifiy `Authorization: Bearer …` qo‘shilsa, anonim cheklovlar (kirish 300/15 daq, maktab arizasi 5/soat, xato xabari 20/daq, sertifikat tekshiruvi, 2FA, chipta) umuman ishlamasdi | 7 ta soxta tokenli ariza — 7 tasi qabul (5 ta bo‘lishi kerak) | Cheklov kaliti faqat server **tekshirgan** sessiya (`request.sessionId`), aks holda IP; sayt fayllari cheklanmaydi (`server/src/app.ts`) | YOPILDI |
+| P-2 | O‘rta | Production rejimida proksisiz (masalan, `./sayt.sh` + `HOST=0.0.0.0`, telefonlar Wi-Fi’da) mijozning o‘z `X-Forwarded-For` sarlavhasiga ishonilardi — har IP cheklovida o‘zi «manzil» tanlardi | kod tahlili: production’da `trustProxy` = «birinchi bo‘g‘inga ishon» — proksi bo‘lmasa bu mijozning o‘zi; endi production build’da e2e tekshiradi | `TRUST_PROXY` (standart 0 — sarlavhaga ishonilmaydi); `docker-compose.yml` Caddy uchun 1 qo‘yadi (KI-01 yopildi) | YOPILDI |
+| P-3 | O‘rta | Kirmagan har kim `POST /api/client-errors` orqali cheksiz yangi «xato» yozib, platforma egasiga Telegram ogohlantirishlari oqimini va bazada cheksiz qatorlarni yarata olardi | 80 ta anonim xabar → egaga 79 ta ogohlantirish | Anonim xabar egaga yuborilmaydi; soatiga 30 ta yangi turdan keyin bitta «birlashtirildi» qatoriga yig‘iladi; egaga xato ogohlantirishi soatiga 10 ta + bitta «ko‘p yangi xato» (`services/monitoring.ts`) | YOPILDI |
+| P-4 | O‘rta | CSV injection: import hisobotlari (`issues.csv`) va kirish ma’lumotlari (`credentials.csv`) yuklangan fayldagi `=`, `+`, `-`, `@` bilan boshlanadigan katakni o‘zgarishsiz yozardi — Excel uni formula sifatida ishga tushiradi (yonidagi parollarni `HYPERLINK` bilan tashqariga yuborishi mumkin) | `=1+1` sinf nomi `issues.csv` da formula bo‘lib qoldi | Umumiy `lib/csv.ts` (`'` bilan matnga aylantiradi) — eksport bilan bir xil | YOPILDI |
+| P-5 | Past–o‘rta | Kirish qulfi xotira chegarasi (50 000 kalit) oshganda **eng eski** kalitni o‘chirardi — ko‘p soxta urinish bilan hujum qilinayotgan hisobning qulfini ochish mumkin edi | birlik testi: 500 ta soxta kalitdan keyin qulf yo‘qolardi | Qulflangan kalit hech qachon o‘chirilmaydi; avval muddati o‘tgan, keyin qulflanmagan kalitlar (`lib/throttle.ts`) | YOPILDI |
+| P-6 | Past–o‘rta | Hisobni qulflash orqali xizmatdan mahrum qilish: loginni bilgan odam 4 ta manzildan 30 marta noto‘g‘ri parol yozsa, egasi ham 15 daqiqa kira olmasdi (har 15 daqiqada takrorlanadi) | sinov: 32 ta noto‘g‘ri urinishdan keyin to‘g‘ri parol bilan ham 429 | Imzolangan «bu brauzer avval kirgan» cookie (`auth/device.ts`, HttpOnly, SameSite=Strict): egasining brauzeri parol bilan kiradi; boshqalarga qulf saqlanadi | YOPILDI |
+| P-7 | Past | APK yuklashda `classes.dex` to‘liq ochilardi — «ZIP bomba» server xotirasini to‘ldirishi mumkin edi (faqat asosiy maktab ma’muriyati yuklay oladi) | — | Faqat manifest ochiladi, hajmi oldindan tekshiriladi; 200 MB bomba testi | YOPILDI |
+| P-8 | Yuqori (sozlama) | CI APK’ni Expo/React Native shabloni bilan **hammaga tarqatilgan** sinov kaliti bilan imzolaydi (SHA-256 `FA:C6:17:45…3B:9C`, tekshirildi): shu kalit bilan istalgan kishi soxta «yangilanish» yasay oladi — Wi-Fi (http) rejimida server o‘rniga javob bergan qurilma yoki o‘g‘irlangan ma’muriyat hisobi orqali | sertifikat shablondan olinib solishtirildi | Kodda: imzo aniqlanadi, ma’muriyatga ogohlantirish (ochiq javobda yo‘q). To‘liq yechim — egasi o‘z kalitini GitHub’ga qo‘shadi (`mobile/README.md`) | OCHIQ (KI-54) |
+| P-9 | Ma’lumot | Wi-Fi rejimi (http, serverni avtomatik topish) serverning haqiqiyligini tekshira olmaydi — shu tarmoqdagi qurilma o‘zini server deb ko‘rsatishi mumkin | — | Sinov uchun mo‘ljallangan; o‘quvchilar uchun https domen (`docs/ORACLE.md`) | BY DESIGN (KI-55) |
+
+**Tekshirilgan va zaiflik topilmagan:** SQL injection (Drizzle parametrlari, xom SQL yo‘q); saqlanadigan XSS (React, xavfsiz
+Markdown, `javascript:` havolalar bloklanadi); CSRF (SameSite=Strict + maxsus sarlavha + Origin); sessiyalar (bazada xesh,
+chiqish / parol almashtirish / o‘chirishda bekor); fayl yuklash (turi mazmundan, oq ro‘yxat, `nosniff`); path traversal
+(server yaratgan kalitlar); maktablararo izolyatsiya (RLS) va rollar devori (280+ yo‘l, `route-security.test.ts`); Telegram
+webhook siri majburiy; LiveKit webhook imzosi; AI kalitlari frontendga chiqmaydi; ochiq yo‘naltirish yo‘q; source map
+chiqmaydi; `/api/health` da sir yo‘q; SSRF (tashqi manzillar faqat server sozlamasidan); prototype pollution (Fastify
+JSON himoyasi); mass assignment (zod noma’lum maydonlarni tashlaydi); xatolarda stack trace yo‘q.

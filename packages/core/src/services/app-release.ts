@@ -22,8 +22,22 @@ const dir = () => join(UPLOAD_ROOT, 'app');
 export const androidApkPath = () => join(dir(), 'android.apk');
 const metaPath = () => join(dir(), 'android.json');
 
-/** `md5` too: the phone's file API checks MD5 (an accident check; Android itself checks the signature). */
-export type AndroidRelease = { versionCode: number; versionName: string | null; size: number; sha256: string; md5: string; notes: string | null; publishedAt: string };
+/**
+ * `md5` too: the phone's file API checks MD5 (an accident check; Android itself checks the signature).
+ * `signer`: SHA-256 of the signing certificate; `publicDebugKey`: signed with the test key every Expo/React Native
+ * project ships — anyone can sign a fake «update» with it, so the administration is warned (only them).
+ */
+export type AndroidRelease = {
+  versionCode: number;
+  versionName: string | null;
+  size: number;
+  sha256: string;
+  md5: string;
+  notes: string | null;
+  publishedAt: string;
+  signer?: string | null;
+  publicDebugKey?: boolean;
+};
 export type ApkManifest = { package: string; versionCode: number; versionName: string | null };
 
 // ---------------------------------------------------------------- reading the APK's own manifest
@@ -107,11 +121,89 @@ export function parseBinaryManifest(b: Uint8Array): ApkManifest {
   throw new Error('no <manifest> element');
 }
 
-/** Opens the APK (a ZIP) and reads its manifest. */
+/** A real AndroidManifest.xml is a few kilobytes; one that unpacks to more is refused before it is unpacked. */
+export const MANIFEST_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Opens the APK (a ZIP) and reads its manifest. Only the manifest is unpacked, and only if its stated size is
+ * small: the program code (classes.dex) is merely looked for — a «ZIP bomb» (a few kilobytes that unpack to
+ * gigabytes) can neither fill the server's memory nor stop it (penetration test, 2026-11-26).
+ */
 export function apkManifest(apk: Uint8Array): ApkManifest {
-  const files = unzipSync(apk, { filter: (f) => f.name === 'AndroidManifest.xml' || f.name === 'classes.dex' });
-  if (!files['AndroidManifest.xml'] || !files['classes.dex']) throw new Error('not an APK');
-  return parseBinaryManifest(files['AndroidManifest.xml']);
+  let hasDex = false;
+  let manifestTooBig = false;
+  const files = unzipSync(apk, {
+    filter: (f) => {
+      if (f.name === 'classes.dex') hasDex = true;
+      if (f.name !== 'AndroidManifest.xml') return false;
+      if (f.originalSize > MANIFEST_MAX_BYTES) {
+        manifestTooBig = true;
+        return false;
+      }
+      return true;
+    },
+  });
+  if (manifestTooBig) throw new Error('manifest too large');
+  const manifest = files['AndroidManifest.xml'];
+  // The stated size is checked before unpacking; the real one after (a ZIP may lie about it).
+  if (!manifest || !hasDex || manifest.length > MANIFEST_MAX_BYTES) throw new Error('not an APK');
+  return parseBinaryManifest(manifest);
+}
+
+// ---------------------------------------------------------------- who signed the APK
+
+/**
+ * SHA-256 of the certificate in `android/app/debug.keystore` of the Expo and React Native project templates
+ * («CN=Android Debug», alias androiddebugkey, password «android») — published with the templates, so not a secret
+ * of anyone. An APK built without the project's own key (ANDROID_KEYSTORE_* in GitHub, docs/ILOVA.md) has it.
+ */
+export const PUBLIC_DEBUG_CERT_SHA256 = 'fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c';
+const SCHEME_IDS = [0xf05368c0 /* v3 */, 0x1b93ad61 /* v3.1 */, 0x7109871a /* v2 */];
+
+/**
+ * SHA-256 of the first signer's certificate from the APK Signing Block (APK Signature Scheme v2/v3 — what Android 7+
+ * checks), or null when there is none. Read only, never trusted for anything but the warning: Android itself
+ * verifies the signature when it installs.
+ */
+export function apkSignerSha256(apk: Uint8Array): string | null {
+  const b = Buffer.from(apk.buffer, apk.byteOffset, apk.byteLength);
+  if (b.length < 22 + 32) return null;
+  // End of the ZIP's central directory: its signature within the last 64 KiB (+ 22 bytes).
+  let eocd = -1;
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 0xffff); i--) {
+    if (b.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) return null;
+  const cd = b.readUInt32LE(eocd + 16);
+  if (cd < 32 || cd > eocd || b.toString('latin1', cd - 16, cd) !== 'APK Sig Block 42') return null;
+  const size = Number(b.readBigUInt64LE(cd - 24));
+  const start = cd - 8 - size;
+  if (size < 32 || start < 0 || Number(b.readBigUInt64LE(start)) !== size) return null;
+  const blocks = new Map<number, [number, number]>();
+  for (let p = start + 8; p + 12 <= cd - 24; ) {
+    const len = Number(b.readBigUInt64LE(p));
+    if (len < 4 || p + 8 + len > cd - 24) return null;
+    blocks.set(b.readUInt32LE(p + 8), [p + 12, p + 8 + len]);
+    p += 8 + len;
+  }
+  const scheme = SCHEME_IDS.map((id) => blocks.get(id)).find(Boolean);
+  if (!scheme) return null;
+  /** A uint32-length-prefixed part inside [at, limit). */
+  const part = (at: number, limit: number): [number, number] | null => {
+    if (at + 4 > limit) return null;
+    const n = b.readUInt32LE(at);
+    return at + 4 + n <= limit ? [at + 4, at + 4 + n] : null;
+  };
+  const signers = part(scheme[0], scheme[1]);
+  const signer = signers && part(signers[0], signers[1]);
+  const signed = signer && part(signer[0], signer[1]);
+  const digests = signed && part(signed[0], signed[1]);
+  const certs = digests && signed && part(digests[1], signed[1]);
+  const cert = certs && part(certs[0], certs[1]);
+  return cert ? createHash('sha256').update(b.subarray(cert[0], cert[1])).digest('hex') : null;
 }
 
 // ---------------------------------------------------------------- the release on this server
@@ -145,6 +237,7 @@ export async function publishAndroid(adminId: string, apk: Buffer, notes: string
   if (current && info.versionCode <= current.versionCode) {
     throw conflict(`Bu versiya (${info.versionName ?? '?'}, raqami ${info.versionCode}) serverdagidan (${current.versionName ?? '?'}, ${current.versionCode}) yangi emas.`, 'not_newer');
   }
+  const signer = apkSignerSha256(apk);
   const release: AndroidRelease = {
     versionCode: info.versionCode,
     versionName: info.versionName,
@@ -153,6 +246,8 @@ export async function publishAndroid(adminId: string, apk: Buffer, notes: string
     md5: createHash('md5').update(apk).digest('hex'),
     notes: notes?.trim() ? notes.trim().slice(0, 500) : null,
     publishedAt: new Date().toISOString(),
+    signer,
+    publicDebugKey: signer === PUBLIC_DEBUG_CERT_SHA256,
   };
   await mkdir(dir(), { recursive: true });
   const tmp = `${androidApkPath()}.${process.pid}.tmp`;
@@ -160,7 +255,9 @@ export async function publishAndroid(adminId: string, apk: Buffer, notes: string
   await rename(tmp, androidApkPath());
   await writeFile(`${metaPath()}.tmp`, JSON.stringify(release, null, 2));
   await rename(`${metaPath()}.tmp`, metaPath());
-  await db.transaction((tx) => audit(tx, adminId, 'app.publish', 'app_release', 'android', { versionCode: release.versionCode, versionName: release.versionName, sha256: release.sha256 }));
+  await db.transaction((tx) =>
+    audit(tx, adminId, 'app.publish', 'app_release', 'android', { versionCode: release.versionCode, versionName: release.versionName, sha256: release.sha256, publicDebugKey: release.publicDebugKey }),
+  );
   return release;
 }
 

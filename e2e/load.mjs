@@ -19,7 +19,7 @@ const SECONDS = Number(process.env.LOAD_SECONDS ?? 20);
 const RPS_PER_USER = Number(process.env.LOAD_RPS_PER_USER ?? 4);
 const OUT = process.env.E2E_OUT ?? 'e2e/shots';
 if (!ADMIN_LOGIN || !ADMIN_PASSWORD) throw new Error('Set E2E_ADMIN_LOGIN and E2E_ADMIN_PASSWORD');
-const PASSWORD = 'Yuklama2026Test';
+const PASSWORD = 'Sinov-Yulduz-2026'; // TEST-ONLY; not «login + digits» (logins here are yuklama-NNN)
 
 const pct = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))] : 0);
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -27,16 +27,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tz = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(d);
 
 class Session {
-  cookie = '';
+  /** Every cookie the site sets (the session and the «known browser» one), as a browser keeps them. */
+  jar = new Map();
+  get cookie() {
+    return [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+  }
   async req(method, path, body) {
     const headers = { accept: 'application/json' };
-    if (this.cookie) headers.cookie = this.cookie;
+    if (this.jar.size) headers.cookie = this.cookie;
     if (method !== 'GET') headers['x-m28-csrf'] = '1';
     if (body !== undefined) headers['content-type'] = 'application/json';
     const res = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     for (const c of res.headers.getSetCookie?.() ?? []) {
-      const pair = c.split(';')[0];
-      if (pair && !/=;|Expires=Thu, 01 Jan 1970/.test(c)) this.cookie = pair;
+      const pair = c.split(';')[0] ?? '';
+      const i = pair.indexOf('=');
+      if (i <= 0) continue;
+      if (/=;|Expires=Thu, 01 Jan 1970/.test(c)) this.jar.delete(pair.slice(0, i));
+      else this.jar.set(pair.slice(0, i), pair.slice(i + 1));
     }
     const text = await res.text();
     let data = null;

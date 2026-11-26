@@ -24,7 +24,7 @@ import { TEST_JPEG, TEST_PDF } from '../packages/core/src/testing/fixtures.ts';
 type Role = 'admin' | 'teacher' | 'student' | 'parent';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DB = process.env.E2E_BOTS_DB ?? 'postgres://postgres@localhost:5433/maktab28_bots_e2e';
-const ADMIN_PASSWORD = 'E2eDirektor2026';
+const ADMIN_PASSWORD = 'BotsE2e-Direktor-2026'; // TEST-ONLY, throwaway database (not «login + digits»: create-admin refuses those)
 const TOKENS: Record<Role, string> = { admin: '9101:E2E-admin', teacher: '9102:E2E-teacher', student: '9103:E2E-student', parent: '9104:E2E-parent' };
 /** The fifth bot (TELEGRAM_BOT_TOKEN next to the four role bots): help, accounts, access. */
 const GENERAL = '9105:E2E-general';

@@ -24,7 +24,8 @@ export async function monitoringRoutes(app: FastifyInstance) {
       }),
       request.body,
     );
-    await recordError(body.source, { name: '', message: body.message, stack: body.stack ?? undefined }, { path: body.url ? safePath(body.url) : null });
+    // A signed-out visitor's report is kept but believed least: no alert to the owner, new kinds capped per hour.
+    await recordError(body.source, { name: '', message: body.message, stack: body.stack ?? undefined }, { path: body.url ? safePath(body.url) : null, anonymous: !request.user });
     return reply.code(204).send();
   });
 

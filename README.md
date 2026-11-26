@@ -444,6 +444,7 @@ o‘chiring.
 | `AI_EXTRACT_MODEL`, `OPENAI_EXTRACT_MODEL`, `GEMINI_EXTRACT_MODEL` | sayt + bot | PDF/rasm importini o‘qiydigan modellar: Claude (standart `claude-sonnet-5-5`), zaxiradagi ChatGPT va Gemini (bo‘sh = yuqoridagi model) |
 | `AI_DAILY_LIMIT`, `AI_MAX_OUTPUT_TOKENS`, `AI_TIMEOUT_MS`, `AI_STARTUP_CHECK`, `AI_ENABLED` | sayt | kunlik javoblar (40), javob uzunligi, kutish vaqti (90 s), ishga tushishda tekshiruv (`auto`/`off`), umuman o‘chirish |
 | `HOST`, `PORT`, `SESSION_TTL_DAYS`, `RATE_LIMIT_PER_MIN` | sayt | standart `0.0.0.0`, `4000`, 14, 600 |
+| `TRUST_PROXY` | sayt | oldidagi proksilar soni: standart 0 (mijozning `X-Forwarded-For` sarlavhasiga ishonilmaydi); Docker’da Caddy uchun 1 |
 | `TEMP_PASSWORD_DAYS` | sayt + bot | vaqtinchalik parol (yangi hisob, parolni tiklash) necha kun amal qiladi: standart 7 (1–90). Ikkalasida bir xil bo‘lsin |
 | `LOG_LEVEL` | sayt | so‘rovlar logi: standart `info` (prod) / `debug`; `./sayt.sh` va `npm run dev` `warn` ishlatadi |
 | `M28_SETUP_CODE` | sayt | ixtiyoriy: birinchi administrator uchun `/setup` kodini o‘zingiz berasiz (8 raqam, masalan `4821-7365`); bo‘lmasa sayt tasodifiy kod yaratib, logga yozadi |

@@ -53,6 +53,12 @@ export default function AppReleaseCard() {
           ? `Serverda: ${release.versionName ?? '—'} (raqami ${release.versionCode}), ${mb(release.size)}, ${fmtDateTime(release.publishedAt)}. Eskiroq ilovasi bor telefonlar ochilganda yangilashni taklif qiladi.`
           : 'Serverda yangilanish yo‘q. Yangi APK’ni shu yerga qo‘ysangiz, o‘rnatilgan ilovalar o‘zi topib, yangilashni taklif qiladi.'}
       </p>
+      {release?.publicDebugKey && (
+        <div className="alert alert-gold" role="note" data-testid="app-release-debug-key">
+          Bu APK hammaga ochiq <b>sinov (debug) kaliti</b> bilan imzolangan: shu kalit bilan istalgan kishi soxta «yangilanish» yasay oladi va telefon uni o‘rnatadi. O‘quvchilarga tarqatishdan oldin
+          o‘z imzo kalitingizni qo‘shing (GitHub → Settings → Secrets: ANDROID_KEYSTORE_…, docs/ILOVA.md). Kalit almashgach ilova telefonlarga bir marta qaytadan o‘rnatiladi.
+        </div>
+      )}
       {canPublish ? (
         <div className="stack" style={{ gap: 8 }}>
           <Field label="Yangi APK" htmlFor="app-apk" hint={`GitHub → Actions → «Ilova — yig‘ish» → 28-maktab-android-… faylidagi APK (ko‘pi bilan ${maxMb} MB). Versiya fayl ichidan o‘qiladi.`}>

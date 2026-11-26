@@ -43,9 +43,13 @@ describe('auth', () => {
     expect(json(unknown).error.message).toBe(json(bad).error.message);
     const ok = await c.post('/api/auth/login', { login: 'BOSS', password: 'Sinov1234' });
     expect(ok.statusCode).toBe(200);
-    const cookie = ok.headers['set-cookie'] as string;
-    expect(cookie).toMatch(/HttpOnly/i);
-    expect(cookie).toMatch(/SameSite=Strict/i);
+    // The session cookie and the «known browser» cookie (auth/device.ts): both httpOnly and SameSite=Strict.
+    const cookies = [ok.headers['set-cookie']].flat() as string[];
+    expect(cookies.map((c) => c.split('=')[0])).toEqual(expect.arrayContaining(['m28_sid', 'm28_dev']));
+    for (const cookie of cookies) {
+      expect(cookie).toMatch(/HttpOnly/i);
+      expect(cookie).toMatch(/SameSite=Strict/i);
+    }
     expect(json(await c.get('/api/auth/me')).user.login).toBe('boss');
   });
 

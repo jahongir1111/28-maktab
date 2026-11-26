@@ -4,6 +4,27 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-11-26 (ertalab) — penetratsion sinov: topilgan zaifliklar yopildi
+
+Egasining so‘rovi: «kiber hujum qil, zaifligini top va yop». O‘z nusxamizga hujum (kod ko‘rigi + haqiqiy so‘rovlar), har
+topilma avval hujum testi bilan tasdiqlandi, keyin yopildi. To‘liq jadval — `AUDIT.md`, 12-bo‘lim.
+
+- **P-1 (yuqori):** cheklovlar endi faqat server tekshirgan sessiya bo‘yicha (aks holda IP) — tasodifiy `Bearer` token
+  bilan anonim cheklovlarni (kirish, ariza, xato xabari, sertifikat, 2FA) chetlab o‘tib bo‘lmaydi.
+- **P-2:** `TRUST_PROXY` (standart 0): proksisiz serverda mijozning `X-Forwarded-For` sarlavhasiga ishonilmaydi;
+  Docker (Caddy) — `TRUST_PROXY: 1`. KI-01 yopildi.
+- **P-3:** kirmagan foydalanuvchining xato xabarlari egaga ogohlantirish yubormaydi va bazani to‘ldirmaydi; egaga xato
+  ogohlantirishlari soatiga 10 ta + bitta umumiy.
+- **P-4:** import hisobotlari va kirish ma’lumotlari CSV’sida formula ishga tushmaydi (CSV injection).
+- **P-5, P-6:** kirish qulfi soxta urinishlar oqimi bilan ochilmaydi; loginni bilgan odam egani o‘z brauzeridan qulflab
+  qo‘ya olmaydi (imzolangan «bu brauzer avval kirgan» cookie, parol baribir kerak).
+- **P-7, P-8:** APK yuklashda ZIP bomba ochilmaydi; hammaga ma’lum sinov kaliti bilan imzolangan APK ma’muriyatga
+  ogohlantiriladi (to‘liq yechim — o‘z imzo kaliti, KI-54).
+- Testlar: `pentest.test.ts` (7), `throttle.test.ts` (3), `app-release.test.ts` (+2), `security-e2e` (+3).
+- To‘liq e2e oldingi bosqichdagi xatoni ham topdi: `create-admin` endi login bilan tekshiradi, `e2e/bots-e2e.ts` dagi TEST-ONLY
+  administrator paroli esa «login + raqam» edi — e2e:bots boshlanmasdan to‘xtardi. Sinov paroli almashtirildi.
+- `e2e/load.mjs` va server test mijozi endi ikki cookie’ni ham saqlaydi (sessiya + «bu brauzer avval kirgan»).
+
 ## 2026-11-26 (tun) — parol almashtirish: «Parolda login bo‘lmasin» xatosi tuzatildi
 
 Sabab: egasi vaqtinchalik parolni almashtirayotganda to‘g‘ri ma’lumot kiritsa ham «Parolda login (yoki uning qismi)

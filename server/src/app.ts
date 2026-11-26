@@ -11,8 +11,7 @@ import fastifyStatic from '@fastify/static';
 import { env, isProd } from './config.js';
 import { AppError } from '@m28/core/lib/errors.js';
 import { serviceHealth } from '@m28/core/services/health.js';
-import { presentedToken, registerSessionHooks } from './auth/session.js';
-import { sha256 } from '@m28/core/lib/codes.js';
+import { registerSessionHooks } from './auth/session.js';
 import { authRoutes } from './routes/auth.js';
 import { adminRoutes } from './routes/admin.js';
 import { premiumManageRoutes } from './routes/premium-manage.js';
@@ -60,6 +59,14 @@ export function liveOrigins(url = env.LIVEKIT_URL): string[] {
   }
 }
 
+/**
+ * Fastify's trustProxy for `hops` proxies in front of the site: only those hops are believed, so the client's
+ * address is the one the outermost of our own proxies saw. 0: no proxy — the socket's address, always.
+ */
+export function trustProxySetting(hops: number): false | ((address: string, hop: number) => boolean) {
+  return hops > 0 ? (_address: string, hop: number) => hop < hops : false;
+}
+
 /** Every route of an app (method and URL pattern), recorded as it is registered: the security test walks them all. */
 export const ROUTES = new WeakMap<FastifyInstance, { method: string; url: string }[]>();
 
@@ -75,10 +82,10 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
           hooks: { logMethod: quietClientAborts },
         }
       : false,
-    // In production the site sits behind exactly one proxy (Caddy): the client's address is the one Caddy saw.
-    // Trusting one hop (not «any») means an X-Forwarded-For sent by the client itself can never choose the
-    // address used by the per-address limits.
-    trustProxy: isProd ? (_address: string, hop: number) => hop === 0 : false,
+    // Behind Caddy (docker-compose.yml: TRUST_PROXY=1) the client's address is the one Caddy saw. Without a proxy
+    // (TRUST_PROXY=0, e.g. a production build opened to phones on the school Wi-Fi) the connection's own address
+    // is used: an X-Forwarded-For written by the client can never choose the address of the per-address limits.
+    trustProxy: trustProxySetting(env.TRUST_PROXY),
     bodyLimit: 256 * 1024,
   });
   const routes: { method: string; url: string }[] = [];
@@ -127,14 +134,16 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(multipart, { limits: { fileSize: MAX_UPLOAD_BYTES, files: 5, fields: 20, fieldSize: 64 * 1024 } });
   // Signed-in traffic is limited per session, anonymous traffic per IP. A whole school often
   // shares one public IP (school Wi-Fi / NAT), so a per-IP limit would throttle everyone at once.
+  // Only a session the server has CHECKED counts (request.sessionId, set by the session hook, which runs
+  // before this per-route limit): a made-up token or cookie must never buy a fresh allowance — before the
+  // penetration test of 2026-11-26 every random «Bearer …» header had its own bucket, so anonymous limits
+  // (sign-in, applications, error reports) could be skipped entirely. Website files are not limited.
   await app.register(rateLimit, {
     global: true,
     max: env.RATE_LIMIT_PER_MIN,
     timeWindow: '1 minute',
-    keyGenerator: (req) => {
-      const presented = presentedToken(req);
-      return presented ? `s:${sha256(presented.token).slice(0, 32)}` : `ip:${req.ip}`;
-    },
+    allowList: (req) => !req.url.startsWith('/api/') && !req.url.startsWith('/hooks/'),
+    keyGenerator: (req) => (req.sessionId ? `s:${req.sessionId.slice(0, 32)}` : `ip:${req.ip}`),
   });
 
   registerSessionHooks(app);

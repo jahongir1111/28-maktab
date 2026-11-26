@@ -7,6 +7,7 @@ import { schools, sessions, users } from '@m28/core/db/schema.js';
 import { schoolAccessProblem } from '@m28/core/services/schools.js';
 import { AppError, badRequest, unauthorized } from '@m28/core/lib/errors.js';
 import { FailureThrottle } from '@m28/core/lib/throttle.js';
+import { DEVICE_COOKIE, isTrustedDevice, rememberDevice } from '../auth/device.js';
 import { DUMMY_HASH_PROMISE, hashPassword, passwordProblem, verifyPassword } from '@m28/core/lib/password.js';
 import { parse } from '@m28/core/lib/validate.js';
 import { createSession, destroySession, requireAnyUser, requireRole, userLanguage } from '../auth/session.js';
@@ -28,6 +29,8 @@ const LoginBody = z.object({
 const loginThrottle = new FailureThrottle(8, 15 * 60_000);
 // And 30 per login from any addresses: guessing one account's password from many machines (a botnet) is
 // bounded too. A real person never mistypes 30 times; the platform owner is alerted long before (5 failures).
+// A browser that signed in to the account before (auth/device.ts) is not held by this lock — so whoever knows
+// a login cannot lock its owner out of their own computer; the per-address limit above still applies to it.
 const accountThrottle = new FailureThrottle(30, 15 * 60_000);
 
 const ChangeBody = z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().min(1).max(200) });
@@ -53,6 +56,7 @@ function newChallenge(userId: string, client: 'web' | 'mobile', schoolId: string
 async function finishLogin(request: FastifyRequest, reply: FastifyReply, user: LoginUser, client: 'web' | 'mobile') {
   const owner = user.role === 'super_admin';
   const token = await createSession(reply, user.id, request.headers['user-agent'], client === 'mobile' ? 'token' : 'cookie');
+  if (client === 'web') rememberDevice(reply, user.login);
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   // Also in the user's own «Faollik tarixi»: they can see when and where (website / app) they signed in.
   await audit(db, user.id, 'auth.login', 'user', user.id, { client });
@@ -72,7 +76,8 @@ export async function authRoutes(app: FastifyInstance) {
     const body = parse(LoginBody, request.body);
     const key = `${request.ip}|${body.login.toLowerCase()}`;
     const account = body.login.toLowerCase();
-    const wait = Math.max(loginThrottle.retryAfter(key), accountThrottle.retryAfter(account));
+    const knownDevice = isTrustedDevice(request.cookies?.[DEVICE_COOKIE], account);
+    const wait = Math.max(loginThrottle.retryAfter(key), knownDevice ? 0 : accountThrottle.retryAfter(account));
     if (wait > 0) throw new AppError(429, 'rate_limited', `Juda ko‘p noto‘g‘ri urinish. ${Math.ceil(wait / 60_000)} daqiqadan so‘ng qayta urinib ko‘ring.`);
     // A login is unique on the whole platform and tells the school: looked up across all schools.
     const user = await asPlatform(() => db.query.users.findFirst({ where: eq(users.login, body.login.toLowerCase()) }));

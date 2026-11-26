@@ -11,23 +11,38 @@ export async function makeApp() {
   return buildApp({ logger: false });
 }
 
-/** A tiny cookie-jar client around fastify.inject. */
+/** A tiny cookie-jar client around fastify.inject (the session cookie and the «known browser» cookie). */
 export class Client {
-  cookie = '';
+  private jar = new Map<string, string>();
   constructor(private app: FastifyInstance) {}
+
+  /** The Cookie header this client sends (empty when it has none). */
+  get cookie(): string {
+    return [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+  }
+  /** Replaces every cookie with `header` («a=1; b=2»), or forgets them all with ''. */
+  set cookie(header: string) {
+    this.jar.clear();
+    for (const part of header.split(';')) {
+      const i = part.indexOf('=');
+      if (i > 0) this.jar.set(part.slice(0, i).trim(), part.slice(i + 1).trim());
+    }
+  }
 
   async req(method: string, url: string, body?: unknown, opts: { csrf?: boolean } = {}): Promise<LightMyRequestResponse> {
     const headers: Record<string, string> = {};
-    if (this.cookie) headers.cookie = this.cookie;
+    if (this.jar.size) headers.cookie = this.cookie;
     if (opts.csrf !== false && method !== 'GET') headers['x-m28-csrf'] = '1';
     const res = await this.app.inject({ method: method as 'GET', url, payload: body as object | undefined, headers });
     const set = res.headers['set-cookie'];
     const list = Array.isArray(set) ? set : set ? [set] : [];
     for (const c of list) {
       const [pair] = c.split(';');
-      if (!pair) continue;
-      if (/=;|Expires=Thu, 01 Jan 1970/.test(c)) this.cookie = '';
-      else this.cookie = pair;
+      const i = pair?.indexOf('=') ?? -1;
+      if (!pair || i <= 0) continue;
+      const name = pair.slice(0, i).trim();
+      if (/=;|Expires=Thu, 01 Jan 1970/.test(c)) this.jar.delete(name);
+      else this.jar.set(name, pair.slice(i + 1));
     }
     return res;
   }

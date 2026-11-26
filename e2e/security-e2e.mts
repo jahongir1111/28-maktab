@@ -145,6 +145,24 @@ try {
   let last = 0;
   for (let i = 0; i < 9; i++) last = (await call(guess, 'POST', '/api/auth/login', { login: teacher.user.login, password: `notit-${i}` })).status;
   check(last === 429, 'nine wrong passwords: the login is locked for a while', String(last));
+  // Penetration test 2026-11-26: with no proxy in front (this production build is reached directly) a client's
+  // own X-Forwarded-For chose the address of every per-address limit, and a made-up bearer token bought a
+  // fresh request allowance. Neither may lift a limit now.
+  const spoofed = await call(guess, 'POST', '/api/auth/login', { login: teacher.user.login, password: 'notit-x' }, { 'x-m28-csrf': '1', 'x-forwarded-for': '10.20.30.40' });
+  check(spoofed.status === 429, 'a made-up X-Forwarded-For does not lift the lock (no proxy in front)', String(spoofed.status));
+  const applied: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    const token = Array.from({ length: 43 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
+    const r = await call(
+      guess,
+      'POST',
+      '/api/public/school-applications',
+      { schoolName: `${40 + i}-maktab`, region: 'Toshkent', contactName: 'Sinov Odam', contactPhone: `+998 90 000 02 0${i}` },
+      { 'x-m28-csrf': '1', authorization: `Bearer ${token}`, 'x-forwarded-for': `10.9.${i}.1` },
+    );
+    applied.push(r.status);
+  }
+  check(applied.slice(0, 5).every((st) => st === 201) && applied[5] === 429, 'made-up bearer tokens do not buy a fresh allowance (5 applications an hour per address)', applied.join(','));
   const ctx = admin.context();
   const cookies = await ctx.cookies();
   const session = cookies.find((c) => c.httpOnly && /sid|session/i.test(c.name)) ?? cookies.find((c) => c.httpOnly);
@@ -153,11 +171,18 @@ try {
     'session cookie: HttpOnly and SameSite=Strict',
     JSON.stringify(session && { n: session.name, h: session.httpOnly, s: session.sameSite }),
   );
+  // «This browser signed in before» (lets its owner in while the account is locked by others): signed, never read by scripts.
+  const device = cookies.find((c) => /m28_dev/.test(c.name));
+  check(
+    Boolean(device?.httpOnly) && device?.sameSite === 'Strict' && Boolean(device?.secure),
+    'known-browser cookie: HttpOnly, SameSite=Strict, Secure',
+    JSON.stringify(device && { n: device.name, h: device.httpOnly, s: device.sameSite, sec: device.secure }),
+  );
   const replay = await newPage('desktop', 'light');
   await replay.goto(`${BASE}/login`);
   const out = await newPage('desktop', 'light');
   await login(out, 'direktor', ADMIN_PASSWORD);
-  const outCookie = (await out.context().cookies()).find((c) => c.httpOnly);
+  const outCookie = (await out.context().cookies()).find((c) => c.httpOnly && /sid/i.test(c.name));
   // Signed out from a page without the app (its live-update stream would reconnect and be refused).
   await out.goto(`${BASE}/api/health`);
   await call(out, 'POST', '/api/auth/logout', {});

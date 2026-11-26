@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { zipSync } from 'fflate';
 import { pool } from '@m28/core/db/index.js';
 import { UPLOAD_ROOT } from '@m28/core/lib/storage.js';
-import { apkManifest, parseBinaryManifest } from '@m28/core/services/app-release.js';
+import { apkManifest, apkSignerSha256, parseBinaryManifest, PUBLIC_DEBUG_CERT_SHA256 } from '@m28/core/services/app-release.js';
 import { Client, json, makeApp, resetData, userClient } from './helpers.js';
 
 /**
@@ -84,6 +84,43 @@ function binaryManifest(pkg: string, versionCode: number, versionName: string, u
 const makeApk = (pkg: string, versionCode: number, versionName: string) =>
   Buffer.from(zipSync({ 'AndroidManifest.xml': binaryManifest(pkg, versionCode, versionName), 'classes.dex': randomBytes(4096), 'res/raw/x.bin': randomBytes(2048) }));
 
+/**
+ * The certificate (public part only) of android/app/debug.keystore from the Expo/React Native project templates —
+ * the test key every such project ships (SHA-256 fac61745…3b9c). Published with the templates: not a secret.
+ */
+const PUBLIC_DEBUG_CERT = Buffer.from(
+  'MIIDezCCAmOgAwIBAgIEIy6uYjANBgkqhkiG9w0BAQUFADBtMQswCQYDVQQGEwJVUzEQMA4GA1UECBMHVW5rbm93bjEQMA4GA1UEBxMHVW5rbm93bjEQMA4GA1UEChMHVW5rbm93bjEQMA4GA1UECxMHQW5kcm9pZDEWMBQGA1UEAxMNQW5kcm9pZCBEZWJ1ZzAgFw0xMzEyMzEyMjM1MDRaGA8yMDUyMDQzMDIyMzUwNFowbTELMAkGA1UEBhMCVVMxEDAOBgNVBAgTB1Vua25vd24xEDAOBgNVBAcTB1Vua25vd24xEDAOBgNVBAoTB1Vua25vd24xEDAOBgNVBAsTB0FuZHJvaWQxFjAUBgNVBAMTDUFuZHJvaWQgRGVidWcwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCS3m4gJshs1UQeeIwl9A1b3NF3utd6Z8MCfc/orRY/1RVepFNrWL4ZmTaexxZncIGFCB01zey5cSTE7MrNduGWQobgjAWKrS/n+DTa0ViEB1pb9Ug3h1dr9ViH/Jgz+z0hnSk28VC5gbk5661P59m1YeIIVxHTiEVJLNS6mqtBX7IbgqR12AVzaYf7Fz7Ay1fx4uZA2Y8t4d7pJwAVsOhjOF3b+7abh9xVAUqKKjVZGdF9FWMFtuax5+4CSnGMiQcIkmJAf9RD3kfv8tpI13R5KyDfkyGAQ9+ZXc1CN2mAxiv9LSPDT7i+LnCtloYleAoO6KlFSXLUTbEl8Ibf6dFhAgMBAAGjITAfMB0GA1UdDgQWBBQL+f44idKKnFjwwQq3DkMo2CPzIDANBgkqhkiG9w0BAQUFAAOCAQEAX9J2Fb/OYxhNElDBuRF18Lzi+cROeud3f42FyeGyFT09EAZrsAGaLAptfjwC29/3dta2/ycuvPRoJZhopAwOd9QwRV57z8O5/y9PeoqTG3WwUrv0JF8x4o4PSRAYq36X1/uOHXPTEs0I3Jb7ndOTnKLh1q32XP9KWNnskWrqBtQ7UkP61ZzxFG48catm0yTwEpNaMU6Wr/gbrsGDyDeQ+ZqG2rVrW8WybRaUvDVeQpDsAu26EV1Xu91lqLDkaTRWtawqOgekRH5detTenfyKmcU81O5sLmW5v97Gia6OIxnWTLg6YwiiGH4wwD/u9odxjUkD5UADqaC1f3jb2aiJKg==',
+  'base64',
+);
+
+/** Puts an APK Signing Block (scheme v2) with one signer holding `cert` before the ZIP's central directory. */
+function withSigningBlock(apk: Buffer, cert: Buffer): Buffer {
+  const u32 = (n: number) => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32LE(n);
+    return b;
+  };
+  const u64 = (n: number) => {
+    const b = Buffer.alloc(8);
+    b.writeBigUInt64LE(BigInt(n));
+    return b;
+  };
+  const lp = (...parts: Buffer[]) => {
+    const body = Buffer.concat(parts);
+    return Buffer.concat([u32(body.length), body]);
+  };
+  const signedData = lp(lp(), lp(lp(cert)), lp()); // digests, certificates, additional attributes
+  const value = lp(lp(signedData, lp(), lp())); // signers → signer: signed data, signatures, public key
+  const pair = Buffer.concat([u64(4 + value.length), u32(0x7109871a), value]);
+  const size = pair.length + 8 + 16;
+  const block = Buffer.concat([u64(size), pair, u64(size), Buffer.from('APK Sig Block 42', 'latin1')]);
+  const eocd = apk.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const cd = apk.readUInt32LE(eocd + 16);
+  const out = Buffer.concat([apk.subarray(0, cd), block, apk.subarray(cd)]);
+  out.writeUInt32LE(cd + block.length, eocd + block.length + 16);
+  return out;
+}
+
 let app: FastifyInstance;
 beforeAll(async () => {
   app = await makeApp();
@@ -103,6 +140,41 @@ describe('the Android app’s updates', () => {
     expect(parseBinaryManifest(binaryManifest('uz.maktab28.app', 7, '2.1.0', true))).toEqual({ package: 'uz.maktab28.app', versionCode: 7, versionName: '2.1.0' });
     expect(apkManifest(makeApk('uz.maktab28.app', 46, '1.0.46')).versionCode).toBe(46);
     expect(() => apkManifest(Buffer.from(zipSync({ 'readme.txt': Buffer.from('salom') })))).toThrow();
+  });
+
+  it('tells the administration (only them) when the APK is signed with the public test key', async () => {
+    expect(apkSignerSha256(withSigningBlock(makeApk('uz.maktab28.app', 1, '1.0.1'), PUBLIC_DEBUG_CERT))).toBe(PUBLIC_DEBUG_CERT_SHA256);
+    const own = randomBytes(700);
+    expect(apkSignerSha256(withSigningBlock(makeApk('uz.maktab28.app', 1, '1.0.1'), own))).toBe(createHash('sha256').update(own).digest('hex'));
+    expect(apkSignerSha256(makeApk('uz.maktab28.app', 1, '1.0.1'))).toBeNull();
+
+    const { client: admin } = await userClient(app, 'admin', 'admin1');
+    const up = await admin.upload('/api/admin/app/android', {}, [{ name: 'app.apk', data: withSigningBlock(makeApk('uz.maktab28.app', 50, '1.0.50'), PUBLIC_DEBUG_CERT) }]);
+    expect(up.statusCode, up.body).toBe(200);
+    expect(json(up).release).toMatchObject({ versionCode: 50, publicDebugKey: true, signer: PUBLIC_DEBUG_CERT_SHA256 });
+    expect(json(await admin.get('/api/admin/app/android')).release.publicDebugKey).toBe(true);
+    // The public answer (phones, before signing in) says nothing about it.
+    const pub = json(await new Client(app).get('/api/public/app/android'));
+    expect(pub.versionCode).toBe(50);
+    expect(pub).not.toHaveProperty('publicDebugKey');
+    expect(pub).not.toHaveProperty('signer');
+    // The APK itself is unchanged by the check (Android verifies the real signature when it installs).
+    const apk = await new Client(app).get('/api/public/app/android.apk');
+    expect(createHash('sha256').update(apk.rawPayload).digest('hex')).toBe(json(up).release.sha256);
+  });
+
+  it('a ZIP bomb is never unpacked: the program code is only looked for, a huge manifest is refused by its stated size', () => {
+    // 200 MB of zeros pack into a few hundred kilobytes; unpacking them would take 200 MB of the server's memory.
+    const zeros = new Uint8Array(200 * 1024 * 1024);
+    const bombDex = Buffer.from(zipSync({ 'AndroidManifest.xml': binaryManifest('uz.maktab28.app', 47, '1.0.47'), 'classes.dex': zeros }, { level: 9 }));
+    const bombManifest = Buffer.from(zipSync({ 'AndroidManifest.xml': new Uint8Array(8 * 1024 * 1024), 'classes.dex': randomBytes(1024) }, { level: 9 }));
+    expect(bombDex.length).toBeLessThan(2 * 1024 * 1024);
+    const before = process.memoryUsage().arrayBuffers;
+    const started = Date.now();
+    expect(apkManifest(bombDex).versionCode).toBe(47);
+    expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(50 * 1024 * 1024);
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(() => apkManifest(bombManifest)).toThrow(/manifest too large/);
   });
 
   it('publish → the apps see it before signing in and download exactly that file; only this app, only newer', async () => {

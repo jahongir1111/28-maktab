@@ -14,7 +14,9 @@ export async function appReleaseRoutes(app: FastifyInstance) {
   app.get('/api/public/app/android', async () => {
     const r = await androidRelease();
     if (!r) throw new AppError(404, 'no_release', 'Serverda ilova yangilanishi yo‘q');
-    return { ...r, url: '/api/public/app/android.apk' };
+    // Who signed it is for the administration (its warning), not for the public answer.
+    const { signer: _signer, publicDebugKey: _debug, ...pub } = r;
+    return { ...pub, url: '/api/public/app/android.apk' };
   });
 
   app.get('/api/public/app/android.apk', { config: { rateLimit: { max: 30, timeWindow: '1 hour' } } }, async (_request, reply) => {
