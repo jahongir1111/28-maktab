@@ -41,9 +41,13 @@ serverini ishga tushiradi (`scripts/lib/livekit.mjs`):
   «Jonli efir: ✓ sayt va ilova ichida — o‘z video-serveri …» yoki aniq sabab bilan «✗ o‘chiq» (qolgani ishlayveradi).
 - `npm run dev` — faqat shu kompyuter (127.0.0.1). `npm run telefon` / `npm run hammasi` — Wi-Fi manzilida ham, telefonlar
   ulanadi; ilova xonani kompyuterdan ochishi uchun sayt `web/dist` ga o‘zi yig‘iladi (kod o‘zgarganda qayta).
-- **Telefon Wi-Fi orqali (http) — ko‘radi va eshitadi.** Brauzerlar kamera va mikrofonni faqat xavfsiz sahifaga beradi
-  (https yoki kompyuterning o‘zidagi localhost): o‘qituvchi efirni **shu kompyuterdan** ochsin; telefondagi ota-ona majlisda
-  gapira olmaydi — xonada buni ochiq aytadi («Bu manzil xavfsiz emas…»). Gapirish telefondan ham — maktab serverida (https).
+- **Telefon Wi-Fi orqali (http).** Brauzerlar kamera va mikrofonni faqat xavfsiz sahifaga beradi (https yoki qurilmaning
+  o‘zidagi localhost). **Mobil ilova (APK, 2026-11-26 dan)** xonani telefonning o‘zidagi `http://localhost:<port>` orqali
+  ochadi (ilova ichidagi yo‘naltirgich — `mobile/modules/m28-local-proxy`: faqat 127.0.0.1 da tinglaydi va baytlarni
+  o‘zgartirmay Wi-Fi’dagi kompyuterga uzatadi), shuning uchun ilovada **old kamera va mikrofon Wi-Fi’da ham ishlaydi**
+  (haqiqiy telefonda hali sinalmagan — KI-45). Telefon **brauzeri** va boshqa noutbuklar `http://192.168…` sahifasida baribir
+  faqat ko‘radi va eshitadi — xonada buni ochiq aytadi («Bu manzil xavfsiz emas…»); serverning o‘z kompyuteri
+  (localhost) va maktab serveri (https) — kamera bilan.
 - Windows Firewall «livekit-server» uchun so‘rasa — «Ruxsat berish» (Private). O‘chirish: `npm run dev -- --no-live`
   (yoki `M28_LIVE=0`). Boshqa joydagi dastur: `LIVEKIT_SERVER_BIN=…`; kesh papkasi: `M28_CACHE_DIR=…`.
 
@@ -79,6 +83,13 @@ Yozuvlarni MP4 ga aylantirish uchun serverda **ffmpeg** kerak (Docker image’da
 
 ## 3. O‘qituvchi: «Jonli efir»
 
+- **«Hozir jonli efir» — bitta tugma** (saytda «Jonli efir» bo‘limi tepasida; ilovada «Jonli efir» → «Hozir boshlash»):
+  sinfni tanlaysiz (nom va davomiylik ixtiyoriy) → «Efirni boshlash». Dars **serverning soati** bo‘yicha shu daqiqada
+  yaratiladi va darhol efirga chiqadi (telefon soati noto‘g‘ri bo‘lsa ham), xona kamera va mikrofon bilan ochiladi:
+  telefonda **old kamera**, noutbuk/kompyuterda uning veb-kamerasi (ruxsat so‘raladi). Sinfga bitta xabar boradi («Jonli dars
+  boshlandi»). Ikkinchi bosish (ilova yopilib qolgan, ikki marta bosilgan) yangi dars yaratmaydi — o‘sha efirga qaytaradi.
+  Faqat o‘sha sinfning o‘qituvchisi (administrator — yo‘q); jonli video sozlanmagan bo‘lsa hech narsa saqlanmaydi.
+  `POST /api/lessons/live-now`.
 - Menyu: **Jonli efir** (`/app/live`; mobil ilovada «Boshqa» → «Jonli efir»). «Jonli efir rejalashtirish» — dars
   muharriri «Platformada jonli efir» rejimida ochiladi: sinf (fan biriktiruvi), **yana qaysi sinflar/guruhlar uchun**
   (8 tagacha, shu o‘qituvchining boshqa sinflari), sana va vaqt (Toshkent), davomiylik, materiallar.
@@ -178,8 +189,9 @@ Yozuvlarni MP4 ga aylantirish uchun serverda **ffmpeg** kerak (Docker image’da
   ochadi, chipta 6 soatlik sayt sessiyasiga almashtiriladi (bir marta ishlaydi). Android’da kamera/mikrofon ruxsati
   gapirishdan oldin so‘raladi; iOS’da `NSCameraUsageDescription`, `NSMicrophoneUsageDescription` matnlari bor.
   Xona butun ekranni egallaydi: tepada sarlavha, o‘rtada video (qolgan balandlikning hammasi), pastda boshqaruv.
-- Server `http://…` (kompyuter Wi-Fi’da, `npm run telefon`) bo‘lsa — telefon ko‘radi va eshitadi; mikrofon va kamera
-  tugmalari ko‘rsatilmaydi va sababi yoziladi (brauzer qoidasi, 2.1). Maktab serverida (https) — gapiradi ham.
+- Server `http://…` (kompyuter Wi-Fi’da, `npm run telefon`) bo‘lsa — ilova xonani telefonning o‘zidagi
+  `http://localhost:<port>` orqali ochadi (2.1), shuning uchun kamera va mikrofon ishlaydi; yo‘naltirgich bo‘lmagan eski
+  APK’da — faqat ko‘radi va eshitadi. Maktab serverida (https) yo‘naltirgich ishlatilmaydi.
 - Yozuvlar — ilovaning o‘z pleyeri (expo-video) chipta bilan. Majlislar, RSVP, yangi majlis, efirni rejalashtirish va bekor
   qilish, Premium sinov, joylashuv — ilovaning o‘z ekranlari. Bildirishnomani bosish majlis/dars/joylashuv ekranini ochadi.
 - **Fon joylashuvi uchun native yig‘ma kerak** (GitHub Actions — `.github/workflows/ilova-build.yml`, yoki EAS Build;
@@ -223,6 +235,9 @@ serverda (https, domen bilan) qo‘lda tekshiriladi. Har qurilmada avval «Ulani
 | 7 | Internetni uzib-ulash (Wi-Fi → mobil) | «Qayta ulanmoqda…» → o‘zi tiklanadi; bo‘lmasa «Qayta ulanish» |
 | 8 | Yozib olish → saqlash → ko‘rish | «YOZIB OLINMOQDA» hammada; dars sahifasida yozuv ijro bo‘ladi |
 | 9 | Boshqa sinf o‘quvchisi | darsni ko‘rmaydi, kira olmaydi (403/404) |
+| 10 | Ilova (yangi APK), server — kompyuter Wi-Fi’da (`npm run telefon`): «Jonli efir» → «Hozir boshlash» | bitta bosish → efir boshlanadi, telefon kamera/mikrofon ruxsatini so‘raydi → **old kamera**; o‘quvchilarda tasvir va ovoz; ilovani yopib qayta «Hozir boshlash» — o‘sha efirga qaytadi |
+| 11 | Noutbuk (server kompyuterining o‘zi, `http://localhost:4000`): «Hozir jonli efir» | veb-kamera va mikrofon ruxsati → efir; boshqa noutbukda `http://192.168…` — faqat ko‘radi (https kerak) |
+| 12 | Maktab hududi: administrator radiusni qo‘yadi; o‘quvchi (rozilik + «O‘zim to‘xtatmagunimcha», «Ilova yopiq bo‘lsa ham yuborish») maktabdan chiqadi | ota-onaga «Maktab hududidan chiqdi — ruxsat berasizmi?» (ilova, sayt, Telegram tugmalari); javob o‘quvchiga; qaytganda ota-onaga xabar; telefonni qayta yoqib ilovani ochganda ulashish o‘zi davom etadi |
 
 1. Kompyuterda `npm run telefon` — xulosada «Jonli efir: ✓». (Serverda — «Jonli efir serveri: sozlangan».)
 2. Kompyuterda o‘qituvchi: «Jonli efir» → efir rejalashtiring → «Efirni boshlash» → kamera/mikrofon ruxsati → «Yozib olish».

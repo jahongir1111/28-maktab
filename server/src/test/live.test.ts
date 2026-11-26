@@ -261,6 +261,68 @@ describe('live lessons', () => {
     expect(json(await student.client.post(`/api/lessons/${id}/live/presence`))).toEqual({ onAir: false });
   });
 
+  it('«Hozir jonli efir»: one press starts a lesson on the server’s clock; pressing again rejoins it; one message', async () => {
+    const { admin, teacher, teacher2, student, student2, stranger, parent, ta, ta2 } = await school();
+    // Live video not set up: refused, and no lesson is left behind.
+    const saved = { url: coreEnv.LIVEKIT_URL, key: coreEnv.LIVEKIT_API_KEY };
+    Object.assign(coreEnv, { LIVEKIT_URL: undefined, LIVEKIT_API_KEY: undefined });
+    try {
+      const off = await teacher.client.post('/api/lessons/live-now', { assignmentId: ta.id });
+      expect([off.statusCode, json(off).error.code]).toEqual([503, 'live_not_configured']);
+      expect(await db.select().from(onlineLessons)).toHaveLength(0);
+    } finally {
+      Object.assign(coreEnv, { LIVEKIT_URL: saved.url, LIVEKIT_API_KEY: saved.key });
+    }
+    // Only the class's own teacher: not an administrator, not another teacher.
+    expect((await admin.client.post('/api/lessons/live-now', { assignmentId: ta.id })).statusCode).toBe(403);
+    expect((await teacher2.client.post('/api/lessons/live-now', { assignmentId: ta.id })).statusCode).toBe(403);
+    expect((await student.client.post('/api/lessons/live-now', { assignmentId: ta.id })).statusCode).toBe(403);
+
+    const before = Date.now();
+    const first = await teacher.client.post('/api/lessons/live-now', { assignmentId: ta.id, extraAssignmentIds: [ta2.id], durationMin: 60 });
+    expect(first.statusCode).toBe(201);
+    const started = json(first);
+    const room = roomName(DEFAULT_SCHOOL_ID, 'lesson', started.id);
+    expect(started).toMatchObject({ resumed: false, role: 'host', room, url: coreEnv.LIVEKIT_URL });
+    const host = await verifier.verify(started.token);
+    expect(host.video).toMatchObject({ room, roomJoin: true, canPublish: true });
+    const [l] = await db.select().from(onlineLessons).where(eq(onlineLessons.id, started.id));
+    // The default title, platform mode, on air now, the start in the current minute.
+    expect(l).toMatchObject({ title: 'Fizika — jonli dars', liveMode: 'platform', status: 'live', durationMin: 60, notifyParents: false });
+    expect(l!.startsAt.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(l!.startsAt.getTime()).toBeGreaterThan(before - 61_000);
+    expect(json(await teacher.client.get(`/api/lessons/${started.id}`)).item).toMatchObject({ onAir: true, phase: 'live' });
+
+    // Its classes' students enter; nobody else.
+    for (const s of [student, student2]) expect(json(await s.client.post(`/api/lessons/${started.id}/live/join`)).role).toBe('viewer');
+    expect((await stranger.client.post(`/api/lessons/${started.id}/live/join`)).statusCode).toBe(404);
+
+    // One message per student — «Jonli dars boshlandi» — not a schedule notice as well; parents none.
+    expect(await notes(student.user.id, 'lesson.live')).toHaveLength(1);
+    expect(await notes(student2.user.id, 'lesson.live')).toHaveLength(1);
+    const all = await db.select().from(notifications).where(eq(notifications.userId, student.user.id));
+    expect(all).toHaveLength(1);
+    expect(await db.select().from(notifications).where(eq(notifications.userId, parent.user.id))).toHaveLength(0);
+
+    // A double tap or a reopened app: the same stream, no second lesson, no second message.
+    const again = await teacher.client.post('/api/lessons/live-now', { assignmentId: ta.id });
+    expect(again.statusCode).toBe(200);
+    expect(json(again)).toMatchObject({ id: started.id, resumed: true, role: 'host' });
+    expect(await db.select().from(onlineLessons)).toHaveLength(1);
+    expect(await notes(student.user.id, 'lesson.live')).toHaveLength(1);
+
+    // After the end, a new press is a new lesson.
+    expect((await teacher.client.post(`/api/lessons/${started.id}/live/end`)).statusCode).toBe(200);
+    const next = await teacher.client.post('/api/lessons/live-now', { assignmentId: ta.id, title: '  Optika  ' });
+    expect(next.statusCode).toBe(201);
+    expect(json(next).id).not.toBe(started.id);
+    const [l2] = await db
+      .select()
+      .from(onlineLessons)
+      .where(eq(onlineLessons.id, json(next).id));
+    expect(l2!.title).toBe('Optika');
+  });
+
   it('reminds the classes and the teacher 10 minutes before a stream — once, only before it starts', async () => {
     const { teacher, student, student2, stranger, parent, ta, ta2 } = await school();
     const id = json(await teacher.client.post('/api/lessons', { assignmentId: ta.id, title: 'Optika', date: tomorrow(), time: '10:00', liveMode: 'platform', extraAssignmentIds: [ta2.id] })).id;

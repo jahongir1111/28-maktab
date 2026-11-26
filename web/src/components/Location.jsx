@@ -25,14 +25,25 @@ function ago(ts) {
   return fmtDateTime(ts);
 }
 
+/** The point at a pixel of a map centred on `lat, lng` (inverse Web-Mercator). */
+function unproject(left, top, px, py, zoom) {
+  const n = 2 ** zoom;
+  const x = (left + px) / TILE;
+  const y = (top + py) / TILE;
+  const lng = (x / n) * 360 - 180;
+  const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
+  return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
+}
+
 /**
  * A small map from OpenStreetMap tiles with the child's point and the accuracy circle. No map
- * library is shipped: the few tiles around the point are placed directly.
+ * library is shipped: the few tiles around the point are placed directly. `zone` draws the school's
+ * area (a dashed circle); `onPick` makes a click choose a point (the administrator placing the school).
  */
-export function TileMap({ lat, lng, accuracyM, height = 320, label }) {
+export function TileMap({ lat, lng, accuracyM, height = 320, label, zone, onPick, pin = true, initialZoom = 16 }) {
   const ref = useRef(null);
   const [width, setWidth] = useState(640);
-  const [zoom, setZoom] = useState(16);
+  const [zoom, setZoom] = useState(initialZoom);
   // Tiles come from the internet; without it only the point and the links are useful.
   const [failed, setFailed] = useState(0);
   useEffect(() => {
@@ -54,6 +65,23 @@ export function TileMap({ lat, lng, accuracyM, height = 320, label }) {
   }
   const metersPerPx = (156_543.033_92 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
   const radius = accuracyM ? Math.min(Math.max(accuracyM / metersPerPx, 6), Math.max(width, height)) : 0;
+  let ring = null;
+  if (zone) {
+    const z = project(zone.lat, zone.lng, zoom);
+    const r = zone.radiusM / metersPerPx;
+    ring = { left: (z.x - x) * TILE + width / 2 - r, top: (z.y - y) * TILE + height / 2 - r, size: r * 2 };
+  }
+  const pick = (e) => {
+    const box = ref.current.getBoundingClientRect();
+    onPick(unproject(left, top, e.clientX - box.left, e.clientY - box.top, zoom));
+  };
+  // Keyboard: the arrows move the chosen point (the map follows it).
+  const nudge = (e) => {
+    const step = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    onPick(unproject(left, top, width / 2 + step[0], height / 2 + step[1], zoom));
+  };
   return (
     <div className="tile-map" ref={ref} style={{ height }} role="img" aria-label={label}>
       {tiles.map((t) => (
@@ -71,10 +99,14 @@ export function TileMap({ lat, lng, accuracyM, height = 320, label }) {
         />
       ))}
       {failed > 0 && failed >= tiles.length && <span className="tile-map-offline">Xarita rasmlari yuklanmadi — quyidagi tugma bilan xaritada oching</span>}
+      {ring && <span className="tile-map-zone" style={{ left: ring.left, top: ring.top, width: ring.size, height: ring.size }} aria-hidden />}
+      {onPick && <button type="button" className="tile-map-pick" aria-label="Maktab joyini tanlash: xaritada bosing yoki strelkalar bilan siljiting" onClick={pick} onKeyDown={nudge} />}
       {radius > 0 && <span className="tile-map-accuracy" style={{ width: radius * 2, height: radius * 2 }} aria-hidden />}
-      <span className="tile-map-pin" aria-hidden>
-        <MapPin size={30} />
-      </span>
+      {pin && (
+        <span className="tile-map-pin" aria-hidden>
+          <MapPin size={30} />
+        </span>
+      )}
       <div className="tile-map-zoom">
         <button
           type="button"
@@ -118,6 +150,44 @@ export const SHARE_OPTIONS = [
   { minutes: 480, label: '8 soat' },
   { minutes: 720, label: '12 soat' },
 ];
+/** The web's own choice: no end — until the child stops it (the parents are told when it stops). */
+const FOREVER = 0;
+const WEB_SHARE_OPTIONS = [...SHARE_OPTIONS, { minutes: FOREVER, label: 'O‘zim to‘xtatmagunimcha' }];
+const untilText = (share) => (share.persistent ? 'siz to‘xtatmaguningizcha' : `${clockOf(share.until)} gacha`);
+const EXIT_TEXT = { pending: 'javob kutilmoqda', allowed: 'ruxsat berildi', denied: 'ruxsat berilmadi', returned: 'maktabga qaytdi' };
+const EXIT_BADGE = { pending: 'badge-orange', allowed: 'badge-green', denied: 'badge-red', returned: 'badge-blue' };
+
+/** «11:05 — hududdan chiqdi · ruxsat berildi (Aliyeva Malika)» — the last day's exits from the school's area. */
+function ZoneExits({ exits, self, onAnswer, busy }) {
+  if (!exits?.length) return null;
+  return (
+    <ul className="lesson-list" aria-label="Maktab hududidan chiqishlar">
+      {exits.map((x) => (
+        <li key={x.id} className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <span>
+            <strong>{clockOf(x.exitedAt)}</strong> — {self ? 'hududdan chiqdingiz' : 'hududdan chiqdi'}{' '}
+            <span className={`badge ${EXIT_BADGE[x.status] ?? 'badge-blue'}`}>
+              {EXIT_TEXT[x.status] ?? x.status}
+              {x.status === 'returned' && x.returnedAt ? ` ${clockOf(x.returnedAt)}` : ''}
+            </span>
+            {x.answeredByName && (x.status === 'allowed' || x.status === 'denied') && <span className="tiny muted"> · {x.answeredByName}</span>}
+          </span>
+          {onAnswer && x.status !== 'returned' && (
+            <span className="row" style={{ gap: 6 }}>
+              <Button size="sm" variant={x.status === 'allowed' ? 'primary' : undefined} aria-pressed={x.status === 'allowed'} loading={busy} onClick={() => onAnswer(x.id, true)}>
+                Ruxsat beraman
+              </Button>
+              <Button size="sm" variant={x.status === 'denied' ? 'danger' : undefined} aria-pressed={x.status === 'denied'} loading={busy} onClick={() => onAnswer(x.id, false)}>
+                Ruxsat bermayman
+              </Button>
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const GEO_ERRORS = {
   1: 'GPS ruxsati berilmagan — brauzer manzil satridagi qulf belgisidan «Joylashuv»ga ruxsat bering',
   2: 'Joylashuvni aniqlab bo‘lmadi (GPS signali yo‘q yoki qurilmada joylashuv o‘chiq)',
@@ -205,7 +275,7 @@ export function ShareControls({ s, startOnly }) {
   const fromHere = active && s.share.source === 'web';
   const set = (d) => qc.setQueryData(['my-location'], d);
   const start = useMutation({
-    mutationFn: () => api.post('/api/me/location/share', { minutes, source: 'web' }),
+    mutationFn: () => api.post('/api/me/location/share', minutes === FOREVER ? { persistent: true, source: 'web' } : { minutes, source: 'web' }),
     onSuccess: (d) => {
       set(d);
       toast('Ulashish boshlandi — sahifani ochiq qoldiring');
@@ -238,7 +308,7 @@ export function ShareControls({ s, startOnly }) {
             .filter((a) => a.canSee)
             .map((a) => a.parentName)
             .join(', ') || 'ota-onangiz'}
-          ga ulashilmoqda — {clockOf(s.share.until)} gacha ({SOURCE_LABEL[s.share.source] ?? s.share.source})
+          ga ulashilmoqda — {untilText(s.share)} ({SOURCE_LABEL[s.share.source] ?? s.share.source})
           <Button size="sm" variant="danger" icon={<Square size={14} />} loading={stop.isPending} onClick={() => stop.mutate()}>
             To‘xtatish
           </Button>
@@ -268,11 +338,12 @@ export function ShareControls({ s, startOnly }) {
   return (
     <div className="stack" style={{ gap: 8 }}>
       <p className="small" style={{ margin: 0 }}>
-        Joylashuvingizni ota-onangizga ma’lum vaqtga ulashing — u tugagach yoki «To‘xtatish»ni bossangiz to‘xtaydi. Tarix yig‘ilmaydi: faqat oxirgi joy saqlanadi.
+        Joylashuvingizni ota-onangizga ulashing — tanlagan vaqtingiz tugagach yoki «To‘xtatish»ni bossangiz to‘xtaydi; «O‘zim to‘xtatmagunimcha» tanlansa, o‘z-o‘zidan o‘chmaydi. Brauzer joylashuvga
+        ruxsat so‘raydi — «Ruxsat berish»ni bosing. Tarix yig‘ilmaydi: faqat oxirgi joy saqlanadi.
       </p>
       <div className="row" style={{ flexWrap: 'wrap' }}>
         <select className="select" style={{ width: 'auto' }} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} aria-label="Ulashish muddati">
-          {SHARE_OPTIONS.map((o) => (
+          {WEB_SHARE_OPTIONS.map((o) => (
             <option key={o.minutes} value={o.minutes}>
               {o.label}
             </option>
@@ -317,6 +388,14 @@ export function ParentLocation({ studentId, childName }) {
       toast('To‘xtatildi');
     },
   });
+  const answer = useMutation({
+    mutationFn: ({ exitId, allow }) => api.post(`/api/parent/children/${studentId}/location/exits/${exitId}`, { allow }),
+    onSuccess: (d, v) => {
+      qc.setQueryData(key, d);
+      toast(v.allow ? 'Ruxsat berildi — farzandingizga xabar yuborildi' : 'Ruxsat berilmadi — farzandingizga xabar yuborildi');
+    },
+    onError: (e) => toast(errorText(e), 'error'),
+  });
   return (
     <Async q={q} skeleton={<Skeleton h={320} />}>
       {(d) => {
@@ -357,9 +436,23 @@ export function ParentLocation({ studentId, childName }) {
                 {blocked}
               </div>
             )}
+            {st === 'active' && !blocked && d.zoneExits?.some((x) => x.status === 'pending') && (
+              <div className="alert alert-gold" role="alert">
+                <MapPin size={18} aria-hidden style={{ flexShrink: 0 }} />
+                <span>{childName ?? 'Farzandingiz'} maktab hududidan chiqdi — ruxsat berasizmi? Javobingiz farzandingizga darhol ko‘rinadi.</span>
+              </div>
+            )}
+            {st === 'active' && !blocked && d.zone && (
+              <div className="stack" style={{ gap: 6 }}>
+                <p className="small" style={{ margin: 0 }}>
+                  Maktab hududi: radius <strong>{d.zone.radiusM} m</strong> ({d.zone.hours}). Shu vaqtda farzandingiz hududdan chiqsa, sizdan ruxsat so‘raladi.
+                </p>
+                <ZoneExits exits={d.zoneExits} onAnswer={(exitId, allow) => answer.mutate({ exitId, allow })} busy={answer.isPending} />
+              </div>
+            )}
             {st === 'active' && !blocked && d.position && (
               <>
-                <TileMap lat={d.position.lat} lng={d.position.lng} accuracyM={d.position.accuracyM} label={`${childName ?? 'Farzand'} joylashuvi xaritada`} />
+                <TileMap lat={d.position.lat} lng={d.position.lng} accuracyM={d.position.accuracyM} zone={d.zone} label={`${childName ?? 'Farzand'} joylashuvi xaritada`} />
                 <p className="small" style={{ margin: 0 }}>
                   Oxirgi yangilanish: <strong>{ago(d.position.recordedAt)}</strong> ({fmtDateTime(d.position.recordedAt)}) · {SOURCE_LABEL[d.position.source] ?? d.position.source}
                   {d.position.accuracyM ? ` · aniqlik ±${Math.round(d.position.accuracyM)} m` : ''}
@@ -367,7 +460,9 @@ export function ParentLocation({ studentId, childName }) {
                 </p>
                 {d.share && (
                   <p className="small" style={{ margin: 0 }}>
-                    Farzandingiz {clockOf(d.share.until)} gacha ulashmoqda ({SOURCE_LABEL[d.share.source] ?? d.share.source}).
+                    {d.share.persistent
+                      ? `Farzandingiz doimiy ulashmoqda — o‘zi to‘xtatmaguncha (${SOURCE_LABEL[d.share.source] ?? d.share.source}). To‘xtatsa, sizga xabar keladi.`
+                      : `Farzandingiz ${clockOf(d.share.until)} gacha ulashmoqda (${SOURCE_LABEL[d.share.source] ?? d.share.source}).`}
                   </p>
                 )}
                 <div className="row">
@@ -382,7 +477,7 @@ export function ParentLocation({ studentId, childName }) {
             {st === 'active' && !blocked && !d.position && (
               <p className="small" style={{ margin: 0 }}>
                 {d.share
-                  ? `Farzandingiz ${clockOf(d.share.until)} gacha ulashishni yoqdi — birinchi joylashuv kelishini kuting (GPS yoki internet bo‘lmasa kelmaydi).`
+                  ? `Farzandingiz ${d.share.persistent ? 'doimiy (o‘zi to‘xtatmaguncha)' : `${clockOf(d.share.until)} gacha`} ulashishni yoqdi — birinchi joylashuv kelishini kuting (GPS yoki internet bo‘lmasa kelmaydi).`
                   : 'Farzandingiz rozilik bergan, lekin hozir joylashuvini ulashmayapti. Ulashish u ilova yoki saytda «Ulashishni boshlash»ni bosganda, yoki Telegram botda «jonli joylashuv» yuborganda ko‘rinadi.'}
               </p>
             )}
@@ -450,7 +545,17 @@ export function StudentLocationCard() {
   };
   const answer = useMutation({
     mutationFn: ({ id, accept }) => api.post(`/api/me/location/consents/${id}/${accept ? 'accept' : 'decline'}`),
-    onSuccess: (d, v) => done(v.accept ? 'Rozilik berildi' : 'Rad etildi')(d),
+    onSuccess: (d, v) => {
+      done(v.accept ? 'Rozilik berildi — brauzer joylashuvga ruxsat so‘raydi' : 'Rad etildi')(d);
+      // The consent is given: the browser's own permission is asked right away, so «Ulashishni boshlash»
+      // works with one press. This one reading is not sent anywhere — sharing starts only when chosen.
+      if (v.accept && navigator.geolocation)
+        navigator.geolocation.getCurrentPosition(
+          () => undefined,
+          () => undefined,
+          { maximumAge: 600_000, timeout: 30_000 },
+        );
+    },
   });
   const revokeOne = useMutation({ mutationFn: (id) => api.del(`/api/me/location/consents/${id}`), onSuccess: done('To‘xtatildi') });
   const revokeAll = useMutation({ mutationFn: () => api.del('/api/me/location'), onSuccess: done('Hammasi to‘xtatildi, joylashuv o‘chirildi') });
@@ -502,6 +607,15 @@ export function StudentLocationCard() {
                   </li>
                 ))}
               </ul>
+            )}
+            {s.active.length > 0 && s.zone && (
+              <div className="stack" style={{ gap: 6 }}>
+                <p className="small" style={{ margin: 0 }}>
+                  Maktab hududi: radius <strong>{s.zone.radiusM} m</strong> ({s.zone.hours}). Joylashuvni ulashayotganingizda shu vaqtda hududdan chiqsangiz, ota-onangizdan ruxsat so‘raladi — javob
+                  shu yerda ko‘rinadi.
+                </p>
+                <ZoneExits exits={s.zoneExits} self />
+              </div>
             )}
             {s.active.length > 0 && (
               <>

@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { idParam, parse } from '@m28/core/lib/validate.js';
+import { idParam, parse, uuid } from '@m28/core/lib/validate.js';
 import {
   answerLocationRequest,
+  answerZoneExitAsParent,
   consentStats,
   issueSharePushToken,
   parentLocationView,
@@ -43,6 +44,14 @@ export async function locationRoutes(app: FastifyInstance) {
     await stopLocationAsParent(me, id);
     return parentLocationView(me, id);
   });
+  // The child left the school's area: «Ruxsat beraman» / «Ruxsat bermayman» (only a parent who sees the location).
+  app.post('/api/parent/children/:id/location/exits/:exitId', { config: { rateLimit: { max: 30, timeWindow: '15 minutes' } } }, async (request) => {
+    const me = requireRole(request, 'parent');
+    const { id, exitId } = parse(idParam.extend({ exitId: uuid }), request.params);
+    const body = parse(z.object({ allow: z.boolean() }), request.body);
+    await answerZoneExitAsParent(me, exitId, body.allow, id);
+    return parentLocationView(me, id);
+  });
 
   // ---- Student (their own consents and position) ----
   app.get('/api/me/location', async (request) => {
@@ -65,9 +74,15 @@ export async function locationRoutes(app: FastifyInstance) {
   });
   // A sharing session the child starts (15 minutes – 12 hours) and may stop at any time; positions from
   // the app or the website are accepted only inside it.
+  // «persistent»: «o‘zim to‘xtatmagunimcha» — until the child stops it (the parents are told when it stops).
   app.post('/api/me/location/share', { config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } }, async (request) => {
     const me = requireRole(request, 'student');
-    const body = parse(z.object({ minutes: z.number().int().min(SHARE_MIN_MINUTES).max(SHARE_MAX_MINUTES), source: z.enum(['app', 'web']).default('app') }), request.body);
+    const body = parse(
+      z
+        .object({ minutes: z.number().int().min(SHARE_MIN_MINUTES).max(SHARE_MAX_MINUTES).optional(), persistent: z.boolean().optional(), source: z.enum(['app', 'web']).default('app') })
+        .refine((b) => b.persistent === true || b.minutes !== undefined, 'Ulashish muddatini tanlang'),
+      request.body,
+    );
     return startLocationSharing(me, body);
   });
   app.delete('/api/me/location/share', async (request) => {

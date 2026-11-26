@@ -50,6 +50,12 @@ TaskManager.defineTask<{ locations?: Location.LocationObject[] }>(BG_TASK, async
     });
     // The server ended the sharing (stopped, new session, consent withdrawn, session over): stop at once.
     if (res.status === 401 || res.status === 403 || res.status === 409) await stopBackgroundSharing({ revoke: false });
+    // «O‘zim to‘xtatmagunimcha»: the server moves the session's end ahead — the phone follows it.
+    else if (res.ok) {
+      const body = (await res.json().catch(() => null)) as { until?: string } | null;
+      const next = body?.until ? new Date(body.until).getTime() : Number.NaN;
+      if (Number.isFinite(next) && next > until) await setBackgroundItem(UNTIL_KEY, String(next));
+    }
   } catch {
     // No internet: nothing is sent; the next fix tries again and the parent sees the time of the last point.
   }
@@ -59,7 +65,7 @@ TaskManager.defineTask<{ locations?: Location.LocationObject[] }>(BG_TASK, async
  * Starts sending in the background until `untilIso` (the session's end). Asks the phone for «always»
  * location first; refused → 'denied' (the session goes on while the app is open).
  */
-export async function startBackgroundSharing(untilIso: string): Promise<'started' | 'denied' | 'unavailable'> {
+export async function startBackgroundSharing(untilIso: string, persistent = false): Promise<'started' | 'denied' | 'unavailable'> {
   const until = new Date(untilIso).getTime();
   if (!Number.isFinite(until) || until <= Date.now()) return 'unavailable';
   if (!(await TaskManager.isAvailableAsync())) return 'unavailable';
@@ -88,7 +94,9 @@ export async function startBackgroundSharing(untilIso: string): Promise<'started
     activityType: Location.ActivityType.Other,
     foregroundService: {
       notificationTitle: 'Joylashuv ulashilmoqda',
-      notificationBody: `Ota-onangiz ${clock(until)} gacha ko‘radi. To‘xtatish: 28-Global maktab → «Joylashuv».`,
+      notificationBody: persistent
+        ? 'Ota-onangiz siz to‘xtatmaguningizcha ko‘radi. To‘xtatish: 28-Global maktab → «Joylashuv».'
+        : `Ota-onangiz ${clock(until)} gacha ko‘radi. To‘xtatish: 28-Global maktab → «Joylashuv».`,
       notificationColor: '#C62828',
       killServiceOnDestroy: false,
     },

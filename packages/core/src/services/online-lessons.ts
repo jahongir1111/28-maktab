@@ -923,6 +923,61 @@ export async function startLiveLesson(actor: Actor & { fullName: string }, id: s
   return joinLiveLesson(actor, id, now);
 }
 
+export type InstantLiveInput = {
+  assignmentId: string;
+  /** Empty: «<fan> — jonli dars». */
+  title?: string | null;
+  durationMin?: number;
+  extraAssignmentIds?: string[];
+};
+
+/**
+ * «Hozir jonli efir» — one press: a platform live lesson that starts now on the server's clock (a phone
+ * with a wrong clock cannot make it «too early» or «too late») and goes on air at once. Nothing is saved
+ * when live video is not set up. The class gets one message, «Jonli dars boshlandi» — not a schedule
+ * notice followed by a start notice a second later. Pressed again while that stream is on air (a closed
+ * app, a double tap), it rejoins the same stream instead of making a second lesson.
+ */
+export async function startInstantLiveLesson(actor: Actor & { fullName: string }, input: InstantLiveInput, now = new Date()) {
+  if (actor.role !== 'teacher') throw forbidden('Jonli efirni dars o‘qituvchisi boshlaydi', 'teacher_only');
+  if (!liveConfigured()) throw new AppError(503, 'live_not_configured', LIVE_OFF_MESSAGE);
+  await assertAssignmentAccess(actor, input.assignmentId);
+  const info = await getAssignment(input.assignmentId);
+  if (!info) throw notFound('Dars biriktiruvi topilmadi');
+  const [running] = await lessonQuery()
+    .where(
+      and(
+        eq(onlineLessons.assignmentId, input.assignmentId),
+        eq(onlineLessons.liveMode, 'platform'),
+        eq(onlineLessons.status, 'live'),
+        isNull(onlineLessons.liveEndedAt),
+        isNotNull(onlineLessons.liveStartedAt),
+      ),
+    )
+    .orderBy(desc(onlineLessons.liveStartedAt))
+    .limit(1);
+  if (running && manages(actor, running) && lessonPhase(running, now.getTime()).phase === 'live') return { id: running.id, resumed: true, ...(await joinLiveLesson(actor, running.id, now)) };
+  const v = check({
+    title: input.title?.trim() || `${info.subjectName} — jonli dars`,
+    // The current minute: the lesson card shows the time it really started.
+    startsAt: new Date(Math.floor(now.getTime() / 60_000) * 60_000).toISOString(),
+    durationMin: input.durationMin ?? 45,
+    liveMode: 'platform',
+    notifyParents: false,
+  });
+  const extra = await checkExtraAudiences(actor, input.assignmentId, info.teacherId, input.extraAssignmentIds);
+  const id = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(onlineLessons)
+      .values({ assignmentId: input.assignmentId, ...v, createdBy: actor.id, notifiedAt: now })
+      .returning({ id: onlineLessons.id });
+    if (extra.length) await tx.insert(onlineLessonAudiences).values(extra.map((assignmentId) => ({ lessonId: row!.id, assignmentId })));
+    await audit(tx, actor.id, 'lesson.create', 'online_lesson', row!.id, { title: v.title, startsAt: v.startsAt.toISOString(), liveMode: v.liveMode, extraAudiences: extra.length, instant: true });
+    return row!.id;
+  });
+  return { id, resumed: false, ...(await startLiveLesson(actor, id, now)) };
+}
+
 /** How long before a platform stream its students and teacher are reminded («Jonli dars 10 daqiqadan keyin»). */
 export const LIVE_SOON_MIN = 10;
 /** A lesson planned this recently is not reminded about: its class was just told. */

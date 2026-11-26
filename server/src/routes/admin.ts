@@ -28,6 +28,7 @@ import { getLanguageSettings, setSchoolLanguages } from '@m28/core/services/lang
 import { LOGIN_STYLES } from '@m28/core/lib/text.js';
 import { liveHealth } from '@m28/core/services/live.js';
 import { ffmpegAvailable } from '@m28/core/services/live-recordings.js';
+import { getSchoolZone, setSchoolZone, ZONE_MAX_RADIUS_M, ZONE_MIN_RADIUS_M } from '@m28/core/services/school-zone.js';
 import { WEEKDAYS_UZ } from '@m28/core/lib/time.js';
 
 const role = z.enum(ROLES);
@@ -157,6 +158,27 @@ export async function adminRoutes(app: FastifyInstance) {
     const me = requireRole(request, 'admin');
     const body = parse(z.object({ lessonDays: z.number().int().min(1).max(365), meetingDays: z.number().int().min(1).max(365) }), request.body);
     return setRecordingRetention(me.id, body);
+  });
+
+  // ---- The school's area: centre, radius, hours (the school's own place — never a person's position) ----
+  app.get('/api/admin/settings/zone', async (request) => {
+    requireRole(request, 'admin');
+    return getSchoolZone();
+  });
+  app.put('/api/admin/settings/zone', async (request) => {
+    const me = requireRole(request, 'admin');
+    const body = parse(
+      z.object({
+        lat: z.number().min(-90).max(90).nullable(),
+        lng: z.number().min(-180).max(180).nullable(),
+        radiusM: z.number().int().min(ZONE_MIN_RADIUS_M).max(ZONE_MAX_RADIUS_M).nullable(),
+        fromMin: z.number().int().min(0).max(1439),
+        toMin: z.number().int().min(1).max(1440),
+        days: z.number().int().min(1).max(127),
+      }),
+      request.body,
+    );
+    return setSchoolZone(me.id, body);
   });
 
   // ---- Interface languages: which ones the school offers (each person picks one in their profile) ----

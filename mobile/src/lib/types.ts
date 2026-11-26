@@ -186,17 +186,24 @@ export type AiMessage = { id: string; role: 'user' | 'assistant'; content: strin
 export type LocationConsentStatus = 'requested' | 'active' | 'declined' | 'revoked';
 export type LocationSource = 'telegram' | 'app' | 'web';
 export type LocationPosition = { lat: number; lng: number; accuracyM: number | null; source: LocationSource; recordedAt: string; live: boolean };
-/** A sharing session the child started (15 minutes – 12 hours) from the app or the website. */
-export type LocationShare = { source: 'app' | 'web'; startedAt: string; until: string };
+/** A sharing session the child started from the app or the website: 15 minutes – 12 hours, or `persistent` (until they stop it). */
+export type LocationShare = { source: 'app' | 'web'; startedAt: string; until: string; persistent?: boolean };
+/** The school's area: leaving it during its hours asks the parents (who see the location) «Ruxsat berasizmi?». */
+export type SchoolZone = { lat: number; lng: number; radiusM: number; hours: string };
+export type ZoneExit = { id: string; exitedAt: string; status: 'pending' | 'allowed' | 'denied' | 'returned'; answeredAt: string | null; answeredByName: string | null; returnedAt: string | null };
 export type ParentLocation = {
   requirements: { parentVerified: boolean; childVerified: boolean; premium: boolean };
   share?: LocationShare | null;
+  zone?: SchoolZone | null;
+  zoneExits?: ZoneExit[];
   consent: { id: string; status: LocationConsentStatus; requestedAt: string; answeredAt: string | null; revokedAt: string | null } | null;
   position: LocationPosition | null;
   consentText: string;
 };
 export type StudentLocation = {
   share?: LocationShare | null;
+  zone?: SchoolZone | null;
+  zoneExits?: ZoneExit[];
   requests: { id: string; status: LocationConsentStatus; requestedAt: string; parentName: string }[];
   active: { id: string; status: LocationConsentStatus; requestedAt: string; answeredAt: string | null; parentName: string; canSee: boolean }[];
   sharingAllowed: boolean;

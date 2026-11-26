@@ -29,6 +29,13 @@ const meetingBody = z.object({
   recordingPlanned: z.boolean().optional(),
 });
 
+const instantBody = z.object({
+  assignmentId: uuid,
+  title: z.string().max(200).nullable().optional(),
+  durationMin: z.number().int().min(10).max(240).optional(),
+  extraAssignmentIds: z.array(uuid).max(8).optional(),
+});
+
 /** A lesson's or meeting's recordings with what this person may do with each (not-ready ones only for its hosts). */
 async function withAccess(me: Actor, list: recs.Recording[]) {
   const items = [];
@@ -74,6 +81,14 @@ export async function liveRoutes(app: FastifyInstance) {
 
   // ---------------------------------------------------------------- live lessons
 
+  /** «Hozir jonli efir»: a lesson starting now on the server's clock, on air at once (or the one already on air). */
+  app.post('/api/lessons/live-now', { config: { rateLimit: { max: 10, timeWindow: '5 minutes' } } }, async (request, reply) => {
+    const me = requireRole(request, 'teacher');
+    const body = parse(instantBody, request.body);
+    const res = await lessons.startInstantLiveLesson(me, body);
+    reply.code(res.resumed ? 200 : 201);
+    return res;
+  });
   app.post('/api/lessons/:id/live/start', { config: { rateLimit: { max: 20, timeWindow: '5 minutes' } } }, async (request) => {
     const me = requireRole(request, 'teacher', 'admin');
     const { id } = parse(idParam, request.params);

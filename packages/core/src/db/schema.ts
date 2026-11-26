@@ -668,11 +668,27 @@ export const schoolSettings = pgTable(
      * picks one of these in their profile.
      */
     languages: text('languages').array().notNull().default(sql`ARRAY['uz-Latn']::text[]`),
+    /**
+     * The school's area (services/school-zone.ts): its centre and radius, set by the school's administrator —
+     * the school's own place, never a person's. With a child's consent, a parent who sees the child's location is
+     * asked «Ruxsat berasizmi?» when the child leaves it during these hours (school clock) on these weekdays
+     * (bit 0 = Monday … bit 6 = Sunday). Null centre: no area.
+     */
+    zoneLat: doublePrecision('zone_lat'),
+    zoneLng: doublePrecision('zone_lng'),
+    zoneRadiusM: smallint('zone_radius_m'),
+    zoneFromMin: smallint('zone_from_min').notNull().default(480),
+    zoneToMin: smallint('zone_to_min').notNull().default(900),
+    zoneDays: smallint('zone_days').notNull().default(63),
     updatedAt: ts('updated_at').notNull().defaultNow(),
     updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
   },
   (t) => [
     primaryKey({ columns: [t.schoolId] }),
+    check(
+      'school_settings_zone_chk',
+      sql`((${t.zoneLat} is null and ${t.zoneLng} is null and ${t.zoneRadiusM} is null) or (${t.zoneLat} between -90 and 90 and ${t.zoneLng} between -180 and 180 and ${t.zoneRadiusM} between 50 and 5000)) and ${t.zoneFromMin} between 0 and 1439 and ${t.zoneToMin} between 1 and 1440 and ${t.zoneFromMin} < ${t.zoneToMin} and ${t.zoneDays} between 1 and 127`,
+    ),
     check('school_settings_exam_minutes_chk', sql`${t.examDefaultMinutes} between 5 and 300`),
     check('school_settings_recording_days_chk', sql`${t.lessonRecordingDays} between 1 and 365 and ${t.meetingRecordingDays} between 1 and 365`),
     check('school_settings_login_style_chk', sql`${t.loginStyle} in ('familiya.ism', 'ism.familiya')`),
@@ -1435,6 +1451,8 @@ export const locationPositions = pgTable('location_positions', {
   recordedAt: ts('recorded_at').notNull(),
   /** Telegram live location: until when the person chose to share. */
   liveUntil: ts('live_until'),
+  /** Inside the school's area at this point (null: no area, or not known yet) — only to notice leaving it. */
+  zoneInside: boolean('zone_inside'),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
 
@@ -1458,9 +1476,37 @@ export const locationShares = pgTable(
      * can only send positions, only for this session, only until `until`. Cleared when a new session starts.
      */
     pushTokenHash: text('push_token_hash'),
+    /**
+     * «O‘zim to‘xtatmagunimcha»: the child chose no end — it goes on until they stop it (or withdraw the
+     * consent); `until` then moves forward while the phone keeps sending (services/location.ts).
+     */
+    persistent: boolean('persistent').notNull().default(false),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('location_shares_push_uq').on(t.pushTokenHash).where(sql`${t.pushTokenHash} is not null`)],
+);
+
+/**
+ * The child left the school's area during school hours (services/school-zone.ts): the parents who see the
+ * child's location are asked «Ruxsat berasizmi?» and the answer is shown to the child. No coordinates are
+ * kept here — only when, and the answer; rows are deleted after a week.
+ */
+export const locationZoneExits = pgTable(
+  'location_zone_exits',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    exitedAt: ts('exited_at').notNull().defaultNow(),
+    /** pending → allowed / denied (a parent's answer; changed by a later answer) → returned (back inside). */
+    status: text('status').notNull().default('pending'),
+    answeredBy: uuid('answered_by').references(() => users.id, { onDelete: 'set null' }),
+    answeredAt: ts('answered_at'),
+    returnedAt: ts('returned_at'),
+  },
+  (t) => [index('location_zone_exits_student_idx').on(t.studentId, t.exitedAt), check('location_zone_exits_status_chk', sql`${t.status} in ('pending', 'allowed', 'denied', 'returned')`)],
 );
 
 // ---------------- Monitoring ----------------

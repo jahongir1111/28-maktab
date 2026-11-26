@@ -61,7 +61,7 @@ export default function AppLayout() {
         <Stack.Screen name="meetings" options={{ ...header, title: tr('Ota-onalar majlisi') }} />
         <Stack.Screen name="meeting/[id]" options={{ ...header, title: tr('Ota-onalar majlisi') }} />
         <Stack.Screen name="new-meeting" options={{ ...header, title: tr('Ota-onalar majlisi'), presentation: 'modal' }} />
-        <Stack.Screen name="new-live-lesson" options={{ ...header, title: tr('Jonli efir rejalashtirish'), presentation: 'modal' }} />
+        <Stack.Screen name="new-live-lesson" options={{ ...header, title: tr('Jonli efir'), presentation: 'modal' }} />
         <Stack.Screen name="library" options={{ ...header, title: tr('Kutubxona') }} />
         <Stack.Screen name="notification-settings" options={{ ...header, title: tr('Bildirishnoma sozlamalari') }} />
         <Stack.Screen name="language" options={{ ...header, title: tr('Til') }} />

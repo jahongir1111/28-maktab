@@ -301,6 +301,61 @@ try {
   h.check(await seen(par, 'Farzandingiz o‘z akkauntida rozilik berishi kerak'), 'parent with Premium asks the child for location consent');
   await h.inspect(par, 'premium-parent-child-mobile-dark');
 
+  // ---------------- the school's area: placed by the director, a child leaving it asks the parent ----------------
+  await admin.goto(`${h.BASE}/app/school`);
+  await h.settle(admin);
+  const zoneCard = admin.getByTestId('school-zone');
+  await zoneCard.waitFor({ timeout: 10_000 });
+  h.check(await seen(admin, 'Hudud hali belgilanmagan'), 'director: no area yet — nobody is asked');
+  // Coordinates pasted as one «lat, lng» pair fill both fields (TEST-ONLY point).
+  await admin.fill('#zone-lat', '41.311081, 69.240562');
+  h.check((await admin.inputValue('#zone-lng')) === '69.240562', 'director: a pasted «lat, lng» fills both fields');
+  await zoneCard.getByLabel('Radius, metr').fill('200');
+  await admin.fill('#zone-from', '00:00');
+  await admin.fill('#zone-to', '23:59');
+  await zoneCard.getByRole('button', { name: 'Ya', exact: true }).click();
+  await zoneCard.getByRole('button', { name: 'Hududni saqlash' }).click();
+  h.check(await seen(admin, 'Maktab hududi saqlandi: radius 200 m'), 'director: the area is saved');
+  h.check((await zoneCard.locator('.tile-map-zone').count()) === 1, 'director: the area is drawn on the map');
+  await h.inspect(admin, 'school-zone-desktop');
+
+  // The child accepts on the website and starts «O‘zim to‘xtatmagunimcha».
+  await st.goto(`${h.BASE}/app/profile`);
+  await h.settle(st);
+  await st.getByRole('button', { name: 'Roziman' }).click();
+  h.check(await seen(st, 'Rozilik berildi'), 'student: the consent is given on the website');
+  h.check(await seen(st, 'Maktab hududi: radius'), 'student: the school’s area and its rule are shown');
+  await st.getByLabel('Ulashish muddati').first().selectOption({ label: 'O‘zim to‘xtatmagunimcha' });
+  await st.getByRole('button', { name: 'Ulashishni boshlash' }).first().click();
+  h.check(await seen(st, 'siz to‘xtatmaguningizcha'), 'student: sharing without an end is on — and always visible');
+  const shareNow = (await must(st, 'GET', '/api/me/location')).share;
+  h.check(shareNow?.persistent === true, 'server: the session has no end (persistent)', JSON.stringify(shareNow));
+  // The phone's fixes (this browser has no GPS): inside, then about 600 m away.
+  await must(st, 'POST', '/api/me/location', { lat: 41.311081, lng: 69.240562, accuracy: 10, source: 'web' });
+  await must(st, 'POST', '/api/me/location', { lat: 41.3165, lng: 69.240562, accuracy: 10, source: 'web' });
+  const exits = (await sql.query('select status from location_zone_exits')).rows;
+  h.check(exits.length === 1 && exits[0].status === 'pending', 'leaving the area: one question to the parent', JSON.stringify(exits));
+
+  // The parent (the notification's link opens «Joylashuv») answers «Ruxsat beraman».
+  await par.goto(`${h.BASE}/app/child/${kid.id}?tab=location`);
+  await h.settle(par);
+  h.check(await seen(par, 'maktab hududidan chiqdi — ruxsat berasizmi?'), 'parent: «… maktab hududidan chiqdi — ruxsat berasizmi?»');
+  h.check((await par.locator('.tile-map-zone').count()) === 1, 'parent: the area is drawn around the school');
+  await h.inspect(par, 'zone-exit-parent-mobile-dark');
+  await par.getByRole('button', { name: 'Ruxsat beraman' }).click();
+  h.check(await seen(par, 'Ruxsat berildi — farzandingizga xabar yuborildi'), 'parent: the answer is sent');
+  h.check((await sql.query('select status from location_zone_exits')).rows[0]?.status === 'allowed', 'server: the exit is «allowed»');
+  await st.goto(`${h.BASE}/app/profile`);
+  await h.settle(st);
+  h.check(await seen(st, 'ruxsat berildi'), 'student: the parent’s answer is shown');
+  const director = JSON.stringify(await must(admin, 'GET', '/api/admin/location'));
+  h.check(!/exit|zone|41\.31/.test(director), 'director: nothing about the exit or the position', director);
+  // Stopping a session without an end tells the parent.
+  await st.locator('.share-banner').getByRole('button', { name: 'To‘xtatish' }).click();
+  h.check(await seen(st, 'Ulashish to‘xtatildi'), 'student: stopped');
+  const stopNote = (await sql.query("select count(*)::int as n from notifications where kind = 'location.sharing' and title = 'Joylashuv ulashish to‘xtatildi'")).rows[0].n;
+  h.check(stopNote === 1, 'parent: told that the endless sharing was stopped');
+
   // ---------------- the director: payments, subscriptions, bots — no gateway, no «mark paid» ----------------
   await admin.goto(`${h.BASE}/app/payments`);
   await h.settle(admin);

@@ -107,7 +107,11 @@ async function answer(job: AiJob): Promise<void> {
   if (!user?.isActive) return finish(job.id, { status: 'error', errorCode: 'forbidden', errorMessage: 'Hisob faol emas.' });
   const provider = await getAiProvider();
   if (!provider) {
-    return finish(job.id, { status: 'error', errorCode: 'ai_disabled', errorMessage: 'Ziyo hozircha yoqilmagan: maktab ma’muriyati AI kalitini sozlashi kerak.' });
+    return finish(job.id, {
+      status: 'error',
+      errorCode: 'ai_disabled',
+      errorMessage: 'Ziyo hozircha yoqilmagan: ma’muriyat saytdagi «AI sozlamalari» bo‘limida AI kalitini ulashi kerak (bepul kalit — 3 qadam).',
+    });
   }
   // The school's rules (on/off, role, trial, decision B) — the same check as the website's.
   const access = await aiAccess(user);

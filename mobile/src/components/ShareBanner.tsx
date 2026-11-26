@@ -5,7 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { MapPin, Radio } from './icons';
 import { Txt } from './ui';
 import { api } from '../lib/api';
-import { stopBackgroundSharing } from '../lib/backgroundLocation';
+import { backgroundSharingOn, backgroundSupported, BG_PREF_KEY, startBackgroundSharing, stopBackgroundSharing } from '../lib/backgroundLocation';
+import { getItem } from '../lib/storage';
 import { useShareSender } from '../lib/locationShare';
 import type { StudentLocation } from '../lib/types';
 
@@ -26,6 +27,19 @@ export function ShareBanner({ top }: { top: number }) {
   useEffect(() => {
     if (loaded && !active) void stopBackgroundSharing();
   }, [loaded, active]);
+  // The session is on and the child chose «Ilova yopiq bo‘lsa ham yuborish», but nothing sends in the
+  // background (the phone restarted, the system stopped it): it is started again — the sharing does not
+  // switch itself off. The permission was already given when the child chose it.
+  const persistent = share?.persistent === true;
+  const appSession = active && share?.source === 'app';
+  const until = share?.until;
+  useEffect(() => {
+    if (!appSession || !until || !backgroundSupported) return;
+    void (async () => {
+      if ((await getItem(BG_PREF_KEY)) !== '1' || (await backgroundSharingOn())) return;
+      await startBackgroundSharing(until, persistent);
+    })();
+  }, [appSession, until, persistent]);
   const pending = q.data?.requests.length ?? 0;
   if ((!active || !share) && pending > 0)
     return (
@@ -44,7 +58,8 @@ export function ShareBanner({ top }: { top: number }) {
       <View style={styles.row} accessibilityLiveRegion="polite">
         <Radio size={16} color="#FFFFFF" />
         <Txt variant="caption" weight={800} color="#FFFFFF" style={{ flex: 1 }}>
-          Joylashuvingiz ulashilmoqda — {clock(share.until)} gacha{share.source === 'web' ? ' (saytdan)' : ''} · boshqarish
+          Joylashuvingiz ulashilmoqda — {share.persistent ? 'siz to‘xtatmaguningizcha' : `${clock(share.until)} gacha`}
+          {share.source === 'web' ? ' (saytdan)' : ''} · boshqarish
         </Txt>
       </View>
     </Pressable>

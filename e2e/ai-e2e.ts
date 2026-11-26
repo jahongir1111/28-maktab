@@ -634,6 +634,49 @@ async function main() {
   });
 
   console.log('\n5) Free keys only — Gemini (Google AI Studio) and Groq');
+  await step('no key at all: «Ziyo’ni bepul ulash» — a refused key is not kept; a free Groq key is checked for real and answers', async () => {
+    const mark = problems.length;
+    await stopProc(site);
+    modes('ok', 'ok', 'ok', 'ok');
+    fake.freeLimit = {};
+    fake.reply = { anthropic: 'Ishlayapman (Claude)', openai: 'Ishlayapman (ChatGPT)', gemini: 'Ishlayapman (Gemini)', groq: 'Ishlayapman (Groq)' };
+    site = await spawnProc(
+      'website/API (no keys)',
+      ['server/dist/index.js'],
+      { ...siteEnv, ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '', GROQ_API_KEY: '', GROQ_BASE_URL: `${fake.url}/groq/openai/v1` },
+      `${apiBase}/api/health`,
+    );
+    await new Promise((r) => setTimeout(r, 2000));
+    const during = problems.splice(mark);
+    problems.push(...during.filter((p) => !/ \/api\/events/.test(p)));
+    await page.goto(`${base}/app/ai-settings`);
+    await settle(page);
+    const quick = page.getByTestId('ai-free-start');
+    await quick.waitFor({ timeout: 15_000 });
+    const text = await quick.innerText();
+    assert(text.includes('console.groq.com/keys') && text.includes('Bepul tarif: openai/gpt-oss-120b') && text.includes('Ulash va tekshirish'), `quick start: ${text}`);
+    await inspect(page, 'ai-free-quick-start');
+    const input = quick.getByLabel('Groq (GroqCloud) kaliti');
+    // A key the provider refuses: said so, not kept, nothing switched on.
+    await input.fill('wrong-e2e-test-only-key-0000');
+    await quick.getByRole('button', { name: 'Ulash va tekshirish', exact: true }).click();
+    await page.getByText('Provayder bu kalitni qabul qilmadi', { exact: false }).first().waitFor({ timeout: 20_000 });
+    assert(await quick.isVisible(), 'the quick start stays after a refused key');
+    // The real (TEST-ONLY) key: one real question, «Ziyo ulandi», Groq becomes the main service.
+    await input.fill(KEYS.groq);
+    await quick.getByRole('button', { name: 'Ulash va tekshirish', exact: true }).click();
+    await page.getByText('Ziyo ulandi — haqiqiy javob keldi', { exact: false }).first().waitFor({ timeout: 20_000 });
+    await page.getByTestId('ai-order').filter({ hasText: 'Asosiy: Groq (GroqCloud)' }).waitFor({ timeout: 15_000 });
+    assert(!(await page.content()).includes(KEYS.groq), 'the key reached the browser');
+    await page.goto(`${base}/app/assistant`);
+    await settle(page);
+    const answer = await ask(page, 'Salom, ishlayapsanmi?');
+    assert(answer.includes('Ishlayapman (Groq)'), `Groq answer: ${answer.slice(-300)}`);
+    // The next steps use keys from the server's .env: the panel key is removed again.
+    const removed = await page.evaluate(() => fetch('/api/admin/ai/keys/groq', { method: 'DELETE', headers: { 'x-m28-csrf': '1' } }).then((r) => r.status));
+    assert(removed === 200, `panel key removal: ${removed}`);
+  });
+
   await step('website restarted with only the two free keys: both answer the start-up check', async () => {
     // The open page's live-updates stream is cut while the website restarts: those few failed requests
     // are this step's own doing, not page problems.

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { ArrowLeft, Sparkles } from 'lucide-react';
 import { CertificateList } from '../../components/Certificates';
 import { ParentLocation } from '../../components/Location';
@@ -15,7 +15,9 @@ import { useStudentOverview } from '../../lib/queries';
 /** Everything about one verified child; the server re-checks the parent–child link on every request. */
 export default function ParentChild() {
   const { id = '' } = useParams();
-  const [tab, setTab] = useState('overview');
+  // A notification («Maktab hududidan chiqdi — ruxsat berasizmi?») opens the «Joylashuv» tab directly.
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') === 'location' ? 'location' : 'overview');
   const [period, setPeriod] = useState(null);
   const q = useStudentOverview(id, tab === 'grades' || tab === 'attendance' ? period : null);
   const periodPicker = (o) => <HistoryPeriod o={o} onChange={setPeriod} />;

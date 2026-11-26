@@ -6,6 +6,7 @@ import { MapPin, Navigation, Radio, ShieldCheck, StopCircle } from '../../compon
 import { useToast } from '../../components/Feedback';
 import { Screen } from '../../components/Screen';
 import { Async, Badge, Button, Card, SectionTitle, Txt } from '../../components/ui';
+import { ZoneExitList } from '../../components/ParentLocation';
 import { api, errorText } from '../../lib/api';
 import { backgroundSharingOn, backgroundSupported, BG_PREF_KEY, startBackgroundSharing, stopBackgroundSharing } from '../../lib/backgroundLocation';
 import { refreshLocationStatus, useShareState } from '../../lib/locationShare';
@@ -17,8 +18,9 @@ import type { StudentLocation } from '../../lib/types';
 
 /**
  * The student's location screen: answer a parent's request («Ota-onam joylashuvimni ko‘rishiga ruxsat
- * berish»), start a time-limited sharing session, see that it is on, stop it or withdraw the consent at any
- * time. Nothing runs in the background.
+ * berish»; accepting asks for the phone's location permission at once), start a sharing session — for a time
+ * or «o‘zim to‘xtatmagunimcha» — see that it is on, stop it or withdraw the consent at any time. The school's
+ * area and the parents' answers when the child left it are shown here.
  */
 export default function LocationScreen() {
   const q = useQuery({ queryKey: ['my-location'], queryFn: () => api.get<StudentLocation>('/api/me/location') });
@@ -46,7 +48,10 @@ function Body({ s }: { s: StudentLocation }) {
     mutationFn: (v: { id: string; accept: boolean }) => api.post<StudentLocation>(`/api/me/location/consents/${v.id}/${v.accept ? 'accept' : 'decline'}`),
     onSuccess: (d, v) => {
       set(d);
-      toast(v.accept ? 'Rozilik berildi' : 'Rad etildi');
+      toast(v.accept ? 'Rozilik berildi — endi telefon joylashuvga ruxsat so‘raydi' : 'Rad etildi');
+      // The consent is given: the phone's own permission is asked right away (the system dialog), so
+      // «Ulashishni boshlash» works with one press. Nothing is sent until sharing is started.
+      if (v.accept) void Location.requestForegroundPermissionsAsync().then(() => refreshLocationStatus());
     },
   });
   const revokeOne = useMutation({ mutationFn: (id: string) => api.del<StudentLocation>(`/api/me/location/consents/${id}`), onSuccess: set });
@@ -86,6 +91,17 @@ function Body({ s }: { s: StudentLocation }) {
       {s.active.length > 0 ? (
         <>
           <Sharer s={s} />
+          {s.zone ? (
+            <Card>
+              <View style={{ gap: 10 }}>
+                <SectionTitle title="Maktab hududi" />
+                <Txt variant="bodySm" color={c.ink2}>
+                  Radius {s.zone.radiusM} m ({s.zone.hours}). Joylashuvni ulashayotganingizda shu vaqtda hududdan chiqsangiz, ota-onangizdan ruxsat so‘raladi — javobi shu yerda ko‘rinadi.
+                </Txt>
+                <ZoneExitList exits={s.zoneExits ?? []} self />
+              </View>
+            </Card>
+          ) : null}
           <Card>
             <SectionTitle title="Kim ko‘ra oladi" />
             <View style={{ gap: 8, marginTop: 8 }}>
@@ -118,7 +134,10 @@ function Body({ s }: { s: StudentLocation }) {
   );
 }
 
+/** 0: «O‘zim to‘xtatmagunimcha» — no end (the parents are told when it is stopped). */
+const FOREVER = 0;
 const SHARE_OPTIONS = [
+  { minutes: FOREVER, label: 'O‘zim to‘xtatmagunimcha' },
   { minutes: 15, label: '15 daq.' },
   { minutes: 30, label: '30 daq.' },
   { minutes: 60, label: '1 soat' },
@@ -155,8 +174,8 @@ function Sharer({ s }: { s: StudentLocation }) {
   }, [active]);
   const set = (d: StudentLocation) => qc.setQueryData(['my-location'], d);
   /** Starts the closed-app sending for this session; a refusal is said and the choice switched off. */
-  const runBackground = async (until: string) => {
-    const r = await startBackgroundSharing(until);
+  const runBackground = async (until: string, persistent?: boolean) => {
+    const r = await startBackgroundSharing(until, persistent);
     setBgOn(r === 'started');
     if (r !== 'started') {
       setBgPref(false);
@@ -175,7 +194,7 @@ function Sharer({ s }: { s: StudentLocation }) {
     if (!v) {
       await stopBackgroundSharing();
       setBgOn(false);
-    } else if (active && s.share?.source === 'app') await runBackground(s.share.until);
+    } else if (active && s.share?.source === 'app') await runBackground(s.share.until, s.share.persistent);
   };
   const start = useMutation({
     mutationFn: async () => {
@@ -183,12 +202,12 @@ function Sharer({ s }: { s: StudentLocation }) {
       const perm = await Location.requestForegroundPermissionsAsync();
       await refreshLocationStatus();
       if (perm.status !== 'granted') throw new Error('Joylashuvga ruxsat berilmadi. Telefon sozlamalarida 28-Global maktab uchun joylashuvni yoqing.');
-      return api.post<StudentLocation>('/api/me/location/share', { minutes, source: 'app' });
+      return api.post<StudentLocation>('/api/me/location/share', minutes === FOREVER ? { persistent: true, source: 'app' } : { minutes, source: 'app' });
     },
     onSuccess: (d) => {
       set(d);
-      toast('Ulashish boshlandi');
-      if (bgPref && backgroundSupported && d.share) void runBackground(d.share.until);
+      toast(d.share?.persistent ? 'Ulashish boshlandi — «To‘xtatish»ni bosmaguningizcha davom etadi' : 'Ulashish boshlandi');
+      if (bgPref && backgroundSupported && d.share) void runBackground(d.share.until, d.share.persistent);
     },
   });
   const stop = useMutation({
@@ -227,7 +246,7 @@ function Sharer({ s }: { s: StudentLocation }) {
                 .filter((a) => a.canSee)
                 .map((a) => a.parentName)
                 .join(', ') || 'ota-onangiz'}
-              ga ulashilmoqda — {clock(s.share.until)} gacha
+              ga ulashilmoqda — {s.share.persistent ? 'siz to‘xtatmaguningizcha' : `${clock(s.share.until)} gacha`}
               {s.share.source === 'web'
                 ? ' (saytda yoqilgan: sayt sahifasi ochiq turganda yuboriladi)'
                 : bgOn
@@ -239,7 +258,7 @@ function Sharer({ s }: { s: StudentLocation }) {
         ) : (
           <Txt variant="bodySm" color={c.ink3}>
             {s.sharingAllowed
-              ? 'Qancha vaqt ulashishni tanlang. Muddat tugaganda yoki «To‘xtatish» ni bossangiz to‘xtaydi. Tarix yig‘ilmaydi — faqat oxirgi joy saqlanadi.'
+              ? 'Qancha vaqt ulashishni tanlang. Muddat tugaganda yoki «To‘xtatish» ni bossangiz to‘xtaydi; «O‘zim to‘xtatmagunimcha» tanlansa, o‘z-o‘zidan o‘chmaydi. Tarix yig‘ilmaydi — faqat oxirgi joy saqlanadi.'
               : 'Ota-onangizda Premium yo‘q — hozir hech kim ko‘ra olmaydi, shuning uchun yuborilmaydi.'}
           </Txt>
         )}
@@ -267,8 +286,8 @@ function Sharer({ s }: { s: StudentLocation }) {
                 Ilova yopiq bo‘lsa ham yuborish
               </Txt>
               <Txt variant="caption" color={c.ink3}>
-                Telefon «Joylashuv ulashilmoqda» bildirishnomasini doim ko‘rsatadi; muddat tugaganda yoki «To‘xtatish» bilan o‘zi to‘xtaydi. Buning uchun telefon joylashuvga «Har doim» ruxsatini
-                so‘raydi.
+                Telefon «Joylashuv ulashilmoqda» bildirishnomasini doim ko‘rsatadi; muddat tugaganda yoki «To‘xtatish» bilan to‘xtaydi («O‘zim to‘xtatmagunimcha»da — faqat «To‘xtatish» bilan). Buning
+                uchun telefon joylashuvga «Har doim» ruxsatini so‘raydi.
               </Txt>
             </View>
             <Switch value={bgPref} onValueChange={(v) => void toggleBackground(v)} accessibilityLabel="Ilova yopiq bo‘lsa ham yuborish" />

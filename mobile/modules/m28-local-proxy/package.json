@@ -1,0 +1,6 @@
+{
+  "name": "m28-local-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Loopback forwarder so the live room page opens on http://localhost (a secure context: camera and microphone) while the school's server is a computer in the same Wi-Fi (http)."
+}

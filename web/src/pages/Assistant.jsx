@@ -49,11 +49,17 @@ function Disabled() {
       <Mascot size={120} float />
       <h1>AI yordamchi hali yoqilmagan</h1>
       {user?.role === 'admin' ? (
-        <p className="muted">
-          Yordamchini yoqish uchun serverdagi <code>.env</code> fayliga AI kalitlaridan kamida bittasini yozing — <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code> yoki{' '}
-          <code>GEMINI_API_KEY</code> — va saytni qayta ishga tushiring. Kalitlar faqat serverda saqlanadi — brauzerga, ilovaga va botga hech qachon yuborilmaydi. Holat va haqiqiy tekshiruv:{' '}
-          <Link to="/app/ai-settings">AI sozlamalari</Link>.
-        </p>
+        <>
+          <p className="muted">
+            Yordamchini bepul ulash mumkin: «AI sozlamalari»da Groq yoki Gemini’dan bepul kalit oling va qo‘ying — 3 qadam, server haqiqiy javob bilan tekshiradi. Kalit faqat serverda saqlanadi —
+            brauzerga, ilovaga va botga hech qachon yuborilmaydi.
+          </p>
+          <p>
+            <Link to="/app/ai-settings" className="btn btn-primary">
+              Ziyo’ni bepul ulash
+            </Link>
+          </p>
+        </>
       ) : (
         <p className="muted">Maktab ma’muriyati yordamchini yoqqanidan so‘ng u shu yerda ishlaydi: darslarni tushuntiradi, reja tuzishga va matn yozishga yordam beradi.</p>
       )}

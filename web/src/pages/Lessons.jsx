@@ -213,6 +213,7 @@ export default function LessonsPage({ initialTab = 'upcoming' }) {
   const staff = user.role === 'admin' || user.role === 'teacher';
   const [tab, setTab] = useState(initialTab);
   const [edit, setEdit] = useState(null);
+  const [instant, setInstant] = useState(false);
   const liveTab = tab === 'live';
   return (
     <>
@@ -232,9 +233,20 @@ export default function LessonsPage({ initialTab = 'upcoming' }) {
         }
         actions={
           staff && (
-            <Button variant="primary" icon={liveTab ? <Radio size={18} /> : <Plus size={18} />} onClick={() => setEdit(liveTab ? 'new-live' : 'new')}>
-              {liveTab ? 'Jonli efir rejalashtirish' : 'Yangi dars'}
-            </Button>
+            <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+              {liveTab && user.role === 'teacher' && (
+                <Button variant="primary" icon={<Radio size={18} />} onClick={() => setInstant(true)}>
+                  Hozir jonli efir
+                </Button>
+              )}
+              <Button
+                variant={liveTab && user.role === 'teacher' ? undefined : 'primary'}
+                icon={liveTab ? <CalendarClock size={18} /> : <Plus size={18} />}
+                onClick={() => setEdit(liveTab ? 'new-live' : 'new')}
+              >
+                {liveTab ? 'Jonli efir rejalashtirish' : 'Yangi dars'}
+              </Button>
+            </div>
           )
         }
       />
@@ -247,20 +259,105 @@ export default function LessonsPage({ initialTab = 'upcoming' }) {
       {tab === 'upcoming' ? (
         <Upcoming staff={staff} onEdit={setEdit} parent={user.role === 'parent'} />
       ) : liveTab ? (
-        <LiveLessons staff={staff} onEdit={setEdit} onLibrary={() => setTab('library')} />
+        <LiveLessons staff={staff} teacher={user.role === 'teacher'} onEdit={setEdit} onLibrary={() => setTab('library')} />
       ) : (
         <LessonLibrary staff={staff} onEdit={setEdit} parent={user.role === 'parent'} />
       )}
       {edit && <LessonEditor lesson={edit === 'new' || edit === 'new-live' ? null : edit} preset={edit === 'new-live' ? LIVE_PRESET : null} onClose={() => setEdit(null)} />}
+      {instant && <InstantLive onClose={() => setInstant(false)} />}
     </>
   );
 }
 
 /** A new lesson from «Jonli efir»: the platform's own live stream, no video file to upload. */
 const LIVE_PRESET = { liveMode: 'platform', videoMode: 'none' };
+const INSTANT_DURATIONS = [30, 45, 60, 90];
+
+/**
+ * «Hozir jonli efir»: the class and one press — the lesson starts now (the server's clock) and the room
+ * opens with the camera and the microphone: a phone's front camera, a laptop's or a computer's own web
+ * camera. The browser asks for them; nothing is turned on without that answer.
+ */
+function InstantLive({ onClose }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const assignments = useQuery({ queryKey: ['exam-assignments', 'teacher'], queryFn: () => api.get('/api/teacher/assignments').then((r) => r.items) });
+  const status = useQuery({ queryKey: ['live-status'], queryFn: () => api.get('/api/live/status'), staleTime: 5 * 60_000 });
+  const [assignmentId, setAssignmentId] = useState('');
+  const [title, setTitle] = useState('');
+  const [durationMin, setDurationMin] = useState('45');
+  const list = assignments.data ?? [];
+  const chosen = list.find((a) => a.id === assignmentId) ?? list[0];
+  const off = status.data ? !status.data.configured : false;
+  const start = useMutation({
+    mutationFn: () => api.post('/api/lessons/live-now', { assignmentId: chosen.id, title: title.trim() || null, durationMin: Number(durationMin) }),
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: ['lessons'] });
+      toast(r.resumed ? 'Bu sinfda efir davom etmoqda — xonaga qaytdingiz' : 'Efir boshlandi — o‘quvchilarga xabar yuborildi');
+      onClose();
+      navigate(`/app/lessons/${r.id}?live=1`);
+    },
+    onError: (e) => toast(errorText(e), 'error'),
+  });
+  return (
+    <Modal
+      title="Hozir jonli efir"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Bekor qilish</Button>
+          <Button variant="primary" icon={<Radio size={16} />} loading={start.isPending} disabled={!chosen || off || status.isLoading} onClick={() => start.mutate()}>
+            Efirni boshlash
+          </Button>
+        </>
+      }
+    >
+      <div className="stack">
+        {off && (
+          <div className="alert alert-gold" role="status">
+            {status.data.message}
+          </div>
+        )}
+        <Field label="Sinf (guruh) va fan" htmlFor="il-a" hint={assignments.data?.length === 0 ? 'Sizga sinf biriktirilmagan — ma’muriyatga murojaat qiling.' : undefined}>
+          <select id="il-a" className="select" value={chosen?.id ?? ''} onChange={(e) => setAssignmentId(e.target.value)} disabled={!list.length}>
+            {list.map((a) => (
+              <option key={a.id} value={a.id}>
+                {classOf(a)} · {a.subjectName}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Dars nomi (ixtiyoriy)" htmlFor="il-t">
+          <input
+            id="il-t"
+            className="input"
+            maxLength={200}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={chosen ? `${chosen.subjectName} — jonli dars` : 'Masalan: Kvadrat tenglamalar'}
+          />
+        </Field>
+        <Field label="Davomiyligi" htmlFor="il-d">
+          <select id="il-d" className="select" value={durationMin} onChange={(e) => setDurationMin(e.target.value)}>
+            {INSTANT_DURATIONS.map((m) => (
+              <option key={m} value={m}>
+                {m} daqiqa
+              </option>
+            ))}
+          </select>
+        </Field>
+        <p className="small muted" style={{ margin: 0 }}>
+          Brauzer kamera va mikrofonga ruxsat so‘raydi — «Ruxsat berish»ni bosing. Telefonda old kamera ochiladi, noutbuk va kompyuterda — uning veb-kamerasi; efir ichida kamerani almashtirish yoki
+          ekranni ko‘rsatish mumkin. Faqat shu sinf (guruh) o‘quvchilari ko‘radi va ularga xabar boradi.
+        </p>
+      </div>
+    </Modal>
+  );
+}
 
 /** «Jonli efir»: the platform's own live lessons that are coming or on air now (the server decides who sees which). */
-function LiveLessons({ staff, onEdit, onLibrary }) {
+function LiveLessons({ staff, teacher, onEdit, onLibrary }) {
   const q = useQuery({ queryKey: ['lessons', 'upcoming'], queryFn: () => api.get('/api/lessons?scope=upcoming&limit=100'), refetchInterval: 60_000 });
   const status = useQuery({ queryKey: ['live-status'], queryFn: () => api.get('/api/live/status'), staleTime: 5 * 60_000 });
   return (
@@ -278,9 +375,11 @@ function LiveLessons({ staff, onEdit, onLibrary }) {
               icon={<Radio size={26} />}
               title="Rejalashtirilgan jonli efir yo‘q"
               text={
-                staff
-                  ? '«Jonli efir rejalashtirish» tugmasi bilan efir belgilang: sinf (yoki bir nechta guruh), sana va vaqt. O‘quvchilarga sayt, ilova va Telegram orqali xabar boradi.'
-                  : 'O‘qituvchi efir belgilasa, shu yerda va bildirishnomalarda chiqadi; efir boshlanganda xabar keladi.'
+                teacher
+                  ? '«Hozir jonli efir» — sinfni tanlab darhol boshlang; «Jonli efir rejalashtirish» — sana va vaqt belgilang. O‘quvchilarga sayt, ilova va Telegram orqali xabar boradi.'
+                  : staff
+                    ? '«Jonli efir rejalashtirish» tugmasi bilan efir belgilang: sinf (yoki bir nechta guruh), sana va vaqt. O‘quvchilarga sayt, ilova va Telegram orqali xabar boradi.'
+                    : 'O‘qituvchi efir belgilasa, shu yerda va bildirishnomalarda chiqadi; efir boshlanganda xabar keladi.'
               }
             />
           ) : (

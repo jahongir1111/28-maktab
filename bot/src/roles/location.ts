@@ -6,9 +6,11 @@
  * (core services/location.ts).
  */
 import { InlineKeyboard } from 'grammy';
+import type { InlineKeyboardButton } from 'grammy/types';
 import { AppError } from '@m28/core/lib/errors.js';
 import {
   answerLocationRequest,
+  answerZoneExitAsParent,
   LOCATION_CONSENT_TEXT,
   LOCATION_REQUEST_TITLE,
   parentLocationView,
@@ -22,6 +24,29 @@ import type { BotContext, BotKit } from '../handlers.js';
 import { esc } from '../format.js';
 import { CID, cid, fmtDateTime as time } from '../ui.js';
 import { idFrom, me } from './shared.js';
+
+// ---------------------------------------------------------------- the school's area
+
+type ZoneExit = { id: string; exitedAt: Date; status: string; answeredByName: string | null; returnedAt: Date | null };
+const clock = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }).format(d);
+
+/** «11:05 — maktab hududidan chiqdi: ruxsat berildi (Aliyeva Malika)» — the last day's exits. */
+function zoneLines(zone: { radiusM: number; hours: string } | null, exits: ZoneExit[], self: boolean): string[] {
+  if (!zone) return [];
+  const out = ['', `🏫 Maktab hududi: radius ${zone.radiusM} m (${esc(zone.hours)}). Undan chiqilsa, ota-onadan ruxsat so‘raladi.`];
+  for (const x of exits) {
+    const answer =
+      x.status === 'allowed'
+        ? `ruxsat berildi${x.answeredByName ? ` (${esc(x.answeredByName)})` : ''}`
+        : x.status === 'denied'
+          ? `ruxsat berilmadi${x.answeredByName ? ` (${esc(x.answeredByName)})` : ''}`
+          : x.status === 'returned'
+            ? `qaytdi${x.returnedAt ? ` ${clock(x.returnedAt)}` : ''}`
+            : 'javob kutilmoqda';
+    out.push(`• ${clock(x.exitedAt)} — ${self ? 'hududdan chiqdingiz' : 'hududdan chiqdi'}: ${answer}`);
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------- student
 
@@ -47,6 +72,7 @@ export async function sendStudentLocation(ctx: BotContext) {
       '',
       s.sharing ? `Oxirgi yuborilgan joylashuv: ${time(s.sharing.recordedAt)}${s.sharing.live ? ' (jonli)' : ''}.` : 'Hozircha joylashuv yuborilmagan.',
       'Ulashish: 📎 → «Joylashuv» → «Jonli joylashuvni ulashish». To‘xtatish: Telegram’dagi «Ulashishni to‘xtatish».',
+      ...zoneLines(s.zone, s.zoneExits, true),
     );
     kb.text('⏹ Hammasini to‘xtatish va o‘chirish', 'lc:x').row();
   }
@@ -104,6 +130,14 @@ export function registerStudentLocation(kit: BotKit) {
 
 // ---------------------------------------------------------------- parent
 
+/** Under «Maktab hududidan chiqdi — ruxsat berasizmi?» (the chosen answer is ticked). */
+export function zoneExitButtons(exitId: string, chosen: 'allowed' | 'denied' | null = null): InlineKeyboardButton[] {
+  return [
+    { text: `✅ Ruxsat beraman${chosen === 'allowed' ? ' ✔️' : ''}`, callback_data: `zx:a:${cid(exitId)}` },
+    { text: `🚫 Ruxsat bermayman${chosen === 'denied' ? ' ✔️' : ''}`, callback_data: `zx:d:${cid(exitId)}` },
+  ];
+}
+
 export async function sendParentLocation(ctx: BotContext, kid: { id: string; fullName: string }) {
   const v = await parentLocationView(me(ctx), kid.id);
   const r = v.requirements;
@@ -115,19 +149,27 @@ export async function sendParentLocation(ctx: BotContext, kid: { id: string; ful
   if (!r.premium) return void (await ctx.reply(`${head}\nJonli lokatsiya Premium obunada ishlaydi. Tariflar: saytda yoki ilovada «Premium» bo‘limi.`, { parse_mode: 'HTML' }));
   const st = v.consent?.status;
   if (st === 'active') {
+    // The newest exit still open: «Ruxsat beraman» / «Ruxsat bermayman» right here.
+    const open = v.zoneExits.find((x) => x.status !== 'returned');
+    if (open) kb.row(...zoneExitButtons(open.id, open.status === 'allowed' || open.status === 'denied' ? open.status : null)).row();
+    const zone = zoneLines(v.zone, v.zoneExits, false).join('\n');
+    const shared = v.share?.persistent ? '\nUlashish: doimiy — farzandingiz o‘zi to‘xtatmaguncha.' : '';
     if (v.position) {
       await ctx.replyWithLocation(v.position.lat, v.position.lng, v.position.accuracyM ? { horizontal_accuracy: Math.min(1500, Math.round(v.position.accuracyM)) } : {});
       kb.text('🔄 Yangilash', `pl:u:${c}`).text('⏹ To‘xtatish', `pl:s:${c}`);
       return void (await ctx.reply(
-        `${head}\nOxirgi yangilanish: ${time(v.position.recordedAt)} · ${v.position.source === 'telegram' ? 'Telegram' : 'mobil ilova'}${v.position.live ? ' · jonli' : ' · hozir ulashilmayapti'}`,
+        `${head}\nOxirgi yangilanish: ${time(v.position.recordedAt)} · ${v.position.source === 'telegram' ? 'Telegram' : v.position.source === 'web' ? 'sayt' : 'mobil ilova'}${v.position.live ? ' · jonli' : ' · hozir ulashilmayapti'}${shared}${zone}`,
         { parse_mode: 'HTML', reply_markup: kb },
       ));
     }
     kb.text('🔄 Yangilash', `pl:u:${c}`).text('⏹ To‘xtatish', `pl:s:${c}`);
-    return void (await ctx.reply(`${head}\nFarzandingiz rozilik bergan, lekin hozir ulashmayapti. U Telegram’da «jonli joylashuv» yuborganda yoki ilovada «Joylashuv» ekranini ochganda ko‘rinadi.`, {
-      parse_mode: 'HTML',
-      reply_markup: kb,
-    }));
+    return void (await ctx.reply(
+      `${head}\nFarzandingiz rozilik bergan, lekin hozir ulashmayapti. U Telegram’da «jonli joylashuv» yuborganda yoki ilovada «Joylashuv» ekranini ochganda ko‘rinadi.${zone}`,
+      {
+        parse_mode: 'HTML',
+        reply_markup: kb,
+      },
+    ));
   }
   if (st === 'requested') {
     kb.text('✖️ So‘rovni bekor qilish', `pl:s:${c}`);
@@ -142,6 +184,14 @@ export async function sendParentLocation(ctx: BotContext, kid: { id: string; ful
 
 export function registerParentLocation(kit: BotKit, myChild: (ctx: BotContext, childId: string) => Promise<{ id: string; fullName: string }>) {
   const { bot } = kit;
+  // The child left the school's area: the answer is the same as on the website and in the app (a later one replaces it).
+  bot.callbackQuery(new RegExp(`^zx:(a|d):(${CID})$`), async (ctx) => {
+    const [, action, compact] = ctx.match as RegExpMatchArray;
+    const exitId = idFrom(compact);
+    const r = await answerZoneExitAsParent(me(ctx), exitId, action === 'a');
+    await ctx.answerCallbackQuery({ text: r.status === 'allowed' ? 'Ruxsat berildi — farzandingizga xabar yuborildi' : 'Ruxsat berilmadi — farzandingizga xabar yuborildi' });
+    await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard().row(...zoneExitButtons(exitId, r.status === 'allowed' ? 'allowed' : 'denied')) }).catch(() => undefined);
+  });
   bot.callbackQuery(new RegExp(`^pl:(q|s|u):(${CID})$`), async (ctx) => {
     const [, action, compact] = ctx.match as RegExpMatchArray;
     const kid = await myChild(ctx, idFrom(compact));

@@ -274,6 +274,13 @@
       "when": 1795630977176,
       "tag": "0038_site_credit",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1795669465583,
+      "tag": "0039_school_zone",
+      "breakpoints": true
     }
   ]
 }

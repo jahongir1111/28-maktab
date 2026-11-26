@@ -100,6 +100,7 @@ function Settings({ data }) {
   };
   const active = list.filter((p) => p.enabled && byName[p.name]?.configured);
   const anyKey = data.providers.some((p) => p.configured);
+  const answering = data.providers.some((p) => p.role === 'primary');
 
   return (
     <div className="stack-lg">
@@ -108,15 +109,11 @@ function Settings({ data }) {
           <CircleAlert size={20} aria-hidden /> AI serverda o‘chirib qo‘yilgan (<code>AI_ENABLED=off</code>).
         </div>
       )}
-      {!anyKey && (
+      {data.canManage && !answering && <FreeQuickStart providers={data.providers} />}
+      {!anyKey && !data.canManage && (
         <div className="alert alert-info" role="status">
           <KeyRound size={20} aria-hidden style={{ flexShrink: 0 }} />
-          <div>
-            Hali hech bir AI kaliti kiritilmagan. Kalitlar faqat serverda saqlanadi: <code>server/.env</code> (yoki loyiha ildizidagi <code>.env</code>) fayliga yozing va saytni qayta ishga tushiring:
-            <pre className="tiny" style={{ margin: '8px 0 0' }}>
-              ANTHROPIC_API_KEY=…{'\n'}OPENAI_API_KEY=…{'\n'}GEMINI_API_KEY=…
-            </pre>
-          </div>
+          <div>Hali hech bir AI kaliti kiritilmagan — kalitni platforma ma’muriyati kiritadi.</div>
         </div>
       )}
 
@@ -182,6 +179,133 @@ function Settings({ data }) {
         xizmat, natija, tokenlar va vaqt.
       </p>
     </div>
+  );
+}
+
+/** The free tiers, the one with no age rule recorded first (Google's terms keep the Gemini API from services for under-18s). */
+const FREE_STEPS = {
+  groq: { name: 'Groq', signIn: 'Groq sahifasini oching va kiring (yoki ro‘yxatdan o‘ting).' },
+  gemini: { name: 'Google Gemini', signIn: 'Google AI Studio sahifasini oching va Google akkauntingiz bilan kiring.' },
+};
+
+/**
+ * «Ziyo’ni bepul ulash»: a free key in three steps — open the provider's key page, create and copy a key,
+ * paste it here. The server seals it (never sent back) and asks the provider one tiny real question:
+ * «Ulandi» appears only for a real answer; a key the provider refuses is not kept. A free service that
+ * was switched off is switched on (a paid one never is — that needs the administrator's own «yes»).
+ */
+function FreeQuickStart({ providers }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const free = ['groq', 'gemini'].map((n) => providers.find((p) => p.name === n)).filter((p) => p && !p.paid);
+  const [pick, setPick] = useState(free[0]?.name ?? null);
+  const [key, setKey] = useState('');
+  const [result, setResult] = useState(null);
+  const info = free.find((p) => p.name === pick);
+  const connect = useMutation({
+    mutationFn: async () => {
+      const d = await api.put(`/api/admin/ai/keys/${pick}`, { key: key.trim() });
+      const me = d.providers?.find((p) => p.name === pick);
+      // The key works but this free service was switched off earlier: switch it on (free — no money involved).
+      if (d.saved && d.check?.ok && me && !me.enabled && !me.paid) {
+        const next = await api.put('/api/admin/ai/settings', {
+          providers: d.providers.map((p) => ({ name: p.name, enabled: p.name === pick ? true : p.enabled, model: p.modelOverridden ? p.model : null, priceIn: p.priceIn, priceOut: p.priceOut })),
+          paidConfirmed: false,
+        });
+        return { ...next, saved: d.saved, check: d.check, keys: d.keys };
+      }
+      return d;
+    },
+    onSuccess: (d) => {
+      setKey('');
+      setResult(d);
+      qc.setQueryData(['admin-ai'], (old) => ({ ...old, ...d }));
+      void qc.invalidateQueries({ queryKey: ['admin-ai'] });
+      void qc.invalidateQueries({ queryKey: ['ai-status'] });
+      toast(
+        d.saved && d.check?.ok ? 'Ziyo ulandi — haqiqiy javob keldi' : d.saved ? 'Kalit saqlandi, lekin tekshiruv o‘tmadi — sababi kartada' : 'Provayder bu kalitni qabul qilmadi — saqlanmadi',
+        d.saved && d.check?.ok ? undefined : 'error',
+      );
+    },
+  });
+  if (!free.length) return null;
+  return (
+    <section className="card stack" aria-labelledby="ai-free-title" data-testid="ai-free-start">
+      <div className="card-head">
+        <h2 id="ai-free-title" className="icon-text-wrap">
+          <Sparkles size={20} aria-hidden /> Ziyo’ni bepul ulash — 3 qadam
+        </h2>
+        <span className="tiny muted">bepul tarif · kalit faqat serverda shifrlanib saqlanadi</span>
+      </div>
+      <div className="row" role="radiogroup" aria-label="Bepul AI xizmati" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {free.map((p) => (
+          <Button key={p.name} size="sm" variant={pick === p.name ? 'primary' : undefined} aria-pressed={pick === p.name} onClick={() => setPick(p.name)}>
+            {FREE_STEPS[p.name]?.name ?? p.label}
+            {p.configured ? ' · kalit bor' : ''}
+          </Button>
+        ))}
+      </div>
+      {info && (
+        <>
+          {info.freeTier && (
+            <p className="small muted" style={{ margin: 0 }}>
+              {info.freeTier}
+            </p>
+          )}
+          <ol className="stack" style={{ margin: 0, paddingInlineStart: 20, gap: 10 }}>
+            <li>
+              {FREE_STEPS[info.name]?.signIn}{' '}
+              <a className="btn btn-sm" href={info.keyPage} target="_blank" rel="noreferrer noopener">
+                {info.keyPage.replace(/^https:\/\//, '').replace(/\/$/, '')} ↗
+              </a>
+            </li>
+            <li>«Create API key» (kalit yaratish) tugmasini bosing va kalitni nusxalang — u faqat bir marta to‘liq ko‘rsatiladi. Pullik tarif yoki karta talab qilinsa, davom ettirmang.</li>
+            <li>
+              <span>Kalitni shu yerga qo‘ying va «Ulash va tekshirish»ni bosing — server bitta kichik savol yuborib haqiqiy javobni tekshiradi.</span>
+              <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                <input
+                  className="input"
+                  style={{ flex: '1 1 260px' }}
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label={`${info.label} kaliti`}
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  placeholder="Kalitni shu yerga qo‘ying"
+                />
+                <Button variant="primary" icon={<PlugZap size={16} aria-hidden />} loading={connect.isPending} disabled={key.trim().length < 10} onClick={() => connect.mutate()}>
+                  Ulash va tekshirish
+                </Button>
+              </div>
+            </li>
+          </ol>
+          {connect.error && (
+            <div className="alert alert-error" role="alert">
+              {errorText(connect.error)}
+            </div>
+          )}
+          {result?.check && (
+            <div className={`alert ${result.saved && result.check.ok ? 'alert-success' : 'alert-error'}`} role={result.check.ok ? 'status' : 'alert'}>
+              {result.saved && result.check.ok ? <CheckCircle2 size={18} aria-hidden style={{ flexShrink: 0 }} /> : <XCircle size={18} aria-hidden style={{ flexShrink: 0 }} />}
+              <span>
+                {result.check.message}
+                {result.check.reply ? ` — «${result.check.reply}»` : ''}
+              </span>
+            </div>
+          )}
+          {info.terms && (
+            <p className="tiny muted" role="note" style={{ margin: 0 }}>
+              {info.terms}
+            </p>
+          )}
+        </>
+      )}
+      <p className="tiny muted" style={{ margin: 0 }}>
+        Kalit brauzerga, ilovaga, botga va jurnallarga chiqmaydi — faqat «…ab12» ko‘rinishida belgisi qoladi. Serverdagi <code>.env</code> orqali kiritish ham ishlaydi (<code>GROQ_API_KEY</code>,{' '}
+        <code>GEMINI_API_KEY</code>). Pullik xizmat (Claude, OpenAI) faqat sizning alohida «ha» javobingiz bilan yoqiladi.
+      </p>
+    </section>
   );
 }
 

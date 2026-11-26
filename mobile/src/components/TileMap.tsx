@@ -17,9 +17,26 @@ function project(lat: number, lng: number, zoom: number) {
 
 /**
  * A small map from OpenStreetMap tiles with the point and its accuracy circle (the same as the website's) — no
- * map SDK or key: the few tiles around the point are placed directly. A stale point is drawn grey.
+ * map SDK or key: the few tiles around the point are placed directly. A stale point is drawn grey; `zone`
+ * draws the school's area as a dashed green circle.
  */
-export function TileMap({ lat, lng, accuracyM, live, label, height = 240 }: { lat: number; lng: number; accuracyM: number | null; live: boolean; label: string; height?: number }) {
+export function TileMap({
+  lat,
+  lng,
+  accuracyM,
+  live,
+  label,
+  height = 240,
+  zone,
+}: {
+  lat: number;
+  lng: number;
+  accuracyM: number | null;
+  live: boolean;
+  label: string;
+  height?: number;
+  zone?: { lat: number; lng: number; radiusM: number } | null;
+}) {
   const { c } = useAppTheme();
   const [width, setWidth] = useState(320);
   const [zoom, setZoom] = useState(16);
@@ -37,6 +54,12 @@ export function TileMap({ lat, lng, accuracyM, live, label, height = 240 }: { la
   const metersPerPx = (156_543.033_92 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
   const radius = accuracyM ? Math.min(Math.max(accuracyM / metersPerPx, 6), Math.max(width, height)) : 0;
   const tone = live ? c.primary : c.ink3;
+  let ring: { left: number; top: number; size: number } | null = null;
+  if (zone) {
+    const z = project(zone.lat, zone.lng, zoom);
+    const r = zone.radiusM / metersPerPx;
+    ring = { left: (z.x - x) * TILE + width / 2 - r, top: (z.y - y) * TILE + height / 2 - r, size: r * 2 };
+  }
   return (
     <View
       style={[styles.map, { height, backgroundColor: c.surface2, borderColor: c.line }]}
@@ -59,6 +82,23 @@ export function TileMap({ lat, lng, accuracyM, live, label, height = 240 }: { la
             Xarita rasmlari yuklanmadi — «Xaritada ochish» tugmasi bilan oching
           </Txt>
         </View>
+      ) : null}
+      {ring ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: ring.left,
+            top: ring.top,
+            width: ring.size,
+            height: ring.size,
+            borderRadius: ring.size / 2,
+            borderWidth: 2,
+            borderStyle: 'dashed',
+            borderColor: 'rgba(15, 122, 74, 0.85)',
+            backgroundColor: 'rgba(15, 122, 74, 0.1)',
+          }}
+        />
       ) : null}
       {radius > 0 ? (
         <View

@@ -8,7 +8,49 @@ import { Async, Badge, Button, Card, SectionTitle, Txt } from './ui';
 import { api, errorText } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { useAppTheme } from '../lib/theme';
-import type { ParentLocation as View_ } from '../lib/types';
+import type { ParentLocation as View_, ZoneExit } from '../lib/types';
+
+const clock = (ts: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }).format(new Date(ts));
+const EXIT_TEXT: Record<ZoneExit['status'], string> = { pending: 'javob kutilmoqda', allowed: 'ruxsat berildi', denied: 'ruxsat berilmadi', returned: 'maktabga qaytdi' };
+const EXIT_TONE = { pending: 'orange', allowed: 'green', denied: 'red', returned: 'blue' } as const;
+
+/** The last day's exits from the school's area: the time, the answer, and (for a parent) the two answers. */
+export function ZoneExitList({ exits, self, onAnswer, busy }: { exits: ZoneExit[]; self?: boolean; onAnswer?: (exitId: string, allow: boolean) => void; busy?: boolean }) {
+  const { c } = useAppTheme();
+  if (!exits.length) return null;
+  return (
+    <View style={{ gap: 10 }}>
+      {exits.map((x) => (
+        <View key={x.id} style={{ gap: 8, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: c.line }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Txt variant="body" weight={800} raw>
+              {clock(x.exitedAt)}
+            </Txt>
+            <Txt variant="bodySm" color={c.ink2}>
+              {self ? 'hududdan chiqdingiz' : 'hududdan chiqdi'}
+            </Txt>
+            <Badge text={`${EXIT_TEXT[x.status]}${x.status === 'returned' && x.returnedAt ? ` ${clock(x.returnedAt)}` : ''}`} tone={EXIT_TONE[x.status]} />
+          </View>
+          {x.answeredByName && (x.status === 'allowed' || x.status === 'denied') ? (
+            <Txt variant="caption" color={c.ink3}>
+              Javob bergan: {x.answeredByName}
+            </Txt>
+          ) : null}
+          {onAnswer && x.status !== 'returned' ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Button title="Ruxsat beraman" variant={x.status === 'allowed' ? 'primary' : 'secondary'} loading={busy} onPress={() => onAnswer(x.id, true)} full />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button title="Ruxsat bermayman" variant={x.status === 'denied' ? 'danger' : 'secondary'} loading={busy} onPress={() => onAnswer(x.id, false)} full />
+              </View>
+            </View>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 function ago(ts: string): string {
   const s = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 1000));
@@ -47,6 +89,13 @@ export function ParentLocation({ studentId, childName }: { studentId: string; ch
     },
   });
   const stop = useMutation({ mutationFn: () => api.del<View_>(`/api/parent/children/${studentId}/location`), onSuccess: (d) => qc.setQueryData(key, d) });
+  const answer = useMutation({
+    mutationFn: (v: { exitId: string; allow: boolean }) => api.post<View_>(`/api/parent/children/${studentId}/location/exits/${v.exitId}`, { allow: v.allow }),
+    onSuccess: (d, v) => {
+      qc.setQueryData(key, d);
+      toast(v.allow ? 'Ruxsat berildi — farzandingizga xabar yuborildi' : 'Ruxsat berilmadi — farzandingizga xabar yuborildi');
+    },
+  });
   return (
     <Async q={q}>
       {(d) => {
@@ -79,6 +128,20 @@ export function ParentLocation({ studentId, childName }: { studentId: string; ch
                   {r.parentVerified && r.childVerified && !r.premium ? <Button title="Premium" icon={Crown} variant="gold" onPress={() => router.push('/premium')} /> : null}
                 </View>
               ) : null}
+              {st === 'active' && !blocked && d.zone ? (
+                <View style={{ gap: 8 }}>
+                  {d.zoneExits?.some((x) => x.status === 'pending') ? (
+                    <Txt variant="body" weight={800} color={c.warning}>
+                      {childName} maktab hududidan chiqdi — ruxsat berasizmi?
+                    </Txt>
+                  ) : null}
+                  <Txt variant="caption" color={c.ink3}>
+                    Maktab hududi: radius {d.zone.radiusM} m ({d.zone.hours}). Shu vaqtda farzandingiz hududdan chiqsa, sizdan ruxsat so‘raladi.
+                  </Txt>
+                  <ZoneExitList exits={d.zoneExits ?? []} onAnswer={(exitId, allow) => answer.mutate({ exitId, allow })} busy={answer.isPending} />
+                  {answer.error ? <Txt color={c.danger}>{errorText(answer.error)}</Txt> : null}
+                </View>
+              ) : null}
               {st === 'active' && !blocked && d.position ? (
                 <View style={{ gap: 8 }}>
                   <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
@@ -92,10 +155,16 @@ export function ParentLocation({ studentId, childName }: { studentId: string; ch
                     lng={d.position.lng}
                     accuracyM={d.position.accuracyM}
                     live={d.position.live}
+                    zone={d.zone}
                     label={`${childName}: ${d.position.live ? 'jonli joylashuv' : 'oxirgi ma’lum joylashuv (jonli emas)'}, aniqlik ±${Math.round(d.position.accuracyM ?? 0)} metr`}
                   />
+                  {d.share?.persistent ? (
+                    <Txt variant="caption" color={c.ink2}>
+                      Farzandingiz doimiy ulashmoqda — o‘zi to‘xtatmaguncha. To‘xtatsa, sizga xabar keladi.
+                    </Txt>
+                  ) : null}
                   <Txt variant="caption" color={c.ink3}>
-                    Oxirgi yangilanish: {ago(d.position.recordedAt)} · {d.position.source === 'telegram' ? 'Telegram' : 'mobil ilova'}
+                    Oxirgi yangilanish: {ago(d.position.recordedAt)} · {d.position.source === 'telegram' ? 'Telegram' : d.position.source === 'web' ? 'sayt' : 'mobil ilova'}
                     {d.position.accuracyM ? ` · aniqlik ±${Math.round(d.position.accuracyM)} m` : ''}
                     {d.position.live ? '' : ' · hozir ulashilmayapti (jonli emas)'}
                   </Txt>
