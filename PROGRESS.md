@@ -20,7 +20,8 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
   Sahifa yoki ilova oqimi ochilganda («ready») son qayta so‘raladi — sahifa almashganda ham o‘zi sanaladi. Migratsiya yo‘q.
 - Kutubxona page-flip reader (oldingi urinish: migratsiya 0041 sxemasi) shu bosqich uchun chetga olindi — ZIP’da yo‘q;
   keyingi bosqich.
-- Tekshiruvlar — TEST_REPORT 33-bo‘lim.
+- Tekshiruvlar — TEST_REPORT 33-bo‘lim: build, typecheck, lint, mobil tsc + expo export, `npm test` 174 / 273 / 67, e2e
+  modules 228, mobile 221, smoke 106, crawl 654, groups 114 — 0 muammo; CI APK run #63.
 - *Next exact task*: kutubxona page-flip reader (reading_progress, bookmark, sevimlilar; qo‘shuvchi migratsiya 0041);
   egasi — APK’ni GitHub Actions’da `claude/homeroom-online` shoxobchasidan yig‘ib, telefonda «Hisoblar» → o‘qituvchi →
   «Sinf rahbari qilish» va «Hozir onlayn»ni ko‘radi.
