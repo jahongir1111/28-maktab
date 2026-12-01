@@ -28,6 +28,7 @@ import {
 import { Logo, WelcomeCard, type HeroChip } from '../../../components/Brand';
 import { HomeworkItem, TodayLessons } from '../../../components/features';
 import { useToast } from '../../../components/Feedback';
+import { OnlineCard, OnlinePill } from '../../../components/OnlineNow';
 import { Screen } from '../../../components/Screen';
 import { Async, Badge, Button, Card, EmptyState, Field, ListRow, SectionTitle, Skeleton, TextLink, Txt } from '../../../components/ui';
 import { api, errorText } from '../../../lib/api';
@@ -74,22 +75,26 @@ function TopBar() {
   return (
     <View style={styles.top}>
       <Logo size={36} />
-      <Pressable
-        onPress={() => router.push('/notifications')}
-        accessibilityRole="button"
-        accessibilityLabel={unread > 0 ? `Bildirishnomalar, ${unread} ta o‘qilmagan` : 'Bildirishnomalar'}
-        hitSlop={6}
-        style={({ pressed }) => [styles.bell, { backgroundColor: pressed ? c.surface2 : c.surface, borderColor: c.line }]}
-      >
-        <Bell size={20} color={c.ink} />
-        {unread > 0 ? (
-          <View style={[styles.dot, { backgroundColor: c.danger, borderColor: c.surface }]}>
-            <Txt variant="caption" weight={800} color="#FFFFFF" style={{ fontSize: 10, lineHeight: 13 }}>
-              {unread > 99 ? '99+' : unread}
-            </Txt>
-          </View>
-        ) : null}
-      </Pressable>
+      <View style={styles.topRight}>
+        {/* «Hozir onlayn» — always in view on the home screen; the administrator opens the breakdown. */}
+        <OnlinePill />
+        <Pressable
+          onPress={() => router.push('/notifications')}
+          accessibilityRole="button"
+          accessibilityLabel={unread > 0 ? `Bildirishnomalar, ${unread} ta o‘qilmagan` : 'Bildirishnomalar'}
+          hitSlop={6}
+          style={({ pressed }) => [styles.bell, { backgroundColor: pressed ? c.surface2 : c.surface, borderColor: c.line }]}
+        >
+          <Bell size={20} color={c.ink} />
+          {unread > 0 ? (
+            <View style={[styles.dot, { backgroundColor: c.danger, borderColor: c.surface }]}>
+              <Txt variant="caption" weight={800} color="#FFFFFF" style={{ fontSize: 10, lineHeight: 13 }}>
+                {unread > 99 ? '99+' : unread}
+              </Txt>
+            </View>
+          ) : null}
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -437,6 +442,8 @@ function AdminHome() {
         <Button title="Foydalanuvchilar" icon={Users} variant="glass" size="sm" onPress={() => router.navigate('/users')} />
       </WelcomeCard>
 
+      <OnlineCard />
+
       <Async q={stats} skeleton={<Skeleton height={180} radius={20} />}>
         {(d) => (
           <View style={styles.grid}>
@@ -491,7 +498,8 @@ function AdminHome() {
         <View style={{ gap: 10 }}>
           <SectionTitle title="To‘liq boshqaruv" />
           <Txt variant="bodySm" color={c.ink2}>
-            Sinflar, fanlar, dars jadvali, yangi foydalanuvchilar va maktab profili veb-panelda boshqariladi. Ilovada — tezkor amallar: e’lonlar, foydalanuvchilarni bloklash va parolni tiklash.
+            Sinflar, fanlar, dars jadvali, yangi foydalanuvchilar va maktab profili veb-panelda boshqariladi. Ilovada — tezkor amallar: e’lonlar, foydalanuvchilarni bloklash, parolni tiklash va
+            o‘qituvchini sinf rahbari qilish («Hisoblar» → o‘qituvchi).
           </Txt>
           {apiUrl() ? <Button title="Veb-panelni ochish" icon={ExternalLink} variant="secondary" size="sm" onPress={() => void Linking.openURL(`${apiUrl()}/app`)} /> : null}
         </View>
@@ -512,6 +520,7 @@ function PlatformHome() {
     <Screen {...pull}>
       <TopBar />
       <WelcomeCard name={user?.fullName} text="Platforma holati: maktablar, foydalanuvchilar, obunalar va xavfsizlik." />
+      <OnlineCard />
       <Async q={o} skeleton={<Skeleton height={260} radius={20} />}>
         {(d) => (
           <>
@@ -592,7 +601,8 @@ function HomeSkeleton() {
 }
 
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
   bell: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
   dot: { position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, paddingHorizontal: 4, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   child: { padding: 16, gap: 14, borderRadius: T.radius.lg, borderWidth: StyleSheet.hairlineWidth },

@@ -16,6 +16,8 @@ const AFFECTS: [RegExp, string[][]][] = [
   [/^location/, [['location'], ['my-location']]],
   [/^lesson\./, [['lessons'], ['lesson']]],
   [/^meeting\./, [['meetings'], ['meeting']]],
+  // Made (or no longer) a class's homeroom teacher: «Hududdan chiqishlar» and meetings follow at once.
+  [/^homeroom\./, [['teacher-zone-exits'], ['meetings']]],
 ];
 
 const RETRY_MIN_MS = 5_000;
@@ -46,6 +48,17 @@ export function applyLiveEvent(qc: QueryClient, event: string, data: Record<stri
     void qc.invalidateQueries({ queryKey: ['chat', 'list'] });
     void qc.invalidateQueries({ queryKey: ['chat', 'unread'] });
     if (typeof data.c === 'string') void qc.invalidateQueries({ queryKey: ['chat', 'conversation', data.c] });
+  } else if (event === 'ready') {
+    // The stream is open (first time or again): this app now counts as «online» — ask the number again.
+    void qc.invalidateQueries({ queryKey: ['presence'] });
+  } else if (event === 'presence' && typeof data.online === 'number') {
+    // «Hozir onlayn» changed: the new number (an administrator also the breakdown) — no request needed.
+    const old = qc.getQueryData<Record<string, unknown>>(['presence']);
+    if (old) {
+      qc.setQueryData(['presence'], { ...old, ...data });
+      // The platform owner's per-school list is asked again (one person).
+      if (old.scope === 'platform') void qc.invalidateQueries({ queryKey: ['presence'] });
+    }
   } else if (event === 'payment') {
     if (typeof data.orderId === 'string') void qc.invalidateQueries({ queryKey: ['order', data.orderId] });
     void qc.invalidateQueries({ queryKey: ['subscription'] });

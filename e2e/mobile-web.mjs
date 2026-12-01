@@ -635,8 +635,42 @@ try {
   await A('PUT', '/api/admin/settings/languages', { languages: ['uz-Latn'] });
   await done(par);
 
+  // ======================================================== «Sinf rahbari» in the app: the administrator taps the teacher, then the class
+  const am = await phone({ token: admin.token });
+  await go(am, '/home');
+  check(await seen(am, 'kishi hozir saytda yoki ilovada'), 'administrator (app): «Hozir onlayn» on the panel with the breakdown');
+  check((await am.getByTestId('online-pill').filter({ visible: true }).count()) > 0, 'administrator (app): «Hozir onlayn» in the top bar');
+  await shot(am, 'm-online-admin');
+  // The narrowest phones (320 px): the name gets «…», the pill keeps the number, nothing leaves the screen.
+  const am320 = await phone({ token: admin.token, extra: { viewport: { width: 320, height: 640 } } });
+  await go(am320, '/home');
+  await am320.getByTestId('online-pill').filter({ visible: true }).first().waitFor({ timeout: 10_000 });
+  await shot(am320, 'm-online-admin-320');
+  await done(am320);
+  await go(am, '/users');
+  await am
+    .getByRole('button', { name: /^Yusupova Kamola/ })
+    .filter({ visible: true })
+    .first()
+    .click();
+  check(await seen(am, 'Hali sinf rahbari emas'), 'administrator (app): the teacher’s sheet says she leads no class yet');
+  await am.getByRole('button', { name: 'Sinf rahbari qilish — sinfni tanlash' }).filter({ visible: true }).first().click();
+  await am
+    .getByRole('button', { name: /^9-B sinfi, sinf rahbari yo‘q/ })
+    .filter({ visible: true })
+    .first()
+    .click();
+  check(await seen(am, 'Endi 9-B sinf rahbari'), 'administrator (app): tap the teacher, then 9-B — she becomes 9-B’s homeroom teacher');
+  check(await seen(am, 'Sinf rahbari · 1 ta o‘quvchi'), 'administrator (app): the sheet lists 9-B under the classes she leads');
+  await shot(am, 'm-homeroom-admin');
+  check((await A('GET', '/api/admin/classes')).items.find((c) => c.id === cls.id)?.homeroomTeacherId === t.user.id, 'the server: 9-B’s homeroom teacher is the one tapped');
+  check(
+    ((await call(teacher.token, 'GET', '/api/notifications')).items ?? []).some((n) => n.kind === 'homeroom.assigned' && n.title === 'Siz 9-B sinfining sinf rahbarisiz'),
+    'teacher: told «Siz 9-B sinfining sinf rahbarisiz»',
+  );
+  await done(am);
+
   // ======================================================== parents' meeting: the homeroom teacher sets it in the app
-  await A('PATCH', `/api/admin/classes/${cls.id}`, { homeroomTeacherId: t.user.id });
   const tm = await phone({ token: teacher.token });
   await go(tm, '/meetings');
   await tm.getByRole('button', { name: 'Ota-onalar majlisi' }).filter({ visible: true }).first().click();
@@ -785,7 +819,12 @@ try {
   check(afterStop === null, 'the server: after the pause, no point is kept', JSON.stringify(afterStop));
   check((await statusOf(student.token, 'POST', '/api/me/location', { lat: 41.3, lng: 69.2, accuracy: 10, source: 'app' })) === 409, 'the server: points while paused are refused');
   await pl.getByRole('button', { name: 'Kuzatishni butunlay bekor qilish' }).filter({ visible: true }).first().click();
-  const revoked = await call(parent.token, 'GET', `/api/parent/children/${s.user.id}/location`);
+  // The tap sends the request; the server is asked once it has answered (no toast here to wait for) — up to 6 s.
+  let revoked = await call(parent.token, 'GET', `/api/parent/children/${s.user.id}/location`);
+  for (let i = 0; i < 40 && revoked.consent?.status !== 'revoked'; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    revoked = await call(parent.token, 'GET', `/api/parent/children/${s.user.id}/location`);
+  }
   check(
     revoked.position === null && revoked.consent?.status === 'revoked',
     'the server: the parent withdrew the consent, no point kept',

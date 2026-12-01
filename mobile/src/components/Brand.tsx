@@ -129,7 +129,8 @@ export function OfflineBanner() {
 }
 
 const styles = StyleSheet.create({
-  logo: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // Shrinks (the name gets «…») when the top bar also holds «Hozir onlayn» and the bell on a narrow phone.
+  logo: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1, minWidth: 0 },
   welcome: { borderRadius: T.radius.xl, padding: 20, gap: 8, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(53,213,255,0.18)' },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },

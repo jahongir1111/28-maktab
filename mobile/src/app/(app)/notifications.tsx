@@ -38,6 +38,8 @@ const CHILD_LINK = /^\/app\/child\/([0-9a-f-]{36})(?:\?.*)?$/;
 function appRoute(link: string | null | undefined, kind = ''): Href | null {
   // A parent's location request: the child answers on the app's «Joylashuv» screen (the website's profile).
   if (kind === 'location.request') return '/location';
+  // Made a class's homeroom teacher: the app's homeroom screen («Hududdan chiqishlar» shows the class).
+  if (kind === 'homeroom.assigned') return '/zone-exits';
   if (!link) return null;
   // Parents' meeting: invitation, change, start, recording and its daily reminder — the meeting screen.
   const meeting = MEETING_LINK.exec(link);

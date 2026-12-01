@@ -17,7 +17,7 @@ export default function AdminClasses() {
       <PageHeader
         eyebrow="Ma’muriyat"
         title="Sinflar"
-        subtitle="Sinf, xona va sinf rahbari."
+        subtitle="Sinf, xona va sinf rahbari. Sinf rahbarini bu yerda yoki «Foydalanuvchilar»da o‘qituvchi ismini bosib tayinlang."
         actions={
           <Button variant="primary" icon={<Plus size={18} />} onClick={() => setEdit('new')}>
             Sinf qo‘shish
@@ -55,7 +55,14 @@ export default function AdminClasses() {
                       <div>
                         Xona: {c.room ?? '—'} · {c.shift ?? 1}-smena
                       </div>
-                      <div>Sinf rahbari: {c.homeroomTeacherName ?? '—'}</div>
+                      <div>
+                        Sinf rahbari:{' '}
+                        {c.homeroomTeacherName ?? (
+                          <button type="button" className="name-link" onClick={() => setEdit(c)} aria-label={`${c.name} sinfiga sinf rahbarini tayinlash`}>
+                            tayinlanmagan — tayinlash
+                          </button>
+                        )}
+                      </div>
                       <div>Guruhlar: {c.groupCount ? `${c.groupCount} ta` : 'yo‘q'}</div>
                     </div>
                     <div className="row" style={{ gap: 6 }}>
@@ -141,14 +148,26 @@ function ClassModal({ cls, onClose }) {
       <Field label="Xona (ixtiyoriy)" htmlFor="c-room">
         <input id="c-room" className="input" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} maxLength={30} />
       </Field>
-      <Field label="Sinf rahbari" htmlFor="c-teacher" hint={teachers.data?.length === 0 ? 'Hali o‘qituvchi hisoblari yo‘q' : undefined}>
+      <Field
+        label="Sinf rahbari"
+        htmlFor="c-teacher"
+        hint={teachers.data?.length === 0 ? 'Hali o‘qituvchi hisoblari yo‘q' : 'Tanlangan o‘qituvchiga (va avvalgisiga) sayt, ilova va Telegram orqali xabar boradi'}
+      >
         <select id="c-teacher" className="select" value={f.homeroomTeacherId} onChange={(e) => setF({ ...f, homeroomTeacherId: e.target.value })}>
           <option value="">— Tanlanmagan —</option>
-          {teachers.data?.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.fullName}
-            </option>
-          ))}
+          {/* The current one stays selectable even if switched off since (saving the room keeps them). */}
+          {cls?.homeroomTeacherId && !teachers.data?.some((t) => t.id === cls.homeroomTeacherId) && (
+            <option value={cls.homeroomTeacherId}>{cls.homeroomTeacherName ?? 'Joriy sinf rahbari'} (faol emas)</option>
+          )}
+          {teachers.data?.map((t) => {
+            const others = (t.homeroomClasses ?? []).filter((n) => n !== cls?.name);
+            return (
+              <option key={t.id} value={t.id}>
+                {t.fullName}
+                {others.length ? ` — ${others.join(', ')} sinf rahbari` : ''}
+              </option>
+            );
+          })}
         </select>
       </Field>
     </Modal>

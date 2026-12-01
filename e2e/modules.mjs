@@ -778,6 +778,86 @@ try {
   const csvText = csvPath ? readFileSync(csvPath, 'utf8') : '';
   check(csvText.includes('Aliyev Sardor;Erta ketdi;Shifokorga ketdi'), 'teacher: the CSV has the «left early» mark with its note');
 
+  // ======================================================== «Sinf rahbari» from the teacher's card, «Hozir onlayn»
+  // The live count: the teacher's and the student's pages are open — the administrator's panel counts them.
+  await tch.goto(`${BASE}/app`);
+  await admin.goto(`${BASE}/app`);
+  await settle(admin);
+  check(await admin.getByTestId('online-pill').isVisible(), 'administrator: «Hozir onlayn» always in the top bar');
+  // Counted from the open live streams; the administrator's own page is counted too (asked again once its stream is open).
+  const onlineTotal = async (page, atLeast) => {
+    const end = Date.now() + 8000;
+    let n = 0;
+    while (Date.now() < end) {
+      n = Number((await page.getByTestId('online-total').first().innerText()).replace(/\D/g, ''));
+      if (n >= atLeast) break;
+      await page.waitForTimeout(250);
+    }
+    return n;
+  };
+  const onlineNow = await onlineTotal(admin, 4);
+  check(onlineNow >= 4, 'administrator: the panel counts the people with a page open now (administrator, teacher, pupil, parent)', String(onlineNow));
+  await tch.goto(`${BASE}/app`);
+  await settle(tch);
+  check(await tch.getByTestId('online-pill').isVisible(), 'teacher: «Hozir onlayn» in the top bar (the number only)');
+  check((await tch.getByTestId('online-pill').evaluate((el) => el.tagName)) === 'SPAN', 'teacher: no breakdown to open (only the administration sees it)');
+  // The administrator: «Foydalanuvchilar» → the teacher's name → choose 8-M → «Sinf rahbari qilish».
+  await admin.goto(`${BASE}/app/users`);
+  await settle(admin);
+  await admin.getByRole('button', { name: 'Karimova Dilnoza', exact: true }).click();
+  await admin.getByTestId('homeroom-none').waitFor({ timeout: 10_000 });
+  await admin.locator('#hr-class').selectOption(cls.id);
+  await admin.getByRole('button', { name: 'Sinf rahbari qilish' }).click();
+  check(await toastText(admin, 'Karimova Dilnoza endi 8-M sinf rahbari'), 'administrator: the teacher becomes 8-M’s homeroom teacher from their card');
+  await admin.getByTestId('homeroom-led').getByText('8-M sinfi').waitFor({ timeout: 10_000 });
+  await layout(admin, 'homeroom-card-desktop');
+  await admin.keyboard.press('Escape');
+  await settle(admin);
+  check(await admin.getByText('8-M · sinf rahbari').first().isVisible(), 'administrator: the accounts list shows «8-M · sinf rahbari» for the teacher');
+  const told = await must(tch, 'GET', '/api/notifications?limit=20');
+  check(
+    told.items.some((n) => n.kind === 'homeroom.assigned' && n.title === 'Siz 8-M sinfining sinf rahbarisiz'),
+    'teacher: told «Siz 8-M sinfining sinf rahbarisiz»',
+  );
+  await tch.goto(`${BASE}/app/reports`);
+  await settle(tch);
+  check(await tch.getByRole('heading', { name: '8-M sinf' }).isVisible(), 'teacher: the class report of their homeroom class opens («8-M sinf»)');
+  // Another teacher for 8-M: the card names who leads it and asks to confirm («Almashtirish»).
+  await must(admin, 'POST', '/api/admin/users', { role: 'teacher', login: 'mod-teacher2', fullName: 'Aliyev Bobur' });
+  await admin.goto(`${BASE}/app/users?r=1`);
+  await settle(admin);
+  await admin.getByRole('button', { name: 'Aliyev Bobur', exact: true }).click();
+  await admin.getByTestId('homeroom-none').waitFor({ timeout: 10_000 });
+  await admin.locator('#hr-class').selectOption(cls.id);
+  check(await toastText(admin, 'sinfining sinf rahbari hozir — Karimova Dilnoza'), 'administrator: choosing a class that has a homeroom teacher says who it is');
+  await admin.getByRole('button', { name: 'Almashtirish' }).click();
+  check(await toastText(admin, 'Aliyev Bobur endi 8-M sinf rahbari'), 'administrator: confirmed — the class has the new homeroom teacher');
+  const classes = (await must(admin, 'GET', '/api/admin/classes')).items;
+  check(classes.find((c) => c.id === cls.id)?.homeroomTeacherName === 'Aliyev Bobur', 'database: 8-M’s homeroom teacher is the new one');
+  const released = (await must(tch, 'GET', '/api/notifications?limit=20')).items;
+  check(
+    released.some((n) => n.kind === 'homeroom.removed'),
+    'previous teacher: told that 8-M has another homeroom teacher',
+  );
+  // A phone: the same card fits the screen.
+  await admin.setViewportSize({ width: 375, height: 812 });
+  await admin.goto(`${BASE}/app/users`);
+  await settle(admin);
+  await admin.getByRole('button', { name: 'Aliyev Bobur', exact: true }).click();
+  await admin.getByTestId('homeroom-led').waitFor({ timeout: 10_000 });
+  await layout(admin, 'homeroom-card-phone');
+  await admin.keyboard.press('Escape');
+  await admin.goto(`${BASE}/app`);
+  const afterMove = await onlineTotal(admin, 4);
+  check(afterMove >= 4, 'administrator: after moving to another page the panel still counts their own page', String(afterMove));
+  await layout(admin, 'online-panel-phone');
+  await admin.setViewportSize({ width: 1440, height: 900 });
+  // The public pages: one number.
+  const visitor = await newPage('mobile');
+  await visitor.goto(`${BASE}/`);
+  await settle(visitor);
+  check(await visitor.getByTestId('public-online').first().isVisible(), 'visitor: «Hozir onlayn» on the home page');
+
   // ======================================================== more layouts: tablet, dark phone
   const tab = await newPage('tablet');
   await login(tab, 'mod-teacher', NEW_PASSWORD);

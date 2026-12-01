@@ -28,6 +28,7 @@ import { Async, Button, Empty, Field, Modal, PageHeader, Skeleton, errorText } f
 import { api, qs } from '../../lib/api';
 import { fmtDateTime, fmtSom } from '../../lib/format';
 import { useToast } from '../../lib/toast';
+import { OnlineCard } from '../../components/OnlineNow';
 
 const APP_STATUS = { pending: ['Yangi', 'badge-blue'], under_review: ['Ko‘rib chiqilmoqda', 'badge-gold'], approved: ['Tasdiqlangan', 'badge-green'], rejected: ['Rad etilgan', 'badge-red'] };
 const SCHOOL_STATUS = {
@@ -109,6 +110,7 @@ export function PlatformOverview() {
           </>
         )}
       </Async>
+      <OnlineCard className="enter enter-2" />
       <SiteCreditForm />
       <section className="card enter enter-2 stack">
         <div className="card-head" style={{ marginBottom: 0 }}>

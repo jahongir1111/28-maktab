@@ -45,6 +45,7 @@ import {
 } from 'lucide-react';
 import { Logo } from './Crest';
 import { LocationBanner } from './Location';
+import { OnlinePill } from './OnlineNow';
 import { Mascot } from './Mascot';
 import { Button, ListSkeleton, ThemeToggle, errorText } from './ui';
 import { useToast } from '../lib/toast';
@@ -518,6 +519,8 @@ export default function AppShell() {
             <span>{ROLE_LABEL[user.role]}</span>
           </span>
           <span className="topbar-spacer" />
+          {/* «Hozir onlayn» — always in view; the school's administrator opens the breakdown. */}
+          <OnlinePill role={user.role} />
           <LanguageSwitcher compact />
           <ThemeToggle compact />
           {CHAT_ROLES.has(user.role) && (

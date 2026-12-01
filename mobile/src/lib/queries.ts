@@ -29,6 +29,9 @@ import type {
   LiveRecording,
   Meeting,
   MeetingDetail,
+  ClassRow,
+  Presence,
+  TeacherHomeroom,
 } from './types';
 
 // Grades and attendance: the last 3 days; up to 3 months with Premium (the server decides and checks).
@@ -72,6 +75,17 @@ export const useUsers = (params: { role?: string; q?: string }) =>
       return api.get<{ items: UserRow[]; total: number }>(`/api/admin/users?${qs.toString()}`);
     },
   });
+
+/** The school's classes with their homeroom teachers (administrator). */
+export const useClasses = (enabled = true) => useQuery({ queryKey: ['classes'], queryFn: () => api.get<{ items: ClassRow[] }>('/api/admin/classes').then((r) => r.items), enabled });
+/** A teacher's «Sinf rahbari» card: the classes they lead (administrator). */
+export const useTeacherHomeroom = (teacherId: string | undefined) =>
+  useQuery({ queryKey: ['teacher-homeroom', teacherId], queryFn: () => api.get<TeacherHomeroom>(`/api/admin/teachers/${teacherId}/homeroom`), enabled: Boolean(teacherId) });
+/**
+ * «Hozir onlayn»: loaded once, then kept current by the live «presence» events (lib/live.ts) while the app is
+ * open; a slow refetch covers a dropped stream.
+ */
+export const usePresence = (enabled = true) => useQuery({ queryKey: ['presence'], queryFn: () => api.get<Presence>('/api/presence'), enabled, staleTime: 20_000, refetchInterval: 60_000 });
 
 export const useAiStatus = () => useQuery({ queryKey: ['ai-status'], queryFn: () => api.get<AiStatus>('/api/ai/status') });
 export const usePublicInfo = () => useQuery({ queryKey: ['public-info'], queryFn: () => api.get<PublicInfo>('/api/public/info'), staleTime: 10 * 60_000 });

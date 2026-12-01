@@ -14,6 +14,8 @@ const AFFECTS = [
   [/^location/, [['location'], ['my-location'], ['teacher-zone-exits']]],
   [/^lesson\./, [['lessons'], ['lesson']]],
   [/^meeting\./, [['meetings'], ['meeting']]],
+  // Made (or no longer) a class's homeroom teacher: the class report and «Hududdan chiqishlar» follow at once.
+  [/^homeroom\./, [['homeroom'], ['teacher-zone-exits'], ['meetings']]],
 ];
 
 const SPREAD_MS = 2000;
@@ -72,6 +74,20 @@ export function useLiveEvents(enabled) {
         void qc.invalidateQueries({ queryKey: ['chat', 'list'] });
         void qc.invalidateQueries({ queryKey: ['chat', 'unread'] });
         if (typeof d.c === 'string') void qc.invalidateQueries({ queryKey: ['chat', 'conversation', d.c] });
+      } catch {}
+    });
+    // The stream is open (first time or after a drop): this page now counts as «online» — ask the number again
+    // (it may have been asked a moment before this page was counted, e.g. right after moving to another page).
+    es.addEventListener('ready', () => void qc.invalidateQueries({ queryKey: ['presence'] }));
+    // «Hozir onlayn» changed: the new number (an administrator also the breakdown) — no request needed.
+    // The platform owner's per-school list is asked again (one person).
+    es.addEventListener('presence', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        const old = qc.getQueryData(['presence']);
+        if (!old) return;
+        qc.setQueryData(['presence'], { ...old, ...d });
+        if (old.scope === 'platform') void qc.invalidateQueries({ queryKey: ['presence'] });
       } catch {}
     });
     es.addEventListener('payment', (e) => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Copy, FileDown, FileSpreadsheet, KeyRound, Link2, Pencil, Search, ShieldOff, Trash2, UserPlus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, FileDown, FileSpreadsheet, KeyRound, Link2, Pencil, School, Search, ShieldOff, Trash2, UserPlus } from 'lucide-react';
+import { HomeroomModal } from '../../components/HomeroomModal';
 import { StudentExportModal } from '../../components/StudentExport';
 import { Async, Button, Empty, Field, Modal, PageHeader, Tabs, errorText } from '../../components/ui';
 import { api, qs } from '../../lib/api';
@@ -30,6 +31,7 @@ export default function AdminUsers() {
   const [editing, setEditing] = useState(null);
   const [secret, setSecret] = useState(null);
   const [parentFor, setParentFor] = useState(null);
+  const [homeroomFor, setHomeroomFor] = useState(null);
   const [exporting, setExporting] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: back to the first page whenever a filter changes
@@ -46,7 +48,7 @@ export default function AdminUsers() {
       <PageHeader
         eyebrow="Ma’muriyat"
         title="Foydalanuvchilar"
-        subtitle="Hisob yaratish, tahrirlash, faolsizlantirish va parolni tiklash."
+        subtitle="Hisob yaratish, tahrirlash, faolsizlantirish, parolni tiklash. O‘qituvchi ismini bosib, uni sinfga sinf rahbari qilib biriktiring."
         actions={
           <div className="row" style={{ gap: 8 }}>
             <Button icon={<FileDown size={18} />} onClick={() => setExporting(true)}>
@@ -134,7 +136,14 @@ export default function AdminUsers() {
                       {d.items.map((u) => (
                         <tr key={u.id}>
                           <td data-label="F.I.Sh.">
-                            <strong>{u.fullName}</strong>
+                            {/* A teacher's name opens their «Sinf rahbari» card (bind them to a class). */}
+                            {u.role === 'teacher' ? (
+                              <button type="button" className="name-link" onClick={() => setHomeroomFor(u)} title="Sinf rahbari — sinfga biriktirish">
+                                {u.fullName}
+                              </button>
+                            ) : (
+                              <strong>{u.fullName}</strong>
+                            )}
                             {u.phone && <div className="tiny muted">{u.phone}</div>}
                           </td>
                           <td data-label="Login" className="num">
@@ -143,7 +152,19 @@ export default function AdminUsers() {
                           <td data-label="Rol">
                             <span className="badge">{ROLE_LABEL[u.role]}</span>
                           </td>
-                          <td data-label="Sinf">{u.className ?? '—'}</td>
+                          <td data-label="Sinf">
+                            {u.role === 'teacher' ? (
+                              u.homeroomClasses?.length ? (
+                                <span className="badge badge-gold" title="Sinf rahbari">
+                                  {u.homeroomClasses.join(', ')} · sinf rahbari
+                                </span>
+                              ) : (
+                                '—'
+                              )
+                            ) : (
+                              (u.className ?? '—')
+                            )}
+                          </td>
                           <td data-label="Holat">
                             <span className="row" style={{ gap: 6 }}>
                               {u.isActive ? <span className="badge badge-green">faol</span> : <span className="badge badge-red">o‘chirilgan</span>}
@@ -167,6 +188,11 @@ export default function AdminUsers() {
                               {u.role === 'student' && (
                                 <Button size="sm" variant="ghost" icon={<Link2 size={15} />} onClick={() => setParentFor(u)}>
                                   Ota-ona
+                                </Button>
+                              )}
+                              {u.role === 'teacher' && (
+                                <Button size="sm" variant="ghost" icon={<School size={15} />} onClick={() => setHomeroomFor(u)} aria-label={`${u.fullName} — sinf rahbari`}>
+                                  Sinf rahbari
                                 </Button>
                               )}
                             </div>
@@ -237,6 +263,7 @@ export default function AdminUsers() {
         />
       )}
       {parentFor && <ParentCodeModal student={parentFor} onClose={() => setParentFor(null)} />}
+      {homeroomFor && <HomeroomModal teacher={homeroomFor} onClose={() => setHomeroomFor(null)} />}
       {exporting && <StudentExportModal initial={{ classId: role === 'student' ? classId : '', q: role === 'student' ? q : '' }} onClose={() => setExporting(false)} />}
       {secret && <SecretModal {...secret} onClose={() => setSecret(null)} />}
     </>

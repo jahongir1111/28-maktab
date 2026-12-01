@@ -47,6 +47,8 @@ const PUBLIC = new Set([
   'GET /api/public/info',
   'GET /api/public/logo',
   'GET /api/public/news',
+  // «Hozir onlayn» on the public pages: one number from the open live streams, nothing about anyone.
+  'GET /api/public/online',
   'GET /api/public/plans',
   'POST /api/public/school-applications',
   'GET /api/setup',

@@ -4,6 +4,38 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-01 (kechqurun) — sinf rahbarini o‘qituvchi kartasidan biriktirish, «Hozir onlayn»
+
+Egasining so‘rovi (handoff PDF bilan): «admin panelda sinf rahbarini sinflariga biriktirsa bo‘ladigan qilish kerak —
+bitta o‘qituvchining ustiga bossa, keyin sinfga bog‘lab qo‘ysa, sinf rahbari bo‘ladi; saytga va ilovasiga (APK); saytdan
+nechta odam foydalanayotganini ko‘rsatib turishi kerak va har doim kirib turishi kerak».
+
+- **Sinf rahbari — o‘qituvchi kartasidan (sayt):** «Foydalanuvchilar»da o‘qituvchi ismi (yoki «Sinf rahbari» tugmasi)
+  «Sinf rahbari» oynasini ochadi: rahbarlik qilayotgan sinflari (o‘quvchilar soni bilan) va «Ozod qilish»; «Sinfga
+  biriktirish» ro‘yxatida har sinf yonida hozirgi sinf rahbari yoki «sinf rahbari yo‘q». Band sinf tanlansa oyna kim
+  ekanini aytadi va tugma «Almashtirish» bo‘ladi — jimgina tortib olinmaydi. Ro‘yxatda o‘qituvchi yonida «7-A · sinf
+  rahbari». «Sinflar» sahifasida rahbarsiz sinf kartasida «tayinlanmagan — tayinlash», formada boshqa sinflarini boshqarayotgan
+  o‘qituvchilar belgilanadi, joriy (faolsizlantirilgan) rahbar ham ko‘rinadi.
+- **Ilova (APK):** «Hisoblar» → o‘qituvchi → «Sinf rahbari qilish» → sinfni bosish (bo‘sh sinf — darhol; band sinf —
+  «Sinf rahbari almashtirilsinmi?»); rahbarlik qilayotgan sinflari va «Ozod qilish»; ro‘yxatda «9-B sinf rahbari».
+- **Server (`services/homeroom.ts`):** `GET|POST /api/admin/teachers/:id/homeroom`, `DELETE …/homeroom/:classId` — faqat
+  ADMIN; faqat shu maktabning **faol** o‘qituvchisi; sinf qatori qulflanadi (ikki administrator bir vaqtda tanlasa ham
+  bittasi); band sinf `replace` siz — `409 homeroom_taken` (kim ekanini aytadi); takroriy tanlash hech narsani o‘zgartirmaydi
+  va qayta xabar yubormaydi. Yangi va avvalgi sinf rahbariga xabar (sayt, ilova, Telegram): «Siz 7-A sinfining sinf
+  rahbarisiz …», «7-A sinfi rahbarligi o‘zgardi»; audit `class.homeroom` (kim, avval kim edi). «Sinflar» formasi
+  (`PATCH /api/admin/classes/:id`) ham shu qoidada: xabar, audit, faqat yangi tanlangan o‘qituvchi faol bo‘lishi shart
+  (xonani saqlash joriy rahbarni tekshirmaydi). `GET /api/admin/users` — o‘qituvchiga `homeroomClasses`. Sinf rahbari
+  bo‘lishi bilan sinf hisoboti, ota-onalar majlisi va «Hududdan chiqishlar» darhol ochiladi (sahifalar o‘zi yangilanadi).
+- **«Hozir onlayn»:** sayt yoki ilovani hozir ochib turgan, kirgan odamlar soni — jonli oqimlardan (`/api/events`, bir
+  kishi bir nechta oynada — bitta, ilova orqa fonda — sanalmaydi). Har sahifaning yuqori panelida «● 12 onlayn» (hamma
+  rollar, o‘z maktabi; telefonda faqat son), ma’muriyat panelida va oynasida rollar hamda «Saytda / Ilovada» bo‘yicha,
+  platforma egasida maktablar bo‘yicha, bosh sahifa va ochiq sahifalar pastida «Hozir onlayn: N». Son o‘zgarganda ochiq
+  sahifalarga `presence` hodisasi (2 soniyada ko‘pi bilan bir marta, o‘zgarmagan auditoriyaga yuborilmaydi) — so‘rovsiz
+  yangilanadi; zaxira — har daqiqada. Ilovada bosh ekran panelida va ma’muriyat/egasi kartasida. `GET /api/presence`,
+  `GET /api/public/online` (bitta son, `no-store`, daqiqasiga 120 tagacha). Cheklovlar — KI-61.
+- Testlar: `server/src/test/homeroom-presence.test.ts` (4), `route-security` (yangi ochiq yo‘l), `e2e:modules` va
+  `e2e:mobile` ga yangi qadamlar. i18n katalogi: `source.json` +65 / −3.
+
 ## 2026-12-01 — joylashuvni faqat ota-ona to‘xtatadi, sinf rahbari HA / YO‘Q, telefonning haqiqiy batareyasi
 
 Egasining so‘rovi (Ultimate PDF bilan): «o‘quvchi jonli lokatsiyani o‘zi to‘xtatolmasin, faqat unga bog‘langan ota-ona

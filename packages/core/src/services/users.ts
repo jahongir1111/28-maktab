@@ -149,7 +149,15 @@ export async function listUsers(params: { role?: Role; q?: string; classId?: str
 
   const [items, totals] = await Promise.all([
     db
-      .select({ ...publicUserColumns, classId: studentProfiles.classId, className: classes.name })
+      .select({
+        ...publicUserColumns,
+        classId: studentProfiles.classId,
+        className: classes.name,
+        /** A teacher: the classes they lead as homeroom teacher («sinf rahbari»); others: empty. */
+        homeroomClasses: sql<
+          string[]
+        >`case when ${users.role} = 'teacher' then coalesce((select array_agg(hc.name order by hc.grade_level, hc.name) from ${classes} hc where hc.homeroom_teacher_id = ${users.id}), '{}') else '{}' end`,
+      })
       .from(users)
       .leftJoin(studentProfiles, eq(studentProfiles.userId, users.id))
       .leftJoin(classes, eq(classes.id, studentProfiles.classId))

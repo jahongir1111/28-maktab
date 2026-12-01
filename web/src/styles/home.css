@@ -366,6 +366,15 @@
   color: #9db1d0;
   font-size: 13.5px;
 }
+.hero-online {
+  justify-self: start;
+  color: #dbe6f7;
+  background: rgba(61, 220, 151, 0.09);
+  border-color: rgba(61, 220, 151, 0.38);
+}
+.hero-online .online-dot {
+  background: #3ddc97;
+}
 .hero-visual {
   position: relative;
   order: -1;

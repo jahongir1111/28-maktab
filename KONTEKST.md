@@ -124,6 +124,8 @@ Batafsil: `CHANGELOG.md` (2026-11-12), `FEATURE_STATUS.md`, `TEST_REPORT.md` §9
 | O‘quvchilar hisoblari: login qoidasi `familiya.ism` / `ism.familiya`, umumiy boshlang‘ich parol (faqat xesh, vaqtinchalik), hali kirmaganlarga qo‘llash — «Maktab va sozlamalar»; migratsiya 0030 | **VERIFIED** (2026-11-17: `student-accounts.test.ts` 4/4, e2e live +16 tekshiruv) |
 | Serverga (VPS) o‘rnatish: `deploy/ornatish.sh`, ko‘chirish `deploy/kochirish.sh`, qo‘llanma `docs/VPS.md`; Docker PostgreSQL 18 | **VERIFIED** GitHub Docker sinovida (2026-11-18, run #3) — haqiqiy VPS va domen hali sinalmagan; mobil ilova shu serverga (`https://28maktab.uz`) ulanadi |
 | Chat (ota-ona ↔ o‘qituvchi, xodimlar, ma’muriyat ↔ hamma) | VERIFIED (2026-11-25) — sinf/guruh/maktab chatlari, fayl biriktirish yo‘q |
+| **Sinf rahbari o‘qituvchi kartasidan** (2026-12-01, kech): sayt «Foydalanuvchilar» → o‘qituvchi ismi → sinfni tanlash → «Sinf rahbari qilish» (band sinf — «Almashtirish» tasdig‘i); ilova «Hisoblar» → o‘qituvchi → «Sinf rahbari qilish» → sinfni bosish; «Ozod qilish»; faqat faol o‘qituvchi; yangi/avvalgi rahbarga xabar, audit `class.homeroom` — `services/homeroom.ts`, `GET/POST /api/admin/teachers/:id/homeroom`, `DELETE …/homeroom/:classId` | **VERIFIED** (`homeroom-presence.test.ts`, e2e modules + mobile) |
+| **«Hozir onlayn»** (2026-12-01, kech): sayt/ilovani ochib turgan kirgan odamlar soni — jonli oqimlardan; har sahifa yuqori panelida (hamma rollar), ma’muriyat panelida rollar va sayt/ilova bo‘yicha, platforma egasida maktablar bo‘yicha, ochiq sahifalarda bitta son; `presence` SSE hodisasi — `server/src/realtime.ts`, `GET /api/presence`, `GET /api/public/online`; cheklovlar KI-61 | **VERIFIED** (`homeroom-presence.test.ts`, e2e modules + mobile + crawl) |
 | Guruh arxivi, push, ovozli AI, parolni o‘zi tiklash, 2FA, Face ID, kutubxona page-flip reader, mamlakat sozlamalari, hudud poligoni | NOT IMPLEMENTED |
 
 ## 5. Testlar (oxirgi natijalar)
@@ -196,7 +198,12 @@ Batafsil: `CHANGELOG.md` (2026-11-12), `FEATURE_STATUS.md`, `TEST_REPORT.md` §9
 
 ## 8. Qolgan ishlar va keyingi qadam
 
-**Keyingi aniq vazifa (2026-12-01):** egasi yangi APK’ni ikki telefonga o‘rnatib joylashuv, pauza, batareya va sinf
+**Keyingi aniq vazifa (2026-12-01, kech — 15-bosqichdan keyin):** kutubxona page-flip reader (Ultimate PDF §25): reja —
+qo‘shuvchi migratsiya `0041` (`library_favorites`, `library_progress`, `library_bookmarks`, RLS bilan), `pdfjs-dist` bilan
+saytda ikki sahifali / telefonda bir sahifali o‘quvchi, bookmark, sevimlilar, «qayerda to‘xtadim». Bu ZIP’da hali yo‘q.
+Egasi: yangi APK’da «Hisoblar» → o‘qituvchi → «Sinf rahbari qilish»ni va «Hozir onlayn»ni telefonda ko‘radi.
+
+**Oldingi keyingi aniq vazifa (2026-12-01):** egasi yangi APK’ni ikki telefonga o‘rnatib joylashuv, pauza, batareya va sinf
 rahbari HA/YO‘Q oqimini `docs/LIVE.md` 10-bo‘lim (12–14-qatorlar) bo‘yicha sinaydi. Keyin Ultimate PDF bo‘shliqlari:
 kutubxona page-flip reader (reading_progress, bookmark, sevimlilar), sinf/guruh/maktab chatlari va fayl biriktirish,
 push (Firebase kaliti kerak), mamlakat sozlamalari, hudud poligoni. Yangi chat uchun: `docs/HANDOFF.pdf`.

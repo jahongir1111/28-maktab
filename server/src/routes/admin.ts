@@ -11,6 +11,7 @@ import { badRequest } from '@m28/core/lib/errors.js';
 import { readMultipart, sendDownload } from '../http/multipart.js';
 import { clearSchoolLogo, LOGO_MAX_BYTES, setSchoolLogo } from '@m28/core/services/branding.js';
 import * as academic from '@m28/core/services/academic.js';
+import { assignHomeroom, teacherHomeroom, unassignHomeroom } from '@m28/core/services/homeroom.js';
 import * as groups from '@m28/core/services/groups.js';
 import { listAudit } from '@m28/core/services/audit.js';
 import { issueParentCode, parentsOf, unlinkParent } from '@m28/core/services/linking.js';
@@ -343,6 +344,25 @@ export async function adminRoutes(app: FastifyInstance) {
     const { id } = parse(idParam, request.params);
     await academic.deleteClass(me.id, id);
     return { ok: true };
+  });
+
+  // ---- The homeroom teacher («sinf rahbari») from the teacher's card: the classes they lead, assign, release ----
+  app.get('/api/admin/teachers/:id/homeroom', async (request) => {
+    requireRole(request, 'admin');
+    const { id } = parse(idParam, request.params);
+    return teacherHomeroom(id);
+  });
+  /** 409 `homeroom_taken` (with who leads it now) unless `replace: true` — taking a class over is never silent. */
+  app.post('/api/admin/teachers/:id/homeroom', async (request) => {
+    const me = requireRole(request, 'admin');
+    const { id } = parse(idParam, request.params);
+    const body = parse(z.object({ classId: uuid, replace: z.boolean().optional() }), request.body);
+    return assignHomeroom(me.id, id, body.classId, { replace: body.replace });
+  });
+  app.delete('/api/admin/teachers/:id/homeroom/:classId', async (request) => {
+    const me = requireRole(request, 'admin');
+    const p = parse(z.object({ id: uuid, classId: uuid }), request.params);
+    return unassignHomeroom(me.id, p.id, p.classId);
   });
 
   // ---- Class groups («1-guruh», «2-guruh»…) in divisions («Asosiy», «Texnologiya»…) ----

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SiteCredit } from '../components/SiteCredit';
+import { PublicOnline } from '../components/OnlineNow';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -239,6 +240,7 @@ function Hero({ cta }) {
           <p className="hero-note enter enter-3">
             <KeyRound size={14} aria-hidden /> Hisoblar maktab ma’muriyati tomonidan beriladi — ochiq ro‘yxatdan o‘tish yo‘q.
           </p>
+          <PublicOnline className="hero-online enter enter-3" />
         </div>
         <div className="hero-visual">
           <HeroCrest />

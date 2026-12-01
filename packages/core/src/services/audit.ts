@@ -43,6 +43,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'class.create': 'Sinf yaratildi',
   'class.update': 'Sinf o‘zgartirildi',
   'class.delete': 'Sinf o‘chirildi',
+  'class.homeroom': 'Sinf rahbari tayinlandi yoki olib tashlandi',
   'subject.create': 'Fan qo‘shildi',
   'subject.rename': 'Fan nomi o‘zgartirildi',
   'subject.delete': 'Fan o‘chirildi',

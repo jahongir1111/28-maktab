@@ -396,6 +396,128 @@
 .bell {
   position: relative;
 }
+/* A person's name that opens their card (a teacher → «Sinf rahbari»). */
+.name-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 750;
+  color: var(--primary-text);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--primary-text) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.name-link:hover {
+  text-decoration-color: currentColor;
+}
+.name-link:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--primary) 40%, transparent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* «Hozir onlayn» (components/OnlineNow.jsx): a live dot and the number; the word hides on narrow phones. */
+.online-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 11px 4px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, var(--line));
+  background: color-mix(in srgb, var(--success-soft) 70%, var(--surface));
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+  line-height: 1;
+}
+button.online-pill {
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-standard),
+    transform var(--dur-1) var(--ease-standard);
+}
+button.online-pill:hover {
+  border-color: var(--success);
+}
+button.online-pill:active {
+  transform: scale(0.97);
+}
+button.online-pill:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--success) 45%, transparent);
+  outline-offset: 2px;
+}
+.online-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 55%, transparent);
+  animation: online-pulse 2.4s ease-out infinite;
+}
+.online-dot-lg {
+  width: 11px;
+  height: 11px;
+}
+@keyframes online-pulse {
+  70% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--success) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .online-dot {
+    animation: none;
+  }
+}
+@media (max-width: 520px) {
+  .online-word {
+    display: none;
+  }
+  .online-pill {
+    padding: 4px 9px;
+  }
+}
+.online-total {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.online-total strong {
+  font-family: var(--font-display);
+  font-size: clamp(34px, 6vw, 46px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.online-roles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
+}
+.online-roles li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.online-roles strong {
+  font-size: 20px;
+}
+.online-pill-public {
+  font-size: 13.5px;
+}
 .bell-dot {
   position: absolute;
   top: 6px;

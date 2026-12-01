@@ -3,6 +3,28 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-12-01, 15-bosqich: sinf rahbari o‘qituvchi kartasidan, «Hozir onlayn» — VERIFIED (shu muhit; telefonda — yo‘q)
+
+- So‘rov (handoff PDF bilan): «admin panelda sinf rahbarini sinflariga biriktirsa bo‘ladigan qilish kerak — bitta
+  o‘qituvchining ustiga bossa, keyin sinfga bog‘lab qo‘ysa, sinf rahbari bo‘ladi; saytga va ilovasiga (APK); saytdan
+  nechta odam foydalanayotganini ko‘rsatib turishi kerak va har doim kirib turishi kerak».
+- Talqin: «har doim» — son doim ko‘rinib turadi (har sahifaning yuqori paneli) va o‘zi yangilanib turadi (jonli
+  hodisa); «nechta odam» — hozir sayt yoki ilovani ochib turgan, kirgan odamlar (taxminsiz, KI-61).
+- Qilindi: `services/homeroom.ts` (faqat faol o‘qituvchi, sinf qatori qulfi, `409 homeroom_taken` + `replace`, xabarlar,
+  audit `class.homeroom`), `GET|POST /api/admin/teachers/:id/homeroom`, `DELETE …/homeroom/:classId`; «Sinflar» formasi ham
+  shu qoidada; `GET /api/admin/users` → `homeroomClasses`. Sayt: `HomeroomModal.jsx` («Foydalanuvchilar» → o‘qituvchi ismi
+  / «Sinf rahbari»), «Sinflar» kartasida «tayinlash». Ilova: «Hisoblar» → o‘qituvchi → «Sinf rahbari qilish» → sinf.
+  «Hozir onlayn»: `server/src/realtime.ts` (oqimda rol, maktab, sayt/ilova; `GET /api/presence`, `GET /api/public/online`;
+  `presence` hodisasi 2 s da ko‘pi bilan bir marta), sayt `OnlineNow.jsx` (yuqori panel, ma’muriyat va egasi paneli,
+  bosh sahifa va ochiq sahifalar pastida), ilova `OnlineNow.tsx` (bosh ekran paneli, ma’muriyat/egasi kartasi).
+  Sahifa yoki ilova oqimi ochilganda («ready») son qayta so‘raladi — sahifa almashganda ham o‘zi sanaladi. Migratsiya yo‘q.
+- Kutubxona page-flip reader (oldingi urinish: migratsiya 0041 sxemasi) shu bosqich uchun chetga olindi — ZIP’da yo‘q;
+  keyingi bosqich.
+- Tekshiruvlar — TEST_REPORT 33-bo‘lim.
+- *Next exact task*: kutubxona page-flip reader (reading_progress, bookmark, sevimlilar; qo‘shuvchi migratsiya 0041);
+  egasi — APK’ni GitHub Actions’da `claude/homeroom-online` shoxobchasidan yig‘ib, telefonda «Hisoblar» → o‘qituvchi →
+  «Sinf rahbari qilish» va «Hozir onlayn»ni ko‘radi.
+
 ## CHECKPOINT — 2026-12-01, 14-bosqich: joylashuvni faqat ota-ona to‘xtatadi, sinf rahbari HA / YO‘Q, haqiqiy batareya — VERIFIED (shu muhit; telefonda — yo‘q)
 
 - So‘rov (Ultimate PDF bilan): «APK’ni tashlab ber; o‘quvchi jonli lokatsiyani o‘zi to‘xtatolmasin, faqat bog‘langan ota-ona

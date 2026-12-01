@@ -39,6 +39,36 @@ export type UserRow = {
   createdAt: string;
   classId: string | null;
   className: string | null;
+  /** A teacher: the classes they lead as homeroom teacher («sinf rahbari»); older servers send none. */
+  homeroomClasses?: string[];
+};
+
+/** GET /api/admin/classes — a class with its homeroom teacher («sinf rahbari»). */
+export type ClassRow = {
+  id: string;
+  name: string;
+  gradeLevel: number;
+  room: string | null;
+  shift: number;
+  homeroomTeacherId: string | null;
+  homeroomTeacherName: string | null;
+  studentCount: number;
+};
+
+/** GET /api/admin/teachers/:id/homeroom — the teacher's card: the classes they lead. */
+export type TeacherHomeroom = { teacher: { id: string; fullName: string; isActive: boolean }; classes: { id: string; name: string; gradeLevel: number; studentCount: number }[] };
+
+/**
+ * GET /api/presence — «Hozir onlayn»: people with the website or the app open now (the school's; the platform's
+ * for its owner). The breakdown comes only to the school's administrators and the platform owner.
+ */
+export type Presence = {
+  scope: 'school' | 'platform';
+  online: number;
+  byRole?: Record<SchoolRole, number>;
+  byClient?: { web: number; app: number };
+  schools?: { schoolId: string; name: string; online: number }[];
+  at?: string;
 };
 
 /** groupId/groupName: set when the subject is taught to one group of the class («1-guruh»), not the whole class. */

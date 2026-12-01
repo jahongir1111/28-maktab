@@ -694,3 +694,20 @@ Haqiqatan yurgizilgan tekshiruvlar (Linux, PostgreSQL 16, Node 22, Chromium; CI 
 Sinalmagan (bu muhitda imkoni yo‘q): haqiqiy telefonda GPS bilan hududdan chiqish, haqiqiy BatteryManager qiymati, fon
 yuborish va «Har doim» ruxsati, telefon bildirishnomasi — `docs/LIVE.md` 10-bo‘lim (12–14-qatorlar), KI-56, KI-58.
 
+## 33. Sinf rahbari o‘qituvchi kartasidan, «Hozir onlayn» (2026-12-01, kechqurun)
+
+Egasining so‘rovi: admin panelda o‘qituvchini bosib, sinfga bog‘lasa — sinf rahbari bo‘lsin (sayt va ilova/APK); saytdan
+nechta odam foydalanayotgani doim ko‘rinib tursin. Haqiqatan yurgizilgan tekshiruvlar (Linux, PostgreSQL 16, Node 22,
+Chromium 158):
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build`, `npm run typecheck`, `npm run lint` (583 fayl), mobil `tsc --noEmit`, `expo export` (android, web) | PASS |
+| `npm test` — core / server / bot | 174 / 273 / 67 — PASS. Yangi: `homeroom-presence.test.ts` 4 — o‘qituvchi kartasidan biriktirish, takror — xabarsiz, band sinf `409 homeroom_taken` (kim ekani bilan) → `replace` → ikkalasiga xabar, ikki sinf, «Ozod qilish» (faqat o‘z sinfi — `409 not_homeroom`), audit 4 yozuv, faqat ADMIN (o‘qituvchi/o‘quvchi 403), o‘quvchi id — 400/404, faolsiz — `teacher_inactive`; «Sinflar» formasi — xabar, audit, xonani saqlash faolsiz rahbarni tekshirmaydi, yangi faolsiz — 400; «Hozir onlayn» — oddiy so‘rov sanalmaydi, o‘quvchi 2 oyna + ilova = 1 kishi (ilova), rollar va sayt/ilova faqat ma’muriyatga, boshqalarga faqat son, ochiq `GET /api/public/online` (`no-store`), ochiq sahifalarga `presence` hodisasi (ma’muriyatga batafsil), oyna yopilsa va chiqilsa kamayadi; boshqa maktab ko‘rinmaydi, egasi — maktablar nomi bilan, o‘zi sanalmaydi. `route-security` — yangi ochiq yo‘l ro‘yxatda |
+| e2e: modules | **228 — 0 muammo** (yangi 23: yuqori panelda «Hozir onlayn» — ma’muriyat (bosiladi) va o‘qituvchi (faqat son); panel o‘zini ham sanaydi, sahifa almashgandan keyin ham; o‘qituvchi ismi → sinf → «Sinf rahbari qilish»; ro‘yxatda «8-M · sinf rahbari»; o‘qituvchiga xabar; sinf hisoboti ochiladi; band sinf — «… hozir — Karimova Dilnoza» → «Almashtirish»; avvalgisiga xabar; telefon o‘lchamida oyna va panel; bosh sahifada «Hozir onlayn») |
+| e2e: mobile | 1-yurish: 218 — **1 muammo**: «the parent withdrew the consent» — test tugma bosilgach serverni javobni kutmay so‘ragan (oldindan bor vaqt poygasi; dastur xatosi emas) — test 6 soniyagacha kutadigan qilindi. 2-yurish (yangi build bilan): ilova «Hozir onlayn» (panel, yuqori panel, 320 px), «Hisoblar» → o‘qituvchi → «Sinf rahbari qilish» → 9-B, o‘qituvchiga xabar va tuzatilgan rozilik qadami — o‘tdi; muhit qayta ishga tushgani sababli yurish platforma egasi bo‘limida to‘xtadi (o‘sha bo‘lim 1-yurishda o‘tgan) |
+| e2e: smoke | **106 — 0 muammo** |
+
+Sinalmagan: haqiqiy telefonda APK (yig‘ish — GitHub Actions, shu muhitdan ishga tushirib bo‘lmadi: GitHub API tokeni
+yaroqsiz); haqiqiy Telegram’da sinf rahbariga xabar (lokal o‘rinbosarsiz — `dispatchNotifications` umumiy yo‘li).
+
