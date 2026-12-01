@@ -3,6 +3,33 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-12-01, 14-bosqich: joylashuvni faqat ota-ona to‘xtatadi, sinf rahbari HA / YO‘Q, haqiqiy batareya — VERIFIED (shu muhit; telefonda — yo‘q)
+
+- So‘rov (Ultimate PDF bilan): «APK’ni tashlab ber; o‘quvchi jonli lokatsiyani o‘zi to‘xtatolmasin, faqat bog‘langan ota-ona
+  to‘xtatsin; maktab hududidan chiqsa sinf rahbariga «dars tugadimi» deb HA / YO‘Q — YO‘Q bosilsa ota-onaga ogohlantirish, HA
+  bosilsa «uyga qaytayapti»; telefon zaryadi foizi, yolg‘on ma’lumotsiz; PDF’dagi hamma funksiya, 1-o‘rinda shular; yangi
+  chatda esga tushadigan PDF yoz».
+- Qilindi (PDF §18–21): rozilik `2026-12` — qabul qilinishi bilan doimiy ulashish, o‘quvchi to‘xtata olmaydi (sayt, ilova,
+  Telegram, server 403), ota-ona pauza / qayta yoqish / butunlay bekor qilish; pauza nuqta, batareya va Telegram nuqtalarini
+  ham to‘xtatadi; oldingi roziliklar o‘z va’dasida. Ishonchli chiqish: aniqlik, chet, 50 m/s sakrash, ketma-ket 2 nuqta
+  (`uncertain`). Sinf rahbari: «Hududdan chiqishlar» (sayt + ilova), Telegram HA/YO‘Q tugmalari, chiqish nuqtasi xaritasi;
+  ota-onaga PDF matnlari; qaror auditda; sinf rahbari yo‘q / 20 daqiqa javobsiz — oddiy fakt. Batareya: `expo-battery` va
+  brauzer Battery API, «mavjud emas» / «Oxirgi ma’lum qiymat»; 30 daqiqa jim telefon xabari; hudud o‘zgarishlari tarixi;
+  APK uchun «draft_release». Migratsiya `0040_parent_controls_teacher_alert` (qo‘shuvchi). i18n katalogi yangilandi
+  (`source.json`: +228 / −32).
+- Yangi fayllar: `web/src/pages/teacher/ZoneExits.jsx`, `mobile/src/app/(app)/zone-exits.tsx`, `mobile/src/lib/battery.ts`,
+  `battery.web.ts`, `packages/core/drizzle/0040_*.sql` (+snapshot), `docs/HANDOFF.pdf` (yangi chat uchun, sirsiz).
+- Tekshiruvlar — TEST_REPORT 32-bo‘lim: build, typecheck, lint, mobil `tsc` + `expo export` (android, web), `npm test`
+  174 / 269 / 67, e2e (smoke 106, modules 205, live 99, mobile 208, premium 133, security 44, web 119, i18n 28, groups 114,
+  import 37, phase4 26, exam-files 61, telegram 13, chat 40, resilience 18, bots 31/31, all-bots 16, ai 22/22,
+  live-media 54, crawl 654) — 0 muammo; e2e mobile birinchi yurishda 13-bosqichdan qolgan eskirgan qadamni topdi
+  («Jonli efir rejalashtirish» tugmasi nomi o‘zgargan edi) — e2e yangilandi, qayta: 208/0. CI: APK run #61 PASS
+  (`28-maktab-0.1.0-61-sinov.apk`, expo-battery moduli ichida), PR tekshiruvlari.
+- *Next exact task*: egasi APK 61 ni ikki telefonga o‘rnatib `docs/LIVE.md` 10-bo‘lim 12–14-qatorlarini sinaydi (sinfga
+  sinf rahbari biriktirilgan bo‘lsin). Keyin Ultimate PDF bo‘shliqlari: kutubxona page-flip reader (reading_progress,
+  bookmark, sevimlilar), sinf/guruh/maktab chatlari + fayl, push (Firebase kaliti), mamlakat sozlamalari, hudud poligoni
+  (FEATURE_STATUS.md oxiridagi jadval).
+
 ## CHECKPOINT — 2026-11-26, 13-bosqich: jonli efir bitta tugmada, bepul AI kaliti, maktab hududi — VERIFIED (shu muhit; telefonda — yo‘q)
 
 - So‘rov: «APK’ni tayyorla; hamma funksiya zo‘r ishlasin; serverga qo‘yganimda avtomatik olsin; sun’iy intellekt uchun bepul

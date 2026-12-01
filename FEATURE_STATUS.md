@@ -1,6 +1,6 @@
 # Funksiyalar holati (FEATURE_STATUS)
 
-Yangilangan: 2026-yil 17-noyabr. Dalillar — `TEST_REPORT.md` dagi haqiqatan ishga tushirilgan testlar. Topshiriq
+Yangilangan: 2026-yil 1-dekabr. Dalillar — `TEST_REPORT.md` dagi haqiqatan ishga tushirilgan testlar. Topshiriq
 bo‘limlari bo‘yicha modullar holati (WORKING / PARTIAL / NOT_IMPLEMENTED): `AUDIT.md`.
 
 | Belgi | Ma’nosi |
@@ -140,9 +140,12 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | Majlisni yozib olish faqat oldindan aytilganda; kirishda rozilik (rozi — gapiradi, rozi emas — tinglaydi) | VERIFIED | `live.test.ts`, `e2e:live` |
 | Qatnashmagan ota-onaga yozuv havolasi, ko‘rmaguncha kuniga bir eslatma, ko‘rgach to‘xtaydi; yozuv faqat shu majlis ota-onalariga, Premium shart emas | VERIFIED | `live.test.ts` |
 | Jonli joylashuv: ota-ona so‘rovi → o‘quvchida «Ota-onam joylashuvimni ko‘rishiga ruxsat berish» (profil, har sahifa/ekran tepasida, Telegram) → rozilik, bekor qilish | VERIFIED (Telegram — lokal o‘rinbosar) | `location.test.ts`, `bots.test.ts`, `e2e:live`, `e2e:mobile` |
-| Ulashish sessiyasi 15 daqiqa – 12 soat, doimiy ko‘rinadigan chiziq, harakatda yangilanish, GPS/internet/ruxsat holati, eski nuqta jonli emas, faqat oxirgi nuqta, sessiyadan tashqari nuqta rad | VERIFIED (brauzer geolokatsiyasi) · BLOCKED (haqiqiy telefon GPS) | `location.test.ts`, `e2e:live`, `e2e:mobile` |
+| **Faqat ota-ona to‘xtatadi** (2026-12-01, rozilik `2026-12`): rozilik qabul qilinishi bilan doimiy ulashish o‘zi yoqiladi; o‘quvchida «To‘xtatish», muddat, rozilikni bekor qilish yo‘q (sayt, ilova, Telegram; server `403 parent_controls`); ota-ona «Ulashishni to‘xtatish» (pauza — nuqta, batareya, Telegram nuqtalari ham) / «Qayta yoqish» / «Kuzatishni butunlay bekor qilish»; o‘quvchi pauzani yoqa olmaydi va kim to‘xtatganini ko‘radi; ilova sayt sessiyasini o‘ziga oladi, tugaganini qayta yoqadi; oldingi roziliklar — o‘quvchi to‘xtata oladi | VERIFIED (server, sayt, ilova web eksporti, Telegram — lokal o‘rinbosar) · BLOCKED (haqiqiy telefon) | `location.test.ts` (5), `school-zone.test.ts` (pauza), `live.test.ts` (oldingi rozilik), `bots.test.ts`, `e2e:premium`, `e2e:live`, `e2e:mobile` |
+| **Haqiqiy batareya** (2026-12-01): telefonning o‘z qiymati (`expo-battery`; saytda Battery API, batareyasiz qurilmaning «100%» i yuborilmaydi) har nuqta va fon vazifasi bilan; ota-onada «Zaryad: N%», «Oxirgi ma’lum qiymat — N% (vaqt)», «Batareya holati mavjud emas»; faqat ko‘ra oladigan ota-onaga; faqat oxirgisi | VERIFIED (server, sayt, ilova web eksporti) · BLOCKED (haqiqiy telefon BatteryManager) | `school-zone.test.ts` (batareya), `e2e:premium` («Zaryad: 75%»), `e2e:mobile` («mavjud emas») |
+| Telefon 30 daqiqa jim qolsa ota-onaga bir marta «Joylashuv kelmayapti» (oxirgi joy va zaryad vaqti bilan), yana yuborsa qayta qurollanadi; pauzada — yo‘q | TESTED | `school-zone.test.ts` (jim telefon) |
+| Ulashish sessiyasi 15 daqiqa – 12 soat (oldingi roziliklar), doimiy ko‘rinadigan chiziq, harakatda yangilanish, GPS/internet/ruxsat holati, eski nuqta jonli emas, faqat oxirgi nuqta, sessiyadan tashqari nuqta rad | VERIFIED (brauzer geolokatsiyasi) · BLOCKED (haqiqiy telefon GPS) | `location.test.ts`, `e2e:live`, `e2e:mobile` |
 | «O‘zim to‘xtatmagunimcha» (2026-11-26): muddatsiz ulashish — telefon yuborib turganda tugamaydi (server oxirini surib boradi, fon vazifasi ham), ilova qayta ochilganda/telefon qayta yonganda fon yuborish o‘zi qayta yoqiladi (o‘quvchi tanlagan bo‘lsa), to‘xtatilsa ota-onaga xabar; rozilik berilgach ilova va sayt joylashuv ruxsatini darhol so‘raydi | VERIFIED (server, sayt) · IMPLEMENTED (ilova: `tsc`, `expo export`) · BLOCKED (haqiqiy telefon) | `school-zone.test.ts`, `e2e:premium` (+20) |
-| **Maktab hududi** (2026-11-26): administrator xaritada markaz + radius (50–5000 m), vaqt va hafta kunlari; ulashayotgan o‘quvchi shu vaqtda hududdan aniq chiqsa (aniqlik ≤150 m, chetida +25 m) — joylashuvni ko‘radigan ota-onaga «Ruxsat berasizmi?» (sayt, ilova, Telegram tugmalari «Ruxsat beraman / bermayman»), javob o‘quvchiga, qaytganda ota-onaga xabar; xodimlar, direktor, audit jurnali — hech narsa; chiqishlar 7 kun | VERIFIED (server, sayt, Telegram — lokal o‘rinbosar) · IMPLEMENTED (ilova) · BLOCKED (haqiqiy telefon GPS) | `school-zone.test.ts` (5), `bots.test.ts` (+1), `e2e:premium` (+20), migratsiya `0039` |
+| **Maktab hududi** (2026-11-26, 2026-12-01 da qayta qurildi): administrator xaritada markaz + radius (50–5000 m), vaqt va hafta kunlari, o‘zgarishlar tarixi (audit jurnalidan); aniqlik >150 m, chetdagi 25 m va 50 m/s «sakrash» hal qilmaydi; birinchi aniq tashqi nuqta `uncertain` (xabarsiz), ketma-ket ikkinchisi — ishonchli chiqish → **sinf rahbariga** ism, sinf, vaqt, aniqlik, oxirgi yangilanish, chiqish nuqtasi xaritasi va **HA / YO‘Q** (sayt «Hududdan chiqishlar», ilova ekrani, Telegram tugmalari) → ota-onaga PDF §20 matnlari; qaror audit jurnalida (`zone.exit_*`), GPS hodisasi — yo‘q; sinf rahbari yo‘q — ota-onaga darhol, 20 daqiqa javobsiz — bir marta; qaytganda xabar; boshqa o‘qituvchi, direktor — hech narsa; chiqishlar 7 kun. Poligon — yo‘q | VERIFIED (server, sayt, Telegram — lokal o‘rinbosar) · IMPLEMENTED (ilova ekrani: `tsc`, `expo export`) · BLOCKED (haqiqiy telefon GPS) | `school-zone.test.ts` (8), `bots.test.ts`, `e2e:premium` (sinf rahbari sahifasi, HA/YO‘Q, audit), migratsiyalar `0039`, `0040` |
 | Ilova yopiq bo‘lsa ham joylashuv (o‘quvchi alohida yoqadi, «Har doim» ruxsati, doimiy bildirishnoma/belgi, sessiya oxirida o‘zi to‘xtaydi; fonda hisob tokeni emas — sessiyaning faqat joylashuv yuboradigan tokeni) | IMPLEMENTED (server tomoni VERIFIED) · BLOCKED (haqiqiy telefon, native yig‘ma) | `live.test.ts` (fon tokeni), `tsc`, `expo config --type introspect`; web eksportda yo‘q (brauzer) |
 | «Hozir jonli efir» (2026-11-26): bitta tugma — sinf → efir serverning soati bo‘yicha darhol (sayt va ilova), xona kamera bilan ochiladi (telefonda old kamera, kompyuterda veb-kamera), sinfga bitta xabar, takror bosish o‘sha efirga qaytaradi, faqat sinf o‘qituvchisi | VERIFIED (server) · IMPLEMENTED (sayt build, ilova `tsc`/`expo export`) | `live.test.ts` (+1) |
 | Ilovada Wi-Fi (http) serverda ham kamera: xona telefonning o‘zidagi `http://localhost` yo‘naltirgichi orqali (`mobile/modules/m28-local-proxy`, faqat 127.0.0.1) | IMPLEMENTED · CI APK yig‘masi bilan kompilyatsiya · BLOCKED (haqiqiy telefon) | `expo-modules-autolinking resolve`, GitHub `ilova-build.yml` |
@@ -214,3 +217,20 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | Chat (2026-11-25): ota-ona ↔ farzandining o‘qituvchisi, xodimlar o‘zaro, ma’muriyat ↔ hamma (o‘quvchida yo‘q); kim kimga yoza olishi serverda har so‘rovda; real vaqt, o‘qildi belgilari, 15 daqiqada o‘chirish, shikoyat (ma’muriyat faqat shu xabarni ko‘radi), Telegram ogohlantirishi va botdan javob, ilovada 3 ekran | VERIFIED | `server chat.test.ts` (5), `bot chat-bot.test.ts` (2), `e2e:chat` 40/40 |
 | Push-bildirishnomalar, ovozli AI | NOT IMPLEMENTED | — |
 | Face ID davomat | NOT IMPLEMENTED (ataylab) | faqat hujjatda; biometrik kuzatuv standart o‘chiq |
+
+## Ultimate Master Prompt (PDF, 2026-12-01) — talablar bo‘yicha xulosa
+
+| Talab (PDF) | Holat | Izoh |
+|---|---|---|
+| Web platforma, PostgreSQL, yagona backend, ko‘p maktab (§1–5) | DONE | yuqoridagi jadvallar; mamlakat sozlamalari (kod, telefon kodi, vaqt zonasi, valyuta) — PARTIAL (standart Asia/Tashkent, UZS) |
+| Tillar (§6) | PARTIAL | uz-Latn va uz-Cyrl to‘liq; boshqa tillar qisman tarjima foizi bilan yoqiladi — PDF «Tez orada» qoidasidan farq, egasi qarori kerak |
+| Jonli efir, server yozuvlari, majlis (§12–14) | DONE · BLOCKED (telefon/noutbukda) | haqiqiy LiveKit + Chromium; TURN/TLS — yo‘q (KI-52) |
+| Chat (§15) | PARTIAL | sinf/fan/guruh/maktab chatlari, o‘quvchi chatlari, fayl biriktirish — yo‘q |
+| Bog‘lash (§16), bildirishnoma/deep link (§17) | DONE · PARTIAL | push — yo‘q (Firebase kaliti kerak) |
+| Joylashuv, geofence, sinf rahbari HA/YO‘Q, batareya (§18–21) | DONE · BLOCKED (telefon) | 2026-12-01 bosqichi; poligon — yo‘q |
+| Ziyo AI (§22), Premium (§23), ikki bot (§24) | DONE · BLOCKED (haqiqiy kalit/Telegram bu muhitda) | lokal o‘rinbosarlarda to‘liq |
+| Kutubxona (§25) | PARTIAL | page-flip reader, bookmark, sevimlilar, reading_progress — yo‘q |
+| Testlar, import/export (§26–27) | DONE | |
+| Davomat, Face ID (§28) | DONE · Face ID — ataylab yo‘q | biometrika faqat alohida rozilik bilan bo‘lishi kerak |
+| Sertifikat QR, backup, monitoring (§29) | DONE | |
+| Android APK (§30) | PARTIAL | CI’da yig‘iladi; haqiqiy telefonda sinov, push, ilovada fayl yuklash/sertifikat/mavzular — yo‘q |

@@ -4,6 +4,48 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-01 — joylashuvni faqat ota-ona to‘xtatadi, sinf rahbari HA / YO‘Q, telefonning haqiqiy batareyasi
+
+Egasining so‘rovi (Ultimate PDF bilan): «o‘quvchi jonli lokatsiyani o‘zi to‘xtatolmasin, faqat unga bog‘langan ota-ona
+to‘xtatsin; maktab hududidan chiqsa sinf rahbariga «dars tugadimi» deb HA / YO‘Q tugmalari bilan xabar borsin — YO‘Q
+bosilsa ota-onaga ogohlantirish, HA bosilsa «uyga qaytayapti»; telefon zaryadi necha foizligi ko‘rinsin, yolg‘on ma’lumot
+bo‘lmasin; APK’ni tashlab ber; yangi chatda esga tushadigan PDF yoz».
+
+- **Faqat ota-ona to‘xtatadi (rozilik 2026-12):** rozilik qabul qilinishi bilan ulashish o‘zi yoqiladi (doimiy sessiya,
+  qaysi qurilmada qabul qilingan bo‘lsa — o‘sha). O‘quvchida «To‘xtatish», muddat tanlash, rozilikni bekor qilish yo‘q
+  (sayt, ilova, Telegram) — server ham rad etadi (`403 parent_controls`). Ota-ona: «Ulashishni to‘xtatish» (pauza: nuqta,
+  batareya va Telegram nuqtalari ham to‘xtaydi; o‘quvchiga xabar) va «Qayta yoqish»; «Kuzatishni butunlay bekor qilish» —
+  alohida. O‘quvchi ulashish yoqilganini va kim to‘xtatganini doim ko‘radi. Ilova sayt boshlagan sessiyani o‘ziga oladi,
+  tugagan sessiyani qayta yoqadi (pauza qilinganini — hech qachon), «Har doim» ruxsati bor bo‘lsa fon yuborishni o‘zi
+  yoqadi; telefon bildirishnomasida «Uni faqat ota-onangiz to‘xtatadi». 2026-12 dan oldingi roziliklar o‘z va’dasida qoladi
+  (o‘quvchi to‘xtata oladi; ota-ona ularni o‘zi yoqa olmaydi — faqat o‘z pauzasini qaytaradi).
+- **Ishonchli chiqish (PDF §19):** aniqlik 150 m dan yomon, panjara chetidagi 25 m va 50 m/s dan tez «sakrash» hech narsani
+  hal qilmaydi; birinchi aniq tashqi nuqta — `uncertain` (hech kimga xabar yo‘q), ketma-ket ikkinchisi — ishonchli chiqish.
+- **Sinf rahbari HA / YO‘Q (PDF §20):** o‘quvchi ismi, sinfi, chiqish vaqti, aniqlik, oxirgi yangilanish va faqat chiqish
+  nuqtasining xaritasi (joriy joylashuv emas) — saytda yangi «Hududdan chiqishlar» sahifasi, ilovada shu ekran, Telegram’da
+  tugmalar bilan xabar. HA → ota-onaga: «Farzandingiz [ism] maktab hududidan [vaqt] da ruxsat bilan chiqdi. Sinf rahbari
+  uning uyga qaytayotganini tasdiqladi. Oxirgi joylashuv yangilanishi: [vaqt].» YO‘Q → «… chiqib ketgani aniqlandi. Sinf
+  rahbari bu holatni ruxsatsiz chiqish ehtimoli sifatida tekshirmoqda. Iltimos, maktab bilan bog‘laning.» Qaror bazaga va
+  audit jurnaliga yoziladi (`zone.exit_approved` / `zone.exit_denied`); GPS hodisasining o‘zi audit qilinmaydi va o‘quvchini
+  «qochdi» deb belgilamaydi. Sinf rahbari yo‘q bo‘lsa — ota-onaga darhol oddiy fakt; 20 daqiqa javob bo‘lmasa — bir marta.
+  Ota-onaning oldingi «Ruxsat beraman / bermayman» tugmalari olib tashlandi.
+- **Haqiqiy batareya (PDF §21):** telefonning o‘z qiymati (`expo-battery` — Android BatteryManager; saytda brauzerning
+  Battery API, batareyasiz qurilmaning «100%» i yuborilmaydi) har nuqta bilan, fon vazifasida ham. Ota-onada: «Zaryad: 76%
+  (quvvatlanmoqda)», eski bo‘lsa «Oxirgi ma’lum qiymat — 76% (vaqt)», yo‘q bo‘lsa «Batareya holati mavjud emas» — faqat
+  joylashuvni ko‘ra oladigan ota-onaga. Faqat oxirgi qiymat saqlanadi.
+- **Telefon jim qolsa:** doimiy sessiyadan 30 daqiqa nuqta kelmasa ota-onaga bir marta «Joylashuv kelmayapti» (oxirgi joy
+  va zaryad vaqti bilan); telefon yana yuborsa qayta qurollanadi.
+- **Administrator:** «Maktab hududi» kartasida o‘zgarishlar tarixi (kim, qachon, radius, vaqt — audit jurnalidan);
+  `GET /api/admin/settings/zone/history`.
+- **APK:** `ilova-build.yml` ga «draft_release» tanlovi — fayllar yopiq qoralama reliz «ilova-qoralama»ga ham yuklanadi.
+- Migratsiya `0040_parent_controls_teacher_alert` (faqat qo‘shuvchi: `device_battery_snapshots` RLS bilan, pauza va jim
+  ogohlantirish ustunlari, chiqish nuqtasi/sinf/sinf rahbari ustunlari, holatlar ro‘yxati faqat kengaydi).
+- API: `POST /api/parent/children/:id/location/pause|resume`, `GET /api/teacher/zone-exits`,
+  `POST /api/teacher/zone-exits/:id`; `battery` — `POST /api/me/location` va `/api/location/push` da; rozilik qabul qilishda
+  `{ source }`. Olib tashlandi: `POST /api/parent/children/:id/location/exits/:exitId`.
+- Testlar: `school-zone.test.ts` qayta yozildi (8), `location.test.ts` (+1), `live.test.ts` (eski rozilik bilan),
+  `bots.test.ts` (2 qayta yozildi), e2e `premium`, `live`, `mobile-web` yangi oqimga.
+
 ## 2026-11-26 (kunduzi) — jonli efir bitta tugmada, Ziyo’ga bepul kalit, maktab hududi va ota-ona ruxsati
 
 Egasining so‘rovi: «APK’ni tayyorla; jonli efirni telefonda old kamerada, noutbuk va kompyuterda kamerasi orqali juda oson

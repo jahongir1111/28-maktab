@@ -703,8 +703,11 @@ try {
   check(await seen(lv, 'Rejalashtirilgan jonli efir yo‘q'), 'teacher (app): «Jonli efir» in the menu opens the live lessons (none planned)');
   check(await seen(lv, 'Jonli efir serveri hali sozlanmagan'), 'teacher (app): without a media server it says so, no dead buttons');
   await shot(lv, 'm-live-section');
-  // The teacher plans a stream in the app: class, name, topic, the school's date and time.
-  await lv.getByRole('button', { name: 'Jonli efir rejalashtirish' }).filter({ visible: true }).first().click();
+  // The teacher plans a stream in the app: class, name, topic, the school's date and time. The screen opens on
+  // «Hozir boshlash» (one press); planning is the second choice.
+  await lv.getByRole('button', { name: 'Jonli efir: hozir yoki rejalashtirish' }).filter({ visible: true }).first().click();
+  check(await seen(lv, 'Hozir jonli efirni boshlash'), 'teacher (app): the screen opens on «Hozir boshlash»');
+  await lv.getByRole('tab', { name: 'Rejalashtirish' }).filter({ visible: true }).first().click();
   check(await seen(lv, 'Efirni faqat 9-B · Kimyo o‘quvchilari ko‘radi.'), 'teacher (app): the stream is for the chosen class only');
   await lv.getByLabel('Dars nomi', { exact: true }).fill('Elektr toki — jonli dars');
   await lv.getByLabel('Mavzu (ixtiyoriy)', { exact: true }).fill('Om qonuni');

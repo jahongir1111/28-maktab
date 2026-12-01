@@ -674,3 +674,23 @@ ruxsatdan keyin o‘chmasin. Haqiqatan yurgizilgan tekshiruvlar (Linux, PostgreS
 
 Sinalmagan (bu muhitda imkoni yo‘q): haqiqiy telefonda old kamera Wi-Fi (http) serverda, haqiqiy GPS bilan hududdan chiqish,
 telefon qayta yonganda fon ulashishning davom etishi — `docs/LIVE.md` qo‘lda sinov jadvali (10–12-qatorlar), KI-45, KI-56.
+
+## 32. Joylashuvni faqat ota-ona to‘xtatadi, sinf rahbari HA / YO‘Q, haqiqiy batareya (2026-12-01)
+
+Egasining so‘rovi (Ultimate PDF §18–21): o‘quvchi joylashuvni o‘zi to‘xtata olmasin, faqat bog‘langan ota-ona; maktab
+hududidan chiqilsa sinf rahbariga HA / YO‘Q, javob ota-onaga; telefonning haqiqiy zaryadi; APK; yangi chat uchun PDF.
+Haqiqatan yurgizilgan tekshiruvlar (Linux, PostgreSQL 16, Node 22, Chromium; CI — GitHub):
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run build`, `npm run typecheck`, `npm run lint` (577 fayl), mobil `tsc --noEmit`, `expo export` (android, web) | PASS |
+| `npm test` — core / server / bot | 174 / 269 / 67 — PASS. Yangi va qayta yozilgan: `school-zone.test.ts` 8 (bitta nuqta qaror qilmaydi — noaniq, chet, GPS sakrashi; faqat administrator, tarix; ikki aniq tashqi nuqta → sinf rahbariga ism, sinf, aniqlik, HA/YO‘Q; ro‘yxatda faqat chiqish nuqtasi; boshqa o‘qituvchi 404, ota-ona/o‘quvchi/direktor 403; YO‘Q va HA — PDF matnlari aynan (regex), audit `zone.exit_*`, GPS hodisasi auditda yo‘q; qaytish; sinf rahbari yo‘q — darhol, 20 daqiqa — bir marta; pauza/qayta yoqish, o‘quvchi qayta boshlay olmaydi, qurilma almashganda ota-onaga takror xabar yo‘q; batareya — yo‘q / yangi / eski / fon tokeni bilan / Premium tugasa yashirin; jim telefon — bir marta, qayta qurollanadi, pauzada yo‘q), `location.test.ts` 5 (o‘quvchi to‘xtata olmaydi — 403 uch yo‘lda; oldingi rozilik — to‘xtata oladi, ota-ona uni yoqa olmaydi), `live.test.ts` (oldingi rozilik bilan), `bots.test.ts` (o‘quvchida «⏹» yo‘q, soxta `lc:x` rad, ota-ona «⏸ To‘xtatish» — Telegram nuqtalari ham to‘xtaydi, «▶️ Qayta yoqish»; sinf rahbari botida `zt:d`/`zt:a`, begona o‘qituvchi — «Hodisa topilmadi») |
+| e2e: smoke · modules · live · mobile | 106 · 205 · 99 · 208 — 0 muammo (mobile birinchi yurishda **1 muammo topdi** — 13-bosqichda ilovadagi «Jonli efir rejalashtirish» tugmasi «Jonli efir: hozir yoki rejalashtirish» bo‘lgan, e2e yangilanmagan edi; qadam yangilandi, qayta: 208, 0) |
+| e2e: premium | 133 — 0 muammo (yangi: sinfga sinf rahbari; hudud tarixi; o‘quvchi saytda rozi bo‘ladi — ulashish o‘zi yoqiladi, «To‘xtatish» yo‘q, server 403; bitta tashqi nuqta — `uncertain`; ikkinchisi — sinf rahbari; ota-onada «Zaryad: 75%»; sinf rahbari sahifasi: ism · sinf, aniqlik, xaritada nuqta va maktab doirasi; YO‘Q → ota-onaga PDF matni; HA → «uyga qaytmoqda»; audit; o‘quvchi javobni ko‘radi; ota-ona pauza → o‘quvchi ko‘radi → qayta yoqish) |
+| e2e: security · web · i18n · groups · import · phase4 · exam-files · telegram · chat · resilience | 44 · 119 · 28 · 114 · 37 · 26 · 61 · 13 · 40 · 18 — 0 muammo |
+| e2e: bots · all-bots · ai · live-media · crawl | 31/31 · 16 · 22/22 · 54 · 654 — 0 muammo |
+| GitHub CI (commit `74d688b`) | Ilova PR tekshiruvi, Server Docker — PASS; **APK yig‘masi** (workflow_dispatch + `draft_release`, run #61) — PASS, `28-maktab-0.1.0-61-sinov.apk` (66 MB, SHA-256 `689beec0…14ec3`), qoralama relizdan yuklab olindi, ichida `expo/modules/battery` va yangi ekran matnlari tekshirildi |
+
+Sinalmagan (bu muhitda imkoni yo‘q): haqiqiy telefonda GPS bilan hududdan chiqish, haqiqiy BatteryManager qiymati, fon
+yuborish va «Har doim» ruxsati, telefon bildirishnomasi — `docs/LIVE.md` 10-bo‘lim (12–14-qatorlar), KI-56, KI-58.
+

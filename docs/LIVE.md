@@ -162,26 +162,51 @@ Yozuvlarni MP4 ga aylantirish uchun serverda **ffmpeg** kerak (Docker image’da
 
 - Ota-ona (tasdiqlangan, Premium) farzandi kartasida «Joylashuv» → «Rozilik so‘rash». O‘quvchida so‘rov chiqadi:
   **«Ota-onam joylashuvimni ko‘rishiga ruxsat berish»** — saytda Profil va har sahifa tepasida, ilovada har ekran tepasida
-  va «Joylashuv» ekranida, Telegram botda «📍 Joylashuv». «Roziman» / «Rad etish»; rozilik istalgan vaqtda bekor qilinadi.
-- Ulashish **sessiya** bilan: o‘quvchi muddat tanlaydi (15 daqiqa – 12 soat) va o‘zi boshlaydi; ulashish davomida qizil
-  chiziq doim ko‘rinadi («Joylashuvingiz ulashilmoqda — 09:11 gacha»), «To‘xtatish» bir bosishda. Sayt yoki ilova ochiq
-  turganda yuboriladi (harakatda — har 15 m/10 s, turganda — daqiqada bir marta); Telegram jonli joylashuvi ham ishlaydi.
+  va «Joylashuv» ekranida, Telegram botda «📍 Joylashuv». «Roziman» / «Rad etish». Rozilik matnida aniq yozilgan:
+  ulashish o‘zi yoqiladi, uni faqat ota-ona to‘xtatadi, o‘quvchi uni doim ko‘radi, telefon zaryadi ham ko‘rinadi, dars
+  vaqtida hududdan chiqilsa sinf rahbariga faqat vaqt va o‘sha nuqta haqida xabar boradi.
+- **Rozilik 2026-12 (`consent_version`): faqat ota-ona to‘xtatadi.** Qabul qilinishi bilan doimiy sessiya ochiladi
+  (qabul qilingan qurilmadan — ilova yoki sayt). O‘quvchida «To‘xtatish», muddat tanlash va rozilikni bekor qilish yo‘q
+  (sayt, ilova, Telegram) — server ham rad etadi (`403 parent_controls`). Qizil chiziq doim: «Joylashuvingiz ota-onangizga
+  ulashilmoqda — doimiy, faqat ota-onangiz to‘xtatadi». Ota-ona: **«Ulashishni to‘xtatish»** (pauza — nuqta, batareya va
+  Telegram nuqtalari ham to‘xtaydi; o‘quvchiga va boshqa ota-onaga xabar; audit `location.pause`), **«Qayta yoqish»**
+  (`location.resume`), alohida — «Kuzatishni butunlay bekor qilish» (rozilik tugaydi). O‘quvchi pauzani qayta yoqa olmaydi
+  (`403 paused_by_parent`) va kim to‘xtatganini ko‘radi.
+- Ilova sessiyani o‘zi olib boradi: sayt boshlagan sessiyani o‘ziga oladi (ota-onaga qayta xabar bermasdan), tugagan
+  sessiyani qayta yoqadi (pauza qilinganini — hech qachon), telefon «Har doim» ruxsatini bergan bo‘lsa fon yuborishni
+  so‘ramasdan qayta yoqadi; rozilik berilganda «Har doim» ruxsati darhol so‘raladi.
+- **Oldingi roziliklar (2026-12 dan oldin)** o‘z va’dasida qoladi: o‘quvchi sessiyani o‘zi boshlaydi (15 daqiqa – 12 soat
+  yoki «O‘zim to‘xtatmagunimcha») va to‘xtatadi; ota-ona ularni o‘zi yoqa olmaydi — faqat o‘z pauzasini qaytaradi
+  (`409 child_controls`).
 - GPS, internet va telefon ruxsati holati ko‘rsatiladi. Internet/GPS bo‘lmasa yangi nuqta kelmaydi — ota-ona oxirgi
-  yangilanish vaqtini ko‘radi; 10 daqiqadan eski nuqta **jonli deb ko‘rsatilmaydi**.
+  yangilanish vaqtini ko‘radi; 10 daqiqadan eski nuqta **jonli deb ko‘rsatilmaydi**. Doimiy sessiyadan **30 daqiqa** nuqta
+  kelmasa ota-onaga bir marta «Joylashuv kelmayapti» (oxirgi joy va zaryad vaqti bilan).
+- **Batareya** — faqat telefonning o‘z qiymati (`expo-battery`: Android BatteryManager; saytda brauzerning Battery API;
+  batareyasiz qurilmaning «100%» i yuborilmaydi) har nuqta bilan, fon vazifasida ham (`device_battery_snapshots`, faqat
+  oxirgisi). Ota-onada: «Zaryad: 76% (quvvatlanmoqda)», 15 daqiqadan eski — «Oxirgi ma’lum qiymat — 76% (vaqt)», yo‘q —
+  «Batareya holati mavjud emas». Faqat joylashuvni ko‘ra oladigan ota-onaga.
 - Faqat rozilik bergan, bog‘langan ota-ona ko‘radi (o‘qituvchi, ADMIN, SUPER_ADMIN, boshqa ota-ona — 403). Faqat **oxirgi
   nuqta** saqlanadi (tarix yo‘q); rozilik bekor qilinsa yoki hech kim ko‘ra olmasa — darhol o‘chiriladi. Sessiyadan
   tashqari nuqta qabul qilinmaydi (409 `sharing_off`).
-- **Ilova yopiq bo‘lsa ham** (faqat telefon ilovasida, o‘quvchi «Ilova yopiq bo‘lsa ham yuborish» ni alohida yoqsa): telefon
-  joylashuvga «Har doim» ruxsatini so‘raydi (rad etilsa ochiq aytiladi va faqat ilova ochiq turganda yuboriladi). Ishlab
-  turganda telefon buni doim ko‘rsatadi — Android’da «Joylashuv ulashilmoqda» bildirishnomasi (foreground service), iOS’da
-  joylashuv belgisi. Har 25 m / 30 s da yangilanadi; sessiya tugashi, «To‘xtatish», rozilikni bekor qilish, hisobdan
+- **Maktab hududi** (administrator: «Maktab va sozlamalar» → «Maktab hududi», radius 50–5000 m, soat va kunlar, o‘zgarishlar
+  tarixi): aniqligi 150 m dan yomon nuqta, chegaradan 25 m (yoki aniqlik) ichidagi tebranish va 50 m/s dan tez «sakrash»
+  hech narsani hal qilmaydi. Birinchi aniq tashqi nuqta — `uncertain` (hech kimga xabar yo‘q); ketma-ket ikkinchisi —
+  ishonchli chiqish: **sinf rahbariga** xabar (ism, sinf, vaqt, aniqlik, oxirgi yangilanish, faqat chiqish nuqtasining
+  xaritasi) va **HA** («ruxsat bilan chiqdi, uyga qaytyapti») / **YO‘Q** («ruxsat yo‘q, tekshirish kerak») — saytda
+  «Hududdan chiqishlar», ilovada «Boshqa» → «Hududdan chiqishlar», Telegram’da tugmalar. Ota-onaga PDF §20 dagi aynan
+  matnlar boradi; qaror bazaga va audit jurnaliga (`zone.exit_approved` / `zone.exit_denied`). GPS hodisasining o‘zi audit
+  qilinmaydi va o‘quvchini «qochdi» deb belgilamaydi. Sinf rahbari biriktirilmagan bo‘lsa — ota-onaga darhol oddiy fakt;
+  20 daqiqa javob bo‘lmasa — bir marta. Qaytganda xabar berilganlarga «Maktab hududiga qaytdi». Chiqishlar 7 kun saqlanadi.
+- **Ilova yopiq bo‘lsa ham** (faqat telefon ilovasida): telefon joylashuvga «Har doim» ruxsatini so‘raydi (rad etilsa ochiq
+  aytiladi va faqat ilova ochiq turganda yuboriladi). Ishlab turganda telefon buni doim ko‘rsatadi — Android’da «Joylashuv
+  ulashilmoqda» bildirishnomasi (foreground service; 2026-12 roziligida: «Uni faqat ota-onangiz to‘xtatadi»), iOS’da
+  joylashuv belgisi. Har 25 m / 30 s da yangilanadi; sessiya tugashi, ota-ona pauzasi, rozilikni bekor qilish, hisobdan
   chiqish yoki server «ulashish yo‘q» deyishi bilan **o‘zi to‘xtaydi** (`mobile/src/lib/backgroundLocation.ts`). Saytda
   (brauzerda) bu imkon yo‘q — sahifa ochiq turganda yuboriladi.
 - Fonda telefon hisob tokenini emas, **shu sessiyaning alohida tokenini** ishlatadi (`POST /api/me/location/share/background`
-  beradi, `POST /api/location/push` + `x-m28-share-token` qabul qiladi): u faqat joylashuv yuboradi, faqat shu ilova
-  sessiyasi uchun va muddati tugaguncha; bazada faqat sha256 xeshi (`location_shares.push_token_hash`, migratsiya 0029).
-  Yangi sessiya, «To‘xtatish», imkonni o‘chirish yoki chiqish uni darhol bekor qiladi. Telefonda u Keychain’da «birinchi
-  ochilgandan keyin» darajasida saqlanadi (qulflangan telefonda ham o‘qiladi), hisob tokeni esa qulflanganda o‘qilmaydi.
+  beradi, `POST /api/location/push` + `x-m28-share-token` qabul qiladi): u faqat joylashuv (va batareya) yuboradi, faqat shu
+  ilova sessiyasi uchun va muddati tugaguncha; bazada faqat sha256 xeshi. Yangi sessiya, pauza, «To‘xtatish» (oldingi
+  rozilik) yoki chiqish uni darhol bekor qiladi. Telefonda u Keychain’da «birinchi ochilgandan keyin» darajasida saqlanadi.
 
 ## 8. Mobil ilova
 
@@ -237,7 +262,9 @@ serverda (https, domen bilan) qo‘lda tekshiriladi. Har qurilmada avval «Ulani
 | 9 | Boshqa sinf o‘quvchisi | darsni ko‘rmaydi, kira olmaydi (403/404) |
 | 10 | Ilova (yangi APK), server — kompyuter Wi-Fi’da (`npm run telefon`): «Jonli efir» → «Hozir boshlash» | bitta bosish → efir boshlanadi, telefon kamera/mikrofon ruxsatini so‘raydi → **old kamera**; o‘quvchilarda tasvir va ovoz; ilovani yopib qayta «Hozir boshlash» — o‘sha efirga qaytadi |
 | 11 | Noutbuk (server kompyuterining o‘zi, `http://localhost:4000`): «Hozir jonli efir» | veb-kamera va mikrofon ruxsati → efir; boshqa noutbukda `http://192.168…` — faqat ko‘radi (https kerak) |
-| 12 | Maktab hududi: administrator radiusni qo‘yadi; o‘quvchi (rozilik + «O‘zim to‘xtatmagunimcha», «Ilova yopiq bo‘lsa ham yuborish») maktabdan chiqadi | ota-onaga «Maktab hududidan chiqdi — ruxsat berasizmi?» (ilova, sayt, Telegram tugmalari); javob o‘quvchiga; qaytganda ota-onaga xabar; telefonni qayta yoqib ilovani ochganda ulashish o‘zi davom etadi |
+| 12 | Maktab hududi: administrator radiusni qo‘yadi, sinfga sinf rahbari biriktirilgan; o‘quvchi (yangi APK, rozilik, «Har doim» ruxsati) dars vaqtida maktabdan chiqadi | sinf rahbariga «Maktab hududidan chiqdi — ruxsat bilanmi?» (ilova, sayt, Telegram) chiqish nuqtasi xaritasi bilan; YO‘Q → ota-onaga ogohlantirish, HA → «uyga qaytmoqda»; qaytganda xabar; telefonni qayta yoqib ilovani ochganda ulashish o‘zi davom etadi |
+| 13 | O‘quvchi telefonida ulashishni o‘chirishga urinish | ilovada, saytda va botda «To‘xtatish» yo‘q; telefon bildirishnomasida «Uni faqat ota-onangiz to‘xtatadi»; ota-ona «Ulashishni to‘xtatish» → o‘quvchida «… to‘xtatgan — faqat ota-onangiz qayta yoqadi», «Qayta yoqish» → yana yuboriladi |
+| 14 | Batareya: telefonni quvvatga ulash / uzish, 20% dan past | ota-onada «Zaryad: N% (quvvatlanmoqda)» haqiqiy qiymat bilan; telefon o‘chirilsa — «Oxirgi ma’lum qiymat — N% (vaqt)» va 30 daqiqadan keyin «Joylashuv kelmayapti» |
 
 1. Kompyuterda `npm run telefon` — xulosada «Jonli efir: ✓». (Serverda — «Jonli efir serveri: sozlangan».)
 2. Kompyuterda o‘qituvchi: «Jonli efir» → efir rejalashtiring → «Efirni boshlash» → kamera/mikrofon ruxsati → «Yozib olish».
@@ -248,13 +275,14 @@ serverda (https, domen bilan) qo‘lda tekshiriladi. Har qurilmada avval «Ulani
 
 ## 11. Avtomatik testlar
 
-- `server/src/test/live.test.ts` (16: shu jumladan «Ulanishni tekshirish» tokeni, 10/15 daqiqa oldin eslatmalar va fon tokeni), `location.test.ts` (4),
+- `server/src/test/live.test.ts` (17: shu jumladan «Ulanishni tekshirish» tokeni, 10/15 daqiqa oldin eslatmalar va fon tokeni), `location.test.ts` (5),
+  `school-zone.test.ts` (8: ishonchli chiqish, sinf rahbari HA/YO‘Q va PDF matnlari, audit, 20 daqiqa, pauza/qayta yoqish, batareya, jim telefon),
   `bot/src/test/meetings-bot.test.ts` (3), bot joylashuv oqimi `bots.test.ts` ichida; migratsiya sinovlari (30 migratsiya,
   57 RLS jadval).
 - `e2e/live.mjs` (Playwright, soxta kamera/mikrofon, telefon va kompyuter o‘lchamlari): rejalashtirish, kim ko‘radi, efir
   tokeni (LiveKit o‘rnini bosuvchi imzoni tekshiradi va ulanishni rad etadi — xona «ulanib bo‘lmadi» deb ochiq aytadi),
   brauzerda haqiqiy yozib olish → bo‘laklab yuklash → ffmpeg → ijro, Premium sinov, majlis (taklif, javob, rozilik,
-  avtomatik ochilish), joylashuv (so‘rov, rozilik, sessiya, banner, to‘xtatish, o‘chirish).
+  avtomatik ochilish), joylashuv (so‘rov, rozilik ulashishni yoqadi, banner, o‘quvchida «To‘xtatish» yo‘q, ota-ona pauzasi).
 - `e2e/mobile-web.mjs` — ilova (web eksport): majlis belgilash, RSVP, bekor qilish (tasdiq bilan), «Jonli efir» bo‘limi,
   efirni rejalashtirish va bekor qilish, joylashuv sessiyasi (brauzer geolokatsiyasi), Premium sinov. Fon joylashuvi web
   eksportda yo‘q (brauzer) — u faqat native yig‘mada, haqiqiy telefonda tekshiriladi.
