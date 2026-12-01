@@ -3,6 +3,18 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-12-01, 16-bosqich: Android’da klaviatura yozish maydonini yopmaydi — FIXED (kod, to‘plam, e2e; telefonda — egasi)
+
+- So‘rov (2 ta skrinshot): chat → «Xabar yozing…» bosilganda klaviatura ochiladi, yozish maydoni yo‘qoladi; «hamma xato va
+  kamchiliklarni to‘g‘rila, hamma funksiya zo‘r ishlasin, bag bo‘lmasin».
+- Sabab va tuzatish — CHANGELOG (2026-12-01, kech), KI-62: `components/KeyboardRoom.tsx` (padding + sarlavha balandligi,
+  ikkala platforma) — chat, Ziyo, barcha `Screen` (endi doim), kirish, pastki oynalar; klaviatura ochiq paytda yozish
+  maydoni ostidagi tizim panel bo‘shlig‘i olib tashlanadi; chat oxirgi xabarni ko‘rsatib turadi.
+- Tekshiruvlar — TEST_REPORT 34-bo‘lim: mobil tsc, Android va veb to‘plami, lint; e2e mobile 221, chat 40, premium 133,
+  security 44, i18n 28, web 119, live 99 — 0 muammo; CI APK run #64.
+- *Next exact task*: egasi APK 64 ni o‘rnatib chatda yozib ko‘radi (maydon klaviatura ustida), shakllar (e’lon, vazifa,
+  test javobi) va Ziyo’da ham. Keyin — kutubxona page-flip reader.
+
 ## CHECKPOINT — 2026-12-01, 15-bosqich: sinf rahbari o‘qituvchi kartasidan, «Hozir onlayn» — VERIFIED (shu muhit; telefonda — yo‘q)
 
 - So‘rov (handoff PDF bilan): «admin panelda sinf rahbarini sinflariga biriktirsa bo‘ladigan qilish kerak — bitta

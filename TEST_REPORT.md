@@ -712,3 +712,20 @@ Chromium 158):
 Sinalmagan: APK haqiqiy telefonda (qurilma yo‘q); haqiqiy Telegram’da sinf rahbariga xabar (umumiy `dispatchNotifications`
 yo‘li, bot testlari bilan sinalgan, lekin haqiqiy Telegram bu muhitdan yetib bo‘lmaydi).
 
+## 34. Android: klaviatura yozish maydonini yopmaydi (2026-12-01, kech)
+
+Egasining xabari: telefonda chatga yozmoqchi bo‘lganda klaviatura ochiladi va yozish maydoni ko‘rinmay qoladi (skrinshot).
+Sabab — edge-to-edge Android’da oyna klaviatura uchun qisqarmaydi, `KeyboardAvoidingView` Android’da sarlavhasiz hisob
+bilan `height` rejimida edi (React Native 0.86 manbasida tekshirildi: komponent o‘zini ota-elementga nisbatan o‘lchaydi —
+sarlavha balandligi `keyboardVerticalOffset` sifatida berilishi shart). Haqiqatan yurgizilgan tekshiruvlar:
+
+| Tekshiruv | Natija |
+|---|---|
+| mobil `tsc --noEmit`, `expo export` (android, web), `npm run lint` (584 fayl) | PASS |
+| e2e: mobile (yangi to‘plam bilan) | **221 — 0 muammo** |
+| e2e: chat · premium · security · i18n · web · live | 40 · 133 · 44 · 28 · 119 · 99 — **0 muammo** (oldingi bosqichning server o‘zgarishlaridan keyin ham) |
+| GitHub CI (commit `c6cf100`) | Ilova tekshiruvi — PASS; APK yig‘masi — run #64 |
+
+Sinalmagan: klaviaturali haqiqiy Android telefon (bu muhitda qurilma yo‘q; brauzer e2e klaviaturani ko‘rsatmaydi) —
+egasi APK 64 da tekshiradi (KI-62).
+
