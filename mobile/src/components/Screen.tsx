@@ -1,13 +1,15 @@
-import { useContext, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import type { ReactNode } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { useAppTheme } from '../lib/theme';
+import { KeyboardRoom, useKeyboardShown } from './KeyboardRoom';
 import { Txt } from './ui';
 
 /**
  * Standard screen: large title header (tab screens) or none (stack screens that use the
- * native header), pull-to-refresh, comfortable gutters and room above the tab bar.
+ * native header), pull-to-refresh, comfortable gutters and room above the tab bar. Every screen makes room
+ * for the keyboard (Android included — components/KeyboardRoom.tsx): a field near the bottom and the pinned
+ * «Yuborish» bar move above it; `keyboard={false}` only for a screen that must not move.
  */
 export function Screen({
   title,
@@ -18,7 +20,7 @@ export function Screen({
   refreshing,
   onRefresh,
   header = true,
-  keyboard = false,
+  keyboard = true,
   contentStyle,
   footer,
 }: {
@@ -36,7 +38,7 @@ export function Screen({
   footer?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const keyboardShown = useKeyboardShown();
   const { c } = useAppTheme();
   const scroll = (
     <ScrollView
@@ -72,17 +74,13 @@ export function Screen({
   const body = footer ? (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       {scroll}
-      <View style={[styles.footer, { backgroundColor: c.surface, borderColor: c.line, paddingBottom: header ? 12 : Math.max(insets.bottom, 12) }]}>{footer}</View>
+      <View style={[styles.footer, { backgroundColor: c.surface, borderColor: c.line, paddingBottom: header || keyboardShown ? 12 : Math.max(insets.bottom, 12) }]}>{footer}</View>
     </View>
   ) : (
     scroll
   );
   if (!keyboard) return body;
-  return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}>
-      {body}
-    </KeyboardAvoidingView>
-  );
+  return <KeyboardRoom style={{ backgroundColor: c.bg }}>{body}</KeyboardRoom>;
 }
 
 const styles = StyleSheet.create({

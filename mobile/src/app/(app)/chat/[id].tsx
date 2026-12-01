@@ -1,10 +1,10 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ConfirmDialog, Sheet, useToast } from '../../../components/Feedback';
+import { KeyboardRoom, useKeyboardShown } from '../../../components/KeyboardRoom';
 import { ArrowUp, Bell, BellOff, Check, CheckCheck, Flag, Trash2 } from '../../../components/icons';
 import { Button, ErrorView, IconButton, ListSkeleton, Txt } from '../../../components/ui';
 import { api, errorText } from '../../../lib/api';
@@ -21,7 +21,7 @@ export default function ChatThreadScreen() {
   const toast = useToast();
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
-  const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const keyboardShown = useKeyboardShown();
   const scrollRef = useRef<ScrollView>(null);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<ChatMessage[]>([]);
@@ -122,7 +122,8 @@ export default function ChatThreadScreen() {
   const all = [...thread.messages, ...pending];
   let lastDay = '';
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}>
+    // The reply box stays right above the keyboard on Android too (components/KeyboardRoom.tsx).
+    <KeyboardRoom>
       {header}
       <View style={[styles.about, { borderColor: c.line }]}>
         <Txt variant="caption" color={c.ink3} numberOfLines={2}>
@@ -135,6 +136,8 @@ export default function ChatThreadScreen() {
         contentContainerStyle={styles.messages}
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+        // The keyboard opened or closed (the list got shorter or taller): the newest messages stay in view.
+        onLayout={() => scrollRef.current?.scrollToEnd({ animated: false })}
         accessibilityLabel={tr('Xabarlar')}
       >
         {all.length === 0 ? (
@@ -198,7 +201,7 @@ export default function ChatThreadScreen() {
       </ScrollView>
 
       {thread.canWrite ? (
-        <View style={[styles.composer, { borderColor: c.line, backgroundColor: c.surface, paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <View style={[styles.composer, { borderColor: c.line, backgroundColor: c.surface, paddingBottom: keyboardShown ? 10 : Math.max(insets.bottom, 10) }]}>
           <View style={[styles.inputWrap, { backgroundColor: c.bg, borderColor: c.lineInput }]}>
             <TextInput
               value={draft}
@@ -280,7 +283,7 @@ export default function ChatThreadScreen() {
         onConfirm={() => confirm && report.mutate(confirm.message.id)}
         onCancel={() => setConfirm(null)}
       />
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }
 

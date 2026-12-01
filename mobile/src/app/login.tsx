@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sheet, useToast } from '../components/Feedback';
+import { KeyboardRoom } from '../components/KeyboardRoom';
 import { AlertTriangle, KeyRound, LogIn, Server } from '../components/icons';
 import { Glow, Logo } from '../components/Brand';
 import { Button, Field, Txt } from '../components/ui';
@@ -61,7 +62,8 @@ export default function Login() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    // The password field and «Kirish» stay above the keyboard on Android too (components/KeyboardRoom.tsx).
+    <KeyboardRoom style={{ backgroundColor: c.bg }} offset={0}>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
         <LinearGradient colors={['#0A2045', '#06152E']} style={[styles.hero, { paddingTop: insets.top + 24 }]}>
           <Glow size={360} opacity={0.55} style={{ right: -150, top: -150 }} />
@@ -179,7 +181,7 @@ export default function Login() {
           setServerOpen(false);
         }}
       />
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }
 

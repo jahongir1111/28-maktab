@@ -4,6 +4,21 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-01 (kech) — ilovada klaviatura yozish maydonini yopmaydi (Android)
+
+Egasining xabari (telefon skrinshotlari bilan): chatda «Xabar yozing…» maydoniga bosilganda klaviatura ochiladi va yozish
+maydoni ko‘rinmay qoladi — «to‘g‘rilash kerak; hamma xato va kamchiliklarni to‘g‘rila».
+
+- **Sabab:** Expo SDK 54 dan Android ilova ekran chetigacha (edge-to-edge) chiziladi — tizim klaviatura ochilganda oynani
+  qisqartirmaydi. Chat va Ziyo ekranlari Android’da `KeyboardAvoidingView` ni `height` rejimida, sarlavha balandligini
+  hisobga olmay ishlatardi: ko‘tarilish sarlavha balandligicha (~100 dp) kam bo‘lib, yozish maydoni klaviatura ostida
+  qolardi. Shakllar (`Screen keyboard`) va kirish ekranida Android uchun umuman joy ochilmasdi.
+- **Tuzatish:** `components/KeyboardRoom.tsx` — ikkala platformada `padding` rejimi va ekran sarlavhasi balandligi
+  (o‘zi topiladi); oyna o‘zi qisqarsa ham ikki marta ko‘tarilmaydi. Qo‘llandi: chat suhbati, Ziyo (tab va alohida
+  ekran), barcha standart ekranlar (`Screen` — endi doim: shakldagi pastki maydon va «Yuborish» paneli klaviatura
+  ustida), kirish ekrani, pastdan chiqadigan oynalar (server manzili). Klaviatura ochilganda yozish maydoni ostidagi
+  tizim panel bo‘shlig‘i olib tashlanadi; chat va Ziyo eng oxirgi xabarni ko‘rsatib turadi.
+
 ## 2026-12-01 (kechqurun) — sinf rahbarini o‘qituvchi kartasidan biriktirish, «Hozir onlayn»
 
 Egasining so‘rovi (handoff PDF bilan): «admin panelda sinf rahbarini sinflariga biriktirsa bo‘ladigan qilish kerak —
