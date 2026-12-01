@@ -1453,8 +1453,31 @@ export const locationPositions = pgTable('location_positions', {
   liveUntil: ts('live_until'),
   /** Inside the school's area at this point (null: no area, or not known yet) — only to notice leaving it. */
   zoneInside: boolean('zone_inside'),
+  /** Clear outside fixes in a row since the last inside one: two make a reliable exit (services/school-zone.ts). */
+  zoneOutsideCount: smallint('zone_outside_count').notNull().default(0),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
+
+/**
+ * The child's phone battery as the phone itself reported it (Android BatteryManager through expo-battery, or a
+ * browser's Battery API) with the moment of the reading — only the latest value, no history; shown only to
+ * the parents who may see the child's location. Nothing is estimated: no reading — no row.
+ */
+export const deviceBatterySnapshots = pgTable(
+  'device_battery_snapshots',
+  {
+    schoolId: tenantId(),
+    studentId: uuid('student_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    levelPct: smallint('level_pct').notNull(),
+    charging: boolean('charging'),
+    source: text('source').notNull(),
+    recordedAt: ts('recorded_at').notNull(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('device_battery_level_chk', sql`${t.levelPct} between 0 and 100`), check('device_battery_source_chk', sql`${t.source} in ('app', 'web')`)],
+);
 
 /**
  * The child's sharing session from the app or the website: started by the child for a chosen time
@@ -1481,15 +1504,22 @@ export const locationShares = pgTable(
      * consent); `until` then moves forward while the phone keeps sending (services/location.ts).
      */
     persistent: boolean('persistent').notNull().default(false),
+    /** A parent paused the sharing (only a linked parent stops or resumes it; the child cannot). */
+    pausedAt: ts('paused_at'),
+    pausedBy: uuid('paused_by').references(() => users.id, { onDelete: 'set null' }),
+    /** The parents were told that nothing has come for a while (cleared by the next position). */
+    silentNotifiedAt: ts('silent_notified_at'),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('location_shares_push_uq').on(t.pushTokenHash).where(sql`${t.pushTokenHash} is not null`)],
 );
 
 /**
- * The child left the school's area during school hours (services/school-zone.ts): the parents who see the
- * child's location are asked «Ruxsat berasizmi?» and the answer is shown to the child. No coordinates are
- * kept here — only when, and the answer; rows are deleted after a week.
+ * The child left the school's area during school hours (services/school-zone.ts). A first clear outside fix
+ * is `uncertain` (nobody told); a second in a row makes it `pending`: the class's homeroom teacher answers
+ * HA (left with permission, going home) or YO‘Q (no permission, to be checked) and the parents who see the
+ * child's location are told accordingly. The exit point (for the homeroom teacher's map) is kept with it;
+ * rows are deleted after a week.
  */
 export const locationZoneExits = pgTable(
   'location_zone_exits',
@@ -1500,13 +1530,27 @@ export const locationZoneExits = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     exitedAt: ts('exited_at').notNull().defaultNow(),
-    /** pending → allowed / denied (a parent's answer; changed by a later answer) → returned (back inside). */
+    /** uncertain → pending (reliable: the homeroom teacher is asked) → allowed (HA) / denied (YO‘Q) → returned (back inside). */
     status: text('status').notNull().default('pending'),
+    /** The decision: the homeroom teacher (HA / YO‘Q). */
     answeredBy: uuid('answered_by').references(() => users.id, { onDelete: 'set null' }),
     answeredAt: ts('answered_at'),
     returnedAt: ts('returned_at'),
+    classId: uuid('class_id').references(() => classes.id, { onDelete: 'set null' }),
+    /** The homeroom teacher who was asked (null: the class has none — the parents were told directly). */
+    teacherId: uuid('teacher_id').references(() => users.id, { onDelete: 'set null' }),
+    confirmedAt: ts('confirmed_at'),
+    /** Where and how precisely the leaving was seen (the homeroom teacher's map of this exit only). */
+    exitLat: doublePrecision('exit_lat'),
+    exitLng: doublePrecision('exit_lng'),
+    exitAccuracyM: real('exit_accuracy_m'),
+    parentsNotifiedAt: ts('parents_notified_at'),
   },
-  (t) => [index('location_zone_exits_student_idx').on(t.studentId, t.exitedAt), check('location_zone_exits_status_chk', sql`${t.status} in ('pending', 'allowed', 'denied', 'returned')`)],
+  (t) => [
+    index('location_zone_exits_student_idx').on(t.studentId, t.exitedAt),
+    index('location_zone_exits_teacher_idx').on(t.teacherId, t.exitedAt),
+    check('location_zone_exits_status_chk', sql`${t.status} in ('uncertain', 'pending', 'allowed', 'denied', 'returned')`),
+  ],
 );
 
 // ---------------- Monitoring ----------------

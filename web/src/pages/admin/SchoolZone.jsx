@@ -4,6 +4,7 @@ import { Crosshair, MapPinned, Save, Trash2 } from 'lucide-react';
 import { Async, Button, Field, errorText } from '../../components/ui';
 import { TileMap } from '../../components/Location';
 import { api } from '../../lib/api';
+import { fmtDateTime } from '../../lib/format';
 import { useToast } from '../../lib/toast';
 
 const DAYS = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
@@ -34,9 +35,10 @@ const formOf = (d) => ({
 
 /**
  * «Maktab hududi»: the school's centre (tap it on the map, «Joyimni aniqlash» while standing at the school,
- * or paste coordinates) and radius, with the hours and weekdays it applies. A sharing child who leaves it
- * then asks their parents (only those who see the child's location) «Ruxsat berasizmi?». The school's own
- * place is stored — never anyone's position; the administrator learns nothing about the children's moves.
+ * or paste coordinates) and radius, with the hours and weekdays it applies. A sharing child who reliably
+ * leaves it then tells the class's homeroom teacher (HA / YO‘Q), whose answer reaches the parents. The
+ * school's own place is stored — never anyone's position; the administrator learns nothing about the
+ * children's moves. Below: who changed the area and when (the audit log).
  */
 export function SchoolZoneCard() {
   const qc = useQueryClient();
@@ -63,7 +65,8 @@ export function SchoolZoneCard() {
     mutationFn: (clear) => api.put('/api/admin/settings/zone', clear ? { lat: null, lng: null, radiusM: null, fromMin, toMin, days: f.days } : { lat, lng, radiusM, fromMin, toMin, days: f.days }),
     onSuccess: (d, clear) => {
       qc.setQueryData(['admin-zone'], d);
-      toast(clear ? 'Maktab hududi o‘chirildi — ota-onalardan ruxsat so‘ralmaydi' : `Maktab hududi saqlandi: radius ${d.zone.radiusM} m`);
+      toast(clear ? 'Maktab hududi o‘chirildi — sinf rahbarlariga chiqish xabari bormaydi' : `Maktab hududi saqlandi: radius ${d.zone.radiusM} m`);
+      void qc.invalidateQueries({ queryKey: ['admin-zone-history'] });
     },
   });
   const locate = () => {
@@ -91,8 +94,9 @@ export function SchoolZoneCard() {
         <MapPinned size={18} aria-hidden /> Maktab hududi (radius)
       </h2>
       <p className="muted small" style={{ margin: 0 }}>
-        Maktab markazi va radiusini belgilang. Joylashuvini ulashayotgan o‘quvchi belgilangan vaqtda hududdan chiqsa, uning joylashuvini ko‘radigan ota-onasiga «Ruxsat berasizmi?» xabari boradi (sayt,
-        ilova, Telegram), javob o‘quvchiga ko‘rinadi. Bu xabarlar o‘qituvchi va ma’muriyatga ko‘rinmaydi — bu yerda faqat maktabning o‘z joyi saqlanadi.
+        Maktab markazi va radiusini belgilang. Joylashuvini ulashayotgan o‘quvchi belgilangan vaqtda hududdan aniq chiqsa (ketma-ket ikki aniq GPS nuqtasi), sinf rahbariga «Dars tugadimi?» xabari
+        boradi — u HA yoki YO‘Q deb javob beradi va javob ota-onasiga yetadi (sayt, ilova, Telegram). Sinf rahbari faqat chiqish nuqtasini ko‘radi; ma’muriyatga bolalarning harakati ko‘rinmaydi — bu
+        yerda faqat maktabning o‘z joyi saqlanadi.
       </p>
       <Async q={q}>
         {() =>
@@ -235,13 +239,34 @@ export function SchoolZoneCard() {
                 </p>
               ) : (
                 <p className="small muted" style={{ margin: 0 }}>
-                  Hudud hali belgilanmagan — ota-onalardan ruxsat so‘ralmaydi.
+                  Hudud hali belgilanmagan — sinf rahbarlariga chiqish xabari bormaydi.
                 </p>
               )}
             </form>
           )
         }
       </Async>
+      <ZoneHistory />
     </section>
+  );
+}
+
+/** «O‘zgarishlar tarixi»: who set or removed the area and when (radius and hours; from the audit log). */
+function ZoneHistory() {
+  const q = useQuery({ queryKey: ['admin-zone-history'], queryFn: () => api.get('/api/admin/settings/zone/history') });
+  const items = q.data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <details className="small">
+      <summary>O‘zgarishlar tarixi ({items.length})</summary>
+      <ul className="lesson-list" style={{ marginTop: 8 }}>
+        {items.map((h) => (
+          <li key={`${h.at}-${h.actorName}`}>
+            <strong>{fmtDateTime(h.at)}</strong> — {h.actorName ?? 'noma’lum'}: {h.cleared ? 'hudud o‘chirildi' : `radius ${h.radiusM ?? '—'} m`}
+            {h.hours ? ` · ${h.hours}` : ''}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

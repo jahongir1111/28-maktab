@@ -51,6 +51,7 @@ export default function AppLayout() {
         <Stack.Screen name="verify" options={{ ...header, title: tr('Akkauntni tasdiqlash') }} />
         <Stack.Screen name="premium" options={{ ...header, title: tr('Premium') }} />
         <Stack.Screen name="location" options={{ ...header, title: tr('Joylashuv') }} />
+        <Stack.Screen name="zone-exits" options={{ ...header, title: tr('Hududdan chiqishlar') }} />
         <Stack.Screen name="exams" options={{ ...header, title: tr('Testlar') }} />
         <Stack.Screen name="exam/[id]" options={{ ...header, title: tr('Test'), gestureEnabled: false }} />
         <Stack.Screen name="attempt/[id]" options={{ ...header, title: tr('Natija') }} />

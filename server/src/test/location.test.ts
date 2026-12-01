@@ -65,7 +65,7 @@ describe('live location', () => {
     expect((await admin.client.get(url)).statusCode).toBe(403);
   });
 
-  it('the child accepts, shares from the app; only that parent sees the point; stopping deletes it', async () => {
+  it('the child accepts and the sharing starts; only that parent sees the point; the child cannot stop it, the parent can', async () => {
     const { student, parent, admin, url } = await family();
     await premium(parent.user.id);
     expect(json(await parent.client.post(url)).consent.status).toBe('requested');
@@ -84,13 +84,21 @@ describe('live location', () => {
     const mine = json(await student.client.get('/api/me/location'));
     expect(mine.requests).toEqual([expect.objectContaining({ parentName: 'Aliyeva Malika', status: 'requested' })]);
     expect(mine.consentText).toContain('Shaxsga doir ma’lumotlar');
-    const accepted = json(await student.client.post(`/api/me/location/consents/${mine.requests[0].id}/accept`));
-    expect(accepted).toMatchObject({ requests: [], active: [expect.objectContaining({ parentName: 'Aliyeva Malika', canSee: true })], sharingAllowed: true, sharing: null });
+    expect(mine.consentText).toContain('faqat ota-onangiz to‘xtatadi');
+    const accepted = json(await student.client.post(`/api/me/location/consents/${mine.requests[0].id}/accept`, { source: 'app' }));
+    expect(accepted).toMatchObject({
+      requests: [],
+      active: [expect.objectContaining({ parentName: 'Aliyeva Malika', canSee: true })],
+      sharingAllowed: true,
+      sharing: null,
+      parentControlled: true,
+      paused: null,
+      share: { source: 'app', persistent: true },
+    });
+    expect((await db.select().from(locationConsents))[0]?.consentVersion).toBe('2026-12');
 
-    // A consent alone sends nothing: the child starts a time-limited session in the app.
-    expect(json(await student.client.post('/api/me/location', TASHKENT)).error.code).toBe('sharing_off');
-    expect(json(await student.client.post('/api/me/location/share', { minutes: 60, source: 'app' })).share).toMatchObject({ source: 'app' });
-    expect(json(await student.client.post('/api/me/location', TASHKENT))).toEqual({ ok: true, viewers: 1 });
+    // Accepting starts the sharing (consent 2026-12): the phone's positions are accepted at once.
+    expect(json(await student.client.post('/api/me/location', TASHKENT))).toMatchObject({ ok: true, viewers: 1 });
     expect((await student.client.post('/api/me/location', { lat: 123, lng: 69 })).statusCode).toBe(400);
     const seen = json(await parent.client.get(url));
     expect(seen.consent.status).toBe('active');
@@ -101,13 +109,38 @@ describe('live location', () => {
     expect(stats).toEqual({ byStatus: { active: 1 }, childrenWithPosition: 1 });
     expect(JSON.stringify(stats)).not.toContain('41.31');
     const audits = (await db.select().from(auditLogs)).map((a) => a.action).filter((a) => a.startsWith('location.'));
-    expect(audits.sort()).toEqual(['location.accept', 'location.request', 'location.share_start']);
+    expect(audits.sort()).toEqual(['location.accept', 'location.request']);
     expect(JSON.stringify(await db.select().from(auditLogs))).not.toContain('41.31');
 
-    // The child stops sharing with everyone: the stored position is deleted at once.
+    // The child cannot switch it off: neither the session, nor one consent, nor everything.
+    for (const res of [await student.client.del('/api/me/location/share'), await student.client.del(`/api/me/location/consents/${mine.requests[0].id}`), await student.client.del('/api/me/location')])
+      expect([res.statusCode, json(res).error.code]).toEqual([403, 'parent_controls']);
+    expect(await db.select().from(locationPositions)).toHaveLength(1);
+
+    // The parent withdraws the consent: the stored position is deleted at once.
+    expect(json(await parent.client.del(url))).toMatchObject({ consent: { status: 'revoked' }, position: null });
+    expect(await db.select().from(locationPositions)).toHaveLength(0);
+    expect(json(await student.client.get('/api/me/location'))).toMatchObject({ active: [], sharing: null, parentControlled: false });
+  });
+
+  it('a consent given before 2026-12 keeps its promise: the child may stop the sharing and withdraw', async () => {
+    const { student, parent, url } = await family();
+    await premium(parent.user.id);
+    await parent.client.post(url);
+    const [c] = await db.select().from(locationConsents);
+    await student.client.post(`/api/me/location/consents/${c!.id}/accept`);
+    // TEST-ONLY: the consent was given under the earlier text (the child decides).
+    await db.execute(sql`update location_consents set consent_version = '2026-11'`);
+    expect(json(await student.client.get('/api/me/location')).parentControlled).toBe(false);
+    expect((await student.client.post('/api/me/location', TASHKENT)).statusCode).toBe(200);
+    expect((await student.client.del('/api/me/location/share')).statusCode).toBe(200);
+    expect(await db.select().from(locationPositions)).toHaveLength(0);
+    // The parent cannot start an earlier-consent child's sharing (only undo a pause of their own).
+    expect(json(await parent.client.get(url)).controls).toEqual({ canPause: false, canResume: false });
+    const blocked = await parent.client.post(`${url}/resume`);
+    expect([blocked.statusCode, json(blocked).error.code]).toEqual([409, 'child_controls']);
     const stopped = json(await student.client.del('/api/me/location'));
     expect(stopped).toMatchObject({ active: [], sharing: null });
-    expect(await db.select().from(locationPositions)).toHaveLength(0);
     expect(json(await parent.client.get(url))).toMatchObject({ consent: { status: 'revoked' }, position: null });
   });
 

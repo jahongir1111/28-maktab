@@ -750,12 +750,9 @@ try {
   check(await seen(sl, 'Rahimova Nilufar joylashuvingizni ko‘rishni so‘radi'), 'student (app): tapping it opens the «Joylashuv» screen with the request');
   check(await seen(sl, 'Ota-onam joylashuvimni ko‘rishiga ruxsat berish'), 'student: the request reads «Ota-onam joylashuvimni ko‘rishiga ruxsat berish»');
   await sl.getByRole('button', { name: 'Roziman' }).filter({ visible: true }).first().click();
-  check(await seen(sl, 'Rozilik berildi'), 'student: consent given');
+  check(await seen(sl, 'Rozilik berildi — joylashuv ota-onangizga ulashiladi'), 'student: consent given — the sharing starts by itself');
   check((await seen(sl, 'Telefon ruxsati:')) && (await seen(sl, 'GPS:')) && (await seen(sl, 'Internet: bor')), 'student: phone permission, GPS and internet status are shown');
-  await sl.getByRole('button', { name: '15 daq.' }).click();
-  await sl.getByRole('button', { name: 'Ulashishni boshlash' }).filter({ visible: true }).first().click();
-  check(await seen(sl, 'Ulashish boshlandi'), 'student: a 15-minute sharing session starts');
-  check(await seen(sl, 'Joylashuvingiz ulashilmoqda —'), 'student: the red strip says it is being shared (on every screen)');
+  check(await seen(sl, 'Joylashuvingiz ota-onangizga ulashilmoqda — doimiy, faqat ota-onangiz to‘xtatadi'), 'student: the red strip says it is shared and who stops it (every screen)');
   let livePos = null;
   for (let i = 0; i < 40 && !livePos?.live; i++) {
     livePos = (await call(parent.token, 'GET', `/api/parent/children/${s.user.id}/location`)).position;
@@ -765,22 +762,32 @@ try {
   check((await seen(sl, 'Oxirgi yuborilgan:')) && !(await seen(sl, 'Hozircha joylashuv yuborilmagan', 1500)), 'student: the screen shows the point just sent (no stale «yuborilmagan»)');
   await shot(sl, 'm-location-sharing');
   await go(sl, '/home');
-  check(await seen(sl, 'Joylashuvingiz ulashilmoqda —'), 'student: the strip stays on other screens too');
+  check(await seen(sl, 'Joylashuvingiz ota-onangizga ulashilmoqda'), 'student: the strip stays on other screens too');
   await go(pl, `/child/${s.user.id}`);
   await pl.getByRole('tab', { name: 'Joylashuv' }).click();
   check((await seen(pl, 'jonli')) && (await seen(pl, '41.29950')) && (await seen(pl, 'Oxirgi yangilanish: hozirgina')), 'parent (app): the child’s live point with the time of the last update');
+  // This browser reports no real battery (a desktop stand-in): the parent is told so — never a guessed number.
+  check(await seen(pl, 'Batareya holati mavjud emas'), 'parent (app): «Batareya holati mavjud emas» when the device gives no reading');
   await shot(pl, 'm-location-parent');
   check((await statusOf(teacher.token, 'GET', `/api/parent/children/${s.user.id}/location`)) === 403, 'teacher: cannot see a child’s location');
   await go(sl, '/location');
-  await sl.getByRole('button', { name: 'To‘xtatish', exact: true }).filter({ visible: true }).first().click();
-  check(await seen(sl, 'Ulashish to‘xtatildi'), 'student: «To‘xtatish» ends the session');
+  check(await seen(sl, 'Rozilik shartiga ko‘ra ulashishni faqat ota-onangiz to‘xtatadi'), 'student (app): only a parent stops it — said on the screen');
+  check((await sl.getByRole('button', { name: 'To‘xtatish', exact: true }).filter({ visible: true }).count()) === 0, 'student (app): no «To‘xtatish» button');
+  check((await statusOf(student.token, 'DELETE', '/api/me/location/share')) === 403, 'the server: the child cannot stop it (403)');
+  await go(pl, `/child/${s.user.id}`);
+  await pl.getByRole('tab', { name: 'Joylashuv' }).click();
+  await pl.getByRole('button', { name: 'Ulashishni to‘xtatish' }).filter({ visible: true }).first().click();
+  check(await seen(pl, 'Ulashish to‘xtatildi — farzandingizga xabar berildi'), 'parent (app): «Ulashishni to‘xtatish» pauses it');
   const afterStop = (await call(parent.token, 'GET', `/api/parent/children/${s.user.id}/location`)).position;
-  check(afterStop === null || afterStop.live === false, 'the server: after stopping, nothing is shown as live', JSON.stringify(afterStop));
-  check((await statusOf(student.token, 'POST', '/api/me/location', { lat: 41.3, lng: 69.2, accuracy: 10, source: 'app' })) === 409, 'the server: points outside a session are refused');
-  await sl.getByRole('button', { name: 'Hammasini to‘xtatish va o‘chirish' }).filter({ visible: true }).first().click();
-  check(await seen(sl, 'Hammasi to‘xtatildi, joylashuv o‘chirildi'), 'student: withdraws the consent at any time — the point is deleted');
+  check(afterStop === null, 'the server: after the pause, no point is kept', JSON.stringify(afterStop));
+  check((await statusOf(student.token, 'POST', '/api/me/location', { lat: 41.3, lng: 69.2, accuracy: 10, source: 'app' })) === 409, 'the server: points while paused are refused');
+  await pl.getByRole('button', { name: 'Kuzatishni butunlay bekor qilish' }).filter({ visible: true }).first().click();
   const revoked = await call(parent.token, 'GET', `/api/parent/children/${s.user.id}/location`);
-  check(revoked.position === null && revoked.consent?.status === 'revoked', 'the server: consent revoked, no point kept', JSON.stringify({ c: revoked.consent?.status, p: revoked.position }));
+  check(
+    revoked.position === null && revoked.consent?.status === 'revoked',
+    'the server: the parent withdrew the consent, no point kept',
+    JSON.stringify({ c: revoked.consent?.status, p: revoked.position }),
+  );
   await done(sl);
   await done(pl);
 

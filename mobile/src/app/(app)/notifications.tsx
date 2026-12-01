@@ -31,6 +31,8 @@ const EXAM_LINK = /^\/app\/exams(?:\/[0-9a-f-]{36})?$/;
 const ATTEMPT_LINK = /^\/app\/exam-attempts\/([0-9a-f-]{36})$/;
 const MEETING_LINK = /^\/app\/meetings\/([0-9a-f-]{36})$/;
 const CHAT_LINK = /^\/app\/chat\/([0-9a-f-]{36})$/;
+const ZONE_TEACHER_LINK = /^\/app\/zone-exits(?:\?exit=([0-9a-f-]{36}))?$/;
+const CHILD_LINK = /^\/app\/child\/([0-9a-f-]{36})(?:\?.*)?$/;
 
 /** The server stores website paths (`/app/...`); map the ones the app has a screen for. */
 function appRoute(link: string | null | undefined, kind = ''): Href | null {
@@ -52,6 +54,14 @@ function appRoute(link: string | null | undefined, kind = ''): Href | null {
   if (chat) return { pathname: '/chat/[id]', params: { id: chat[1]! } };
   // Premium given, extended, changed or cancelled by the administration: the Premium screen.
   if (link === '/app/premium') return '/premium';
+  // The homeroom teacher: a child left the school's area — answer HA / YO‘Q.
+  const zone = ZONE_TEACHER_LINK.exec(link);
+  if (zone) return zone[1] ? { pathname: '/zone-exits', params: { exit: zone[1] } } : '/zone-exits';
+  // A parent: their child's page (location, the teacher's answer, the battery).
+  const child = CHILD_LINK.exec(link);
+  if (child) return { pathname: '/child/[id]', params: { id: child[1]! } };
+  // The student: sharing started, paused or resumed by a parent; leaving the school's area.
+  if (kind.startsWith('location.') && link === '/app/profile') return '/location';
   return null;
 }
 

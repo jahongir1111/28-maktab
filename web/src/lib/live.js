@@ -11,7 +11,7 @@ const AFFECTS = [
   [/^(material|topic)/, [['topics'], ['topic']]],
   [/^(schedule|timetable)/, [['timetable'], ['schedule'], ['overview']]],
   [/^(premium|payment_request)/, [['subscription'], ['overview'], ['order'], ['premium-info']]],
-  [/^location/, [['location'], ['my-location']]],
+  [/^location/, [['location'], ['my-location'], ['teacher-zone-exits']]],
   [/^lesson\./, [['lessons'], ['lesson']]],
   [/^meeting\./, [['meetings'], ['meeting']]],
 ];

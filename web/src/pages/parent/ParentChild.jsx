@@ -15,7 +15,7 @@ import { useStudentOverview } from '../../lib/queries';
 /** Everything about one verified child; the server re-checks the parent–child link on every request. */
 export default function ParentChild() {
   const { id = '' } = useParams();
-  // A notification («Maktab hududidan chiqdi — ruxsat berasizmi?») opens the «Joylashuv» tab directly.
+  // A notification (the homeroom teacher's HA / YO‘Q, a silent phone, a pause) opens the «Joylashuv» tab directly.
   const [params] = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') === 'location' ? 'location' : 'overview');
   const [period, setPeriod] = useState(null);

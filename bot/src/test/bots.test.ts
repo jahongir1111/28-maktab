@@ -1,11 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Update, UserFromGetMe } from 'grammy/types';
 import { Api, InputFile, type Bot } from 'grammy';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db, pool } from '@m28/core/db/index.js';
 import {
   announcements,
   attendance,
+  classes,
   certificates,
   grades,
   homework,
@@ -865,7 +866,7 @@ describe('telegram: live location (parent profile only, with consent)', () => {
     await db.insert(subscriptions).values({ userId, planId: '1m', paymentId: order!.id, startsAt: new Date(Date.now() - 60_000), endsAt: new Date(Date.now() + 30 * 86_400_000) });
   }
 
-  it('the parent asks, the child accepts, Telegram live location moves the point; stopping deletes it', async () => {
+  it('the parent asks, the child accepts (sharing starts), Telegram live location moves the point; only the parent pauses or ends it', async () => {
     const s = await school();
     const parentBot = await linked('parent', s.parent, 971);
     const studentBot = await linked('student', s.student, 972);
@@ -897,6 +898,9 @@ describe('telegram: live location (parent profile only, with consent)', () => {
     expect(studentBot.last(972)).toContain('«Ota-onam joylashuvimni ko‘rishiga ruxsat berish»');
     await studentBot.tap(972, /^✅ Roziman/);
     expect(studentBot.last(972)).toContain('ko‘ra oladi');
+    // Accepting started the sharing; only a parent stops it — the child sees that and has nothing to stop.
+    expect(studentBot.last(972)).toContain('Uni faqat ota-onangiz to‘xtatadi');
+    expect(tg.buttons(studentBot.token, 972).filter((b) => b.startsWith('⏹'))).toEqual([]);
 
     // Live location for 15 minutes, then Telegram moves it.
     const msgId = await studentBot.location(972, 41.311081, 69.240562, { livePeriod: 900, accuracy: 12 });
@@ -921,33 +925,56 @@ describe('telegram: live location (parent profile only, with consent)', () => {
     await otherBot.forge(973, `pl:q:${kid}`);
     expect(otherBot.calls(973, ['sendLocation'])).toHaveLength(0);
 
-    // The child stops: consent revoked, position deleted, the parent is told.
-    await studentBot.say(972, '📍 Joylashuv');
-    await studentBot.tap(972, '⏹ Hammasini to‘xtatish va o‘chirish');
+    // A forged «stop everything» from the child is refused (parent control).
+    await studentBot.forge(972, 'lc:x');
+    expect(studentBot.last(972)).toContain('faqat ota-onangiz to‘xtata oladi');
+    expect((await db.select().from(locationConsents))[0]?.status).toBe('active');
+
+    // The parent pauses: the point goes (Telegram's too), Telegram updates are dropped; the child is told.
+    await parentBot.tap(971, '⏸ To‘xtatish');
+    expect(parentBot.toasts().at(-1)).toBe('Ulashish to‘xtatildi');
     expect(await db.select().from(locationPositions)).toHaveLength(0);
-    expect((await db.select().from(locationConsents))[0]?.status).toBe('revoked');
+    const quiet = studentBot.out(972).length;
+    await studentBot.moveLive(972, msgId, 41.3135, 69.244);
+    expect(studentBot.out(972).length).toBe(quiet);
+    expect(await db.select().from(locationPositions)).toHaveLength(0);
+    await studentBot.location(972, 41.3135, 69.244);
+    expect(studentBot.last(972)).toContain('Ota-onangiz joylashuv ulashishni to‘xtatib qo‘ygan');
+    await studentBot.say(972, '📍 Joylashuv');
+    expect(studentBot.last(972)).toContain('Ulashish to‘xtatilgan (Aliyeva Malika) — faqat ota-onangiz qayta yoqadi');
     expect(
       await db
         .select()
         .from(notifications)
-        .where(and(eq(notifications.userId, s.parent.user.id), eq(notifications.kind, 'location.stopped'))),
+        .where(and(eq(notifications.userId, s.student.user.id), eq(notifications.kind, 'location.stopped'))),
     ).toHaveLength(1);
-    // Later updates of the same live location are dropped quietly.
+    // Resumed: Telegram locations are accepted again.
+    await parentBot.tap(971, '▶️ Qayta yoqish');
+    expect(parentBot.toasts().at(-1)).toBe('Ulashish qayta yoqildi');
+    await studentBot.location(972, 41.3136, 69.2441);
+    expect(studentBot.last(972)).toContain('Joylashuv qabul qilindi');
+
+    // The parent ends the consent: position deleted; later updates of the live location are dropped quietly.
+    await parentBot.tap(971, '🗑 Kuzatishni butunlay bekor qilish');
+    expect(await db.select().from(locationPositions)).toHaveLength(0);
+    expect((await db.select().from(locationConsents))[0]?.status).toBe('revoked');
     const before = studentBot.out(972).length;
     await studentBot.moveLive(972, msgId, 41.32, 69.25);
     expect(studentBot.out(972).length).toBe(before);
     expect(await db.select().from(locationPositions)).toHaveLength(0);
   });
 
-  it('the school area: a live location leaving it asks the parent; «Ruxsat beraman» in the bot reaches the child', async () => {
+  it('the school area: two clear outside fixes ask the homeroom teacher; HA / YO‘Q in the teacher bot reach the parent', async () => {
     const s = await school();
-    // TEST-ONLY: the school's area around a point, every day all day.
+    // TEST-ONLY: the school's area around a point, every day all day; the student's class has a homeroom teacher.
     await db
       .insert(schoolSettings)
       .values({ schoolId: DEFAULT_SCHOOL_ID, zoneLat: 41.311081, zoneLng: 69.240562, zoneRadiusM: 200, zoneFromMin: 0, zoneToMin: 1440, zoneDays: 127 })
       .onConflictDoUpdate({ target: schoolSettings.schoolId, set: { zoneLat: 41.311081, zoneLng: 69.240562, zoneRadiusM: 200, zoneFromMin: 0, zoneToMin: 1440, zoneDays: 127 } });
+    await db.update(classes).set({ homeroomTeacherId: s.teacher.user.id }).where(eq(classes.id, s.cls.id));
     const parentBot = await linked('parent', s.parent, 974);
     const studentBot = await linked('student', s.student, 975);
+    const teacherBot = await linked('teacher', s.teacher, 977);
     await premium(s.parent.user.id);
     await parentBot.say(974, '👨‍👩‍👧 Farzandlarim');
     await parentBot.tap(974, '📍 Jonli lokatsiya');
@@ -956,41 +983,47 @@ describe('telegram: live location (parent profile only, with consent)', () => {
     await studentBot.tap(975, /^✅ Roziman/);
     expect(studentBot.last(975)).toContain('Maktab hududi: radius 200 m');
 
-    // Inside, then about 600 m away: one exit.
+    // Inside, then about 600 m away twice (Telegram's live updates, minutes apart): one reliable exit.
     const msgId = await studentBot.location(975, 41.311081, 69.240562, { livePeriod: 3600, accuracy: 10 });
+    const later = () => db.execute(sql`update location_positions set recorded_at = recorded_at - interval '2 minutes'`);
+    await later();
     await studentBot.moveLive(975, msgId, 41.3165, 69.240562);
+    expect((await db.select().from(locationZoneExits)).map((x) => x.status)).toEqual(['uncertain']);
+    await later();
+    await studentBot.moveLive(975, msgId, 41.317, 69.240562);
     const exits = await db.select().from(locationZoneExits);
-    expect(exits).toHaveLength(1);
-    expect(exits[0]!.status).toBe('pending');
+    expect(exits.map((x) => x.status)).toEqual(['pending']);
     const [ask] = await db
       .select()
       .from(notifications)
-      .where(and(eq(notifications.userId, s.parent.user.id), eq(notifications.kind, 'location.zone_exit')));
-    expect(ask!.link).toBe(`/app/child/${s.student.user.id}?tab=location&exit=${exits[0]!.id}`);
-
-    // The parent's location view shows it with the two answers; «Ruxsat beraman» is recorded and ticked.
+      .where(and(eq(notifications.userId, s.teacher.user.id), eq(notifications.kind, 'location.zone_teacher')));
+    expect(ask!.link).toBe(`/app/zone-exits?exit=${exits[0]!.id}`);
+    // The parent waits for the teacher (no question to the parent); the view says so.
     await parentBot.tap(974, '📍 Jonli lokatsiya');
-    expect(parentBot.last(974)).toContain('hududdan chiqdi: javob kutilmoqda');
-    await parentBot.tap(974, '✅ Ruxsat beraman');
-    expect(parentBot.toasts().at(-1)).toBe('Ruxsat berildi — farzandingizga xabar yuborildi');
-    expect((await db.select().from(locationZoneExits))[0]!.status).toBe('allowed');
-    const edited = tg
-      .since(mark, parentBot.token, ['editMessageReplyMarkup'])
-      .filter((c) => !c.error)
-      .at(-1)?.payload.reply_markup as { inline_keyboard: { text: string }[][] } | undefined;
-    expect(edited?.inline_keyboard.flat().map((b) => b.text)).toContain('✅ Ruxsat beraman ✔️');
-    const told = await db
+    expect(parentBot.last(974)).toContain('hududdan chiqdi: sinf rahbari javobi kutilmoqda');
+
+    // The homeroom teacher answers in the bot (the buttons come with the notification); YO‘Q is recorded and ticked.
+    await teacherBot.forge(977, `zt:d:${cid(exits[0]!.id)}`);
+    expect(teacherBot.toasts().at(-1)).toBe('YO‘Q — ota-onaga ogohlantirish yuborildi');
+    expect((await db.select().from(locationZoneExits))[0]!.status).toBe('denied');
+    const toParent = await db
       .select()
       .from(notifications)
-      .where(and(eq(notifications.userId, s.student.user.id), eq(notifications.kind, 'location.zone')));
-    expect(told.map((n) => n.title)).toContain('Ota-onangiz ruxsat berdi');
-    // A forged answer from a parent of another child is refused.
-    const other = await account('parent', 'parent8', { fullName: 'Begona Ona' });
-    await markVerified(other.user.id);
-    await premium(other.user.id);
-    const otherBot = await linked('parent', other, 976);
-    await otherBot.forge(976, `zx:d:${cid(exits[0]!.id)}`);
-    expect(otherBot.last(976)).toContain('Farzand topilmadi');
+      .where(and(eq(notifications.userId, s.parent.user.id), eq(notifications.kind, 'location.zone')));
+    expect(toParent.map((n) => n.title)).toEqual(['Diqqat: darsdan ruxsatsiz chiqish']);
+    expect(toParent[0]!.body).toContain('Sinf rahbari bu holatni ruxsatsiz chiqish ehtimoli sifatida tekshirmoqda. Iltimos, maktab bilan bog‘laning.');
+    await teacherBot.forge(977, `zt:a:${cid(exits[0]!.id)}`);
+    expect((await db.select().from(locationZoneExits))[0]!.status).toBe('allowed');
+    const both = await db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, s.parent.user.id), eq(notifications.kind, 'location.zone')));
+    expect(both.map((n) => n.title)).toEqual(expect.arrayContaining(['Farzandingiz uyga qaytmoqda']));
+    // Another teacher (not this class's homeroom teacher) cannot answer.
+    const other = await account('teacher', 'teacher8', { fullName: 'Begona Ustoz' });
+    const otherBot = await linked('teacher', other, 976);
+    await otherBot.forge(976, `zt:d:${cid(exits[0]!.id)}`);
+    expect(otherBot.last(976)).toContain('Hodisa topilmadi');
     expect((await db.select().from(locationZoneExits))[0]!.status).toBe('allowed');
   });
 });

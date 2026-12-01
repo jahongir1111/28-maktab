@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Crown, ExternalLink, MapPin, Minus, Plus, Radio, ShieldCheck, Square, Wifi, WifiOff } from 'lucide-react';
+import { BadgeCheck, Battery, BatteryCharging, BatteryLow, Crown, ExternalLink, Lock, MapPin, Minus, Pause, Play, Plus, Radio, ShieldCheck, Square, Wifi, WifiOff } from 'lucide-react';
 import { Async, Button, Skeleton, errorText } from './ui';
 import { api } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
@@ -156,11 +156,17 @@ export const SHARE_OPTIONS = [
 const FOREVER = 0;
 const WEB_SHARE_OPTIONS = [...SHARE_OPTIONS, { minutes: FOREVER, label: 'O‘zim to‘xtatmagunimcha' }];
 const untilText = (share) => (share.persistent ? 'siz to‘xtatmaguningizcha' : `${clockOf(share.until)} gacha`);
-const EXIT_TEXT = { pending: 'javob kutilmoqda', allowed: 'ruxsat berildi', denied: 'ruxsat berilmadi', returned: 'maktabga qaytdi' };
+/** What the homeroom teacher answered about an exit (HA — with permission, going home; YO‘Q — to be checked). */
+const EXIT_TEXT = {
+  pending: 'sinf rahbari javobi kutilmoqda',
+  allowed: 'HA — ruxsat bilan, uyga qaytyapti',
+  denied: 'YO‘Q — ruxsatsiz chiqish ehtimoli, tekshirilmoqda',
+  returned: 'maktab hududiga qaytdi',
+};
 const EXIT_BADGE = { pending: 'badge-orange', allowed: 'badge-green', denied: 'badge-red', returned: 'badge-blue' };
 
-/** «11:05 — hududdan chiqdi · ruxsat berildi (Aliyeva Malika)» — the last day's exits from the school's area. */
-function ZoneExits({ exits, self, onAnswer, busy }) {
+/** «11:05 — hududdan chiqdi · HA — ruxsat bilan (Aliyeva Malika)» — the last day's reported exits from the school's area. */
+function ZoneExits({ exits, self }) {
   if (!exits?.length) return null;
   return (
     <ul className="lesson-list" aria-label="Maktab hududidan chiqishlar">
@@ -172,21 +178,41 @@ function ZoneExits({ exits, self, onAnswer, busy }) {
               {EXIT_TEXT[x.status] ?? x.status}
               {x.status === 'returned' && x.returnedAt ? ` ${clockOf(x.returnedAt)}` : ''}
             </span>
-            {x.answeredByName && (x.status === 'allowed' || x.status === 'denied') && <span className="tiny muted"> · {x.answeredByName}</span>}
+            {x.answeredByName && (x.status === 'allowed' || x.status === 'denied') && <span className="tiny muted"> · sinf rahbari {x.answeredByName}</span>}
           </span>
-          {onAnswer && x.status !== 'returned' && (
-            <span className="row" style={{ gap: 6 }}>
-              <Button size="sm" variant={x.status === 'allowed' ? 'primary' : undefined} aria-pressed={x.status === 'allowed'} loading={busy} onClick={() => onAnswer(x.id, true)}>
-                Ruxsat beraman
-              </Button>
-              <Button size="sm" variant={x.status === 'denied' ? 'danger' : undefined} aria-pressed={x.status === 'denied'} loading={busy} onClick={() => onAnswer(x.id, false)}>
-                Ruxsat bermayman
-              </Button>
-            </span>
-          )}
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The phone's (or browser's) own battery reading, never estimated: «Zaryad: 76%» while fresh, «Oxirgi ma’lum
+ * qiymat — 76% (14:05)» when old, «Batareya holati mavjud emas» when the device never sent one.
+ */
+export function BatteryLine({ battery }) {
+  if (!battery)
+    return (
+      <p className="small muted icon-text" style={{ margin: 0 }} data-testid="battery">
+        <Battery size={16} aria-hidden /> Batareya holati mavjud emas
+      </p>
+    );
+  const Icon = battery.charging ? BatteryCharging : battery.levelPct <= 20 ? BatteryLow : Battery;
+  const from = battery.source === 'web' ? 'brauzer' : 'telefon';
+  return (
+    <p className="small icon-text" style={{ margin: 0 }} data-testid="battery">
+      <Icon size={16} aria-hidden style={battery.levelPct <= 20 && !battery.charging ? { color: 'var(--danger, #c0392b)' } : undefined} />
+      {battery.fresh ? (
+        <span>
+          Zaryad: <strong>{battery.levelPct}%</strong>
+          {battery.charging ? ' (quvvatlanmoqda)' : ''} · {from}, {ago(battery.recordedAt)}
+        </span>
+      ) : (
+        <span>
+          Oxirgi ma’lum qiymat — <strong>{battery.levelPct}%</strong> ({fmtDateTime(battery.recordedAt)}, {from})
+        </span>
+      )}
+    </p>
   );
 }
 
@@ -211,11 +237,24 @@ function distanceM(a, b) {
  * move (at most every 10 s), and about once a minute when standing still — each time from a real GPS fix,
  * so a lost signal shows as an old «last updated» time on the parent's side, never as live.
  */
+/**
+ * The browser's battery reading (Battery Status API — Chrome/Edge/Android; Safari and Firefox have none: then
+ * nothing is sent and the parent sees «Batareya holati mavjud emas»). A device without a battery reports
+ * «100%, charging, full now, never empties» — that is not a phone's charge, so it is not sent either.
+ */
+async function readBattery(manager) {
+  const b = await manager;
+  if (!b || typeof b.level !== 'number') return null;
+  if (b.level === 1 && b.charging && b.chargingTime === 0 && b.dischargingTime === Number.POSITIVE_INFINITY) return null;
+  return { levelPct: Math.round(b.level * 100), charging: Boolean(b.charging) };
+}
+
 function useWebSharing(active, onStopped) {
   const qc = useQueryClient();
   const [st, setSt] = useState({ perm: 'prompt', lastSentAt: null, accuracy: null, error: null });
   const stopped = useRef(onStopped);
   stopped.current = onStopped;
+  const batteryRef = useRef(null);
   useEffect(() => {
     let alive = true;
     navigator.permissions
@@ -237,6 +276,7 @@ function useWebSharing(active, onStopped) {
       return undefined;
     }
     let last = { at: 0, lat: null, lng: null };
+    if (!batteryRef.current) batteryRef.current = typeof navigator.getBattery === 'function' ? navigator.getBattery().catch(() => null) : Promise.resolve(null);
     const send = async (pos, force) => {
       const { latitude: lat, longitude: lng, accuracy } = pos.coords;
       const now = Date.now();
@@ -245,7 +285,8 @@ function useWebSharing(active, onStopped) {
       if (!force && moved < 15 && now - last.at < 60_000) return;
       last = { at: now, lat, lng };
       try {
-        await api.post('/api/me/location', { lat, lng, accuracy, source: 'web' });
+        const battery = await readBattery(batteryRef.current).catch(() => null);
+        await api.post('/api/me/location', { lat, lng, accuracy, source: 'web', battery });
         setSt((s) => ({ ...s, perm: 'granted', lastSentAt: now, accuracy, error: null }));
         // The profile card reads the last sent point from this query: keep it in step with what was sent.
         qc.setQueryData(['my-location'], (d) => (d ? { ...d, sharing: { source: 'web', recordedAt: new Date(now).toISOString(), live: true } } : d));
@@ -267,20 +308,26 @@ function useWebSharing(active, onStopped) {
   return st;
 }
 
-/** The child's sharing session: start it for a chosen time, see it is on (always), stop it at any time. */
+/**
+ * The child's sharing session, always visible while on. Under the 2026-12 consent (`parentControlled`) it has
+ * no end and only a parent stops or resumes it — the child sees it is on and from which device, nothing to
+ * press; a session a parent paused cannot be restarted here. Under an earlier consent: for a chosen time
+ * (or «O‘zim to‘xtatmagunimcha»), stopped by the child at any time.
+ */
 export function ShareControls({ s, startOnly }) {
   const qc = useQueryClient();
   const toast = useToast();
   const online = useOnline();
   const [minutes, setMinutes] = useState(60);
+  const controlled = Boolean(s?.parentControlled);
   const active = Boolean(s?.share && new Date(s.share.until).getTime() > Date.now());
   const fromHere = active && s.share.source === 'web';
   const set = (d) => qc.setQueryData(['my-location'], d);
   const start = useMutation({
-    mutationFn: () => api.post('/api/me/location/share', minutes === FOREVER ? { persistent: true, source: 'web' } : { minutes, source: 'web' }),
+    mutationFn: () => api.post('/api/me/location/share', controlled || minutes === FOREVER ? { persistent: true, source: 'web' } : { minutes, source: 'web' }),
     onSuccess: (d) => {
       set(d);
-      toast('Ulashish boshlandi — sahifani ochiq qoldiring');
+      toast('Ulashish yoqildi — sahifani ochiq qoldiring');
     },
     onError: (e) => toast(errorText(e), 'error'),
   });
@@ -292,30 +339,35 @@ export function ShareControls({ s, startOnly }) {
     },
     onError: (e) => toast(errorText(e), 'error'),
   });
-  // Only the copy at the top of every page sends (startOnly: the profile card's copy just starts it).
+  // Only the copy at the top of every page sends (startOnly: the profile card's copy just shows / starts it).
   const geo = useWebSharing(fromHere && !startOnly, () => void qc.invalidateQueries({ queryKey: ['my-location'] }));
   if (!s) return null;
   if (active && startOnly)
     return (
       <p className="small" style={{ margin: 0 }}>
-        Ulashish yoqilgan — sahifa tepasidagi qizil qatordan boshqariladi.
+        Ulashish yoqilgan — sahifa tepasidagi qizil qatorda ko‘rinib turadi{controlled ? '. Uni faqat ota-onangiz to‘xtatadi.' : ' va o‘sha yerdan boshqariladi.'}
       </p>
     );
-  if (active)
+  if (active) {
+    const names =
+      (s.active ?? [])
+        .filter((a) => a.canSee)
+        .map((a) => a.parentName)
+        .join(', ') || 'ota-onangiz';
     return (
       <div className="stack" style={{ gap: 8 }}>
-        <div className="share-banner" role="status" aria-live="polite">
-          <Radio size={16} aria-hidden /> Joylashuvingiz{' '}
-          {(s.active ?? [])
-            .filter((a) => a.canSee)
-            .map((a) => a.parentName)
-            .join(', ') || 'ota-onangiz'}
-          ga ulashilmoqda — {untilText(s.share)} ({SOURCE_LABEL[s.share.source] ?? s.share.source})
-          <Button size="sm" variant="danger" icon={<Square size={14} />} loading={stop.isPending} onClick={() => stop.mutate()}>
-            To‘xtatish
-          </Button>
+        <div className="share-banner" role="status" aria-live="polite" data-testid="share-banner">
+          <Radio size={16} aria-hidden /> Joylashuvingiz {names}ga ulashilmoqda — {controlled ? 'doimiy, faqat ota-onangiz to‘xtatadi' : untilText(s.share)} (
+          {SOURCE_LABEL[s.share.source] ?? s.share.source})
+          {controlled ? (
+            <Lock size={14} aria-label="Faqat ota-onangiz to‘xtatadi" />
+          ) : (
+            <Button size="sm" variant="danger" icon={<Square size={14} />} loading={stop.isPending} onClick={() => stop.mutate()}>
+              To‘xtatish
+            </Button>
+          )}
         </div>
-        {fromHere && (
+        {fromHere && !startOnly && (
           <ul className="status-list small">
             <li className={geo.perm === 'granted' ? 'status-ok' : geo.perm === 'denied' ? 'status-bad' : 'status-wait'}>
               <MapPin size={14} aria-hidden /> GPS: {geo.perm === 'granted' ? 'ruxsat berilgan' : geo.perm === 'denied' ? 'ruxsat berilmagan' : 'ruxsat so‘ralmoqda'}
@@ -331,12 +383,37 @@ export function ShareControls({ s, startOnly }) {
                 {geo.error}
               </li>
             )}
-            <li className="muted">Bu sahifa ochiq turganda yuboriladi (telefonda — ilovadan ulashish qulayroq).</li>
+            <li className="muted">Bu sahifa ochiq turganda yuboriladi (telefonda — ilova orqali, u yopiq bo‘lsa ham yuboradi).</li>
           </ul>
         )}
       </div>
     );
+  }
+  if (s.paused)
+    return (
+      <div className="alert alert-info" role="status" data-testid="share-paused">
+        <Pause size={16} aria-hidden style={{ flexShrink: 0 }} />
+        <span>
+          Joylashuv ulashishni {s.paused.byName ?? 'ota-onangiz'} {clockOf(s.paused.at)} da to‘xtatgan — uni faqat ota-onangiz qayta yoqadi.
+        </span>
+      </div>
+    );
   if (!s.sharingAllowed) return null;
+  if (controlled)
+    return (
+      <div className="stack" style={{ gap: 8 }}>
+        <p className="small" style={{ margin: 0 }}>
+          Rozilik bergansiz: joylashuv ota-onangizga doimiy ulashiladi, uni faqat ular to‘xtatadi. Hozir yuborilmayapti — telefonda 28-Global maktab ilovasini oching (u yopiq bo‘lsa ham yuboradi) yoki
+          shu yerda yoqing (sahifa ochiq turganda yuboriladi). Tarix yig‘ilmaydi: faqat oxirgi joy saqlanadi.
+        </p>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <Button variant="primary" size="sm" icon={<MapPin size={14} />} loading={start.isPending} disabled={!s.verified} onClick={() => start.mutate()}>
+            Shu yerdan yuborishni yoqish
+          </Button>
+        </div>
+        {!s.verified && <span className="small field-error">Avval akkauntingizni SMS kod bilan tasdiqlang (Profil).</span>}
+      </div>
+    );
   return (
     <div className="stack" style={{ gap: 8 }}>
       <p className="small" style={{ margin: 0 }}>
@@ -390,11 +467,20 @@ export function ParentLocation({ studentId, childName }) {
       toast('To‘xtatildi');
     },
   });
-  const answer = useMutation({
-    mutationFn: ({ exitId, allow }) => api.post(`/api/parent/children/${studentId}/location/exits/${exitId}`, { allow }),
-    onSuccess: (d, v) => {
+  // Only a parent pauses (and resumes) the child's sharing; the child is told and sees it.
+  const pause = useMutation({
+    mutationFn: () => api.post(`/api/parent/children/${studentId}/location/pause`),
+    onSuccess: (d) => {
       qc.setQueryData(key, d);
-      toast(v.allow ? 'Ruxsat berildi — farzandingizga xabar yuborildi' : 'Ruxsat berilmadi — farzandingizga xabar yuborildi');
+      toast('Ulashish to‘xtatildi — farzandingizga xabar berildi');
+    },
+    onError: (e) => toast(errorText(e), 'error'),
+  });
+  const resume = useMutation({
+    mutationFn: () => api.post(`/api/parent/children/${studentId}/location/resume`),
+    onSuccess: (d) => {
+      qc.setQueryData(key, d);
+      toast('Ulashish qayta yoqildi — farzandingiz telefonida ilovani ochsa, joylashuv keladi');
     },
     onError: (e) => toast(errorText(e), 'error'),
   });
@@ -439,17 +525,32 @@ export function ParentLocation({ studentId, childName }) {
               </div>
             )}
             {st === 'active' && !blocked && d.zoneExits?.some((x) => x.status === 'pending') && (
-              <div className="alert alert-gold" role="alert">
+              <div className="alert alert-gold" role="status">
                 <MapPin size={18} aria-hidden style={{ flexShrink: 0 }} />
-                <span>{childName ?? 'Farzandingiz'} maktab hududidan chiqdi — ruxsat berasizmi? Javobingiz farzandingizga darhol ko‘rinadi.</span>
+                <span>{childName ?? 'Farzandingiz'} maktab hududidan chiqdi — sinf rahbariga xabar berildi, uning javobi (HA yoki YO‘Q) sizga darhol keladi.</span>
+              </div>
+            )}
+            {st === 'active' && !blocked && d.zoneExits?.some((x) => x.status === 'denied') && (
+              <div className="alert alert-error" role="alert">
+                <MapPin size={18} aria-hidden style={{ flexShrink: 0 }} />
+                <span>Sinf rahbari bu chiqishni ruxsatsiz chiqish ehtimoli sifatida tekshirmoqda. Iltimos, maktab bilan bog‘laning.</span>
               </div>
             )}
             {st === 'active' && !blocked && d.zone && (
               <div className="stack" style={{ gap: 6 }}>
                 <p className="small" style={{ margin: 0 }}>
-                  Maktab hududi: radius <strong>{d.zone.radiusM} m</strong> ({d.zone.hours}). Shu vaqtda farzandingiz hududdan chiqsa, sizdan ruxsat so‘raladi.
+                  Maktab hududi: radius <strong>{d.zone.radiusM} m</strong> ({d.zone.hours}). Shu vaqtda farzandingiz hududdan aniq chiqsa, sinf rahbariga xabar boradi va uning javobi sizga keladi.
                 </p>
-                <ZoneExits exits={d.zoneExits} onAnswer={(exitId, allow) => answer.mutate({ exitId, allow })} busy={answer.isPending} />
+                <ZoneExits exits={d.zoneExits} />
+              </div>
+            )}
+            {st === 'active' && !blocked && d.paused && (
+              <div className="alert alert-info" role="status" data-testid="parent-paused">
+                <Pause size={18} aria-hidden style={{ flexShrink: 0 }} />
+                <span>
+                  Ulashishni {d.paused.byName ?? 'ota-ona'} {fmtDateTime(d.paused.at)} da to‘xtatgan. Farzandingiz o‘zi qayta yoqa olmaydi
+                  {d.controls?.canResume ? ' — «Qayta yoqish»ni bosing.' : '.'}
+                </span>
               </div>
             )}
             {st === 'active' && !blocked && d.position && (
@@ -462,9 +563,11 @@ export function ParentLocation({ studentId, childName }) {
                 </p>
                 {d.share && (
                   <p className="small" style={{ margin: 0 }}>
-                    {d.share.persistent
-                      ? `Farzandingiz doimiy ulashmoqda — o‘zi to‘xtatmaguncha (${SOURCE_LABEL[d.share.source] ?? d.share.source}). To‘xtatsa, sizga xabar keladi.`
-                      : `Farzandingiz ${clockOf(d.share.until)} gacha ulashmoqda (${SOURCE_LABEL[d.share.source] ?? d.share.source}).`}
+                    {d.parentControlled
+                      ? `Doimiy ulashilmoqda (${SOURCE_LABEL[d.share.source] ?? d.share.source}) — farzandingiz o‘zi to‘xtata olmaydi, faqat ota-ona to‘xtatadi. Telefon 30 daqiqa jim qolsa, sizga xabar keladi.`
+                      : d.share.persistent
+                        ? `Farzandingiz doimiy ulashmoqda — o‘zi to‘xtatmaguncha (${SOURCE_LABEL[d.share.source] ?? d.share.source}). To‘xtatsa, sizga xabar keladi.`
+                        : `Farzandingiz ${clockOf(d.share.until)} gacha ulashmoqda (${SOURCE_LABEL[d.share.source] ?? d.share.source}).`}
                   </p>
                 )}
                 <div className="row">
@@ -476,13 +579,14 @@ export function ParentLocation({ studentId, childName }) {
                 </div>
               </>
             )}
-            {st === 'active' && !blocked && !d.position && (
+            {st === 'active' && !blocked && !d.position && !d.paused && (
               <p className="small" style={{ margin: 0 }}>
                 {d.share
-                  ? `Farzandingiz ${d.share.persistent ? 'doimiy (o‘zi to‘xtatmaguncha)' : `${clockOf(d.share.until)} gacha`} ulashishni yoqdi — birinchi joylashuv kelishini kuting (GPS yoki internet bo‘lmasa kelmaydi).`
-                  : 'Farzandingiz rozilik bergan, lekin hozir joylashuvini ulashmayapti. Ulashish u ilova yoki saytda «Ulashishni boshlash»ni bosganda, yoki Telegram botda «jonli joylashuv» yuborganda ko‘rinadi.'}
+                  ? `${d.parentControlled ? 'Ulashish doimiy yoqilgan' : `Farzandingiz ${d.share.persistent ? 'doimiy (o‘zi to‘xtatmaguncha)' : `${clockOf(d.share.until)} gacha`} ulashishni yoqdi`} — birinchi joylashuv kelishini kuting (telefonda ilova ochilishi, GPS va internet kerak).`
+                  : 'Farzandingiz rozilik bergan, lekin hozir joylashuvi yuborilmayapti. U telefonda ilovani yoki saytni ochganda, yoki Telegram botda «jonli joylashuv» yuborganda ko‘rinadi.'}
               </p>
             )}
+            {st === 'active' && !blocked && (d.position || d.share || d.battery) && <BatteryLine battery={d.battery} />}
             {st === 'requested' && (
               <p className="small" style={{ margin: 0 }}>
                 So‘rov yuborildi ({fmtDateTime(d.consent.requestedAt)}). Farzandingiz o‘z akkauntida rozilik berishi kerak.
@@ -514,18 +618,33 @@ export function ParentLocation({ studentId, childName }) {
                 {errorText(ask.error ?? stop.error)}
               </div>
             )}
-            <div className="row">
+            <div className="row" style={{ flexWrap: 'wrap' }}>
               {(!st || st === 'declined' || st === 'revoked') && (
                 <Button variant="primary" icon={<ShieldCheck size={16} aria-hidden />} loading={ask.isPending} disabled={Boolean(blocked)} onClick={() => ask.mutate()}>
                   Rozilik so‘rash
                 </Button>
               )}
+              {st === 'active' && d.controls?.canPause && (
+                <Button size="sm" icon={<Pause size={14} aria-hidden />} loading={pause.isPending} onClick={() => pause.mutate()}>
+                  Ulashishni to‘xtatish
+                </Button>
+              )}
+              {st === 'active' && d.controls?.canResume && (
+                <Button size="sm" variant="primary" icon={<Play size={14} aria-hidden />} loading={resume.isPending} onClick={() => resume.mutate()}>
+                  {d.paused ? 'Qayta yoqish' : 'Ulashishni yoqish'}
+                </Button>
+              )}
               {(st === 'requested' || st === 'active') && (
                 <Button variant="danger" size="sm" icon={<Square size={14} aria-hidden />} loading={stop.isPending} onClick={() => stop.mutate()}>
-                  {st === 'requested' ? 'So‘rovni bekor qilish' : 'Kuzatishni to‘xtatish'}
+                  {st === 'requested' ? 'So‘rovni bekor qilish' : 'Kuzatishni butunlay bekor qilish'}
                 </Button>
               )}
             </div>
+            {st === 'active' && (
+              <p className="tiny muted" style={{ margin: 0 }}>
+                «Ulashishni to‘xtatish» — vaqtincha (keyin qayta yoqasiz); «Kuzatishni butunlay bekor qilish» — rozilik tugaydi, qayta so‘rash kerak bo‘ladi.
+              </p>
+            )}
           </section>
         );
       }}
@@ -536,7 +655,10 @@ export function ParentLocation({ studentId, childName }) {
 /** What the child is asked, word for word (the server sends the same text). */
 const REQUEST_TITLE = 'Ota-onam joylashuvimni ko‘rishiga ruxsat berish';
 
-/** The student's «Joylashuv» card: answer requests, see who can see, stop at any time. */
+/**
+ * The student's «Joylashuv» card: answer requests, see who can see. Under the 2026-12 consent the sharing
+ * starts by itself and only a parent stops it (nothing to stop here); under an earlier one — stop at any time.
+ */
 export function StudentLocationCard() {
   const qc = useQueryClient();
   const toast = useToast();
@@ -546,11 +668,11 @@ export function StudentLocationCard() {
     toast(msg);
   };
   const answer = useMutation({
-    mutationFn: ({ id, accept }) => api.post(`/api/me/location/consents/${id}/${accept ? 'accept' : 'decline'}`),
+    mutationFn: ({ id, accept }) => api.post(`/api/me/location/consents/${id}/${accept ? 'accept' : 'decline'}`, accept ? { source: 'web' } : undefined),
     onSuccess: (d, v) => {
-      done(v.accept ? 'Rozilik berildi — brauzer joylashuvga ruxsat so‘raydi' : 'Rad etildi')(d);
-      // The consent is given: the browser's own permission is asked right away, so «Ulashishni boshlash»
-      // works with one press. This one reading is not sent anywhere — sharing starts only when chosen.
+      done(v.accept ? 'Rozilik berildi — joylashuv ota-onangizga ulashiladi (brauzer ruxsat so‘raydi)' : 'Rad etildi')(d);
+      // The consent is given: the browser's own permission is asked right away (the sharing it started is
+      // sent from the banner at the top of the page while a page is open).
       if (v.accept && navigator.geolocation)
         navigator.geolocation.getCurrentPosition(
           () => undefined,
@@ -562,6 +684,7 @@ export function StudentLocationCard() {
   const revokeOne = useMutation({ mutationFn: (id) => api.del(`/api/me/location/consents/${id}`), onSuccess: done('To‘xtatildi') });
   const revokeAll = useMutation({ mutationFn: () => api.del('/api/me/location'), onSuccess: done('Hammasi to‘xtatildi, joylashuv o‘chirildi') });
   const err = answer.error ?? revokeOne.error ?? revokeAll.error;
+  const controlled = Boolean(q.data?.parentControlled);
   return (
     <section className="card stack" aria-labelledby="my-loc-title">
       <div className="card-head" style={{ marginBottom: 0 }}>
@@ -603,9 +726,11 @@ export function StudentLocationCard() {
                       <strong>{a.parentName}</strong>
                       <span className="tiny muted"> · {a.canSee ? 'ko‘ra oladi' : 'hozir ko‘ra olmaydi (Premium yo‘q)'}</span>
                     </span>
-                    <Button size="sm" variant="ghost" loading={revokeOne.isPending} onClick={() => revokeOne.mutate(a.id)}>
-                      To‘xtatish
-                    </Button>
+                    {!controlled && (
+                      <Button size="sm" variant="ghost" loading={revokeOne.isPending} onClick={() => revokeOne.mutate(a.id)}>
+                        To‘xtatish
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -613,8 +738,8 @@ export function StudentLocationCard() {
             {s.active.length > 0 && s.zone && (
               <div className="stack" style={{ gap: 6 }}>
                 <p className="small" style={{ margin: 0 }}>
-                  Maktab hududi: radius <strong>{s.zone.radiusM} m</strong> ({s.zone.hours}). Joylashuvni ulashayotganingizda shu vaqtda hududdan chiqsangiz, ota-onangizdan ruxsat so‘raladi — javob
-                  shu yerda ko‘rinadi.
+                  Maktab hududi: radius <strong>{s.zone.radiusM} m</strong> ({s.zone.hours}). Shu vaqtda hududdan chiqsangiz, sinf rahbaringizga faqat chiqqan vaqtingiz va o‘sha nuqta haqida xabar
+                  boradi; uning javobi ota-onangizga va shu yerga keladi.
                 </p>
                 <ZoneExits exits={s.zoneExits} self />
               </div>
@@ -628,11 +753,17 @@ export function StudentLocationCard() {
                     : 'Hozir joylashuv yuborilmayapti.'}{' '}
                   Boshqa yo‘llar: mobil ilovadagi «Joylashuv» ekrani yoki Telegram botda 📎 → «Joylashuv» → «Jonli joylashuvni ulashish».
                 </p>
-                <div>
-                  <Button variant="danger" size="sm" loading={revokeAll.isPending} onClick={() => revokeAll.mutate()}>
-                    Hammasini to‘xtatish va o‘chirish
-                  </Button>
-                </div>
+                {controlled ? (
+                  <p className="small muted icon-text" style={{ margin: 0 }} data-testid="parent-controls-note">
+                    <Lock size={14} aria-hidden /> Rozilik shartiga ko‘ra ulashishni faqat ota-onangiz to‘xtatadi yoki qayta yoqadi. Ulashish yoqilganini doim shu yerda va sahifa tepasida ko‘rasiz.
+                  </p>
+                ) : (
+                  <div>
+                    <Button variant="danger" size="sm" loading={revokeAll.isPending} onClick={() => revokeAll.mutate()}>
+                      Hammasini to‘xtatish va o‘chirish
+                    </Button>
+                  </div>
+                )}
               </>
             )}
             {err && (
@@ -657,6 +788,13 @@ export function LocationBanner() {
   const pending = q.data?.requests.length ?? 0;
   if (q.data?.share && new Date(q.data.share.until).getTime() > Date.now()) return <ShareControls s={q.data} />;
   if (!n && !pending) return null;
+  if (!pending && q.data?.paused)
+    return (
+      <Link to="/app/profile" className="location-banner">
+        <Pause size={16} aria-hidden />
+        <span>Joylashuv ulashishni {q.data.paused.byName ?? 'ota-onangiz'} to‘xtatgan — batafsil</span>
+      </Link>
+    );
   return (
     <Link to="/app/profile" className={`location-banner${q.data?.sharing?.live ? ' is-live' : ''}`}>
       <MapPin size={16} aria-hidden />

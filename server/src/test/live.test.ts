@@ -6,7 +6,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { AccessToken, TokenVerifier } from 'livekit-server-sdk';
 import { env as coreEnv } from '@m28/core/config.js';
 import { db, pool } from '@m28/core/db/index.js';
@@ -743,8 +743,14 @@ describe('the free Premium trial', () => {
   });
 });
 
+/** TEST-ONLY: the consent as given before 2026-12 — the child decides (accepting it started nothing). */
+async function earlierConsent(studentId: string) {
+  await db.execute(sql`update location_consents set consent_version = '2026-11' where student_id = ${studentId}`);
+  await db.delete(locationShares).where(eq(locationShares.studentId, studentId));
+}
+
 describe('location sharing sessions', () => {
-  it('only inside a session the child started; stopping deletes the point; an old point is not live', async () => {
+  it('accepting (2026-12) starts it; under an earlier consent only inside a session the child started; an old point is not live', async () => {
     const { student, parent } = await school();
     const url = `/api/parent/children/${student.user.id}/location`;
     const TASHKENT = { lat: 41.311081, lng: 69.240562, accuracy: 12, source: 'web' };
@@ -753,9 +759,11 @@ describe('location sharing sessions', () => {
     await premium(parent.user.id);
     await parent.client.post(url);
     const consent = json(await student.client.get('/api/me/location')).requests[0];
-    await student.client.post(`/api/me/location/consents/${consent.id}/accept`);
+    // Consent 2026-12: accepting starts a session without an end (only a parent stops it).
+    expect(json(await student.client.post(`/api/me/location/consents/${consent.id}/accept`, { source: 'web' })).share).toMatchObject({ source: 'web', persistent: true });
+    await earlierConsent(student.user.id);
 
-    // A consent alone sends nothing from the website: the child starts a session (15 min – 12 h).
+    // Under an earlier consent a consent alone sends nothing from the website: the child starts a session (15 min – 12 h).
     expect(json(await student.client.post('/api/me/location', TASHKENT)).error.code).toBe('sharing_off');
     expect((await student.client.post('/api/me/location/share', { minutes: 5, source: 'web' })).statusCode).toBe(400);
     expect((await student.client.post('/api/me/location/share', { minutes: 800, source: 'web' })).statusCode).toBe(400);
@@ -790,6 +798,8 @@ describe('location sharing sessions', () => {
     await parent.client.post(url);
     const consent = json(await student.client.get('/api/me/location')).requests[0];
     await student.client.post(`/api/me/location/consents/${consent.id}/accept`);
+    // The child-controlled rules (switching the closed-app sending off, «To‘xtatish») are an earlier consent's.
+    await earlierConsent(student.user.id);
     /** The phone in the background: no sign-in, only the session's token. */
     const push = (token: string, lat = 41.3) =>
       app.inject({

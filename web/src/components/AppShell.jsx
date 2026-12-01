@@ -19,6 +19,7 @@ import {
   Gift,
   FileQuestion,
   Library,
+  MapPinned,
   Link2,
   ShieldAlert,
   Video,
@@ -80,6 +81,7 @@ import AdminMonitoring from '../pages/admin/Monitoring';
 import Premium from '../pages/Premium';
 import TeacherReview from '../pages/teacher/Review';
 import TeacherReports from '../pages/teacher/Reports';
+import TeacherZoneExits from '../pages/teacher/ZoneExits';
 import { StudentHomeworkPage } from '../pages/student/StudentPages';
 import { TopicsBrowser } from './Topics';
 import { CertificateList } from './Certificates';
@@ -136,6 +138,7 @@ const NAV = {
     { to: '/app/lessons', key: 'nav.lessons', icon: <Video size={20} /> },
     { to: '/app/live', key: 'nav.live', icon: <Radio size={20} /> },
     { to: '/app/meetings', key: 'nav.meetings', icon: <UsersRound size={20} /> },
+    { to: '/app/zone-exits', key: 'nav.zoneExits', icon: <MapPinned size={20} /> },
     { to: '/app/chat', key: 'nav.chat', icon: <MessageCircle size={20} />, chat: true },
     { to: '/app/topics', key: 'nav.topics', icon: <BookMarked size={20} /> },
     { to: '/app/library', key: 'nav.library', icon: <Library size={20} /> },
@@ -290,6 +293,7 @@ function RoleRoutes({ role }) {
         <Route path="lessons/:id" element={<LessonPage />} />
         <Route path="meetings" element={<MeetingsPage />} />
         <Route path="meetings/:id" element={<MeetingPage />} />
+        <Route path="zone-exits" element={<TeacherZoneExits />} />
         {common}
       </Routes>
     );

@@ -15,6 +15,7 @@ import {
   Library,
   LogOut,
   MapPin,
+  MapPinned,
   Megaphone,
   MessageCircle,
   Radio,
@@ -154,6 +155,9 @@ export default function More() {
             onPress={() => router.push('/notifications')}
           />
           {user.role === 'student' ? <ListRow icon={MapPin} iconTone="cyan" title="Joylashuv" subtitle="Ota-ona so‘rovi, rozilik va ulashish" onPress={() => router.push('/location')} /> : null}
+          {user.role === 'teacher' ? (
+            <ListRow icon={MapPinned} iconTone="cyan" title="Hududdan chiqishlar" subtitle="Sinfingiz o‘quvchilari maktab hududidan chiqqanda — HA / YO‘Q" onPress={() => router.push('/zone-exits')} />
+          ) : null}
           {premiumUser ? (
             <ListRow
               icon={Crown}

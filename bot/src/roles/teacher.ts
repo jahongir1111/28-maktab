@@ -24,6 +24,7 @@ import { clip, esc, parseDateInput, STATUS_UZ } from '../format.js';
 import { renderAssignmentReport, renderClassReport, renderDay, renderWeek } from '../render.js';
 import { cancelKeyboard, CID, cid, fmtDate, fmtDateTime, label, menu, pagedKeyboard, SUBMISSION_ICON, SUBMISSION_UZ, T } from '../ui.js';
 import { chatOf, idFrom, me, pdfName, registerShared, sendCertificates, sendTopicDetail, sendTopicScopes } from './shared.js';
+import { registerTeacherZone } from './location.js';
 
 type Assignment = Awaited<ReturnType<typeof listAssignments>>[number];
 type HwFlow = Extract<Flow, { kind: 'hw' }>;
@@ -84,6 +85,8 @@ const cls = (a: { className: string; groupName?: string | null }) => (a.groupNam
 export function registerTeacher(kit: BotKit) {
   const { bot } = kit;
   const flowOf = (ctx: BotContext) => getFlow('teacher', chatOf(ctx));
+  // A reported exit from the school's area: the homeroom teacher answers HA / YO‘Q under the message.
+  registerTeacherZone(kit);
 
   // ---------------- Timetable ----------------
   bot.hears(T.tToday, async (ctx) => {

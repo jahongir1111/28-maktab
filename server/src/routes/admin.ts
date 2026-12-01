@@ -28,7 +28,7 @@ import { getLanguageSettings, setSchoolLanguages } from '@m28/core/services/lang
 import { LOGIN_STYLES } from '@m28/core/lib/text.js';
 import { liveHealth } from '@m28/core/services/live.js';
 import { ffmpegAvailable } from '@m28/core/services/live-recordings.js';
-import { getSchoolZone, setSchoolZone, ZONE_MAX_RADIUS_M, ZONE_MIN_RADIUS_M } from '@m28/core/services/school-zone.js';
+import { getSchoolZone, setSchoolZone, ZONE_MAX_RADIUS_M, ZONE_MIN_RADIUS_M, zoneHistory } from '@m28/core/services/school-zone.js';
 import { WEEKDAYS_UZ } from '@m28/core/lib/time.js';
 
 const role = z.enum(ROLES);
@@ -164,6 +164,11 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get('/api/admin/settings/zone', async (request) => {
     requireRole(request, 'admin');
     return getSchoolZone();
+  });
+  // Who changed the area and when (from the audit log).
+  app.get('/api/admin/settings/zone/history', async (request) => {
+    requireRole(request, 'admin');
+    return zoneHistory();
   });
   app.put('/api/admin/settings/zone', async (request) => {
     const me = requireRole(request, 'admin');

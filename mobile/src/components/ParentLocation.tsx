@@ -1,21 +1,28 @@
 import { Linking, Platform, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Crown, ExternalLink, MapPin, Radio, ShieldCheck, StopCircle } from './icons';
+import { Battery, BatteryCharging, BatteryLow, Crown, ExternalLink, MapPin, Pause, Play, Radio, ShieldCheck, StopCircle } from './icons';
 import { TileMap } from './TileMap';
 import { useToast } from './Feedback';
 import { Async, Badge, Button, Card, SectionTitle, Txt } from './ui';
 import { api, errorText } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { useAppTheme } from '../lib/theme';
-import type { ParentLocation as View_, ZoneExit } from '../lib/types';
+import type { DeviceBattery, ParentLocation as View_, ZoneExit } from '../lib/types';
 
 const clock = (ts: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }).format(new Date(ts));
-const EXIT_TEXT: Record<ZoneExit['status'], string> = { pending: 'javob kutilmoqda', allowed: 'ruxsat berildi', denied: 'ruxsat berilmadi', returned: 'maktabga qaytdi' };
-const EXIT_TONE = { pending: 'orange', allowed: 'green', denied: 'red', returned: 'blue' } as const;
+/** What the homeroom teacher answered (HA — with permission, going home; YO‘Q — to be checked). */
+const EXIT_TEXT: Record<ZoneExit['status'], string> = {
+  uncertain: 'aniqlanmoqda',
+  pending: 'sinf rahbari javobi kutilmoqda',
+  allowed: 'HA — ruxsat bilan, uyga qaytyapti',
+  denied: 'YO‘Q — ruxsatsiz chiqish ehtimoli',
+  returned: 'maktab hududiga qaytdi',
+};
+const EXIT_TONE = { uncertain: 'blue', pending: 'orange', allowed: 'green', denied: 'red', returned: 'blue' } as const;
 
-/** The last day's exits from the school's area: the time, the answer, and (for a parent) the two answers. */
-export function ZoneExitList({ exits, self, onAnswer, busy }: { exits: ZoneExit[]; self?: boolean; onAnswer?: (exitId: string, allow: boolean) => void; busy?: boolean }) {
+/** The last day's reported exits from the school's area: the time and the homeroom teacher's answer. */
+export function ZoneExitList({ exits, self }: { exits: ZoneExit[]; self?: boolean }) {
   const { c } = useAppTheme();
   if (!exits.length) return null;
   return (
@@ -33,18 +40,8 @@ export function ZoneExitList({ exits, self, onAnswer, busy }: { exits: ZoneExit[
           </View>
           {x.answeredByName && (x.status === 'allowed' || x.status === 'denied') ? (
             <Txt variant="caption" color={c.ink3}>
-              Javob bergan: {x.answeredByName}
+              Sinf rahbari: {x.answeredByName}
             </Txt>
-          ) : null}
-          {onAnswer && x.status !== 'returned' ? (
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <Button title="Ruxsat beraman" variant={x.status === 'allowed' ? 'primary' : 'secondary'} loading={busy} onPress={() => onAnswer(x.id, true)} full />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Button title="Ruxsat bermayman" variant={x.status === 'denied' ? 'danger' : 'secondary'} loading={busy} onPress={() => onAnswer(x.id, false)} full />
-              </View>
-            </View>
           ) : null}
         </View>
       ))}
@@ -58,6 +55,35 @@ function ago(ts: string): string {
   if (s < 3600) return `${Math.round(s / 60)} daqiqa oldin`;
   if (s < 86_400) return `${Math.round(s / 3600)} soat oldin`;
   return fmtDateTime(ts);
+}
+
+/**
+ * The child's phone battery as the phone itself reported it — never estimated: «Zaryad: 76%» while fresh,
+ * «Oxirgi ma’lum qiymat — 76% (14:05)» when old, «Batareya holati mavjud emas» when none was sent.
+ */
+export function BatteryRow({ battery }: { battery: DeviceBattery | null | undefined }) {
+  const { c } = useAppTheme();
+  if (!battery)
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Battery size={18} color={c.ink3} />
+        <Txt variant="caption" color={c.ink3}>
+          Batareya holati mavjud emas
+        </Txt>
+      </View>
+    );
+  const low = battery.levelPct <= 20 && !battery.charging;
+  const Icon = battery.charging ? BatteryCharging : low ? BatteryLow : Battery;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Icon size={18} color={low ? c.danger : c.ink2} />
+      <Txt variant="caption" color={low ? c.danger : c.ink2} style={{ flex: 1 }}>
+        {battery.fresh
+          ? `Zaryad: ${battery.levelPct}%${battery.charging ? ' (quvvatlanmoqda)' : ''} · ${battery.source === 'web' ? 'brauzer' : 'telefon'}, ${ago(battery.recordedAt)}`
+          : `Oxirgi ma’lum qiymat — ${battery.levelPct}% (${fmtDateTime(battery.recordedAt)})`}
+      </Txt>
+    </View>
+  );
 }
 
 /** Opens the point in the phone's map app (or a web map). */
@@ -89,11 +115,19 @@ export function ParentLocation({ studentId, childName }: { studentId: string; ch
     },
   });
   const stop = useMutation({ mutationFn: () => api.del<View_>(`/api/parent/children/${studentId}/location`), onSuccess: (d) => qc.setQueryData(key, d) });
-  const answer = useMutation({
-    mutationFn: (v: { exitId: string; allow: boolean }) => api.post<View_>(`/api/parent/children/${studentId}/location/exits/${v.exitId}`, { allow: v.allow }),
-    onSuccess: (d, v) => {
+  // Only a parent pauses (and resumes) the child's sharing; the child is told and sees it.
+  const pause = useMutation({
+    mutationFn: () => api.post<View_>(`/api/parent/children/${studentId}/location/pause`),
+    onSuccess: (d) => {
       qc.setQueryData(key, d);
-      toast(v.allow ? 'Ruxsat berildi — farzandingizga xabar yuborildi' : 'Ruxsat berilmadi — farzandingizga xabar yuborildi');
+      toast('Ulashish to‘xtatildi — farzandingizga xabar berildi');
+    },
+  });
+  const resume = useMutation({
+    mutationFn: () => api.post<View_>(`/api/parent/children/${studentId}/location/resume`),
+    onSuccess: (d) => {
+      qc.setQueryData(key, d);
+      toast('Ulashish qayta yoqildi — farzandingiz telefonida ilovani ochsa, joylashuv keladi');
     },
   });
   return (
@@ -132,14 +166,18 @@ export function ParentLocation({ studentId, childName }: { studentId: string; ch
                 <View style={{ gap: 8 }}>
                   {d.zoneExits?.some((x) => x.status === 'pending') ? (
                     <Txt variant="body" weight={800} color={c.warning}>
-                      {childName} maktab hududidan chiqdi — ruxsat berasizmi?
+                      {childName} maktab hududidan chiqdi — sinf rahbariga xabar berildi, uning javobi sizga darhol keladi.
+                    </Txt>
+                  ) : null}
+                  {d.zoneExits?.some((x) => x.status === 'denied') ? (
+                    <Txt variant="body" weight={800} color={c.danger}>
+                      Sinf rahbari bu chiqishni ruxsatsiz chiqish ehtimoli sifatida tekshirmoqda. Iltimos, maktab bilan bog‘laning.
                     </Txt>
                   ) : null}
                   <Txt variant="caption" color={c.ink3}>
-                    Maktab hududi: radius {d.zone.radiusM} m ({d.zone.hours}). Shu vaqtda farzandingiz hududdan chiqsa, sizdan ruxsat so‘raladi.
+                    Maktab hududi: radius {d.zone.radiusM} m ({d.zone.hours}). Shu vaqtda farzandingiz hududdan aniq chiqsa, sinf rahbariga xabar boradi va uning javobi sizga keladi.
                   </Txt>
-                  <ZoneExitList exits={d.zoneExits ?? []} onAnswer={(exitId, allow) => answer.mutate({ exitId, allow })} busy={answer.isPending} />
-                  {answer.error ? <Txt color={c.danger}>{errorText(answer.error)}</Txt> : null}
+                  <ZoneExitList exits={d.zoneExits ?? []} />
                 </View>
               ) : null}
               {st === 'active' && !blocked && d.position ? (
@@ -158,7 +196,11 @@ export function ParentLocation({ studentId, childName }: { studentId: string; ch
                     zone={d.zone}
                     label={`${childName}: ${d.position.live ? 'jonli joylashuv' : 'oxirgi ma’lum joylashuv (jonli emas)'}, aniqlik ±${Math.round(d.position.accuracyM ?? 0)} metr`}
                   />
-                  {d.share?.persistent ? (
+                  {d.share && d.parentControlled ? (
+                    <Txt variant="caption" color={c.ink2}>
+                      Doimiy ulashilmoqda — farzandingiz o‘zi to‘xtata olmaydi, faqat ota-ona to‘xtatadi. Telefon 30 daqiqa jim qolsa, sizga xabar keladi.
+                    </Txt>
+                  ) : d.share?.persistent ? (
                     <Txt variant="caption" color={c.ink2}>
                       Farzandingiz doimiy ulashmoqda — o‘zi to‘xtatmaguncha. To‘xtatsa, sizga xabar keladi.
                     </Txt>
@@ -171,11 +213,22 @@ export function ParentLocation({ studentId, childName }: { studentId: string; ch
                   <Button title="Xaritada ochish" icon={ExternalLink} variant="secondary" onPress={() => openMap(d.position!.lat, d.position!.lng, childName)} />
                 </View>
               ) : null}
-              {st === 'active' && !blocked && !d.position ? (
+              {st === 'active' && !blocked && d.paused ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Pause size={18} color={c.ink2} />
+                  <Txt variant="bodySm" color={c.ink2} style={{ flex: 1 }}>
+                    Ulashishni {d.paused.byName ?? 'ota-ona'} {fmtDateTime(d.paused.at)} da to‘xtatgan. Farzandingiz o‘zi qayta yoqa olmaydi.
+                  </Txt>
+                </View>
+              ) : null}
+              {st === 'active' && !blocked && !d.position && !d.paused ? (
                 <Txt variant="bodySm" color={c.ink3}>
-                  Farzandingiz rozilik bergan, lekin hozir ulashmayapti. Joylashuv u Telegram botda «jonli joylashuv» yuborganda yoki ilovadagi «Joylashuv» ekranini ochganda ko‘rinadi.
+                  {d.share
+                    ? 'Ulashish yoqilgan — birinchi joylashuv kelishini kuting (telefonda ilova ochilishi, GPS va internet kerak).'
+                    : 'Farzandingiz rozilik bergan, lekin hozir joylashuvi yuborilmayapti. U telefonda ilovani yoki saytni ochganda, yoki Telegram botda «jonli joylashuv» yuborganda ko‘rinadi.'}
                 </Txt>
               ) : null}
+              {st === 'active' && !blocked && (d.position || d.share || d.battery) ? <BatteryRow battery={d.battery} /> : null}
               {st === 'requested' ? (
                 <Txt variant="bodySm" color={c.ink3}>
                   So‘rov yuborildi ({fmtDateTime(d.consent!.requestedAt)}). Farzandingiz o‘z akkauntida rozilik berishi kerak.
@@ -187,12 +240,27 @@ export function ParentLocation({ studentId, childName }: { studentId: string; ch
                   {d.consentText}
                 </Txt>
               ) : null}
-              {ask.error || stop.error ? <Txt color={c.danger}>{errorText(ask.error ?? stop.error)}</Txt> : null}
+              {ask.error || stop.error || pause.error || resume.error ? <Txt color={c.danger}>{errorText(ask.error ?? stop.error ?? pause.error ?? resume.error)}</Txt> : null}
               {!st || st === 'declined' || st === 'revoked' ? (
                 <Button title="Rozilik so‘rash" icon={ShieldCheck} disabled={Boolean(blocked)} loading={ask.isPending} onPress={() => ask.mutate()} />
               ) : null}
+              {st === 'active' && d.controls?.canPause ? <Button title="Ulashishni to‘xtatish" icon={Pause} variant="secondary" loading={pause.isPending} onPress={() => pause.mutate()} /> : null}
+              {st === 'active' && d.controls?.canResume ? (
+                <Button title={d.paused ? 'Qayta yoqish' : 'Ulashishni yoqish'} icon={Play} loading={resume.isPending} onPress={() => resume.mutate()} />
+              ) : null}
               {st === 'requested' || st === 'active' ? (
-                <Button title={st === 'requested' ? 'So‘rovni bekor qilish' : 'Kuzatishni to‘xtatish'} icon={StopCircle} variant="danger" loading={stop.isPending} onPress={() => stop.mutate()} />
+                <Button
+                  title={st === 'requested' ? 'So‘rovni bekor qilish' : 'Kuzatishni butunlay bekor qilish'}
+                  icon={StopCircle}
+                  variant="danger"
+                  loading={stop.isPending}
+                  onPress={() => stop.mutate()}
+                />
+              ) : null}
+              {st === 'active' ? (
+                <Txt variant="caption" color={c.ink3}>
+                  «Ulashishni to‘xtatish» — vaqtincha (keyin qayta yoqasiz); «Kuzatishni butunlay bekor qilish» — rozilik tugaydi, qayta so‘rash kerak bo‘ladi.
+                </Txt>
               ) : null}
             </View>
           </Card>

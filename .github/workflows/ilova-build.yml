@@ -39,6 +39,10 @@ on:
         description: 'Sayt manzili, masalan https://28maktab.uz (bo‘sh — EXPO_PUBLIC_API_URL o‘zgaruvchisi; u ham bo‘lmasa ilova Wi-Fi’dagi kompyuterni o‘zi topadi)'
         type: string
         required: false
+      draft_release:
+        description: 'Fayllarni yopiq qoralama (draft) GitHub Release «ilova-qoralama»ga ham yuklash (faqat egasiga ko‘rinadi; oldingi qoralama almashtiriladi)'
+        type: boolean
+        default: false
   push:
     tags: ['ilova-v*']
     branches: [main, master]
@@ -190,6 +194,21 @@ jobs:
           path: ${{ steps.out.outputs.dir }}/*
           if-no-files-found: error
           retention-days: 30
+
+      # A private draft release keeps only the latest files: a way to download them where Artifacts cannot be
+      # opened. Drafts are seen only by the repository's owners; it is never published by itself.
+      - name: Qoralama reliz (draft) — so‘ralganda
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="ilova-qoralama"
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          files=("${{ steps.out.outputs.dir }}"/*)
+          gh release create "$tag" "${files[@]}" --draft --target "$GITHUB_SHA" \
+            --title "28-Global maktab ilova — qoralama (versionCode ${M28_VERSION_CODE})" \
+            --notes "Yopiq qoralama (faqat repozitoriy egasiga ko‘rinadi). APK — telefonga o‘rnatish uchun. Imzo: $([ "$SIGNED" = 1 ] && echo 'o‘z kalitingiz' || echo 'sinov (debug) kaliti'). Commit: ${GITHUB_SHA}."
 
       - name: GitHub Release (ilova-v* teg)
         if: ${{ startsWith(github.ref, 'refs/tags/ilova-v') }}

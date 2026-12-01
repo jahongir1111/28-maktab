@@ -186,22 +186,53 @@ export type AiMessage = { id: string; role: 'user' | 'assistant'; content: strin
 export type LocationConsentStatus = 'requested' | 'active' | 'declined' | 'revoked';
 export type LocationSource = 'telegram' | 'app' | 'web';
 export type LocationPosition = { lat: number; lng: number; accuracyM: number | null; source: LocationSource; recordedAt: string; live: boolean };
-/** A sharing session the child started from the app or the website: 15 minutes – 12 hours, or `persistent` (until they stop it). */
+/**
+ * A sharing session from the app or the website: under the 2026-12 consent always `persistent` and only a
+ * parent pauses it; under an earlier consent 15 minutes – 12 hours, or `persistent` (until the child stops it).
+ */
 export type LocationShare = { source: 'app' | 'web'; startedAt: string; until: string; persistent?: boolean };
-/** The school's area: leaving it during its hours asks the parents (who see the location) «Ruxsat berasizmi?». */
+/** The school's area: a reliable exit during its hours tells the homeroom teacher (HA / YO‘Q), whose answer goes to the parents. */
 export type SchoolZone = { lat: number; lng: number; radiusM: number; hours: string };
-export type ZoneExit = { id: string; exitedAt: string; status: 'pending' | 'allowed' | 'denied' | 'returned'; answeredAt: string | null; answeredByName: string | null; returnedAt: string | null };
+export type ZoneExitStatus = 'uncertain' | 'pending' | 'allowed' | 'denied' | 'returned';
+export type ZoneExit = { id: string; exitedAt: string; status: ZoneExitStatus; answeredAt: string | null; answeredByName: string | null; returnedAt: string | null };
+/** A parent paused the sharing (only a parent resumes it). */
+export type LocationPause = { at: string; byName: string | null };
+/** The phone's own battery reading — never estimated; `fresh`: sent within the last 15 minutes. */
+export type DeviceBattery = { levelPct: number; charging: boolean | null; source: 'app' | 'web'; recordedAt: string; fresh: boolean };
 export type ParentLocation = {
   requirements: { parentVerified: boolean; childVerified: boolean; premium: boolean };
   share?: LocationShare | null;
+  paused?: LocationPause | null;
+  parentControlled?: boolean;
+  controls?: { canPause: boolean; canResume: boolean };
+  battery?: DeviceBattery | null;
   zone?: SchoolZone | null;
   zoneExits?: ZoneExit[];
   consent: { id: string; status: LocationConsentStatus; requestedAt: string; answeredAt: string | null; revokedAt: string | null } | null;
   position: LocationPosition | null;
   consentText: string;
 };
+/** GET /api/teacher/zone-exits — the homeroom teacher's reported exits (the exit point only, never a live position). */
+export type TeacherZoneExit = {
+  id: string;
+  studentId: string;
+  studentName: string;
+  className: string | null;
+  exitedAt: string;
+  confirmedAt: string | null;
+  status: ZoneExitStatus;
+  accuracyM: number | null;
+  lat: number | null;
+  lng: number | null;
+  answeredAt: string | null;
+  returnedAt: string | null;
+};
+export type TeacherZoneExits = { zone: SchoolZone | null; homeroomClasses: string[]; items: TeacherZoneExit[] };
 export type StudentLocation = {
   share?: LocationShare | null;
+  /** Under the 2026-12 consent only a parent stops or resumes the sharing — the child cannot. */
+  parentControlled?: boolean;
+  paused?: LocationPause | null;
   zone?: SchoolZone | null;
   zoneExits?: ZoneExit[];
   requests: { id: string; status: LocationConsentStatus; requestedAt: string; parentName: string }[];
