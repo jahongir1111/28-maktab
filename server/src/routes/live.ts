@@ -5,7 +5,8 @@ import { AppError, forbidden } from '@m28/core/lib/errors.js';
 import { idParam, isoDate, parse, uuid } from '@m28/core/lib/validate.js';
 import { env } from '../config.js';
 import * as recs from '@m28/core/services/live-recordings.js';
-import { handleLiveWebhook, LIVE_OFF_MESSAGE, liveConfigured, type LiveKind } from '@m28/core/services/live.js';
+import * as manage from '@m28/core/services/recording-manage.js';
+import { checkToken, handleLiveWebhook, LIVE_OFF_MESSAGE, liveConfigured, type LiveKind } from '@m28/core/services/live.js';
 import * as meetings from '@m28/core/services/meetings.js';
 import * as lessons from '@m28/core/services/online-lessons.js';
 import { recordingAccess, type Quality } from '@m28/core/services/recording-access.js';
@@ -28,12 +29,21 @@ const meetingBody = z.object({
   recordingPlanned: z.boolean().optional(),
 });
 
+const instantBody = z.object({
+  assignmentId: uuid,
+  title: z.string().max(200).nullable().optional(),
+  durationMin: z.number().int().min(10).max(240).optional(),
+  extraAssignmentIds: z.array(uuid).max(8).optional(),
+});
+
 /** A lesson's or meeting's recordings with what this person may do with each (not-ready ones only for its hosts). */
 async function withAccess(me: Actor, list: recs.Recording[]) {
   const items = [];
+  const sizes = await recs.recordingSizes(list);
   for (const r of list) {
+    // Not allowed (e.g. narrowed to another group): left out of the list.
     const access = await recordingAccess(me, r).catch(() => null);
-    if (access) items.push({ ...recs.presentRecording(r), access });
+    if (access) items.push({ ...recs.presentRecording(r, sizes.get(r.id)), access });
   }
   return items;
 }
@@ -71,6 +81,14 @@ export async function liveRoutes(app: FastifyInstance) {
 
   // ---------------------------------------------------------------- live lessons
 
+  /** «Hozir jonli efir»: a lesson starting now on the server's clock, on air at once (or the one already on air). */
+  app.post('/api/lessons/live-now', { config: { rateLimit: { max: 10, timeWindow: '5 minutes' } } }, async (request, reply) => {
+    const me = requireRole(request, 'teacher');
+    const body = parse(instantBody, request.body);
+    const res = await lessons.startInstantLiveLesson(me, body);
+    reply.code(res.resumed ? 200 : 201);
+    return res;
+  });
   app.post('/api/lessons/:id/live/start', { config: { rateLimit: { max: 20, timeWindow: '5 minutes' } } }, async (request) => {
     const me = requireRole(request, 'teacher', 'admin');
     const { id } = parse(idParam, request.params);
@@ -216,7 +234,29 @@ export async function liveRoutes(app: FastifyInstance) {
     const { id } = parse(idParam, request.params);
     const r = await recs.getRecording(id);
     const access = await recordingAccess(me, r);
-    return { recording: recs.presentRecording(r), kind: r.kind, refId: r.refId, notice: r.notice, access };
+    const sizes = await recs.recordingSizes([r]);
+    return { recording: recs.presentRecording(r, sizes.get(r.id)), kind: r.kind, refId: r.refId, notice: r.notice, access };
+  });
+  // The teacher's tools: a name, «Asosiy material», narrowing to some of the lesson's classes or groups.
+  app.patch('/api/recordings/:id', async (request) => {
+    const me = requireRole(request, 'teacher', 'admin');
+    const { id } = parse(idParam, request.params);
+    const body = parse(
+      z.object({
+        title: z.string().max(200).nullable().optional(),
+        essential: z.boolean().optional(),
+        assignmentIds: z.array(uuid).max(50).optional(),
+      }),
+      request.body,
+    );
+    const r = await manage.updateRecording(me, id, body);
+    const sizes = await recs.recordingSizes([r]);
+    return { recording: recs.presentRecording(r, sizes.get(r.id)), audience: await manage.recordingAudienceIds(r.id) };
+  });
+  app.get('/api/recordings/:id/audience', async (request) => {
+    const me = requireRole(request, 'teacher', 'admin');
+    const { id } = parse(idParam, request.params);
+    return manage.recordingAudience(me, id);
   });
   app.get('/api/recordings/:id/file', async (request, reply) => {
     const { id } = parse(idParam, request.params);
@@ -281,6 +321,15 @@ export async function liveRoutes(app: FastifyInstance) {
     if (!access.manage) throw forbidden();
     await recs.deleteRecording(me.id, id);
     return { ok: true };
+  });
+
+  // ---------------------------------------------------------------- «Ulanishni tekshirish»
+
+  // A private test room for this person (services/live.ts checkToken): the browser runs LiveKit's connection
+  // test there. The microphone and the camera are tested only for those who speak somewhere (not students).
+  app.post('/api/live/check', { config: { rateLimit: { max: 6, timeWindow: '1 hour' } } }, async (request) => {
+    const me = requireUser(request);
+    return checkToken(me, me.role === 'teacher' || me.role === 'admin' || me.role === 'parent');
   });
 
   // ---------------------------------------------------------------- the app's way into a room

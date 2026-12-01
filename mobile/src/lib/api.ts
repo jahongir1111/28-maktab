@@ -1,4 +1,4 @@
-import { API_CONFIGURED, API_URL } from './config';
+import { apiConfigured, apiUrl } from './config';
 
 export class ApiError extends Error {
   constructor(
@@ -38,10 +38,10 @@ export function authHeaders(method: string): Record<string, string> {
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
-  if (!API_CONFIGURED) throw new ApiError(0, 'config', 'Server manzili sozlanmagan (EXPO_PUBLIC_API_URL).');
+  if (!apiConfigured()) throw new ApiError(0, 'config', 'Server manzili kiritilmagan — kirish oynasidagi «Server» tugmasi orqali kiriting.');
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetch(`${apiUrl()}${path}`, {
       method,
       headers: { ...authHeaders(method), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,

@@ -7,6 +7,7 @@ import { buildSystemPrompt } from '@m28/core/ai/prompt.js';
 import { AppError, conflict, forbidden } from '@m28/core/lib/errors.js';
 import { idParam, parse, uuid } from '@m28/core/lib/validate.js';
 import * as ai from '@m28/core/services/ai.js';
+import { accessError, aiAccess, aiStatusFor, rateAiAnswer } from '@m28/core/services/ai-policy.js';
 import { generateTeacherMaterial } from '@m28/core/services/ai-teacher.js';
 import { childrenOf } from '@m28/core/services/linking.js';
 
@@ -40,7 +41,23 @@ async function childFor(me: SchoolUser, childId: string | null | undefined): Pro
 export async function aiRoutes(app: FastifyInstance) {
   app.get('/api/ai/status', async (request) => {
     const me = requireUser(request);
-    return { enabled: aiEnabled(), dailyLimit: env.AI_DAILY_LIMIT, usedToday: await ai.repliesToday(me.id) };
+    const status = await aiStatusFor(me);
+    return {
+      enabled: aiEnabled(),
+      dailyLimit: status.access.ok ? status.access.dailyLimit : env.AI_DAILY_LIMIT,
+      usedToday: await ai.repliesToday(me.id),
+      // The school's rules for this person (services/ai-policy.ts) — the server checks them again before every answer.
+      access: status.access,
+      trial: status.trial,
+    };
+  });
+
+  /** 👍 / 👎 (and a word) on one of this person's own answers — for the trial report. */
+  app.post('/api/ai/messages/:id/feedback', { config: { rateLimit: { max: 60, timeWindow: '10 minutes' } } }, async (request) => {
+    const me = requireUser(request);
+    const { id } = parse(idParam, request.params);
+    const body = parse(z.object({ rating: z.union([z.literal(1), z.literal(-1)]), comment: z.string().max(500).nullable().optional() }), request.body);
+    return rateAiAnswer(me.id, id, body.rating, body.comment ?? null);
   });
 
   app.get('/api/ai/conversations', async (request) => {
@@ -73,10 +90,10 @@ export async function aiRoutes(app: FastifyInstance) {
     const me = requireUser(request);
     const body = parse(ChatBody, request.body);
     const childId = await childFor(me, body.childId);
-    const provider = await preflight(me);
+    const { provider, dailyLimit } = await preflight(me);
     try {
       const conv = body.conversationId ? await ai.getOwnedConversation(me.id, body.conversationId) : await ai.createConversation(me.id, body.content);
-      await reserveOrThrow(me);
+      await reserveOrThrow(me, dailyLimit);
       const userMessage = await ai.addMessage(conv.id, 'user', body.content, { usedContext: body.useMyData });
       await streamReply(request, reply, { me, provider, conversation: conv, userMessage, useMyData: body.useMyData, childId });
     } finally {
@@ -90,10 +107,10 @@ export async function aiRoutes(app: FastifyInstance) {
     const { id } = parse(idParam, request.params);
     const body = parse(RetryBody, request.body ?? {});
     const childId = await childFor(me, body.childId);
-    const provider = await preflight(me);
+    const { provider, dailyLimit } = await preflight(me);
     try {
       const conv = await ai.getOwnedConversation(me.id, id);
-      await reserveOrThrow(me);
+      await reserveOrThrow(me, dailyLimit);
       await ai.dropTrailingAssistant(conv.id);
       await streamReply(request, reply, { me, provider, conversation: conv, userMessage: null, useMyData: body.useMyData, childId });
     } finally {
@@ -117,18 +134,23 @@ export async function aiTeacherRoutes(app: FastifyInstance) {
   });
 }
 
-/** Checks availability and claims the user's single streaming slot (released by the caller). */
-async function preflight(me: SchoolUser): Promise<AiProvider> {
+/**
+ * Checks availability and the school's rules for this person (on/off, role, trial, decision B — on the server,
+ * never only in the page), then claims the user's single streaming slot (released by the caller).
+ */
+async function preflight(me: SchoolUser): Promise<{ provider: AiProvider; dailyLimit: number }> {
   const provider = await getAiProvider();
   if (!provider) throw new AppError(503, 'ai_disabled', 'AI yordamchi hali yoqilmagan.');
+  const access = await aiAccess(me);
+  if (!access.ok) throw accessError(access);
   if (activeStreams.has(me.id)) throw conflict('Oldingi javob hali yozilmoqda. Tugashini kuting yoki to‘xtating.', 'ai_busy');
   activeStreams.add(me.id);
-  return provider;
+  return { provider, dailyLimit: access.dailyLimit };
 }
 
-async function reserveOrThrow(me: SchoolUser) {
-  if (!(await ai.reserveReply(me.id, env.AI_DAILY_LIMIT))) {
-    throw new AppError(429, 'ai_daily_limit', `Bugungi limit tugadi (${env.AI_DAILY_LIMIT} ta javob). Ertaga yana foydalanishingiz mumkin.`);
+async function reserveOrThrow(me: SchoolUser, dailyLimit: number) {
+  if (!(await ai.reserveReply(me.id, dailyLimit))) {
+    throw new AppError(429, 'ai_daily_limit', `Bugungi limit tugadi (${dailyLimit} ta javob). Ertaga yana foydalanishingiz mumkin.`);
   }
 }
 

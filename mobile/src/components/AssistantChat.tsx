@@ -30,6 +30,7 @@ import { Mascot } from './Brand';
 import { Sheet, useToast } from './Feedback';
 import { Markdown } from './Markdown';
 import { Badge, Button, EmptyState, ErrorView, IconButton, Skeleton, Txt, useReduceMotion } from './ui';
+import { useTr } from '../lib/language';
 
 type Suggestion = { text: string; useMyData?: boolean };
 
@@ -88,12 +89,30 @@ export function AssistantChat({ inTab = false, ask }: { inTab?: boolean; ask?: A
         <View style={{ padding: 20 }}>
           <ErrorView error={status.error} onRetry={() => void status.refetch()} />
         </View>
+      ) : status.data.enabled && status.data.access && !status.data.access.ok ? (
+        <NoAccess message={status.data.access.message} refreshing={status.isRefetching} onRefresh={() => void status.refetch()} />
       ) : status.data.enabled ? (
         <Chat status={status.data} inTab={inTab} ask={ask} />
       ) : (
         <Disabled refreshing={status.isRefetching} onRefresh={() => void status.refetch()} />
       )}
     </View>
+  );
+}
+
+/** The school's AI rules do not open it for this person now (role, trial, Premium) — said plainly; no payment here. */
+function NoAccess({ message, refreshing, onRefresh }: { message: string; refreshing: boolean; onRefresh: () => void }) {
+  const { c } = useAppTheme();
+  return (
+    <ScrollView contentContainerStyle={styles.disabled} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} colors={[c.primary]} />}>
+      <Mascot size={120} float />
+      <Txt variant="titleMd" align="center" accessibilityRole="header">
+        AI yordamchi hozircha yopiq
+      </Txt>
+      <Txt variant="body" color={c.ink3} align="center" style={{ maxWidth: 360 }}>
+        {message}
+      </Txt>
+    </ScrollView>
   );
 }
 
@@ -116,6 +135,7 @@ function Disabled({ refreshing, onRefresh }: { refreshing: boolean; onRefresh: (
 }
 
 function Chat({ status, inTab, ask }: { status: AiStatus; inTab: boolean; ask?: AssistantAsk }) {
+  const tr = useTr();
   const { user } = useAuth();
   const { c } = useAppTheme();
   const qc = useQueryClient();
@@ -348,7 +368,7 @@ function Chat({ status, inTab, ask }: { status: AiStatus; inTab: boolean; ask?: 
           <View style={styles.empty}>
             <Mascot size={104} float />
             <Txt variant="titleMd" align="center" accessibilityRole="header">
-              Salom! Men Ziyo — 28-MAKTAB AI yordamchisiman.
+              Salom! Men Ziyo — 28-Global maktab AI yordamchisiman.
             </Txt>
             <Txt variant="bodySm" color={c.ink3} align="center" style={{ maxWidth: 360 }}>
               Mavzuni tushuntirish, reja tuzish yoki matn yozishda yordam beraman. Quyidagilardan birini tanlang yoki o‘z savolingizni yozing.
@@ -418,7 +438,7 @@ function Chat({ status, inTab, ask }: { status: AiStatus; inTab: boolean; ask?: 
           <TextInput
             value={draft}
             onChangeText={setDraft}
-            placeholder="Savolingizni yozing…"
+            placeholder={tr('Savolingizni yozing…')}
             placeholderTextColor={c.ink3}
             multiline
             maxLength={4000}

@@ -301,6 +301,98 @@ try {
   h.check(await seen(par, 'Farzandingiz o‘z akkauntida rozilik berishi kerak'), 'parent with Premium asks the child for location consent');
   await h.inspect(par, 'premium-parent-child-mobile-dark');
 
+  // ---------------- the school's area: placed by the director; a child leaving it asks the homeroom teacher ----------------
+  await must(admin, 'PATCH', `/api/admin/classes/${cls.id}`, { homeroomTeacherId: teacher.user.id });
+  await admin.goto(`${h.BASE}/app/school`);
+  await h.settle(admin);
+  const zoneCard = admin.getByTestId('school-zone');
+  await zoneCard.waitFor({ timeout: 10_000 });
+  h.check(await seen(admin, 'Hudud hali belgilanmagan'), 'director: no area yet — nobody is told');
+  // Coordinates pasted as one «lat, lng» pair fill both fields (TEST-ONLY point).
+  await admin.fill('#zone-lat', '41.311081, 69.240562');
+  h.check((await admin.inputValue('#zone-lng')) === '69.240562', 'director: a pasted «lat, lng» fills both fields');
+  await zoneCard.getByLabel('Radius, metr').fill('200');
+  await admin.fill('#zone-from', '00:00');
+  await admin.fill('#zone-to', '23:59');
+  await zoneCard.getByRole('button', { name: 'Ya', exact: true }).click();
+  await zoneCard.getByRole('button', { name: 'Hududni saqlash' }).click();
+  h.check(await seen(admin, 'Maktab hududi saqlandi: radius 200 m'), 'director: the area is saved');
+  h.check((await zoneCard.locator('.tile-map-zone').count()) === 1, 'director: the area is drawn on the map');
+  await zoneCard.getByText('O‘zgarishlar tarixi').click();
+  h.check(await seen(admin, 'radius 200 m ·'), 'director: the change history (who, when, radius, hours)');
+  await h.inspect(admin, 'school-zone-desktop');
+
+  // The child accepts on the website: the sharing starts by itself and only a parent stops it (consent 2026-12).
+  await st.goto(`${h.BASE}/app/profile`);
+  await h.settle(st);
+  await st.getByRole('button', { name: 'Roziman' }).click();
+  h.check(await seen(st, 'Rozilik berildi'), 'student: the consent is given on the website');
+  h.check(await seen(st, 'doimiy, faqat ota-onangiz to‘xtatadi'), 'student: the sharing is on — always visible, only a parent stops it');
+  h.check(await seen(st, 'Maktab hududi: radius'), 'student: the school’s area and its rule are shown');
+  h.check((await st.locator('.share-banner').getByRole('button', { name: 'To‘xtatish' }).count()) === 0, 'student: no «To‘xtatish» button for the child');
+  const stopTry = await call(st, 'DELETE', '/api/me/location/share', {}, true);
+  h.check(stopTry.status === 403 && stopTry.data?.error?.code === 'parent_controls', 'server: the child cannot stop it (403 parent_controls)', JSON.stringify(stopTry));
+  const shareNow = (await must(st, 'GET', '/api/me/location')).share;
+  h.check(shareNow?.persistent === true, 'server: the session has no end (persistent)', JSON.stringify(shareNow));
+  // The phone's fixes (this browser has no GPS), with the phone's battery reading: inside, then twice ~600 m away,
+  // minutes apart (TEST-ONLY: the stored fix is moved two minutes back; real phones send every 10 s – 1 min).
+  const later = () => sql.query("update location_positions set recorded_at = recorded_at - interval '2 minutes'");
+  await must(st, 'POST', '/api/me/location', { lat: 41.311081, lng: 69.240562, accuracy: 10, source: 'web', battery: { levelPct: 76, charging: false } });
+  await later();
+  await must(st, 'POST', '/api/me/location', { lat: 41.3165, lng: 69.240562, accuracy: 10, source: 'web', battery: { levelPct: 76, charging: false } });
+  h.check((await sql.query('select status from location_zone_exits')).rows.map((r) => r.status).join() === 'uncertain', 'one outside fix: only «uncertain» — nobody is told');
+  await later();
+  await must(st, 'POST', '/api/me/location', { lat: 41.317, lng: 69.240562, accuracy: 12, source: 'web', battery: { levelPct: 75, charging: false } });
+  const exits = (await sql.query('select id, status from location_zone_exits')).rows;
+  h.check(exits.length === 1 && exits[0].status === 'pending', 'two clear outside fixes: a reliable exit for the homeroom teacher', JSON.stringify(exits));
+
+  // The parent sees the area, the wait for the teacher and the phone's real battery reading.
+  await par.goto(`${h.BASE}/app/child/${kid.id}?tab=location`);
+  await h.settle(par);
+  h.check(await seen(par, 'sinf rahbariga xabar berildi'), 'parent: «… maktab hududidan chiqdi — sinf rahbariga xabar berildi»');
+  h.check(await seen(par, 'Zaryad: 75%'), 'parent: the phone’s battery «Zaryad: 75%»');
+  h.check((await par.locator('.tile-map-zone').count()) === 1, 'parent: the area is drawn around the school');
+  await h.inspect(par, 'zone-exit-parent-mobile-dark');
+
+  // The homeroom teacher (the notification's link) answers YO‘Q, then HA.
+  const tch = await h.newPage('mobile', 'light');
+  await h.firstLogin(tch, 'qp-teacher', teacher.temporaryPassword);
+  await tch.goto(`${h.BASE}/app/zone-exits?exit=${exits[0].id}`);
+  await h.settle(tch);
+  h.check(await seen(tch, 'QP Oquvchi Sinov · 9-P'), 'teacher: the child and the class');
+  h.check(await seen(tch, 'aniqlik ±10 m'), 'teacher: the time and the accuracy of the exit point');
+  h.check((await tch.locator('[data-testid="zone-exit"] .tile-map-zone').count()) === 1, 'teacher: the exit point on a map with the school circle');
+  await h.inspect(tch, 'zone-exits-teacher-mobile');
+  await tch.getByRole('button', { name: 'YO‘Q — ruxsat yo‘q, tekshirish kerak' }).click();
+  h.check(await seen(tch, 'YO‘Q — ota-onaga ogohlantirish yuborildi'), 'teacher: YO‘Q is sent');
+  h.check((await sql.query('select status from location_zone_exits')).rows[0]?.status === 'denied', 'server: the exit is «denied»');
+  const warned = (await sql.query("select body from notifications where kind = 'location.zone' and title = 'Diqqat: darsdan ruxsatsiz chiqish'")).rows;
+  h.check(warned.length === 1 && warned[0].body.includes('Sinf rahbari bu holatni ruxsatsiz chiqish ehtimoli sifatida tekshirmoqda'), 'parent: told in the agreed words (YO‘Q)', warned[0]?.body);
+  await tch.getByRole('button', { name: 'HA — ruxsat bilan, uyga qaytyapti' }).click();
+  h.check(await seen(tch, 'HA — ota-onaga «farzandingiz uyga qaytmoqda» xabari yuborildi'), 'teacher: HA is sent');
+  const home = (await sql.query("select count(*)::int as n from notifications where kind = 'location.zone' and title = 'Farzandingiz uyga qaytmoqda'")).rows[0].n;
+  h.check(home === 1, 'parent: «Farzandingiz uyga qaytmoqda» (HA)');
+  const decided = (await sql.query("select action from audit_logs where action like 'zone.%' order by id")).rows.map((r) => r.action);
+  h.check(decided.join() === 'zone.exit_denied,zone.exit_approved', 'the teacher’s decisions are audited', decided.join());
+  await st.goto(`${h.BASE}/app/profile`);
+  await h.settle(st);
+  h.check(await seen(st, 'HA — ruxsat bilan, uyga qaytyapti'), 'student: the teacher’s answer is shown');
+  const director = JSON.stringify(await must(admin, 'GET', '/api/admin/location'));
+  h.check(!/exit|zone|41\.31/.test(director), 'director: nothing about the exit or the position', director);
+
+  // Only the parent pauses and resumes; the child sees it.
+  await par.goto(`${h.BASE}/app/child/${kid.id}?tab=location`);
+  await h.settle(par);
+  await par.getByRole('button', { name: 'Ulashishni to‘xtatish' }).click();
+  h.check(await seen(par, 'Ulashish to‘xtatildi — farzandingizga xabar berildi'), 'parent: paused');
+  h.check(await seen(par, 'Farzandingiz o‘zi qayta yoqa olmaydi'), 'parent: the child cannot resume it');
+  await st.goto(`${h.BASE}/app/profile`);
+  await h.settle(st);
+  h.check(await seen(st, 'uni faqat ota-onangiz qayta yoqadi'), 'student: sees that the parent paused it');
+  await par.getByRole('button', { name: 'Qayta yoqish' }).click();
+  h.check(await seen(par, 'Ulashish qayta yoqildi'), 'parent: resumed');
+  h.check((await must(st, 'GET', '/api/me/location')).share?.persistent === true, 'server: the sharing is on again');
+
   // ---------------- the director: payments, subscriptions, bots — no gateway, no «mark paid» ----------------
   await admin.goto(`${h.BASE}/app/payments`);
   await h.settle(admin);

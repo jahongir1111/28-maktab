@@ -1,11 +1,12 @@
 import { useId } from 'react';
+import { useBrand } from '../lib/brand';
 
 /**
- * The 28-MAKTAB emblem (shield, graduation cap, "28" badge, open book) as inline SVG.
+ * The 28-Global maktab emblem (shield, graduation cap, "28" badge, open book) as inline SVG.
  * Same artwork as /public/icon.svg without the blue app tile — used for large decorative
  * marks and as the static fallback of the 3D hero crest.
  */
-export function Crest({ size = 40, title = '28-MAKTAB gerbi' }) {
+export function Crest({ size = 40, title = '28-Global maktab gerbi' }) {
   const id = useId().replace(/:/g, '');
   const g = `g${id}`;
   const gd = `gd${id}`;
@@ -60,17 +61,25 @@ export function Crest({ size = 40, title = '28-MAKTAB gerbi' }) {
   );
 }
 
-/** The app icon (blue rounded tile + emblem), identical to the installed PWA / favicon icon. */
+/**
+ * The app icon: the school's own logo when its administrator uploaded one, otherwise the built-in 3D crest tile
+ * (identical to the installed PWA / favicon icon).
+ */
 export function AppIcon({ size = 34 }) {
+  const { logoUrl } = useBrand();
+  if (logoUrl) return <img src={logoUrl} width={size} height={size} alt="" className="app-icon app-icon-custom" draggable={false} />;
   return <img src="/icon.svg" width={size} height={size} alt="" className="app-icon" draggable={false} />;
 }
 
 export function Logo({ size = 34 }) {
+  const { name } = useBrand();
   return (
     <span className="logo">
       <AppIcon size={Math.round(size * 1.15)} />
       <span className="logo-text">
-        <span className="logo-name">28-MAKTAB</span>
+        <span className="logo-name" translate="no">
+          {name}
+        </span>
         <span className="logo-sub">Raqamli maktab</span>
       </span>
     </span>

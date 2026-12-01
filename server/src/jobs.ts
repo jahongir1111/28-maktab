@@ -3,7 +3,7 @@ import { expireImports } from '@m28/core/services/imports.js';
 import { every, sendDeadlineReminders } from '@m28/core/services/reminders.js';
 import { pruneAiRequests } from '@m28/core/services/ai-monitor.js';
 import { expireStaleOrders, sendSubscriptionReminders } from '@m28/core/services/subscriptions.js';
-import { purgeStalePositions } from '@m28/core/services/location.js';
+import { notifySilentShares, notifyUnansweredZoneExits, purgeStalePositions } from '@m28/core/services/location.js';
 import { pruneErrors } from '@m28/core/services/monitoring.js';
 import { runScheduledBackup } from '@m28/core/services/backup.js';
 import { announceOverdueLessons, sendLiveLessonsStartingSoon } from '@m28/core/services/online-lessons.js';
@@ -41,6 +41,16 @@ export function startJobs(): () => void {
         await platformWide(() => purgeStalePositions())();
       },
       { now: true },
+    ),
+    // Live location: the homeroom teacher did not answer an exit in 20 minutes — the parents are told the plain
+    // fact; a session from which nothing has come for 30 minutes — the parents are told (no fake «live»).
+    every(
+      'location-alerts',
+      2 * 60_000,
+      perSchool(async () => {
+        await notifyUnansweredZoneExits();
+        await notifySilentShares();
+      }),
     ),
     // Online lessons whose teacher's video upload never finished are announced to the class anyway.
     every(

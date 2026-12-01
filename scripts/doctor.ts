@@ -362,7 +362,7 @@ async function checkBackups() {
 // ---------------------------------------------------------------- main
 
 async function main() {
-  out(paint(1, '\n28-MAKTAB — tekshiruv (haqiqiy so‘rovlar bilan)'));
+  out(paint(1, '\n28-Global maktab — tekshiruv (haqiqiy so‘rovlar bilan)'));
 
   head(1, 'Kompyuter');
   const [major, minor] = process.versions.node.split('.').map(Number) as [number, number];

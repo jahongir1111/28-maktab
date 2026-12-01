@@ -26,7 +26,7 @@ async function pdfText(buf: Buffer) {
 
 async function school() {
   const admin = await userClient(app, 'admin', 'admin1');
-  await admin.client.put('/api/admin/school', { name: '28-MAKTAB', officialName: 'Toshkent shahri 28-umumiy o‘rta ta’lim maktabi' }).catch(() => undefined);
+  await admin.client.put('/api/admin/school', { name: '28-Global maktab', officialName: 'Toshkent shahri 28-umumiy o‘rta ta’lim maktabi' }).catch(() => undefined);
   const a = json(await admin.client.post('/api/admin/classes', { name: '7-A', gradeLevel: 7 })).item;
   const b = json(await admin.client.post('/api/admin/classes', { name: '8-B', gradeLevel: 8 })).item;
   const s1 = await userClient(app, 'student', 'otkirova.guncha', { classId: a.id, fullName: 'O‘tkirova Gʻuncha Shavkatovna' });

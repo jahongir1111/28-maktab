@@ -20,7 +20,7 @@
  * parents) are told in the app and on Telegram: one message per lesson and person (`dedupeKey`), the
  * bot retries what failed and logs the errors (bot/src/registry.ts).
  */
-import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { Readable } from 'node:stream';
 import { db, requireSchoolId, type Tx } from '../db/index.js';
 import {
@@ -50,6 +50,7 @@ import { publishToUsers } from './events.js';
 import { closeRoom, joinToken, liveConfigured, LIVE_OFF_MESSAGE, markPresence, attendanceOf } from './live.js';
 import { onRecordingReady, openRecording, presentRecording, recordingsOf } from './live-recordings.js';
 import { createNotifications, dispatchNotifications, type NotificationInput } from './notifications.js';
+import { matchAny } from '../lib/search.js';
 
 /** The «Darsga kirish» button opens this many minutes before the start. */
 export const JOIN_EARLY_MIN = 10;
@@ -279,7 +280,7 @@ async function checkExtraAudiences(actor: Actor, mainAssignmentId: string, teach
   return ids;
 }
 
-async function extraAudiencesOf(lessonId: string): Promise<string[]> {
+export async function extraAudiencesOf(lessonId: string): Promise<string[]> {
   const rows = await db.select({ id: onlineLessonAudiences.assignmentId }).from(onlineLessonAudiences).where(eq(onlineLessonAudiences.lessonId, lessonId));
   return rows.map((r) => r.id);
 }
@@ -514,8 +515,8 @@ function filterConds(f: LessonFilters, now: Date): SQL[] {
   if (to) c.push(lt(onlineLessons.startsAt, new Date(to.getTime() + 86_400_000)));
   const q = f.q?.trim();
   if (q) {
-    const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-    c.push(or(ilike(onlineLessons.title, like), ilike(onlineLessons.topic, like), ilike(onlineLessons.chapter, like), ilike(subjects.name, like), ilike(users.fullName, like))!);
+    const cond = matchAny([onlineLessons.title, onlineLessons.topic, onlineLessons.chapter, subjects.name, users.fullName], q);
+    if (cond) c.push(cond);
   }
   return c;
 }
@@ -922,6 +923,61 @@ export async function startLiveLesson(actor: Actor & { fullName: string }, id: s
   return joinLiveLesson(actor, id, now);
 }
 
+export type InstantLiveInput = {
+  assignmentId: string;
+  /** Empty: «<fan> — jonli dars». */
+  title?: string | null;
+  durationMin?: number;
+  extraAssignmentIds?: string[];
+};
+
+/**
+ * «Hozir jonli efir» — one press: a platform live lesson that starts now on the server's clock (a phone
+ * with a wrong clock cannot make it «too early» or «too late») and goes on air at once. Nothing is saved
+ * when live video is not set up. The class gets one message, «Jonli dars boshlandi» — not a schedule
+ * notice followed by a start notice a second later. Pressed again while that stream is on air (a closed
+ * app, a double tap), it rejoins the same stream instead of making a second lesson.
+ */
+export async function startInstantLiveLesson(actor: Actor & { fullName: string }, input: InstantLiveInput, now = new Date()) {
+  if (actor.role !== 'teacher') throw forbidden('Jonli efirni dars o‘qituvchisi boshlaydi', 'teacher_only');
+  if (!liveConfigured()) throw new AppError(503, 'live_not_configured', LIVE_OFF_MESSAGE);
+  await assertAssignmentAccess(actor, input.assignmentId);
+  const info = await getAssignment(input.assignmentId);
+  if (!info) throw notFound('Dars biriktiruvi topilmadi');
+  const [running] = await lessonQuery()
+    .where(
+      and(
+        eq(onlineLessons.assignmentId, input.assignmentId),
+        eq(onlineLessons.liveMode, 'platform'),
+        eq(onlineLessons.status, 'live'),
+        isNull(onlineLessons.liveEndedAt),
+        isNotNull(onlineLessons.liveStartedAt),
+      ),
+    )
+    .orderBy(desc(onlineLessons.liveStartedAt))
+    .limit(1);
+  if (running && manages(actor, running) && lessonPhase(running, now.getTime()).phase === 'live') return { id: running.id, resumed: true, ...(await joinLiveLesson(actor, running.id, now)) };
+  const v = check({
+    title: input.title?.trim() || `${info.subjectName} — jonli dars`,
+    // The current minute: the lesson card shows the time it really started.
+    startsAt: new Date(Math.floor(now.getTime() / 60_000) * 60_000).toISOString(),
+    durationMin: input.durationMin ?? 45,
+    liveMode: 'platform',
+    notifyParents: false,
+  });
+  const extra = await checkExtraAudiences(actor, input.assignmentId, info.teacherId, input.extraAssignmentIds);
+  const id = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(onlineLessons)
+      .values({ assignmentId: input.assignmentId, ...v, createdBy: actor.id, notifiedAt: now })
+      .returning({ id: onlineLessons.id });
+    if (extra.length) await tx.insert(onlineLessonAudiences).values(extra.map((assignmentId) => ({ lessonId: row!.id, assignmentId })));
+    await audit(tx, actor.id, 'lesson.create', 'online_lesson', row!.id, { title: v.title, startsAt: v.startsAt.toISOString(), liveMode: v.liveMode, extraAudiences: extra.length, instant: true });
+    return row!.id;
+  });
+  return { id, resumed: false, ...(await startLiveLesson(actor, id, now)) };
+}
+
 /** How long before a platform stream its students and teacher are reminded («Jonli dars 10 daqiqadan keyin»). */
 export const LIVE_SOON_MIN = 10;
 /** A lesson planned this recently is not reminded about: its class was just told. */
@@ -1043,7 +1099,7 @@ export async function liveLessonAttendance(actor: Actor, id: string) {
 /** The lesson's saved stream recordings (the page shows them with what this viewer may watch). */
 export async function lessonRecordings(actor: Actor, id: string) {
   await visibleLesson(actor, id);
-  return (await recordingsOf('lesson', id)).map(presentRecording);
+  return (await recordingsOf('lesson', id)).map((r) => presentRecording(r));
 }
 
 /** For services/recording-access.ts: the lesson as this viewer sees it (or not found). */

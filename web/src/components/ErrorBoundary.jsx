@@ -1,5 +1,5 @@
-import { Component } from 'react';
-import { reportError } from '../lib/report';
+import { Component, useEffect, useState } from 'react';
+import { reportError, reportLink } from '../lib/report';
 
 /** A broken screen shows a way forward instead of a blank page — and the error is reported. */
 export class ErrorBoundary extends Component {
@@ -22,13 +22,35 @@ export class ErrorBoundary extends Component {
           <p className="small muted" style={{ margin: 0 }}>
             Xato maktab ma’muriyatiga avtomatik yuborildi. Sahifani qayta yuklab ko‘ring.
           </p>
-          <div>
+          <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
               Qayta yuklash
             </button>
+            <WriteToMaker />
           </div>
         </div>
       </div>
     );
   }
+}
+
+/** «Dasturchiga yozish»: the platform maker's Telegram (works even when the rest of the page broke — plain fetch). */
+function WriteToMaker() {
+  const [href, setHref] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/public/info', { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => alive && setHref(reportLink(d?.credit)))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!href) return null;
+  return (
+    <a className="btn" href={href} target="_blank" rel="noopener noreferrer">
+      Dasturchiga yozish
+    </a>
+  );
 }

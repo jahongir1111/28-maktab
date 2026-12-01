@@ -6,11 +6,12 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { AccessToken, TokenVerifier } from 'livekit-server-sdk';
 import { env as coreEnv } from '@m28/core/config.js';
 import { db, pool } from '@m28/core/db/index.js';
 import {
+  auditLogs,
   DEFAULT_SCHOOL_ID,
   liveAttendance,
   liveRecordings,
@@ -260,6 +261,68 @@ describe('live lessons', () => {
     expect(json(await student.client.post(`/api/lessons/${id}/live/presence`))).toEqual({ onAir: false });
   });
 
+  it('«Hozir jonli efir»: one press starts a lesson on the server’s clock; pressing again rejoins it; one message', async () => {
+    const { admin, teacher, teacher2, student, student2, stranger, parent, ta, ta2 } = await school();
+    // Live video not set up: refused, and no lesson is left behind.
+    const saved = { url: coreEnv.LIVEKIT_URL, key: coreEnv.LIVEKIT_API_KEY };
+    Object.assign(coreEnv, { LIVEKIT_URL: undefined, LIVEKIT_API_KEY: undefined });
+    try {
+      const off = await teacher.client.post('/api/lessons/live-now', { assignmentId: ta.id });
+      expect([off.statusCode, json(off).error.code]).toEqual([503, 'live_not_configured']);
+      expect(await db.select().from(onlineLessons)).toHaveLength(0);
+    } finally {
+      Object.assign(coreEnv, { LIVEKIT_URL: saved.url, LIVEKIT_API_KEY: saved.key });
+    }
+    // Only the class's own teacher: not an administrator, not another teacher.
+    expect((await admin.client.post('/api/lessons/live-now', { assignmentId: ta.id })).statusCode).toBe(403);
+    expect((await teacher2.client.post('/api/lessons/live-now', { assignmentId: ta.id })).statusCode).toBe(403);
+    expect((await student.client.post('/api/lessons/live-now', { assignmentId: ta.id })).statusCode).toBe(403);
+
+    const before = Date.now();
+    const first = await teacher.client.post('/api/lessons/live-now', { assignmentId: ta.id, extraAssignmentIds: [ta2.id], durationMin: 60 });
+    expect(first.statusCode).toBe(201);
+    const started = json(first);
+    const room = roomName(DEFAULT_SCHOOL_ID, 'lesson', started.id);
+    expect(started).toMatchObject({ resumed: false, role: 'host', room, url: coreEnv.LIVEKIT_URL });
+    const host = await verifier.verify(started.token);
+    expect(host.video).toMatchObject({ room, roomJoin: true, canPublish: true });
+    const [l] = await db.select().from(onlineLessons).where(eq(onlineLessons.id, started.id));
+    // The default title, platform mode, on air now, the start in the current minute.
+    expect(l).toMatchObject({ title: 'Fizika — jonli dars', liveMode: 'platform', status: 'live', durationMin: 60, notifyParents: false });
+    expect(l!.startsAt.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(l!.startsAt.getTime()).toBeGreaterThan(before - 61_000);
+    expect(json(await teacher.client.get(`/api/lessons/${started.id}`)).item).toMatchObject({ onAir: true, phase: 'live' });
+
+    // Its classes' students enter; nobody else.
+    for (const s of [student, student2]) expect(json(await s.client.post(`/api/lessons/${started.id}/live/join`)).role).toBe('viewer');
+    expect((await stranger.client.post(`/api/lessons/${started.id}/live/join`)).statusCode).toBe(404);
+
+    // One message per student — «Jonli dars boshlandi» — not a schedule notice as well; parents none.
+    expect(await notes(student.user.id, 'lesson.live')).toHaveLength(1);
+    expect(await notes(student2.user.id, 'lesson.live')).toHaveLength(1);
+    const all = await db.select().from(notifications).where(eq(notifications.userId, student.user.id));
+    expect(all).toHaveLength(1);
+    expect(await db.select().from(notifications).where(eq(notifications.userId, parent.user.id))).toHaveLength(0);
+
+    // A double tap or a reopened app: the same stream, no second lesson, no second message.
+    const again = await teacher.client.post('/api/lessons/live-now', { assignmentId: ta.id });
+    expect(again.statusCode).toBe(200);
+    expect(json(again)).toMatchObject({ id: started.id, resumed: true, role: 'host' });
+    expect(await db.select().from(onlineLessons)).toHaveLength(1);
+    expect(await notes(student.user.id, 'lesson.live')).toHaveLength(1);
+
+    // After the end, a new press is a new lesson.
+    expect((await teacher.client.post(`/api/lessons/${started.id}/live/end`)).statusCode).toBe(200);
+    const next = await teacher.client.post('/api/lessons/live-now', { assignmentId: ta.id, title: '  Optika  ' });
+    expect(next.statusCode).toBe(201);
+    expect(json(next).id).not.toBe(started.id);
+    const [l2] = await db
+      .select()
+      .from(onlineLessons)
+      .where(eq(onlineLessons.id, json(next).id));
+    expect(l2!.title).toBe('Optika');
+  });
+
   it('reminds the classes and the teacher 10 minutes before a stream — once, only before it starts', async () => {
     const { teacher, student, student2, stranger, parent, ta, ta2 } = await school();
     const id = json(await teacher.client.post('/api/lessons', { assignmentId: ta.id, title: 'Optika', date: tomorrow(), time: '10:00', liveMode: 'platform', extraAssignmentIds: [ta2.id] })).id;
@@ -375,6 +438,66 @@ describe('live lessons', () => {
     expect((await teacher.client.del(`/api/recordings/${rec.id}`)).statusCode).toBe(200);
     expect(existsSync(storagePath(hq!.storageKey))).toBe(false);
     expect((await db.select().from(liveRecordings).where(eq(liveRecordings.id, rec.id)))[0]!.status).toBe('deleted');
+  });
+
+  it('the teacher names a recording, marks it «Asosiy material» and narrows it to one class; others cannot reach it', { timeout: 120_000 }, async () => {
+    const { teacher, teacher2, student, student2, stranger, parent, ta, ta2 } = await school();
+    // One stream for two classes (10-A and 10-B).
+    const id = json(await teacher.client.post('/api/lessons', { assignmentId: ta.id, extraAssignmentIds: [ta2.id], title: 'Optika', date: tomorrow(), time: '10:00', liveMode: 'platform' })).id;
+    await startIn(id, 5);
+    await teacher.client.post(`/api/lessons/${id}/live/start`);
+    const rec = await recordAndSave(teacher.client, `/api/lessons/${id}/recordings`);
+
+    // Size, quality, duration and status are shown; «Tayyor» only once the files are stored.
+    const listed = json(await teacher.client.get(`/api/lessons/${id}/recordings`)).items[0];
+    expect(listed).toMatchObject({ id: rec.id, status: 'ready', title: null, essential: false, height: 480, hasSd: true });
+    expect(listed.sizeBytes).toBeGreaterThan(0);
+    expect(listed.sdSizeBytes).toBeGreaterThan(0);
+
+    // Only the lesson's teacher (or the administration) manages it.
+    for (const c of [student.client, parent.client]) expect((await c.patch(`/api/recordings/${rec.id}`, { title: 'x' })).statusCode).toBe(403);
+    expect((await teacher2.client.patch(`/api/recordings/${rec.id}`, { title: 'x' })).statusCode).toBe(404);
+    expect((await teacher2.client.get(`/api/recordings/${rec.id}/audience`)).statusCode).toBe(404);
+
+    // A name instead of the date.
+    expect(json(await teacher.client.patch(`/api/recordings/${rec.id}`, { title: '  Yorug‘likning  sinishi  ' })).recording.title).toBe('Yorug‘likning sinishi');
+    expect((await teacher.client.patch(`/api/recordings/${rec.id}`, { title: 'x'.repeat(121) })).statusCode).toBe(400);
+
+    // Both classes see it at first; narrowed to 10-A, 10-B does not — not even by guessing the address.
+    const options = json(await teacher.client.get(`/api/recordings/${rec.id}/audience`));
+    expect(options.options.map((o: { assignmentId: string }) => o.assignmentId).sort()).toEqual([ta.id, ta2.id].sort());
+    expect(options.selected).toEqual([]);
+    expect((await student2.client.get(`/api/recordings/${rec.id}`)).statusCode).toBe(200);
+    expect(json(await teacher.client.patch(`/api/recordings/${rec.id}`, { assignmentIds: [ta.id] })).audience).toEqual([ta.id]);
+    expect((await student2.client.get(`/api/recordings/${rec.id}`)).statusCode).toBe(404);
+    expect((await student2.client.get(`/api/recordings/${rec.id}/file?q=sd`)).statusCode).toBe(404);
+    expect((await student2.client.post(`/api/recordings/${rec.id}/ticket`, { q: 'sd' })).statusCode).toBe(404);
+    expect(json(await student2.client.get(`/api/lessons/${id}/recordings`)).items).toEqual([]);
+    expect(json(await student.client.get(`/api/lessons/${id}/recordings`)).items.map((r: { id: string }) => r.id)).toEqual([rec.id]);
+    expect((await parent.client.get(`/api/recordings/${rec.id}`)).statusCode).toBe(200);
+    expect((await stranger.client.get(`/api/recordings/${rec.id}`)).statusCode).toBe(404);
+    // Only the lesson's own classes can be chosen.
+    expect((await teacher.client.patch(`/api/recordings/${rec.id}`, { assignmentIds: [crypto.randomUUID()] })).statusCode).toBe(400);
+    // Choosing all of them is the same as the whole lesson.
+    expect(json(await teacher.client.patch(`/api/recordings/${rec.id}`, { assignmentIds: [ta.id, ta2.id] })).audience).toEqual([]);
+    expect((await student2.client.get(`/api/recordings/${rec.id}`)).statusCode).toBe(200);
+
+    // «Asosiy material»: after the 3 free days it stays open without Premium (standard quality, no saving).
+    await db
+      .update(onlineLessons)
+      .set({ startsAt: new Date(Date.now() - 5 * 86_400_000) })
+      .where(eq(onlineLessons.id, id));
+    await db
+      .update(liveRecordings)
+      .set({ endedAt: new Date(Date.now() - 5 * 86_400_000) })
+      .where(eq(liveRecordings.id, rec.id));
+    expect(json(await student.client.get(`/api/recordings/${rec.id}`)).access).toMatchObject({ qualities: [], premiumNeeded: true });
+    expect(json(await teacher.client.patch(`/api/recordings/${rec.id}`, { essential: true })).recording.essential).toBe(true);
+    expect(json(await student.client.get(`/api/recordings/${rec.id}`)).access).toMatchObject({ qualities: ['sd'], download: false, premiumNeeded: false, freeUntil: null });
+    expect((await student.client.get(`/api/recordings/${rec.id}/file?q=sd`)).statusCode).toBe(200);
+    expect(json(await student.client.get(`/api/recordings/${rec.id}/file?q=hq`)).error.code).toBe('premium_required');
+    // Every change is audited.
+    expect((await db.select().from(auditLogs).where(eq(auditLogs.action, 'recording.update'))).length).toBe(4);
   });
 
   it('one recording at a time; an abandoned upload is kept after a while, an empty one dropped', async () => {
@@ -620,8 +743,14 @@ describe('the free Premium trial', () => {
   });
 });
 
+/** TEST-ONLY: the consent as given before 2026-12 — the child decides (accepting it started nothing). */
+async function earlierConsent(studentId: string) {
+  await db.execute(sql`update location_consents set consent_version = '2026-11' where student_id = ${studentId}`);
+  await db.delete(locationShares).where(eq(locationShares.studentId, studentId));
+}
+
 describe('location sharing sessions', () => {
-  it('only inside a session the child started; stopping deletes the point; an old point is not live', async () => {
+  it('accepting (2026-12) starts it; under an earlier consent only inside a session the child started; an old point is not live', async () => {
     const { student, parent } = await school();
     const url = `/api/parent/children/${student.user.id}/location`;
     const TASHKENT = { lat: 41.311081, lng: 69.240562, accuracy: 12, source: 'web' };
@@ -630,9 +759,11 @@ describe('location sharing sessions', () => {
     await premium(parent.user.id);
     await parent.client.post(url);
     const consent = json(await student.client.get('/api/me/location')).requests[0];
-    await student.client.post(`/api/me/location/consents/${consent.id}/accept`);
+    // Consent 2026-12: accepting starts a session without an end (only a parent stops it).
+    expect(json(await student.client.post(`/api/me/location/consents/${consent.id}/accept`, { source: 'web' })).share).toMatchObject({ source: 'web', persistent: true });
+    await earlierConsent(student.user.id);
 
-    // A consent alone sends nothing from the website: the child starts a session (15 min – 12 h).
+    // Under an earlier consent a consent alone sends nothing from the website: the child starts a session (15 min – 12 h).
     expect(json(await student.client.post('/api/me/location', TASHKENT)).error.code).toBe('sharing_off');
     expect((await student.client.post('/api/me/location/share', { minutes: 5, source: 'web' })).statusCode).toBe(400);
     expect((await student.client.post('/api/me/location/share', { minutes: 800, source: 'web' })).statusCode).toBe(400);
@@ -667,6 +798,8 @@ describe('location sharing sessions', () => {
     await parent.client.post(url);
     const consent = json(await student.client.get('/api/me/location')).requests[0];
     await student.client.post(`/api/me/location/consents/${consent.id}/accept`);
+    // The child-controlled rules (switching the closed-app sending off, «To‘xtatish») are an earlier consent's.
+    await earlierConsent(student.user.id);
     /** The phone in the background: no sign-in, only the session's token. */
     const push = (token: string, lat = 41.3) =>
       app.inject({
@@ -731,6 +864,35 @@ describe('the app’s way into a room and LiveKit’s webhook', () => {
     expect(json(await view.get('/api/auth/session')).user.id).toBe(student.user.id);
     const second = new Client(app);
     expect((await second.post('/api/live/ticket/redeem', { ticket: t2, kind: 'lesson', id })).statusCode).toBe(401);
+  });
+
+  it('«Ulanishni tekshirish»: a private, short room per check; nothing about it counts as attendance', async () => {
+    const { teacher, student, ta } = await school();
+    const anon = new Client(app);
+    expect((await anon.post('/api/live/check', {})).statusCode).toBe(401);
+    const a = json(await teacher.client.post('/api/live/check', {}));
+    const b = json(await teacher.client.post('/api/live/check', {}));
+    expect(a).toMatchObject({ publishMedia: true, expiresInSeconds: 600 });
+    expect(a.url).toBe(coreEnv.LIVEKIT_URL);
+    // Each check its own random room — no lesson's or meeting's name, no user id as the identity.
+    expect(a.room).toMatch(/^m28check\.[0-9a-f]{24}$/);
+    expect(a.room).not.toBe(b.room);
+    const claims = await verifier.verify(a.token);
+    expect(claims.sub).toBe(`check-${teacher.user.id}`);
+    expect(claims.video).toMatchObject({ room: a.room, roomJoin: true, canPublish: true, canPublishData: false });
+    expect(claims.video?.roomAdmin).toBeFalsy();
+    expect((claims.exp ?? 0) - (claims.nbf ?? Math.floor(Date.now() / 1000))).toBeLessThanOrEqual(600);
+    // A student checks receiving only (no camera or microphone test).
+    expect(json(await student.client.post('/api/live/check', {})).publishMedia).toBe(false);
+    // LiveKit's webhook for the check room is accepted and ignored.
+    const id = json(await teacher.client.post('/api/lessons', { assignmentId: ta.id, title: 'Optika', date: tomorrow(), time: '10:00', liveMode: 'platform' })).id;
+    const body = JSON.stringify({ event: 'participant_joined', room: { name: a.room }, participant: { identity: `check-${teacher.user.id}` } });
+    const at = new AccessToken(KEY, SECRET);
+    at.sha256 = createHash('sha256').update(body).digest('base64');
+    const ok = await app.inject({ method: 'POST', url: '/hooks/livekit', payload: body, headers: { 'content-type': 'application/webhook+json', authorization: await at.toJwt() } });
+    expect(ok.statusCode).toBe(200);
+    expect(await db.select().from(liveAttendance).where(eq(liveAttendance.refId, id))).toEqual([]);
+    expect(await db.select().from(liveAttendance)).toEqual([]);
   });
 
   it('accepts only signed webhooks and records who joined', async () => {

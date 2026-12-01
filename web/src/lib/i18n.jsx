@@ -1,53 +1,33 @@
-import { createContext, useContext, useEffect, useMemo } from 'react';
-import { Languages } from 'lucide-react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Languages, X } from 'lucide-react';
 import cyrillic from '../i18n/uz-Cyrl.json';
+import { api, ApiError } from './api';
+import { useAuth } from './auth';
+import { isCyrillic, isLanguageTag, isUzbek, LANG, languageName, languageState, rememberLanguage } from './locale';
 import { useToast } from './toast';
 
 /**
- * Tillar (BCP 47). Manba tili — o‘zbek (lotin): kodda matn `tr('…')` bilan yoziladi va o‘sha matn kalit
- * bo‘ladi; `uz-Cyrl` lug‘ati (`web/src/i18n/uz-Cyrl.json`) har kalitning kirill yozuvini saqlaydi (imlo
- * qoidalari bilan tayyorlanadi va tekshiriladi: `npm run i18n:check`). Faqat `ready` tillar tanlanadi;
- * qolganlari joriy tilda «Tez orada qo‘shiladi» deydi va interfeys o‘zgarmaydi. Tanlov brauzerda saqlanadi,
- * tanlanganda sahifa shu tilda qayta ochiladi (hamma matn — menyu, sana, xato — bir xil tilda bo‘ladi).
+ * Tillar (BCP 47; katalog — core lib/languages.ts). Manba tili — o‘zbek (lotin): kodda matn `tr('…')` yoki
+ * to‘g‘ridan-to‘g‘ri yoziladi. Maktab ma’muriyati tillarni yoqadi («Maktab va sozlamalar» → «Tillar»), har kim o‘z
+ * profilida tanlaydi — tanlov serverda (`PUT /api/me/language`) saqlanadi va sayt, ilova, botlarda bir xil bo‘ladi.
+ * `uz-Cyrl`: butun sahifa kirillda; boshqa til: matnlar tarjima paketidan (lib/locale.js), tarjimasi yo‘q matn
+ * o‘zbekcha (lotin) qoladi va sahifa tilning to‘liq emasligini aytadi (LanguageNotice). Tanlov shu brauzerda ham
+ * eslab qolinadi; til almashganda sahifa shu tilda qayta ochiladi.
  */
-export const LANGUAGES = [
-  { code: 'uz-Latn', label: 'O‘zbekcha (lotin)', short: 'UZ', ready: true },
-  // Kirill: lug‘at va hamma sahifalar tayyor bo‘lganda (ko‘p tillilik bosqichi) ready: true bo‘ladi.
-  { code: 'uz-Cyrl', label: 'Ўзбекча (кирилл)', short: 'ЎЗ', ready: false },
-  { code: 'ru', label: 'Русский', short: 'RU', ready: false },
-  { code: 'en', label: 'English', short: 'EN', ready: false },
-  { code: 'kk', label: 'Қазақ тілі', short: 'KK', ready: false },
-  { code: 'ky', label: 'Кыргызча', short: 'KY', ready: false },
-  { code: 'tg', label: 'Тоҷикӣ', short: 'TG', ready: false },
-  { code: 'tk', label: 'Türkmençe', short: 'TK', ready: false },
-  { code: 'tr', label: 'Türkçe', short: 'TR', ready: false },
-  { code: 'az', label: 'Azərbaycanca', short: 'AZ', ready: false },
-  { code: 'de', label: 'Deutsch', short: 'DE', ready: false },
-  { code: 'fr', label: 'Français', short: 'FR', ready: false },
-  { code: 'es', label: 'Español', short: 'ES', ready: false },
-  { code: 'ar', label: 'العربية', short: 'AR', ready: false },
-  { code: 'zh-Hans', label: '中文', short: 'ZH', ready: false },
-  { code: 'ko', label: '한국어', short: 'KO', ready: false },
-  { code: 'ja', label: '日本語', short: 'JA', ready: false },
-  { code: 'hi', label: 'हिन्दी', short: 'HI', ready: false },
-];
-const KEY = 'm28-lang';
+export { isCyrillic, LANG, languageName };
 const DICT = { 'uz-Cyrl': cyrillic };
 
-function startLanguage() {
-  try {
-    const saved = localStorage.getItem(KEY);
-    if (LANGUAGES.some((l) => l.code === saved && l.ready)) return saved;
-  } catch {
-    // private mode: the device's language decides
-  }
-  const wanted = typeof navigator !== 'undefined' ? (navigator.languages ?? [navigator.language]) : [];
-  return wanted.some((l) => /^uz-Cyrl/i.test(l)) ? 'uz-Cyrl' : 'uz-Latn';
+/** «5,5» — how much of a language is translated, never rounded up to 100 while something is missing. */
+export function coveragePct(stats) {
+  if (!stats || stats.translated >= stats.total) return '100';
+  const pct = (stats.translated / Math.max(1, stats.total)) * 100;
+  return String(pct < 10 ? Math.floor(pct * 10) / 10 : Math.min(99, Math.floor(pct))).replace('.', ',');
 }
-
-/** The language of this page load (a change reloads the page). */
-export const LANG = startLanguage();
-export const isCyrillic = LANG === 'uz-Cyrl';
+/** Marks a text for the translation catalog (scripts/i18n/extract.mjs) where the code only stores it. */
+export const msg = (text) => text;
+export const STATUS_TEXT = { source: msg('manba til'), auto: msg('avtomatik'), reviewed: msg('tekshirilgan'), incomplete: msg('to‘liq emas') };
+export const STATUS_BADGE = { source: 'badge-blue', auto: 'badge-gold', reviewed: 'badge-green', incomplete: 'badge-orange' };
 
 /**
  * A text in the current language: `tr('Saqlash')`, `tr('{n} kun qoldi', { n })`. The values put into
@@ -72,6 +52,8 @@ const KEYS = {
   'nav.library': 'Kutubxona',
   'nav.lessons': 'Onlayn darslar',
   'nav.meetings': 'Ota-onalar majlisi',
+  'nav.zoneExits': 'Hududdan chiqishlar',
+  'nav.chat': 'Chat',
   'nav.live': 'Jonli efir',
   'nav.certificates': 'Sertifikatlar',
   'nav.myCertificates': 'Sertifikatlarim',
@@ -102,21 +84,59 @@ const KEYS = {
   'nav.personal': 'Shaxsiy',
   'nav.menu': 'Menyu',
   'action.logout': 'Chiqish',
-  'lang.soon': 'Tez orada qo‘shiladi',
+  'nav.translations': 'Tarjimalar',
   'lang.label': 'Til',
 };
 const t = (key) => tr(KEYS[key] ?? key);
 
-/** Chooses a language: a ready one is saved and the page opens in it; another one says «Tez orada qo‘shiladi». */
-export function setLanguage(code) {
-  if (!LANGUAGES.some((l) => l.code === code && l.ready)) return false;
+/**
+ * Opens the page in another language: remembered in this browser, then the page reloads. Without browser
+ * storage (private mode) the page cannot remember it, so it does not reload over and over.
+ */
+function openIn(code) {
+  if (code === LANG) return true;
+  if (!rememberLanguage(code)) return false;
+  // Never a reload loop: at most 3 language reloads in 10 seconds (then the page stays as it is).
   try {
-    localStorage.setItem(KEY, code);
+    const now = Date.now();
+    const recent = (JSON.parse(sessionStorage.getItem('m28-lang-reloads') ?? '[]') ?? []).filter((t) => now - t < 10_000);
+    if (recent.length >= 3) return false;
+    sessionStorage.setItem('m28-lang-reloads', JSON.stringify([...recent, now]));
   } catch {
-    // private mode: the choice lasts for this visit only
+    // private mode: one reload is still fine
   }
-  if (code !== LANG) window.location.reload();
+  window.location.reload();
   return true;
+}
+
+/** Chooses a language on the public pages (from those the school offers); signed in, the profile keeps it. */
+export function setLanguage(code) {
+  if (!isLanguageTag(code)) return false;
+  return openIn(code);
+}
+
+/**
+ * The language follows the account: signed in on a new browser, or changed in the app or a bot, the site
+ * opens in the person's language; a language the school turned off falls back to O‘zbekcha (lotin).
+ */
+export function useLanguageSync() {
+  const { user, loading } = useAuth();
+  const offered = useOfferedLanguages();
+  useEffect(() => {
+    if (user?.language) {
+      if (isLanguageTag(user.language) && user.language !== LANG) openIn(user.language);
+      // The public school's offer counts only once it is known nobody is signed in (not while the session
+      // loads: the public list may be older than the account's language — that used to reload in a loop).
+    } else if (!loading && !user && offered && !offered.includes(LANG)) openIn('uz-Latn');
+  }, [user, loading, offered]);
+}
+
+/** The languages one can choose here: the account's school's (signed in) or the public page's school's. */
+export function useOfferedLanguages() {
+  const { user } = useAuth();
+  const info = useQuery({ queryKey: ['public-info'], queryFn: () => api.get('/api/public/info'), staleTime: 5 * 60_000, enabled: !user });
+  if (user) return user.languages ?? ['uz-Latn'];
+  return info.data?.languages ?? null;
 }
 
 const I18nContext = createContext({ lang: LANG, t, tr, setLang: setLanguage });
@@ -131,9 +151,37 @@ export function I18nProvider({ children }) {
 
 export const useI18n = () => useContext(I18nContext);
 
-/** Language picker: a not-ready language answers «Tez orada qo‘shiladi» in the current language and nothing changes. */
+/** How much of each language is translated (GET /api/i18n/catalog?tags=…): tag → stats. */
+export function useLanguageStats(tags) {
+  const list = [...new Set(tags ?? [])].filter((t) => t !== 'uz-Latn').sort();
+  const q = useQuery({
+    queryKey: ['i18n-stats', list.join(',')],
+    queryFn: () => api.get(`/api/i18n/catalog?tags=${encodeURIComponent(list.join(','))}`),
+    enabled: list.length > 0,
+    staleTime: 5 * 60_000,
+  });
+  return useMemo(() => new Map((q.data?.languages ?? []).map((l) => [l.tag, l])), [q.data]);
+}
+
+/**
+ * Language picker. Signed in, the choice is saved in the profile (the app and the bots follow it); on the
+ * public pages it is kept in this browser. Only the languages the school turned on are offered; one not fully
+ * translated says how much is (its untranslated texts are shown in Uzbek).
+ */
 export function LanguageSwitcher({ compact }) {
   const toast = useToast();
+  const { user, refresh } = useAuth();
+  const offered = useOfferedLanguages() ?? ['uz-Latn'];
+  const stats = useLanguageStats(offered);
+  const shown = offered.includes(LANG) ? offered : [LANG, ...offered];
+  // Nothing to choose while the school offers one language (the header keeps its room on a phone).
+  if (shown.length < 2) return null;
+  const label = (code) => {
+    const s = stats.get(code);
+    const name = languageName(code);
+    if (compact) return code.split('-')[0].toUpperCase() + (code === 'uz-Cyrl' ? ' (КИР)' : '');
+    return s?.status === 'incomplete' ? `${name} · ${coveragePct(s)} %` : name;
+  };
   return (
     <label className={`lang-switch${compact ? ' compact' : ''}`}>
       <Languages size={16} aria-hidden />
@@ -143,21 +191,75 @@ export function LanguageSwitcher({ compact }) {
         value={LANG}
         aria-label={t('lang.label')}
         data-testid="language"
-        onChange={(e) => {
-          const next = LANGUAGES.find((l) => l.code === e.target.value);
-          if (!next) return;
-          if (!setLanguage(next.code)) {
-            e.target.value = LANG;
-            toast(`${next.label}: ${t('lang.soon')}`);
+        // Each language's own name, in its own script.
+        translate="no"
+        onChange={async (e) => {
+          const next = e.target.value;
+          const select = e.target;
+          select.value = LANG;
+          if (!isLanguageTag(next)) return;
+          if (!user) return void (setLanguage(next) || toast(tr('Brauzer tanlovni saqlay olmadi'), 'error'));
+          try {
+            await saveLanguage(next);
+            await refresh();
+            if (!openIn(next)) toast(tr('Til saqlandi — sahifani qayta oching'));
+          } catch (err) {
+            toast(err instanceof ApiError ? err.message : tr('Tilni saqlab bo‘lmadi'), 'error');
           }
         }}
       >
-        {LANGUAGES.map((l) => (
-          <option key={l.code} value={l.code}>
-            {compact ? l.short : `${l.label}${l.ready ? '' : ` — ${t('lang.soon')}`}`}
+        {shown.map((code) => (
+          <option key={code} value={code}>
+            {label(code)}
           </option>
         ))}
       </select>
     </label>
   );
+}
+
+/**
+ * Says when the page's language is not fully translated (and how much is), or its translations did not load:
+ * the texts not translated are shown in Uzbek (Latin) — never hidden. Closed, it stays closed in this tab.
+ */
+export function LanguageNotice() {
+  const [closed, setClosed] = useState(() => {
+    try {
+      return sessionStorage.getItem('m28-lang-notice') === LANG;
+    } catch {
+      return false;
+    }
+  });
+  const s = languageState.stats;
+  if (isUzbek || closed || (!languageState.failed && s?.status !== 'incomplete')) return null;
+  const text = languageState.failed
+    ? 'Tarjimalar yuklanmadi — sahifa o‘zbek tilida (lotin) ko‘rsatilmoqda. Internetni tekshirib, sahifani qayta oching.'
+    : `Bu tilga tarjima to‘liq emas (${coveragePct(s)} %). Tarjima qilinmagan matnlar o‘zbek tilida (lotin) ko‘rsatiladi.`;
+  return (
+    <div className="lang-notice" role="status" data-testid="language-notice">
+      <span>
+        <strong translate="no">{languageName(LANG)}</strong> — {text}
+      </span>
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        aria-label="Yopish"
+        onClick={() => {
+          try {
+            sessionStorage.setItem('m28-lang-notice', LANG);
+          } catch {
+            // private mode: closed until the next page load
+          }
+          setClosed(true);
+        }}
+      >
+        <X size={16} aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+/** Saves one's own language (from those the school offers); the answer is the language now in use. */
+export async function saveLanguage(code) {
+  return (await api.put('/api/me/language', { language: code })).language;
 }

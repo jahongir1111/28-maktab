@@ -372,6 +372,7 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -100%);
+  pointer-events: none;
   color: #c2272d;
   filter: drop-shadow(0 3px 6px rgba(6, 21, 46, 0.45));
 }
@@ -383,9 +384,34 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
+  pointer-events: none;
   border-radius: 50%;
   background: rgba(17, 92, 235, 0.14);
   border: 1.5px solid rgba(17, 92, 235, 0.55);
+}
+.tile-map-pick {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: crosshair;
+}
+.tile-map-pick:focus-visible {
+  outline: 3px solid var(--brand, #115ceb);
+  outline-offset: -3px;
+}
+.tile-map-zoom,
+.tile-map-credit {
+  z-index: 2;
+}
+/* The school's area: a dashed circle around the school (services/school-zone.ts). */
+.tile-map-zone {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px dashed rgba(15, 122, 74, 0.85);
+  background: rgba(15, 122, 74, 0.1);
+  pointer-events: none;
 }
 .tile-map-zoom {
   position: absolute;

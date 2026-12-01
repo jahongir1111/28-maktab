@@ -161,7 +161,10 @@ function UserSheet({ user, onClose, onChanged }: { user: UserRow | null; onClose
           <View style={{ gap: 4 }}>
             <Txt variant="bodySm" color={c.ink2}>
               {ROLE_LABEL[user.role]}
-              {user.className ? ` · ${user.className} sinf` : ''} · login: {user.login}
+              {user.className ? ` · ${user.className} sinf` : ''} · login:{' '}
+              <Txt raw variant="bodySm" color={c.ink2}>
+                {user.login}
+              </Txt>
             </Txt>
             <Txt variant="caption" color={c.ink3}>
               {user.lastLoginAt ? `Oxirgi kirish: ${fmtDateTime(user.lastLoginAt)}` : 'Hali tizimga kirmagan'}
@@ -210,10 +213,10 @@ function UserSheet({ user, onClose, onChanged }: { user: UserRow | null; onClose
             Vaqtinchalik parol tayyor
           </Txt>
           <View style={[styles.password, { backgroundColor: c.surface2, borderColor: c.line }]}>
-            <Txt variant="caption" color={c.ink3}>
+            <Txt raw variant="caption" color={c.ink3}>
               {user.login}
             </Txt>
-            <Txt selectable variant="titleLg" style={{ fontFamily: MONO, letterSpacing: 1 }}>
+            <Txt raw selectable variant="titleLg" style={{ fontFamily: MONO, letterSpacing: 1 }}>
               {step.value}
             </Txt>
           </View>

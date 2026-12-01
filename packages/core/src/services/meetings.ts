@@ -23,7 +23,7 @@ import type { Actor } from './access.js';
 import { audit } from './audit.js';
 import { publishToUsers } from './events.js';
 import { attendanceOf, closeRoom, joinToken, liveConfigured, LIVE_OFF_MESSAGE, markPresence } from './live.js';
-import { openRecording, presentRecording, recordingsOf, viewsOf, watchedEnough, type Recording } from './live-recordings.js';
+import { openRecording, presentRecording, type Recording, recordingSizes, recordingsOf, viewsOf, watchedEnough } from './live-recordings.js';
 import { createNotifications, dispatchNotifications, type NotificationInput } from './notifications.js';
 
 type Meeting = typeof parentMeetings.$inferSelect;
@@ -474,7 +474,9 @@ export async function getMeeting(actor: Actor, id: string) {
   const row = await load(id);
   const host = hosts(actor, row.m, row.homeroomId);
   const base = present(row.m, row.className, row.hostName);
-  const recordings = (await recordingsOf('meeting', id)).map(presentRecording);
+  const list = await recordingsOf('meeting', id);
+  const sizes = await recordingSizes(list);
+  const recordings = list.map((r) => presentRecording(r, sizes.get(r.id)));
   const notice = row.m.recordingPlanned ? recordingNotice(await retentionDays()) : null;
   if (!host) {
     if (actor.role !== 'parent') throw notFound('Majlis topilmadi');

@@ -15,6 +15,7 @@ import { AppError, badRequest } from '../lib/errors.js';
 import { getAssignment } from './academic.js';
 import { assertAssignmentAccess, type Actor } from './access.js';
 import { recordTokens, refundReply, reserveReply } from './ai.js';
+import { aiAccess } from './ai-policy.js';
 
 export type MaterialRequest = {
   assignmentId: string;
@@ -105,8 +106,10 @@ export async function generateTeacherMaterial(me: Actor & { id: string }, r: Mat
   }
   const provider = await getAiProvider();
   if (!provider) throw new AppError(503, 'ai_disabled', 'AI yordamchi hali yoqilmagan.');
-  if (!(await reserveReply(me.id, env.AI_DAILY_LIMIT))) {
-    throw new AppError(429, 'ai_daily_limit', `Bugungi limit tugadi (${env.AI_DAILY_LIMIT} ta javob). Ertaga yana foydalanishingiz mumkin.`);
+  const access = await aiAccess(me);
+  if (!access.ok) throw new AppError(access.status, access.code, access.message);
+  if (!(await reserveReply(me.id, access.dailyLimit))) {
+    throw new AppError(429, 'ai_daily_limit', `Bugungi limit tugadi (${access.dailyLimit} ta javob). Ertaga yana foydalanishingiz mumkin.`);
   }
   const { system, user } = prompts(info, topic, r);
   let text = '';

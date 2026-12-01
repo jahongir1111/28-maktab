@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>html,body{margin:0;background:transparent}canvas{display:block;width:1024px;height:1024px}</style>
+<script type="importmap">
+{ "imports": {
+  "three": "/three/build/three.module.js",
+  "three/addons/": "/three/examples/jsm/",
+  "opentype": "/opentype/opentype.module.js"
+} }
+</script>
+</head>
+<body>
+<canvas id="c" width="1024" height="1024"></canvas>
+<script type="module">
+/**
+ * 28-MAKTAB app icon — a real 3D render (Three.js): the same crest as the website's 3D hero
+ * (web/src/three/crestScene.js) with the «28» as extruded numerals, a raised medallion and a 3D book.
+ * Rendered once on a transparent background; the backgrounds and shadows are composed afterwards.
+ */
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import opentype from 'opentype';
+
+const params = new URLSearchParams(location.search);
+const ROT_Y = Number(params.get('ry') ?? -0.36);
+const ROT_X = Number(params.get('rx') ?? 0.08);
+
+const S = 1 / 25;
+const tx = (x) => (x - 50) * S;
+const ty = (y) => (60 - y) * S;
+
+function shieldShape(inset) {
+  const k = (100 - inset * 2) / 100;
+  const p = (x, y) => [tx(50 + (x - 50) * k), ty(60 + (y - 60) * k)];
+  const s = new THREE.Shape();
+  s.moveTo(...p(50, 4));
+  s.lineTo(...p(92, 18));
+  s.lineTo(...p(92, 58));
+  s.bezierCurveTo(...p(92, 86), ...p(72, 104), ...p(50, 116));
+  s.bezierCurveTo(...p(28, 104), ...p(8, 86), ...p(8, 58));
+  s.lineTo(...p(8, 18));
+  s.closePath();
+  return s;
+}
+
+/** SVG path (design space 100×120, y down) → shapes in scene units (y up). */
+function svgShapes(d) {
+  const data = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${d}"/></svg>`);
+  const out = [];
+  for (const sp of data.paths) {
+    for (const shape of SVGLoader.createShapes(sp)) {
+      const { shape: pts, holes } = shape.extractPoints(48);
+      const s = new THREE.Shape(pts.map((v) => new THREE.Vector2(tx(v.x), ty(v.y))));
+      for (const h of holes) s.holes.push(new THREE.Path(h.map((v) => new THREE.Vector2(tx(v.x), ty(v.y)))));
+      out.push(s);
+    }
+  }
+  return out;
+}
+
+function graduationCap(gold, dark) {
+  const cap = new THREE.Group();
+  const skull = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.7, 0.5, 64, 1, true), dark);
+  skull.position.y = -0.27;
+  cap.add(skull);
+  const skullBottom = new THREE.Mesh(new THREE.CircleGeometry(0.7, 64), dark);
+  skullBottom.rotation.x = Math.PI / 2;
+  skullBottom.position.y = -0.52;
+  cap.add(skullBottom);
+  const boardGeo = new RoundedBoxGeometry(2.3, 0.13, 2.3, 4, 0.05);
+  const board = new THREE.Mesh(boardGeo, gold);
+  board.rotation.y = Math.PI / 4;
+  cap.add(board);
+  const button = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 24), dark);
+  button.position.y = 0.09;
+  cap.add(button);
+  const corner = new THREE.Vector3(1.55, 0.06, 0.25);
+  cap.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(0, 0.1, 0), corner), 8, 0.032, 10), gold));
+  const drop = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.85, 10), gold);
+  drop.position.set(corner.x, corner.y - 0.42, corner.z);
+  cap.add(drop);
+  const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.44, 24), gold);
+  tassel.position.set(corner.x, corner.y - 0.95, corner.z);
+  cap.add(tassel);
+  return cap;
+}
+
+async function numerals(text, height) {
+  const buf = await (await fetch('/font.ttf')).arrayBuffer();
+  const font = opentype.parse(buf);
+  const path = font.getPath(text, 0, 0, 100);
+  const sp = new THREE.ShapePath();
+  for (const c of path.commands) {
+    if (c.type === 'M') sp.moveTo(c.x, -c.y);
+    else if (c.type === 'L') sp.lineTo(c.x, -c.y);
+    else if (c.type === 'Q') sp.quadraticCurveTo(c.x1, -c.y1, c.x, -c.y);
+    else if (c.type === 'C') sp.bezierCurveTo(c.x1, -c.y1, c.x2, -c.y2, c.x, -c.y);
+  }
+  const shapes = sp.toShapes(false);
+  const geo = new THREE.ExtrudeGeometry(shapes, { depth: 6, bevelEnabled: true, bevelThickness: 2.2, bevelSize: 1.6, bevelSegments: 6, curveSegments: 24 });
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const k = height / (bb.max.y - bb.min.y);
+  geo.translate(-(bb.min.x + bb.max.x) / 2, -(bb.min.y + bb.max.y) / 2, 0);
+  geo.scale(k, k, k);
+  return geo;
+}
+
+async function main() {
+  const canvas = document.getElementById('c');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Number(params.get('dpr') ?? 2));
+  renderer.setSize(1024, 1024, false);
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.96;
+
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+  const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
+  camera.position.set(0, 0.05, 13.2);
+
+  const key = new THREE.DirectionalLight(0xfff1d6, 3.1);
+  key.position.set(-3, 5, 9);
+  const warm = new THREE.DirectionalLight(0xffe2b0, 1.3);
+  warm.position.set(5, 1.5, 7);
+  const rim = new THREE.DirectionalLight(0x4d9dff, 1.6);
+  rim.position.set(5, -2, -6);
+  const accent = new THREE.PointLight(0x35d5ff, 9, 18, 2);
+  accent.position.set(-3.5, -2.5, 3.5);
+  const top = new THREE.DirectionalLight(0xffffff, 0.9);
+  top.position.set(2, 8, 4);
+  const fill = new THREE.HemisphereLight(0xdbe9ff, 0x06152e, 0.5);
+  const leftFill = new THREE.PointLight(0xffd9a0, 5, 22, 2);
+  leftFill.position.set(-5.5, -3, 3);
+  scene.add(key, warm, rim, accent, top, fill, leftFill);
+
+  const crest = new THREE.Group();
+  scene.add(crest);
+
+  const gold = new THREE.MeshPhysicalMaterial({ color: 0xe9b94e, metalness: 0.9, roughness: 0.23, envMapIntensity: 1.75, clearcoat: 0.4, clearcoatRoughness: 0.2 });
+  const goldDeep = new THREE.MeshPhysicalMaterial({ color: 0xc58b26, metalness: 1, roughness: 0.3, envMapIntensity: 1.1 });
+  const grad = document.createElement('canvas');
+  grad.width = 8; grad.height = 256;
+  const gctx = grad.getContext('2d');
+  const lg = gctx.createLinearGradient(0, 0, 0, 256);
+  lg.addColorStop(0, '#2453d6'); lg.addColorStop(0.5, '#1739a3'); lg.addColorStop(1, '#0a1c5a');
+  gctx.fillStyle = lg; gctx.fillRect(0, 0, 8, 256);
+  const gradTex = new THREE.CanvasTexture(grad);
+  gradTex.colorSpace = THREE.SRGBColorSpace;
+  // ExtrudeGeometry UVs are the shape's own coordinates: map the shield's height (±2.24) onto the gradient.
+  gradTex.repeat.set(1, 1 / 4.6);
+  gradTex.offset.set(0, 0.5);
+  const enamel = new THREE.MeshPhysicalMaterial({ map: gradTex, color: 0xffffff, metalness: 0.08, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.35 });
+  const navy = new THREE.MeshPhysicalMaterial({ color: 0x0b1b4f, metalness: 0.1, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.1 });
+  const porcelain = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.06, sheen: 0.3 });
+  const paper = new THREE.MeshPhysicalMaterial({ color: 0xfff6e3, metalness: 0, roughness: 0.55, clearcoat: 0.2 });
+
+  // Shield: gold frame and blue enamel face.
+  const outerGeo = new THREE.ExtrudeGeometry(shieldShape(0), { depth: 0.36, bevelEnabled: true, bevelThickness: 0.13, bevelSize: 0.11, bevelSegments: 8, curveSegments: 64 });
+  outerGeo.translate(0, 0, -0.18);
+  crest.add(new THREE.Mesh(outerGeo, gold));
+  const innerGeo = new THREE.ExtrudeGeometry(shieldShape(8), { depth: 0.1, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 4, curveSegments: 64 });
+  const inner = new THREE.Mesh(innerGeo, enamel);
+  inner.position.z = 0.24;
+  crest.add(inner);
+
+  // Medallion: gold ring and navy disc, raised; extruded white «28».
+  const mc = new THREE.Vector3(tx(50), ty(55.5), 0.44);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(15.2 * S, 1.55 * S, 32, 128), gold);
+  ring.position.copy(mc).add(new THREE.Vector3(0, 0, 0.02));
+  crest.add(ring);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(14.2 * S, 14.2 * S, 0.12, 128), navy);
+  disc.rotation.x = Math.PI / 2;
+  disc.position.copy(mc);
+  crest.add(disc);
+  const num = new THREE.Mesh(await numerals('28', 12.2 * S), porcelain);
+  num.position.copy(mc).add(new THREE.Vector3(0, -0.01, 0.07));
+  crest.add(num);
+
+  // Open book: gold cover and cream pages, each extruded.
+  const BOOK_COVER = 'M50 85 C41 80 30 79 17 81.5 V100 C30 97.5 41 98.5 50 103.5 C59 98.5 70 97.5 83 100 V81.5 C70 79 59 80 50 85 Z';
+  const PAGE_L = 'M50 82.5 C42 78 32 77 20.5 79 V97 C32 95 42 96 50 100.5 Z';
+  const PAGE_R = 'M50 82.5 C58 78 68 77 79.5 79 V97 C68 95 58 96 50 100.5 Z';
+  const cover = new THREE.Mesh(new THREE.ExtrudeGeometry(svgShapes(BOOK_COVER), { depth: 0.1, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.035, bevelSegments: 4, curveSegments: 32 }), goldDeep);
+  cover.position.z = 0.38;
+  crest.add(cover);
+  for (const d of [PAGE_L, PAGE_R]) {
+    const page = new THREE.Mesh(new THREE.ExtrudeGeometry(svgShapes(d), { depth: 0.08, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 3, curveSegments: 32 }), paper);
+    page.position.z = 0.5;
+    crest.add(page);
+  }
+  // Text lines on the pages and the spine (thin gold tubes).
+  const line = (pts) => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(([x, y]) => new THREE.Vector3(tx(x), ty(y), 0.64)));
+    crest.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.022, 8), goldDeep));
+  };
+  for (const dy of [0, 3.8]) {
+    line([[25, 84 + dy], [33, 83 + dy], [40, 84 + dy], [46, 86.5 + dy]]);
+    line([[54, 86.5 + dy], [60, 84 + dy], [67, 83 + dy], [75, 84 + dy]]);
+  }
+  line([[50, 83], [50, 100.5]]);
+
+  // Graduation cap on top.
+  const capDark = new THREE.MeshPhysicalMaterial({ color: 0x0d1f5c, metalness: 0.3, roughness: 0.4, clearcoat: 0.6, side: THREE.DoubleSide });
+  const capGold = new THREE.MeshPhysicalMaterial({ color: 0xd9a23a, metalness: 0.95, roughness: 0.3, envMapIntensity: 0.7, clearcoat: 0.3 });
+  const cap = graduationCap(capGold, capDark);
+  cap.position.set(0, 2.55, 0.15);
+  cap.rotation.set(0.32, -0.12, 0.04);
+  crest.add(cap);
+
+  crest.rotation.set(ROT_X, ROT_Y, 0);
+  // Frame it: centre the whole crest (cap included) in the view.
+  const box = new THREE.Box3().setFromObject(crest);
+  const c = box.getCenter(new THREE.Vector3());
+  crest.position.sub(c);
+
+  // ?frames=N: the app's intro animation — one full turn in N equal steps, starting at the rest pose (the turn
+  // ends back on frame 0; the app eases it in time), the crest centred once at rest so it does not wobble.
+  // Otherwise: the still icon.
+  const frames = Number(params.get('frames') ?? 0);
+  if (frames > 1) {
+    window.__frames = [];
+    for (let i = 0; i < frames; i++) {
+      crest.rotation.y = ROT_Y + (Math.PI * 2 * i) / frames;
+      renderer.render(scene, camera);
+      window.__frames.push(canvas.toDataURL('image/png'));
+    }
+  } else {
+    renderer.render(scene, camera);
+    window.__png = canvas.toDataURL('image/png');
+  }
+  window.__done = true;
+}
+main().catch((e) => {
+  window.__error = String(e && e.stack ? e.stack : e);
+  window.__done = true;
+});
+</script>
+</body>
+</html>

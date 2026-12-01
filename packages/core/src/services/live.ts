@@ -8,6 +8,7 @@
  * who was in a room (heartbeats from the open room and, when LiveKit's webhook is set up, its events).
  * Nothing here pretends to be on air: without a configured server the pages say live video is off.
  */
+import { randomBytes } from 'node:crypto';
 import { AccessToken, RoomServiceClient, TrackSource, WebhookReceiver } from 'livekit-server-sdk';
 import { and, eq, sql } from 'drizzle-orm';
 import { env } from '../config.js';
@@ -82,6 +83,32 @@ export async function joinToken(input: {
     roomAdmin: input.liveRole === 'host',
   });
   return { url: env.LIVEKIT_URL!, token: await at.toJwt(), room, identity: input.user.id, role: input.liveRole, expiresInSeconds: ttl };
+}
+
+export type CheckJoinInfo = { url: string; token: string; room: string; publishMedia: boolean; expiresInSeconds: number };
+
+/** How long a connection check may take (it runs about a minute). */
+export const CHECK_TTL_SECONDS = 10 * 60;
+
+/**
+ * «Ulanishni tekshirish» (docs/LIVE.md): a token for a room of this person alone — a random name that no
+ * lesson, meeting or webhook knows (`parseRoomName` → null; the identity is not a user id), so nobody else
+ * can enter it and nothing is recorded as attendance. LiveKit's own connection test runs in it from the
+ * browser: signalling, WebRTC, the TURN relay, UDP and TCP, reconnecting; for people who may speak
+ * somewhere (`publishMedia`) also sending the microphone and the camera. Ten minutes, then useless.
+ */
+export async function checkToken(user: { id: string; fullName: string }, publishMedia: boolean): Promise<CheckJoinInfo> {
+  assertConfigured();
+  const room = `m28check.${randomBytes(12).toString('hex')}`;
+  const at = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, {
+    identity: `check-${user.id}`,
+    name: user.fullName,
+    ttl: CHECK_TTL_SECONDS,
+    metadata: JSON.stringify({ liveRole: 'check' }),
+  });
+  // The UDP/TCP test sends a generated picture (no camera): publishing is needed even for those who only watch.
+  at.addGrant({ room, roomJoin: true, canSubscribe: true, canPublish: true, canPublishData: false, canUpdateOwnMetadata: false });
+  return { url: env.LIVEKIT_URL!, token: await at.toJwt(), room, publishMedia, expiresInSeconds: CHECK_TTL_SECONDS };
 }
 
 function apiUrl(): string {

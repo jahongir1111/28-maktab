@@ -10,6 +10,7 @@ import { esc } from './format.js';
 import { TELEGRAM_TIMEOUT_SECONDS } from './handlers.js';
 import { buttonUrl, tidyMarkup } from './ui.js';
 import { accountVerification } from './account-verify.js';
+import { languageTransformer, sourceLabel } from './language.js';
 
 export { buttonUrl };
 
@@ -35,6 +36,13 @@ export function buildGeneralBot(token: string, opts: GeneralOptions = {}): Bot<C
   const bot = new Bot<Context>(token, { ...(opts.botInfo ? { botInfo: opts.botInfo } : {}), client: { apiRoot: opts.apiRoot ?? env.TELEGRAM_API_ROOT, timeoutSeconds: TELEGRAM_TIMEOUT_SECONDS } });
   // Keyboards without empty rows (Telegram rejects them), as in the role bots.
   bot.api.config.use((prev, method, payload, signal) => prev(method, tidyMarkup(payload), signal));
+  // The person's language (language.ts): what is sent, and Cyrillic button presses back to their labels.
+  bot.api.config.use(languageTransformer);
+  bot.use(async (ctx, next) => {
+    const pressed = ctx.message?.text ? await sourceLabel(ctx.message.text) : undefined;
+    if (pressed && ctx.message) ctx.message.text = pressed;
+    await next();
+  });
   bot.use(async (ctx, next) => {
     // Private chats only: nothing about the school goes into groups.
     if (ctx.chat && ctx.chat.type !== 'private') return;

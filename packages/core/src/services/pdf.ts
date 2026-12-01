@@ -1,6 +1,6 @@
 /**
  * PDF documents generated on the server with the brand fonts (Noto Sans covers Uzbek Latin ʻ ʼ
- * and Uzbek Cyrillic ғ қ ҳ ў; Space Grotesk is used for the 28-MAKTAB wordmark only).
+ * and Uzbek Cyrillic ғ қ ҳ ў; Space Grotesk is used for the 28-Global maktab wordmark only).
  */
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
@@ -42,7 +42,7 @@ function newDoc(title: string, opts: { landscape?: boolean } = {}): Doc {
     layout: opts.landscape ? 'landscape' : 'portrait',
     margins: { top: 96, bottom: 56, left: 40, right: 40 },
     bufferPages: true,
-    info: { Title: title, Author: '28-MAKTAB', Creator: '28-MAKTAB raqamli maktab platformasi', CreationDate: new Date() },
+    info: { Title: title, Author: '28-Global maktab', Creator: '28-Global maktab raqamli maktab platformasi', CreationDate: new Date() },
   });
   doc.registerFont('Body', `${FONTS}NotoSans-Regular.ttf`);
   doc.registerFont('Semi', `${FONTS}NotoSans-SemiBold.ttf`);
@@ -82,7 +82,7 @@ function decorate(doc: Doc, title: string, subtitle: string) {
     doc.rect(0, 0, w, 72).fill(C.navy);
     doc.rect(0, 72, w, 3).fill(C.gold);
     brandMark(doc, 40, 16, 40);
-    doc.font('Brand').fontSize(17).fillColor(C.white).text('28-MAKTAB', 90, 20, { lineBreak: false });
+    doc.font('Brand').fontSize(17).fillColor(C.white).text('28-Global maktab', 90, 20, { lineBreak: false });
     doc.font('Body').fontSize(8.5).fillColor('#BFD0EA').text('Raqamli maktab platformasi', 90, 42, { lineBreak: false });
     doc
       .font('Semi')
@@ -490,7 +490,7 @@ export async function credentialsPdf(rows: CredentialRow[], siteUrl: string): Pr
       .font('Brand')
       .fontSize(11)
       .fillColor(C.navy)
-      .text('28-MAKTAB', x + 46, y + 14, { lineBreak: false });
+      .text('28-Global maktab', x + 46, y + 14, { lineBreak: false });
     doc
       .font('Body')
       .fontSize(7.5)

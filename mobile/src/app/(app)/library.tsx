@@ -6,7 +6,7 @@ import { useToast } from '../../components/Feedback';
 import { Screen } from '../../components/Screen';
 import { Async, Badge, Button, Card, EmptyState, Field, ListSkeleton, Txt } from '../../components/ui';
 import { api, errorText } from '../../lib/api';
-import { API_URL } from '../../lib/config';
+import { apiUrl } from '../../lib/config';
 import { useLibrary } from '../../lib/queries';
 import { T, useAppTheme } from '../../lib/theme';
 import type { LibraryItem, LibraryKind } from '../../lib/types';
@@ -28,7 +28,7 @@ export default function LibraryScreen() {
     mutationFn: async (it: LibraryItem) => {
       if (it.file) {
         const t = await api.post<{ path: string }>(`/api/library/${it.id}/ticket`);
-        await Linking.openURL(`${API_URL}${t.path}`);
+        await Linking.openURL(`${apiUrl()}${t.path}`);
       } else if (it.url) await Linking.openURL(it.url);
     },
     onError: (e) => toast(errorText(e), 'error'),

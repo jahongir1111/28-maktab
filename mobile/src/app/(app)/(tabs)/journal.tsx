@@ -12,6 +12,7 @@ import { classLabel, fmtDate, gradeTone, STATUS_LABEL, STATUS_TONE, todayIso } f
 import { useAssignmentStudents, useMyAssignments } from '../../../lib/queries';
 import { T, useAppTheme } from '../../../lib/theme';
 import type { AttendanceRecord, AttendanceStatus, ClassStudent, GradeRow } from '../../../lib/types';
+import { useTr } from '../../../lib/language';
 
 type Tab = 'attendance' | 'grades';
 
@@ -79,6 +80,7 @@ export default function Journal() {
 const STATUSES: AttendanceStatus[] = ['present', 'absent', 'late', 'excused', 'left_early'];
 
 function Attendance({ assignmentId, students }: { assignmentId: string; students: ClassStudent[] }) {
+  const tr = useTr();
   const { c } = useAppTheme();
   const toast = useToast();
   const qc = useQueryClient();
@@ -194,7 +196,7 @@ function Attendance({ assignmentId, students }: { assignmentId: string; students
                     setNotes((n) => ({ ...n, [s.id]: t.slice(0, 200) }));
                     setDirty(true);
                   }}
-                  placeholder="Izoh (ixtiyoriy), masalan: 3-darsdan keyin ketdi"
+                  placeholder={tr('Izoh (ixtiyoriy), masalan: 3-darsdan keyin ketdi')}
                   placeholderTextColor={c.ink3}
                   accessibilityLabel={`${s.fullName} uchun davomat izohi`}
                   maxLength={200}
@@ -218,6 +220,7 @@ function Attendance({ assignmentId, students }: { assignmentId: string; students
 }
 
 function Grades({ assignmentId, students }: { assignmentId: string; students: ClassStudent[] }) {
+  const tr = useTr();
   const { c } = useAppTheme();
   const toast = useToast();
   const qc = useQueryClient();
@@ -300,7 +303,7 @@ function Grades({ assignmentId, students }: { assignmentId: string; students: Cl
                 <TextInput
                   value={d.comment}
                   onChangeText={(t) => setDraft((m) => ({ ...m, [s.id]: { ...d, comment: t } }))}
-                  placeholder="Izoh (ixtiyoriy)"
+                  placeholder={tr('Izoh (ixtiyoriy)')}
                   placeholderTextColor={c.ink3}
                   maxLength={300}
                   accessibilityLabel={`${s.fullName} uchun izoh`}

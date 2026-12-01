@@ -6,8 +6,10 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { AlertTriangle, Crown, Download, Film } from './icons';
 import { Badge, Button, Card, Segmented, Txt } from './ui';
 import { api, errorText } from '../lib/api';
-import { API_URL } from '../lib/config';
+import { apiUrl } from '../lib/config';
 import { fmtDateTime } from '../lib/format';
+
+const mb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`);
 import { useAppTheme } from '../lib/theme';
 import type { LiveRecording, RecordingQuality } from '../lib/types';
 
@@ -26,7 +28,7 @@ function RecordingVideo({ rec, quality }: { rec: LiveRecording; quality: Recordi
     setUri(null);
     api
       .post<{ ticket: string; quality: RecordingQuality }>(`/api/recordings/${rec.id}/ticket`, { q: quality })
-      .then((t) => alive && setUri(`${API_URL}/api/recordings/${rec.id}/file?q=${t.quality}&ticket=${encodeURIComponent(t.ticket)}`))
+      .then((t) => alive && setUri(`${apiUrl()}/api/recordings/${rec.id}/file?q=${t.quality}&ticket=${encodeURIComponent(t.ticket)}`))
       .catch((e) => alive && setFailed(errorText(e)));
     return () => {
       alive = false;
@@ -155,7 +157,12 @@ export function Recordings({ items, emptyText }: { items: LiveRecording[]; empty
             <Film size={18} color={c.primaryText} />
             <View style={{ flex: 1 }}>
               <Txt variant="body" weight={700}>
-                {fmtDateTime(r.startedAt)} · {dur(r.durationSec)}
+                {r.title ?? fmtDateTime(r.startedAt)} · {dur(r.durationSec)}
+              </Txt>
+              <Txt variant="caption" color={c.ink3}>
+                {[r.title ? fmtDateTime(r.startedAt) : null, r.height ? `${r.height}p${r.hasSd ? ' (+360p)' : ''}` : null, r.sizeBytes ? mb(r.sizeBytes) : null, r.essential ? 'Asosiy material' : null]
+                  .filter(Boolean)
+                  .join(' · ')}
               </Txt>
               {r.retainUntil ? (
                 <Txt variant="caption" color={c.ink3}>
@@ -167,12 +174,12 @@ export function Recordings({ items, emptyText }: { items: LiveRecording[]; empty
               sel?.id !== r.id ? (
                 <Button title="Ko‘rish" size="sm" variant="secondary" onPress={() => setCurrent(r.id)} />
               ) : (
-                <Badge text="ochiq" tone="blue" />
+                <Badge text="tayyor · ochiq" tone="green" />
               )
             ) : r.status === 'failed' ? (
               <Badge text="xato" tone="red" />
             ) : (
-              <Badge text="tayyorlanmoqda" tone="blue" />
+              <Badge text={r.status === 'recording' ? 'yozilmoqda' : 'tayyorlanmoqda'} tone="blue" />
             )}
           </View>
           {r.status === 'ready' && r.access.download ? (
@@ -184,7 +191,7 @@ export function Recordings({ items, emptyText }: { items: LiveRecording[]; empty
               onPress={() =>
                 void api
                   .post<{ ticket: string }>(`/api/recordings/${r.id}/ticket`, { q: 'hq' })
-                  .then((t) => Linking.openURL(`${API_URL}/api/recordings/${r.id}/file?q=hq&download=1&ticket=${encodeURIComponent(t.ticket)}`))
+                  .then((t) => Linking.openURL(`${apiUrl()}/api/recordings/${r.id}/file?q=hq&download=1&ticket=${encodeURIComponent(t.ticket)}`))
                   .catch(() => undefined)
               }
             />

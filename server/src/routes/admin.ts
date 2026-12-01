@@ -7,7 +7,9 @@ import { ROLES } from '@m28/core/db/schema.js';
 import { adminStats } from '@m28/core/services/stats.js';
 import { idParam, paging, parse, text, uuid } from '@m28/core/lib/validate.js';
 import { requireRole } from '../auth/session.js';
-import { sendDownload } from '../http/multipart.js';
+import { badRequest } from '@m28/core/lib/errors.js';
+import { readMultipart, sendDownload } from '../http/multipart.js';
+import { clearSchoolLogo, LOGO_MAX_BYTES, setSchoolLogo } from '@m28/core/services/branding.js';
 import * as academic from '@m28/core/services/academic.js';
 import * as groups from '@m28/core/services/groups.js';
 import { listAudit } from '@m28/core/services/audit.js';
@@ -22,9 +24,11 @@ import { readBotStatus } from '@m28/core/services/bots.js';
 import { aiOverview } from '@m28/core/services/ai-monitor.js';
 import { getExamDefaultMinutes, getRecordingRetention, getSchoolProfile, setExamDefaultMinutes, setRecordingRetention, updateSchoolProfile } from '@m28/core/services/school.js';
 import { applyToWaitingStudents, clearStudentPassword, getStudentAccountSettings, setLoginStyle, setStudentPassword } from '@m28/core/services/student-accounts.js';
+import { getLanguageSettings, setSchoolLanguages } from '@m28/core/services/languages.js';
 import { LOGIN_STYLES } from '@m28/core/lib/text.js';
 import { liveHealth } from '@m28/core/services/live.js';
 import { ffmpegAvailable } from '@m28/core/services/live-recordings.js';
+import { getSchoolZone, setSchoolZone, ZONE_MAX_RADIUS_M, ZONE_MIN_RADIUS_M, zoneHistory } from '@m28/core/services/school-zone.js';
 import { WEEKDAYS_UZ } from '@m28/core/lib/time.js';
 
 const role = z.enum(ROLES);
@@ -112,6 +116,18 @@ export async function adminRoutes(app: FastifyInstance) {
   });
 
   // ---- School profile (shown on the public website) ----
+  // ---- The site's logo (the name is the school profile's «Qisqa nom»): website, app and public pages ----
+  app.post('/api/admin/school/logo', { config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } }, async (request) => {
+    const me = requireRole(request, 'admin');
+    const { files } = await readMultipart(request, { maxFiles: 1, maxBytes: LOGO_MAX_BYTES });
+    if (!files[0]) throw badRequest('Logotip fayli yuborilmadi', 'no_file');
+    return setSchoolLogo(me.id, files[0]);
+  });
+  app.delete('/api/admin/school/logo', async (request) => {
+    const me = requireRole(request, 'admin');
+    return clearSchoolLogo(me.id);
+  });
+
   app.get('/api/admin/school', async (request) => {
     requireRole(request, 'admin');
     return { school: await getSchoolProfile() };
@@ -142,6 +158,43 @@ export async function adminRoutes(app: FastifyInstance) {
     const me = requireRole(request, 'admin');
     const body = parse(z.object({ lessonDays: z.number().int().min(1).max(365), meetingDays: z.number().int().min(1).max(365) }), request.body);
     return setRecordingRetention(me.id, body);
+  });
+
+  // ---- The school's area: centre, radius, hours (the school's own place — never a person's position) ----
+  app.get('/api/admin/settings/zone', async (request) => {
+    requireRole(request, 'admin');
+    return getSchoolZone();
+  });
+  // Who changed the area and when (from the audit log).
+  app.get('/api/admin/settings/zone/history', async (request) => {
+    requireRole(request, 'admin');
+    return zoneHistory();
+  });
+  app.put('/api/admin/settings/zone', async (request) => {
+    const me = requireRole(request, 'admin');
+    const body = parse(
+      z.object({
+        lat: z.number().min(-90).max(90).nullable(),
+        lng: z.number().min(-180).max(180).nullable(),
+        radiusM: z.number().int().min(ZONE_MIN_RADIUS_M).max(ZONE_MAX_RADIUS_M).nullable(),
+        fromMin: z.number().int().min(0).max(1439),
+        toMin: z.number().int().min(1).max(1440),
+        days: z.number().int().min(1).max(127),
+      }),
+      request.body,
+    );
+    return setSchoolZone(me.id, body);
+  });
+
+  // ---- Interface languages: which ones the school offers (each person picks one in their profile) ----
+  app.get('/api/admin/settings/languages', async (request) => {
+    requireRole(request, 'admin');
+    return getLanguageSettings();
+  });
+  app.put('/api/admin/settings/languages', async (request) => {
+    const me = requireRole(request, 'admin');
+    const body = parse(z.object({ languages: z.array(z.string().max(16)).max(10) }), request.body);
+    return setSchoolLanguages(me.id, body.languages);
   });
 
   // ---- Students' accounts: the login style of new accounts, a common first password, applying them ----

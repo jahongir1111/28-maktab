@@ -11,8 +11,7 @@ import fastifyStatic from '@fastify/static';
 import { env, isProd } from './config.js';
 import { AppError } from '@m28/core/lib/errors.js';
 import { serviceHealth } from '@m28/core/services/health.js';
-import { presentedToken, registerSessionHooks } from './auth/session.js';
-import { sha256 } from '@m28/core/lib/codes.js';
+import { registerSessionHooks } from './auth/session.js';
 import { authRoutes } from './routes/auth.js';
 import { adminRoutes } from './routes/admin.js';
 import { premiumManageRoutes } from './routes/premium-manage.js';
@@ -21,6 +20,7 @@ import { commonRoutes } from './routes/common.js';
 import { publicRoutes } from './routes/public.js';
 import { aiRoutes, aiTeacherRoutes } from './routes/ai.js';
 import { aiAdminRoutes } from './routes/ai-admin.js';
+import { appReleaseRoutes } from './routes/app-release.js';
 import { verificationRoutes } from './routes/verification.js';
 import { paymentRoutes } from './routes/payments.js';
 import { locationRoutes } from './routes/location.js';
@@ -38,6 +38,8 @@ import { seoRoutes } from './routes/seo.js';
 import { examRoutes } from './routes/exams.js';
 import { libraryRoutes } from './routes/library.js';
 import { requestRoutes } from './routes/requests.js';
+import { chatRoutes } from './routes/chat.js';
+import { i18nRoutes } from './routes/i18n.js';
 import { lessonRoutes } from './routes/lessons.js';
 import { platformRoutes } from './routes/platform.js';
 import { liveRoutes } from './routes/live.js';
@@ -57,6 +59,17 @@ export function liveOrigins(url = env.LIVEKIT_URL): string[] {
   }
 }
 
+/**
+ * Fastify's trustProxy for `hops` proxies in front of the site: only those hops are believed, so the client's
+ * address is the one the outermost of our own proxies saw. 0: no proxy — the socket's address, always.
+ */
+export function trustProxySetting(hops: number): false | ((address: string, hop: number) => boolean) {
+  return hops > 0 ? (_address: string, hop: number) => hop < hops : false;
+}
+
+/** Every route of an app (method and URL pattern), recorded as it is registered: the security test walks them all. */
+export const ROUTES = new WeakMap<FastifyInstance, { method: string; url: string }[]>();
+
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   // AI answers follow the admin panel's provider order and every attempt is logged.
   installAiMonitor();
@@ -69,8 +82,16 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
           hooks: { logMethod: quietClientAborts },
         }
       : false,
-    trustProxy: isProd,
+    // Behind Caddy (docker-compose.yml: TRUST_PROXY=1) the client's address is the one Caddy saw. Without a proxy
+    // (TRUST_PROXY=0, e.g. a production build opened to phones on the school Wi-Fi) the connection's own address
+    // is used: an X-Forwarded-For written by the client can never choose the address of the per-address limits.
+    trustProxy: trustProxySetting(env.TRUST_PROXY),
     bodyLimit: 256 * 1024,
+  });
+  const routes: { method: string; url: string }[] = [];
+  ROUTES.set(app, routes);
+  app.addHook('onRoute', (r) => {
+    for (const method of [r.method].flat()) if (method !== 'HEAD') routes.push({ method, url: r.url });
   });
 
   await app.register(helmet, {
@@ -97,6 +118,15 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     crossOriginEmbedderPolicy: false,
     hsts: isProd ? { maxAge: 31536000, includeSubDomains: true } : false,
   });
+  // Powerful browser features only for the site itself: camera and microphone (live lessons), location (a child's
+  // consented sharing), screen sharing and fullscreen (live rooms); none for embedded pages; no payments API.
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('permissions-policy', 'camera=(self), microphone=(self), geolocation=(self), display-capture=(self), fullscreen=(self), payment=()');
+    // API answers hold personal data: never kept by the browser or any cache unless a route says otherwise
+    // (the public catalog and translations, the school's logo).
+    if (request.url.startsWith('/api/') && !reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
+    return payload;
+  });
   // Smaller answers on slow mobile internet: JSON, HTML, JS and CSS are compressed (br/gzip).
   await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'] });
   await app.register(cookie);
@@ -104,14 +134,16 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(multipart, { limits: { fileSize: MAX_UPLOAD_BYTES, files: 5, fields: 20, fieldSize: 64 * 1024 } });
   // Signed-in traffic is limited per session, anonymous traffic per IP. A whole school often
   // shares one public IP (school Wi-Fi / NAT), so a per-IP limit would throttle everyone at once.
+  // Only a session the server has CHECKED counts (request.sessionId, set by the session hook, which runs
+  // before this per-route limit): a made-up token or cookie must never buy a fresh allowance — before the
+  // penetration test of 2026-11-26 every random «Bearer …» header had its own bucket, so anonymous limits
+  // (sign-in, applications, error reports) could be skipped entirely. Website files are not limited.
   await app.register(rateLimit, {
     global: true,
     max: env.RATE_LIMIT_PER_MIN,
     timeWindow: '1 minute',
-    keyGenerator: (req) => {
-      const presented = presentedToken(req);
-      return presented ? `s:${sha256(presented.token).slice(0, 32)}` : `ip:${req.ip}`;
-    },
+    allowList: (req) => !req.url.startsWith('/api/') && !req.url.startsWith('/hooks/'),
+    keyGenerator: (req) => (req.sessionId ? `s:${req.sessionId.slice(0, 32)}` : `ip:${req.ip}`),
   });
 
   registerSessionHooks(app);
@@ -164,6 +196,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(aiRoutes);
   await app.register(aiTeacherRoutes);
   await app.register(aiAdminRoutes);
+  await app.register(appReleaseRoutes);
   await app.register(verificationRoutes);
   await app.register(paymentRoutes);
   await app.register(locationRoutes);
@@ -177,6 +210,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(examRoutes);
   await app.register(libraryRoutes);
   await app.register(requestRoutes);
+  await app.register(chatRoutes);
+  await app.register(i18nRoutes);
   await app.register(lessonRoutes);
   await app.register(platformRoutes);
   await app.register(liveRoutes);

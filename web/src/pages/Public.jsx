@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { SiteCredit } from '../components/SiteCredit';
 import { Link, NavLink, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowRight, Building2, CheckCircle2, Crown, Mail, MapPin, Phone, Send, XCircle } from 'lucide-react';
 import { Logo } from '../components/Crest';
+import { useBrand } from '../lib/brand';
 import { Button, Field, ThemeToggle, errorText } from '../components/ui';
 import { api } from '../lib/api';
 import { fmtDate, fmtDateTime, fmtSom } from '../lib/format';
@@ -18,8 +20,9 @@ const LINKS = [
 
 /** Header, footer and page title shared by every public page. */
 function PublicLayout({ title, description, children, noindex = false }) {
+  const { name: siteName } = useBrand();
   useEffect(() => {
-    document.title = `${title} — 28-MAKTAB`;
+    document.title = `${title} — ${siteName}`;
     const meta = document.querySelector('meta[name="description"]');
     const prev = meta?.getAttribute('content');
     if (meta && description) meta.setAttribute('content', description);
@@ -32,18 +35,18 @@ function PublicLayout({ title, description, children, noindex = false }) {
       document.head.appendChild(robots);
     }
     return () => {
-      document.title = '28-MAKTAB — raqamli maktab';
+      document.title = `${siteName} — raqamli maktab`;
       if (meta && prev) meta.setAttribute('content', prev);
       robots?.remove();
     };
-  }, [title, description, noindex]);
+  }, [title, description, noindex, siteName]);
   return (
     <div className="public-page">
       <a className="skip-link" href="#public-main">
         Asosiy mazmunga o‘tish
       </a>
       <header className="public-nav">
-        <Link to="/" aria-label="28-MAKTAB bosh sahifa" className="home-brand">
+        <Link to="/" aria-label="28-Global maktab bosh sahifa" className="home-brand">
           <Logo />
         </Link>
         <nav aria-label="Sayt bo‘limlari" className="public-links">
@@ -73,7 +76,10 @@ function PublicLayout({ title, description, children, noindex = false }) {
           <Link to="/terms">Foydalanish shartlari</Link>
           <Link to="/contact">Aloqa</Link>
         </nav>
-        <span className="small muted">© {new Date().getFullYear()} 28-MAKTAB · Beta versiya</span>
+        <span className="small muted">
+          © {new Date().getFullYear()} {siteName} · Beta versiya
+        </span>
+        <SiteCredit />
       </footer>
     </div>
   );
@@ -85,9 +91,9 @@ export function AboutPage() {
   const info = usePublicInfo();
   const s = info.data?.school;
   return (
-    <PublicLayout title="Biz haqimizda" description="28-MAKTAB — o‘quvchi, ota-ona, o‘qituvchi va ma’muriyat uchun yagona raqamli maktab platformasi.">
+    <PublicLayout title="Biz haqimizda" description="28-Global maktab — o‘quvchi, ota-ona, o‘qituvchi va ma’muriyat uchun yagona raqamli maktab platformasi.">
       <section className="glass-panel public-card stack">
-        <h2>{s?.officialName ?? s?.name ?? '28-MAKTAB'}</h2>
+        <h2>{s?.officialName ?? s?.name ?? '28-Global maktab'}</h2>
         {s?.about ? <p>{s.about}</p> : <p className="muted">Maktab haqida ma’lumot ma’muriyat tomonidan to‘ldiriladi.</p>}
         {s?.address && (
           <p className="row small" style={{ gap: 6 }}>
@@ -150,7 +156,7 @@ export function FeaturesPage() {
     ],
   ];
   return (
-    <PublicLayout title="Imkoniyatlar" description="28-MAKTAB imkoniyatlari: jurnal, davomat, baholar, testlar, kutubxona, Telegram botlar va mobil ilova.">
+    <PublicLayout title="Imkoniyatlar" description="28-Global maktab imkoniyatlari: jurnal, davomat, baholar, testlar, kutubxona, Telegram botlar va mobil ilova.">
       <section className="public-grid">
         {rows.map(([role, items]) => (
           <article key={role} className="glass-panel public-card">
@@ -177,7 +183,7 @@ export function FeaturesPage() {
 export function PricingPage() {
   const q = useQuery({ queryKey: ['public-plans'], queryFn: () => api.get('/api/public/plans') });
   return (
-    <PublicLayout title="Narxlar" description="28-MAKTAB Premium: 1 oy 25 000 so‘m, 2 oy 45 000 so‘m, 1 yil 240 000 so‘m, 3 yil 600 000 so‘m.">
+    <PublicLayout title="Narxlar" description="28-Global maktab Premium: 1 oy 25 000 so‘m, 2 oy 45 000 so‘m, 1 yil 240 000 so‘m, 3 yil 600 000 so‘m.">
       <p className="muted center">Bitta Premium darajasi. Ma’muriyat va o‘qituvchilar uchun bepul. Narxlar maktab ma’muriyati tomonidan boshqariladi.</p>
       <div className="pricing-grid">
         {(q.data?.items ?? []).map((p) => (
@@ -243,7 +249,7 @@ const FAQ = [
 
 export function FaqPage() {
   return (
-    <PublicLayout title="Ko‘p beriladigan savollar" description="28-MAKTAB haqida savol-javoblar: hisob, ota-ona bog‘lash, Telegram, AI, joylashuv, mobil ilova.">
+    <PublicLayout title="Ko‘p beriladigan savollar" description="28-Global maktab haqida savol-javoblar: hisob, ota-ona bog‘lash, Telegram, AI, joylashuv, mobil ilova.">
       <section className="glass-panel public-card faq">
         {FAQ.map(([q, a]) => (
           <details key={q}>
@@ -261,7 +267,7 @@ export function ContactPage() {
   const s = info.data?.school;
   const bots = info.data?.bots ?? {};
   return (
-    <PublicLayout title="Aloqa" description="28-MAKTAB bilan bog‘lanish: telefon, email, manzil va Telegram botlar.">
+    <PublicLayout title="Aloqa" description="28-Global maktab bilan bog‘lanish: telefon, email, manzil va Telegram botlar.">
       <section className="glass-panel public-card stack">
         {!s?.phone && !s?.email && !s?.address && <p className="muted">Aloqa ma’lumotlari ma’muriyat tomonidan to‘ldiriladi.</p>}
         {s?.phone && (
@@ -294,7 +300,7 @@ export function ContactPage() {
 
 export function PrivacyPage() {
   return (
-    <PublicLayout title="Maxfiylik siyosati" description="28-MAKTAB qanday ma’lumot yig‘adi, qayerda saqlaydi va kim ko‘radi.">
+    <PublicLayout title="Maxfiylik siyosati" description="28-Global maktab qanday ma’lumot yig‘adi, qayerda saqlaydi va kim ko‘radi.">
       <article className="glass-panel public-card legal">
         <p className="small muted">Loyiha matni (beta). Maktab rahbariyati va yurist tomonidan tasdiqlanishi kerak.</p>
         <h2>Qanday ma’lumot saqlanadi</h2>
@@ -332,7 +338,7 @@ export function PrivacyPage() {
 
 export function TermsPage() {
   return (
-    <PublicLayout title="Foydalanish shartlari" description="28-MAKTAB platformasidan foydalanish qoidalari.">
+    <PublicLayout title="Foydalanish shartlari" description="28-Global maktab platformasidan foydalanish qoidalari.">
       <article className="glass-panel public-card legal">
         <p className="small muted">Loyiha matni (beta). Maktab rahbariyati va yurist tomonidan tasdiqlanishi kerak.</p>
         <h2>Hisob</h2>
@@ -375,7 +381,7 @@ const REGIONS = [
  */
 export function RegisterPage() {
   return (
-    <PublicLayout title="Ro‘yxatdan o‘tish" description="28-MAKTAB’da hisob olish: o‘quvchi, o‘qituvchi va ota-ona hisobini maktab yaratadi; maktab platformaga ariza bilan ulanadi.">
+    <PublicLayout title="Ro‘yxatdan o‘tish" description="28-Global maktabda hisob olish: o‘quvchi, o‘qituvchi va ota-ona hisobini maktab yaratadi; maktab platformaga ariza bilan ulanadi.">
       <section className="glass-panel public-card">
         <h2>O‘quvchi, o‘qituvchi yoki ota-ona</h2>
         <p>
@@ -397,7 +403,7 @@ export function RegisterPage() {
       </section>
       <section className="glass-panel public-card">
         <h2>Maktab: platformaga ulanish</h2>
-        <p>Maktabingizni 28-MAKTAB’ga ulamoqchi bo‘lsangiz, ariza yuboring. Ariza ko‘rib chiqiladi, siz bilan bog‘lanishadi; tasdiqlanmaguncha maktab ochilmaydi.</p>
+        <p>Maktabingizni 28-Global maktabga ulamoqchi bo‘lsangiz, ariza yuboring. Ariza ko‘rib chiqiladi, siz bilan bog‘lanishadi; tasdiqlanmaguncha maktab ochilmaydi.</p>
         <p className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <Link to="/apply" className="btn btn-primary">
             Maktabni ulash arizasi
@@ -430,7 +436,7 @@ export function ApplyPage() {
       }),
   });
   return (
-    <PublicLayout title="Maktabni ulash" description="Maktabingizni 28-MAKTAB platformasiga ulash uchun ariza.">
+    <PublicLayout title="Maktabni ulash" description="Maktabingizni 28-Global maktab platformasiga ulash uchun ariza.">
       {send.isSuccess ? (
         <section className="glass-panel public-card stack center" role="status">
           <CheckCircle2 size={36} aria-hidden />
@@ -518,7 +524,7 @@ export function VerifyPage() {
   const q = useQuery({ queryKey: ['verify', code], queryFn: () => api.get(`/api/public/certificates/${encodeURIComponent(code ?? '')}`), retry: false });
   const c = q.data?.certificate;
   return (
-    <PublicLayout title="Sertifikatni tekshirish" description="28-MAKTAB tasdiqlagan sertifikatni tekshirish." noindex>
+    <PublicLayout title="Sertifikatni tekshirish" description="28-Global maktab tasdiqlagan sertifikatni tekshirish." noindex>
       <section className="glass-panel public-card stack verify-card" aria-live="polite">
         {q.isPending && <p className="muted">Tekshirilmoqda…</p>}
         {q.error && (

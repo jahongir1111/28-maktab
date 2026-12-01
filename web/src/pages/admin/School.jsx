@@ -6,8 +6,12 @@ import { Async, Button, Field, Modal, PageHeader, errorText } from '../../compon
 import { api } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import { useToast } from '../../lib/toast';
-import { passwordProblem } from '../ChangePassword';
+import { passwordProblem } from '../../lib/password';
 import { PasswordInput } from '../Login';
+import { SchoolLanguages } from '../../components/Languages';
+import { SiteBrand } from '../../components/SiteBrand';
+import AppReleaseCard from '../../components/AppReleaseCard';
+import { SchoolZoneCard } from './SchoolZone';
 
 const toForm = (s) => ({
   name: s.name,
@@ -36,12 +40,16 @@ export default function AdminSchool() {
           </Link>
         }
       />
+      <SiteBrand />
       <section className="card enter enter-1" style={{ maxWidth: 860 }}>
         <Async q={q}>{(s) => <SchoolForm initial={s} />}</Async>
       </section>
       <StudentAccounts />
+      <SchoolLanguages />
       <ExamDefaults />
+      <SchoolZoneCard />
       <RecordingSettings />
+      <AppReleaseCard />
     </>
   );
 }
@@ -312,7 +320,7 @@ function RecordingSettings() {
             <div className="stack">
               <p className="small" style={{ margin: 0 }}>
                 Jonli efir serveri: <span className={`badge ${tone}`}>{label}</span>
-                {d.live.state === 'off' && ' — server .env faylida LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET yozilmagan (docs/LIVE.md).'}
+                {d.live.state === 'off' && ' — kompyuterda npm run dev / npm run telefon uni o‘zi ishga tushiradi, serverda — deploy/ornatish.sh (docs/LIVE.md).'}
                 {d.live.detail ? ` (${d.live.detail})` : ''}
                 <br />
                 Yozuvlarni qayta ishlash (ffmpeg): <span className={`badge ${d.converts ? 'badge-green' : 'badge-orange'}`}>{d.converts ? 'bor' : 'yo‘q'}</span>
@@ -447,7 +455,11 @@ function SchoolForm({ initial }) {
   const set = (k) => (e) => setF((prev) => ({ ...prev, [k]: e.target.value }));
 
   const m = useMutation({
-    mutationFn: () => api.put('/api/admin/school', f),
+    // The site's name is saved in «Sayt nomi va logotip» (components/SiteBrand.jsx), not here.
+    mutationFn: () => {
+      const { name: _name, ...rest } = f;
+      return api.put('/api/admin/school', rest);
+    },
     onSuccess: (d) => {
       qc.setQueryData(['admin-school'], d.school);
       void qc.invalidateQueries({ queryKey: ['public-info'] });
@@ -467,14 +479,9 @@ function SchoolForm({ initial }) {
           {errorText(m.error)}
         </div>
       )}
-      <div className="form-grid cols-2">
-        <Field label="Qisqa nom" htmlFor="sc-name" hint="Sayt sarlavhasi va AI yordamchida ishlatiladi">
-          <input id="sc-name" className="input" value={f.name} onChange={set('name')} maxLength={80} required />
-        </Field>
-        <Field label="Rasmiy nomi" htmlFor="sc-official" hint="Masalan: … tumani 28-umumiy o‘rta ta’lim maktabi">
-          <input id="sc-official" className="input" value={f.officialName} onChange={set('officialName')} maxLength={200} />
-        </Field>
-      </div>
+      <Field label="Rasmiy nomi" htmlFor="sc-official" hint="Masalan: … tumani 28-umumiy o‘rta ta’lim maktabi">
+        <input id="sc-official" className="input" value={f.officialName} onChange={set('officialName')} maxLength={200} />
+      </Field>
       <Field label="Manzil" htmlFor="sc-address">
         <input id="sc-address" className="input" value={f.address} onChange={set('address')} maxLength={300} autoComplete="street-address" />
       </Field>

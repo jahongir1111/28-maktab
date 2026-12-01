@@ -1,4 +1,4 @@
-import { Bot, InputFile, type Context, type Keyboard, type NextFunction } from 'grammy';
+import { Bot, InlineKeyboard, InputFile, type Context, type Keyboard, type NextFunction } from 'grammy';
 import type { UserFromGetMe } from 'grammy/types';
 import { env } from './config.js';
 import { db, withSchool } from '@m28/core/db/index.js';
@@ -11,19 +11,30 @@ import { botTitle, givenName, ROLE_ICON, ROLE_LABEL, SECTION, SHARED_TITLE, welc
 import { downloadFile, type Incoming } from './files.js';
 import { ChatQueue, clearFlow, getFlow, setFlow } from './flow.js';
 import { esc, markdownToPlain, markdownToTelegramHtml, splitMessage } from './format.js';
+import { publicCredit } from '@m28/core/services/site-credit.js';
 import { renderAnnouncements, renderNotifications } from './render.js';
 import { registerAdmin } from './roles/admin.js';
 import { registerMeetings } from './roles/meetings.js';
+import { registerChat } from './roles/chat.js';
 import { registerModules } from './roles/modules.js';
 import { registerParent } from './roles/parent.js';
 import { registerStudent } from './roles/student.js';
 import { registerTeacher } from './roles/teacher.js';
 import { menu, T, tidyMarkup, ziyoKeyboard } from './ui.js';
 import { recordError } from '@m28/core/services/monitoring.js';
+import { coveragePercent } from '@m28/core/i18n/translations.js';
+import { effectiveLanguage, languageLabel } from '@m28/core/lib/languages.js';
+import { statsFor } from '@m28/core/services/translations.js';
+import { setUserLanguage } from '@m28/core/services/languages.js';
+import { type Convert, converterFor, convertPayload, forgetLanguages, knowLabels, languageTransformer, rememberChat, schoolOffers, sourceLabel } from './language.js';
 import { schoolAccessProblem } from '@m28/core/services/schools.js';
 
+// Menu labels pressed in Cyrillic reach their handlers even right after a restart (language.ts).
+knowLabels(Object.values(T));
+
 export type Me = { id: string; role: Role; fullName: string };
-export type BotContext = Context & { account: Me | null; cbAnswered?: boolean };
+/** `cyr`: this update is answered in «Ўзбекча (кирилл)» (language.ts). */
+export type BotContext = Context & { account: Me | null; cbAnswered?: boolean; convert?: Convert | null };
 
 /** What role modules need besides the bot itself. */
 export type BotKit = {
@@ -38,7 +49,7 @@ export type BotKit = {
 const notLinkedText = (role: Role, shared = false) =>
   (shared ? `🏫 <b>${esc(SHARED_TITLE)}</b>\n\n` : `${ROLE_ICON[role]} <b>${esc(botTitle(role))}</b>\n\n`) +
   'Botdan foydalanish uchun maktab hisobingizni ulang:\n' +
-  '1) 28-MAKTAB ilovasi yoki saytiga login va parolingiz bilan kiring\n' +
+  '1) 28-Global maktab ilovasi yoki saytiga login va parolingiz bilan kiring\n' +
   '2) Ilovada «Ko‘proq → Telegram bot», saytda «Profil va Telegram» → «Telegramni ulash»\n' +
   '3) «Telegramda ochish» tugmasi sizni shu botga qaytaradi — «Start» ni bosing.\n\n' +
   'Hisoblarni maktab ma’muriyati beradi.';
@@ -92,7 +103,7 @@ const helpText = (role: Role) =>
     ...HELP[role].map((l) => `• ${esc(l)}`),
     `• ${esc('🤖 Ziyo AI — fanlar bo‘yicha savollaringizga javob beradi (sayt va ilovadagi bilan bir xil)')}`,
     '',
-    '/menu — asosiy menyu · /ziyo — AI yordamchi · /bekor — joriy amalni bekor qilish',
+    '/menu — asosiy menyu · /ziyo — AI yordamchi · /til — til · /bekor — joriy amalni bekor qilish',
     'Hisobni uzish: ilovada «Ko‘proq → Telegram bot» yoki saytda «Profil va Telegram».',
   ].join('\n');
 
@@ -133,6 +144,8 @@ export function buildBot(role: Role, token: string, opts: { botInfo?: UserFromGe
   const kit: BotKit = { role, bot, download: (ctx, file) => downloadFile(ctx.api, token, file, apiRoot), ziyo: (ctx, question, opts) => askZiyo(ctx, question, opts) };
   // Keyboards are sent without empty rows (applies to ctx.api of every update as well).
   bot.api.config.use((prev, method, payload, signal) => prev(method, tidyMarkup(payload), signal));
+  // …and in the person's language (language.ts): replies, notifications and the import notices alike.
+  bot.api.config.use(languageTransformer);
 
   // 1) Private chats only — school records must never be posted into groups.
   bot.use(async (ctx, next) => {
@@ -163,6 +176,13 @@ export function buildBot(role: Role, token: string, opts: { botInfo?: UserFromGe
         return;
       }
       ctx.account = { id: account.id, role: account.role, fullName: account.fullName };
+      // The person's language: this update's answers (pop-ups too) and their Cyrillic button presses.
+      const lang = effectiveLanguage(account.language, await schoolOffers(account.schoolId));
+      if (ctx.chat) rememberChat(ctx.chat.id, lang);
+      ctx.convert = await converterFor(lang).catch(() => null);
+      ctx.api.config.use((prev, method, payload, signal) => prev(method, ctx.convert ? convertPayload(payload, ctx.convert) : payload, signal));
+      const pressed = ctx.message?.text ? await sourceLabel(ctx.message.text) : undefined;
+      if (pressed && ctx.message) ctx.message.text = pressed;
       await withSchool(account.schoolId, () => next());
       return;
     }
@@ -214,11 +234,52 @@ export function buildBot(role: Role, token: string, opts: { botInfo?: UserFromGe
   });
 
   bot.command('help', async (ctx) => {
-    if (!ctx.account) return void (await ctx.reply(notLinkedText(role, shared), { parse_mode: 'HTML' }));
-    await ctx.reply(helpText(role), { parse_mode: 'HTML', reply_markup: menu(role) });
+    // «Xato yoki kamchilik?» — the platform maker's contact («Sayt yaratuvchisi»), for everyone, linked or not.
+    const credit = await publicCredit().catch(() => null);
+    const maker = credit?.telegram
+      ? `\n\n🛠 Xato yoki kamchilik topsangiz — dasturchiga yozing: @${credit.telegram}${credit.phone ? ` · ${credit.phone}` : ''}`
+      : credit?.phone
+        ? `\n\n🛠 Xato yoki kamchilik topsangiz — dasturchi: ${credit.phone}`
+        : '';
+    if (!ctx.account) return void (await ctx.reply(`${notLinkedText(role, shared)}${esc(maker)}`, { parse_mode: 'HTML' }));
+    await ctx.reply(`${helpText(role)}${esc(maker)}`, { parse_mode: 'HTML', reply_markup: menu(role) });
   });
 
   bot.callbackQuery('noop', (ctx) => ctx.answerCallbackQuery());
+
+  // Interface language (the same choice as in the profile on the website and in the app).
+  bot.command('til', async (ctx) => {
+    if (!ctx.account) return void (await ctx.reply(notLinkedText(role, shared), { parse_mode: 'HTML' }));
+    const me = await userForTelegram(role, ctx.from!.id);
+    const offered = await schoolOffers(me?.schoolId ?? null);
+    const current = effectiveLanguage(me?.language ?? null, offered);
+    const kb = new InlineKeyboard();
+    offered.forEach((code, i) => {
+      kb.text(`${code === current ? '✅ ' : ''}${languageLabel(code)}`, `til:${code}`);
+      if (i % 2 === 1) kb.row();
+    });
+    await ctx.reply(
+      offered.length > 1
+        ? '🌐 <b>Til</b>\nBot, sayt va ilova tanlangan tilda ishlaydi:'
+        : '🌐 <b>Til</b>\nHozircha maktabingizda faqat O‘zbekcha (lotin) yoqilgan — boshqa tilni maktab ma’muriyati yoqadi.',
+      { parse_mode: 'HTML', reply_markup: offered.length > 1 ? kb : undefined },
+    );
+  });
+  bot.callbackQuery(/^til:([A-Za-z0-9-]{2,20})$/, async (ctx) => {
+    if (!ctx.account) return void (await ctx.answerCallbackQuery());
+    const me = await userForTelegram(role, ctx.from.id);
+    const lang = await setUserLanguage({ id: ctx.account.id, schoolId: me?.schoolId ?? null }, ctx.match[1]!);
+    forgetLanguages();
+    if (ctx.chat) rememberChat(ctx.chat.id, lang);
+    ctx.convert = await converterFor(lang).catch(() => null);
+    ctx.cbAnswered = true;
+    await ctx.answerCallbackQuery({ text: `${languageLabel(lang)} ✅` });
+    // A language not fully translated says so (its untranslated texts stay in Uzbek) — never hidden.
+    const stats = await statsFor(lang).catch(() => null);
+    const note = stats?.status === 'incomplete' ? `\n⚠️ Bu tilga tarjima to‘liq emas (${coveragePercent(stats)} %) — tarjima qilinmagan matnlar o‘zbekcha (lotin) ko‘rsatiladi.` : '';
+    await ctx.editMessageText(`🌐 Til: <b>${esc(languageLabel(lang))}</b>${note}`, { parse_mode: 'HTML' }).catch(() => undefined);
+    await ctx.reply('Asosiy menyu:', { reply_markup: menu(role) });
+  });
 
   // Every handler below requires a linked account of this bot's role.
   bot.use(async (ctx, next) => {
@@ -321,6 +382,7 @@ export function buildBot(role: Role, token: string, opts: { botInfo?: UserFromGe
   if (role === 'admin') registerAdmin(kit);
   registerModules(kit);
   registerMeetings(kit);
+  registerChat(kit);
 
   bot.on(['message:document', 'message:photo'], async (ctx) => {
     const hint: Record<Role, string> = {

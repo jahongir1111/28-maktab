@@ -11,6 +11,7 @@ import { ensureUploadRoot, UPLOAD_ROOT } from '@m28/core/lib/storage.js';
 import { startJobs } from './jobs.js';
 import { startAiWorker } from './ai-worker.js';
 import { startupAiCheck } from '@m28/core/services/ai-monitor.js';
+import { startAiKeySync } from '@m28/core/services/ai-keys.js';
 import { setupCode } from './setup.js';
 import { recordError } from '@m28/core/services/monitoring.js';
 import { assertSchoolsIsolated } from '@m28/core/services/schools.js';
@@ -41,6 +42,8 @@ async function main() {
     throw new Error(`Upload directory is not writable (${UPLOAD_ROOT}): ${err instanceof Error ? err.message : err}`);
   }
   const app = await buildApp({ logger: true });
+  // AI keys entered in the admin panel (sealed in the database) — read into memory before the first answer.
+  const stopAiKeySync = startAiKeySync();
   // Errors outside a request (timers, background work) are recorded too.
   process.on('unhandledRejection', (reason) => {
     console.error('[site] unhandled rejection:', reason instanceof Error ? reason.message : reason);
@@ -59,6 +62,7 @@ async function main() {
     app.log.info(`${signal} received, shutting down`);
     stopJobs();
     await stopAiWorker().catch(() => undefined);
+    stopAiKeySync();
     await app.close();
     await pool.end();
     process.exit(0);

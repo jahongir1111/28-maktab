@@ -43,9 +43,13 @@ describe('auth', () => {
     expect(json(unknown).error.message).toBe(json(bad).error.message);
     const ok = await c.post('/api/auth/login', { login: 'BOSS', password: 'Sinov1234' });
     expect(ok.statusCode).toBe(200);
-    const cookie = ok.headers['set-cookie'] as string;
-    expect(cookie).toMatch(/HttpOnly/i);
-    expect(cookie).toMatch(/SameSite=Strict/i);
+    // The session cookie and the «known browser» cookie (auth/device.ts): both httpOnly and SameSite=Strict.
+    const cookies = [ok.headers['set-cookie']].flat() as string[];
+    expect(cookies.map((c) => c.split('=')[0])).toEqual(expect.arrayContaining(['m28_sid', 'm28_dev']));
+    for (const cookie of cookies) {
+      expect(cookie).toMatch(/HttpOnly/i);
+      expect(cookie).toMatch(/SameSite=Strict/i);
+    }
     expect(json(await c.get('/api/auth/me')).user.login).toBe('boss');
   });
 
@@ -72,6 +76,28 @@ describe('auth', () => {
 
     expect((await t.post('/api/auth/change-password', { currentPassword: created.temporaryPassword, newPassword: 'short' })).statusCode).toBe(400);
     expect((await t.post('/api/auth/change-password', { currentPassword: created.temporaryPassword, newPassword: 'Yangiparol2026' })).statusCode).toBe(200);
+    expect((await t.get('/api/teacher/assignments')).statusCode).toBe(200);
+  });
+
+  it('password change: the current password is checked first; a password made of the login is refused with the reason', async () => {
+    const admin = await userClient(app, 'admin', 'admin2');
+    const created = json(await admin.client.post('/api/admin/users', { role: 'teacher', login: 'rustamov.jahongir', fullName: 'Rustamov Jahongir' }));
+    const t = new Client(app);
+    expect((await t.post('/api/auth/login', { login: 'rustamov.jahongir', password: created.temporaryPassword })).statusCode).toBe(200);
+
+    // A mistyped temporary password is named as such — not reported as a problem of the new one.
+    const wrong = await t.post('/api/auth/change-password', { currentPassword: 'notthetemp1234', newPassword: 'Jahongir2026' });
+    expect([wrong.statusCode, json(wrong).error.code]).toEqual([400, 'invalid_credentials']);
+    expect(json(wrong).error.message).toMatch(/^Vaqtinchalik parol noto‘g‘ri/);
+
+    // The login with digits: refused, and the message names the part of the login.
+    const like = await t.post('/api/auth/change-password', { currentPassword: created.temporaryPassword, newPassword: 'Jahongir2026' });
+    expect([like.statusCode, json(like).error.code]).toEqual([400, 'weak_password']);
+    expect(json(like).error.message).toContain('«jahongir»');
+
+    // The login beside a word of its own is accepted.
+    const ok = await t.post('/api/auth/change-password', { currentPassword: created.temporaryPassword, newPassword: 'Jahongir-Quyosh-77' });
+    expect(ok.statusCode, ok.body).toBe(200);
     expect((await t.get('/api/teacher/assignments')).statusCode).toBe(200);
   });
 

@@ -4,7 +4,8 @@
  *   28-maktab-sayt-va-bot.zip  — website + API + Telegram bots together (no mobile app) — ./sayt-bot.sh
  *   28-maktab-sayt.zip         — server/ + web/ + packages/core + packages/tokens + Docker/Caddy for the site + ./sayt.sh + ./kalit.sh
  *   28-maktab-bot.zip          — bot/ + packages/core (+ packages/tokens for one test) + ./bot.sh + ./kalit.sh
- *   28-maktab-ilova.zip        — mobile/ + packages/tokens + ./ilova.sh + .github/workflows/ilova-build.yml (GitHub Actions)
+ *   28-maktab-ilova.zip        — mobile/ + packages/tokens + packages/core/src/i18n/{cyrillic,keys}.ts (Uzbek Cyrillic
+ *                                spelling, translation keys) + ./ilova.sh + .github/workflows/ilova-build.yml (GitHub Actions)
  * Each launcher (sayt.sh, bot.sh, ilova.sh) comes with scripts/launcher.{sh,mjs}; the bot and app launchers find
  * the website's settings in a sibling folder when the packages are unpacked next to each other.
  * Only files tracked by git are copied (no .env, node_modules, dist, uploads or backups). Each Node.js
@@ -28,6 +29,8 @@ const COMMON = ['tsconfig.node.json', 'biome.jsonc', '.gitignore', '.gitattribut
 const LAUNCHER = ['scripts/launcher.sh', 'scripts/launcher.mjs', 'scripts/lib/common.mjs', 'scripts/lib/keys.mjs', 'scripts/lib/env-merge.mjs'];
 /** npm run env:yangila — brings settings from another copy of the .env files into the package's own files. */
 const ENV_TOOLS = ['scripts/env-merge.mjs', 'scripts/lib/env-merge.mjs'];
+/** npm run dev / telefon and the live-video server it runs on the computer (LiveKit, scripts/lib/livekit.mjs). */
+const DEV = ['scripts/dev.mjs', 'scripts/lib/livekit.mjs'];
 
 /** Every tracked file (the whole repository). */
 const ALL = [''];
@@ -105,6 +108,7 @@ services:
       TZ_SCHOOL: \${TZ_SCHOOL:-Asia/Tashkent}
       SESSION_TTL_DAYS: \${SESSION_TTL_DAYS:-14}
       RATE_LIMIT_PER_MIN: \${RATE_LIMIT_PER_MIN:-600}
+      TRUST_PROXY: 1
       MAX_UPLOAD_MB: \${MAX_UPLOAD_MB:-20}
       ANTHROPIC_API_KEY: \${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: \${OPENAI_API_KEY:-}
@@ -128,6 +132,11 @@ services:
       ESKIZ_PASSWORD: \${ESKIZ_PASSWORD:-}
       ESKIZ_FROM: \${ESKIZ_FROM:-}
       SMS_CODE_TEXT: \${SMS_CODE_TEXT:-}
+      # Live lessons and meetings: a LiveKit server of the school's own or LiveKit Cloud (docs/LIVE.md).
+      LIVEKIT_URL: \${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: \${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: \${LIVEKIT_API_SECRET:-}
+      LIVEKIT_API_URL: \${LIVEKIT_API_URL:-}
     volumes:
       - uploads:/app/data/uploads
     depends_on:
@@ -186,8 +195,9 @@ ANTHROPIC_API_KEY=
 OPENAI_API_KEY=
 GEMINI_API_KEY=
 GROQ_API_KEY=
-AI_PROVIDER=anthropic
-AI_FALLBACK=openai,gemini,groq
+# Free tiers first; paid services (anthropic, openai) only when named here or approved in the admin panel.
+AI_PROVIDER=gemini
+AI_FALLBACK=groq
 ANTHROPIC_MODEL=claude-haiku-5-5
 OPENAI_MODEL=gpt-5.6-luna
 GEMINI_MODEL=gemini-3.8-flash
@@ -225,7 +235,7 @@ const made = [];
   // The folder keeps the project's own name, so a new version can be unpacked over the old folder
   // (no .env, data/ or node_modules inside: settings, database and uploads stay).
   const folder = '28-maktab';
-  requireTracked('hammasi.sh', 'sayt-bot.sh', 'sayt.sh', 'bot.sh', 'ilova.sh', 'kalit.sh', 'scripts/dev.mjs', ...LAUNCHER, ...ENV_TOOLS);
+  requireTracked('hammasi.sh', 'sayt-bot.sh', 'sayt.sh', 'bot.sh', 'ilova.sh', 'kalit.sh', ...DEV, ...LAUNCHER, ...ENV_TOOLS);
   const n = copyTracked(join(OUT, folder), ALL);
   made.push({ file: zip(folder, '28-maktab-hammasi'), files: n });
 }
@@ -234,7 +244,7 @@ const made = [];
 {
   const name = '28-maktab-sayt-va-bot';
   const dest = join(OUT, name);
-  requireTracked('sayt-bot.sh', 'sayt.sh', 'bot.sh', 'kalit.sh', 'scripts/dev.mjs', 'scripts/doctor.ts', 'scripts/check-pdf.ts', ...LAUNCHER, ...ENV_TOOLS);
+  requireTracked('sayt-bot.sh', 'sayt.sh', 'bot.sh', 'kalit.sh', ...DEV, 'scripts/doctor.ts', 'scripts/check-pdf.ts', ...LAUNCHER, ...ENV_TOOLS);
   const n = copyTracked(dest, [
     'server/',
     'web/',
@@ -249,7 +259,7 @@ const made = [];
     'kalit.sh',
     ...LAUNCHER,
     ...ENV_TOOLS,
-    'scripts/dev.mjs',
+    ...DEV,
     'scripts/doctor.ts',
     'scripts/check-pdf.ts',
     '.env.example',
@@ -264,7 +274,7 @@ const made = [];
     name,
     version: rootPkg.version,
     private: true,
-    description: '28-MAKTAB website (web/), its API (server/) and the Telegram bots (bot/) — started together with ./sayt-bot.sh',
+    description: '28-Global maktab website (web/), its API (server/) and the Telegram bots (bot/) — started together with ./sayt-bot.sh',
     workspaces: rootPkg.workspaces,
     engines: rootPkg.engines,
     scripts,
@@ -291,7 +301,7 @@ const made = [];
     name,
     version: rootPkg.version,
     private: true,
-    description: '28-MAKTAB Telegram bots (admin, teacher, student, parent) — a separate program that shares the database with the website',
+    description: '28-Global maktab Telegram bots (admin, teacher, student, parent) — a separate program that shares the database with the website',
     workspaces: ['packages/*', 'bot'],
     engines: rootPkg.engines,
     scripts: {
@@ -322,7 +332,7 @@ const made = [];
 {
   const name = '28-maktab-sayt';
   const dest = join(OUT, name);
-  requireTracked('sayt.sh', 'kalit.sh', 'scripts/dev.mjs', 'scripts/doctor.ts', 'scripts/check-pdf.ts', ...LAUNCHER, ...ENV_TOOLS);
+  requireTracked('sayt.sh', 'kalit.sh', ...DEV, 'scripts/doctor.ts', 'scripts/check-pdf.ts', ...LAUNCHER, ...ENV_TOOLS);
   const n = copyTracked(dest, [
     'server/',
     'web/',
@@ -332,7 +342,7 @@ const made = [];
     'kalit.sh',
     ...LAUNCHER,
     ...ENV_TOOLS,
-    'scripts/dev.mjs',
+    ...DEV,
     'scripts/doctor.ts',
     'scripts/check-pdf.ts',
     'deploy/backup.sh',
@@ -346,11 +356,13 @@ const made = [];
     name,
     version: rootPkg.version,
     private: true,
-    description: '28-MAKTAB website (web/) and its API (server/) — also used by the mobile app',
+    description: '28-Global maktab website (web/) and its API (server/) — also used by the mobile app',
     workspaces: ['packages/*', 'server', 'web'],
     engines: rootPkg.engines,
     scripts: {
       dev: 'node scripts/dev.mjs',
+      // The installed app on a phone in the same Wi-Fi uses this computer as its server (until the school has one).
+      telefon: 'node scripts/dev.mjs --telefon',
       tekshir: 'tsx scripts/doctor.ts',
       'tekshir:pdf': 'tsx scripts/check-pdf.ts',
       'env:yangila': 'node scripts/env-merge.mjs',
@@ -387,9 +399,13 @@ const made = [];
   const name = '28-maktab-ilova';
   const dest = join(OUT, name);
   const WORKFLOW = '.github/workflows/ilova-build.yml';
-  requireTracked('ilova.sh', WORKFLOW, ...LAUNCHER);
+  const CYRILLIC = 'packages/core/src/i18n/cyrillic.ts';
+  const KEYS = 'packages/core/src/i18n/keys.ts';
+  requireTracked('ilova.sh', WORKFLOW, CYRILLIC, KEYS, ...LAUNCHER);
   // The package can be its own GitHub repository: the app is built there by GitHub Actions (mobile/README.md).
-  const n = copyTracked(dest, ['mobile/', 'packages/tokens/', 'ilova.sh', WORKFLOW, ...LAUNCHER, '.gitattributes']);
+  // The app shows «Ўзбекча (кирилл)» with the same spelling rules as the website and the bots, and other languages
+  // with the same translation keys (mobile/src/lib/language.ts) — two dependency-free files of core.
+  const n = copyTracked(dest, ['mobile/', 'packages/tokens/', CYRILLIC, KEYS, 'ilova.sh', WORKFLOW, ...LAUNCHER, '.gitattributes']);
   cpSync(join(ROOT, 'mobile/README.md'), join(dest, 'README.md'));
   if (!existsSync(join(dest, 'mobile/package-lock.json'))) throw new Error('mobile/package-lock.json is missing');
   made.push({ file: zip(name), files: n });

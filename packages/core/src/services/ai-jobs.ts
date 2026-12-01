@@ -13,6 +13,8 @@ import { AiProviderError, getAiProvider } from '../ai/provider.js';
 import { buildSystemPrompt } from '../ai/prompt.js';
 import { AppError } from '../lib/errors.js';
 import { addMessage, createConversation, getOwnedConversation, historyForProvider, recordTokens, refundReply, reserveReply } from './ai.js';
+import { aiAccess } from './ai-policy.js';
+import { languageChoice } from './languages.js';
 
 export const AI_JOBS_CHANNEL = 'm28_ai_jobs';
 /** A question nobody picked up within this time expires (the website server is not running). */
@@ -105,10 +107,17 @@ async function answer(job: AiJob): Promise<void> {
   if (!user?.isActive) return finish(job.id, { status: 'error', errorCode: 'forbidden', errorMessage: 'Hisob faol emas.' });
   const provider = await getAiProvider();
   if (!provider) {
-    return finish(job.id, { status: 'error', errorCode: 'ai_disabled', errorMessage: 'Ziyo hozircha yoqilmagan: maktab ma’muriyati AI kalitini sozlashi kerak.' });
+    return finish(job.id, {
+      status: 'error',
+      errorCode: 'ai_disabled',
+      errorMessage: 'Ziyo hozircha yoqilmagan: ma’muriyat saytdagi «AI sozlamalari» bo‘limida AI kalitini ulashi kerak (bepul kalit — 3 qadam).',
+    });
   }
-  if (!(await reserveReply(user.id, env.AI_DAILY_LIMIT))) {
-    return finish(job.id, { status: 'error', errorCode: 'ai_daily_limit', errorMessage: `Bugungi limit tugadi (${env.AI_DAILY_LIMIT} ta javob). Ertaga yana foydalanishingiz mumkin.` });
+  // The school's rules (on/off, role, trial, decision B) — the same check as the website's.
+  const access = await aiAccess(user);
+  if (!access.ok) return finish(job.id, { status: 'error', errorCode: access.code, errorMessage: access.message });
+  if (!(await reserveReply(user.id, access.dailyLimit))) {
+    return finish(job.id, { status: 'error', errorCode: 'ai_daily_limit', errorMessage: `Bugungi limit tugadi (${access.dailyLimit} ta javob). Ertaga yana foydalanishingiz mumkin.` });
   }
   const conv = (job.conversationId ? await getOwnedConversation(user.id, job.conversationId).catch(() => null) : null) ?? (await createConversation(user.id, job.question));
   await addMessage(conv.id, 'user', job.question);
@@ -124,6 +133,7 @@ async function answer(job: AiJob): Promise<void> {
     verified: Boolean(user.phoneVerifiedAt || user.telegramVerifiedAt),
     schoolId: user.schoolId,
     schoolName: null,
+    ...(await languageChoice(user.language, user.schoolId)),
   };
   // Records only when asked for one student — the student themself or a parent's linked child
   // (checked again here: the link may have been removed since the question was asked).

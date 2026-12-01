@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SiteCreditForm } from '../../components/SiteCredit';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -108,6 +109,7 @@ export function PlatformOverview() {
           </>
         )}
       </Async>
+      <SiteCreditForm />
       <section className="card enter enter-2 stack">
         <div className="card-head" style={{ marginBottom: 0 }}>
           <h2 className="row" style={{ gap: 8 }}>
@@ -593,7 +595,9 @@ export function PlatformSecurity() {
                     <tbody>
                       {d.failedSignIns.map((f) => (
                         <tr key={`${f.login}-${f.lastAt}`}>
-                          <td data-label="Login">{f.login ?? '—'}</td>
+                          <td data-label="Login" translate="no">
+                            {f.login ?? '—'}
+                          </td>
                           <td data-label="Urinishlar" className="num">
                             {f.attempts}
                           </td>

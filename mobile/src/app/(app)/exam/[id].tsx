@@ -11,6 +11,7 @@ import { api, errorText } from '../../../lib/api';
 import { isTransient, loadStart, useAnswerSync } from '../../../lib/exam-offline';
 import { T, useAppTheme } from '../../../lib/theme';
 import type { ExamAnswer, ExamStart, TakeQuestion } from '../../../lib/types';
+import { useTr } from '../../../lib/language';
 
 type Started = { data: ExamStart; cached: boolean };
 
@@ -232,6 +233,7 @@ function saveText(state: ReturnType<typeof useAnswerSync>['state'], message: str
 const isAnswered = (a: ExamAnswer | undefined) => (typeof a === 'string' ? a.trim().length > 0 : Array.isArray(a) && a.length > 0);
 
 function Question({ n, q, value, onChange }: { n: number; q: TakeQuestion; value: ExamAnswer | undefined; onChange: (v: ExamAnswer) => void }) {
+  const tr = useTr();
   const { c } = useAppTheme();
   const picked = Array.isArray(value) ? value : [];
   const multiple = q.type === 'multiple';
@@ -254,7 +256,7 @@ function Question({ n, q, value, onChange }: { n: number; q: TakeQuestion; value
           <TextInput
             value={typeof value === 'string' ? value : ''}
             onChangeText={(t) => onChange(t.slice(0, 1000))}
-            placeholder="Javobingiz"
+            placeholder={tr('Javobingiz')}
             placeholderTextColor={c.ink3}
             accessibilityLabel={`${n}-savol javobi`}
             style={[styles.input, { borderColor: c.lineInput, color: c.ink, backgroundColor: c.surface }]}

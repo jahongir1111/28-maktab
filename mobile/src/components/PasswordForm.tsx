@@ -3,25 +3,21 @@ import { View } from 'react-native';
 import { ShieldCheck } from './icons';
 import { errorText } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { passwordProblem } from '../lib/password';
 import { useAppTheme } from '../lib/theme';
 import { Button, Field, Txt } from './ui';
 
-/** Same rule as the server (lib/password.ts) and the web app: 8–128 characters, a letter and a digit. */
-export function passwordProblem(p: string): string | null {
-  if (p.length < 8) return 'Kamida 8 belgi';
-  if (p.length > 128) return 'Ko‘pi bilan 128 belgi';
-  if (!/[A-Za-zЀ-ӿ]/.test(p)) return 'Kamida bitta harf bo‘lsin';
-  if (!/\d/.test(p)) return 'Kamida bitta raqam bo‘lsin';
-  return null;
-}
-
+/**
+ * Current password + a new one twice. The new one is checked while it is typed with the server's own rule
+ * (length, the most used passwords, not made of the account's login), so the save is never refused for it.
+ */
 export function PasswordForm({ onDone, currentLabel = 'Joriy parol' }: { onDone: () => void; currentLabel?: string }) {
-  const { changePassword } = useAuth();
+  const { changePassword, user } = useAuth();
   const { c } = useAppTheme();
   const [f, setF] = useState({ current: '', next: '', repeat: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const problem = f.next ? passwordProblem(f.next) : null;
+  const problem = f.next ? passwordProblem(f.next, user?.login) : null;
   const mismatch = f.repeat && f.next !== f.repeat ? 'Parollar mos emas' : null;
   const ready = Boolean(f.current && f.next && f.repeat && !problem && !mismatch);
 
@@ -52,7 +48,7 @@ export function PasswordForm({ onDone, currentLabel = 'Joriy parol' }: { onDone:
         secure
         value={f.next}
         onChangeText={(v) => setF((x) => ({ ...x, next: v }))}
-        hint="Kamida 8 belgi, harf va raqam"
+        hint="Kamida 8 belgi, harf va raqam; loginingizga o‘xshamasin"
         error={problem}
         autoComplete="new-password"
         textContentType="newPassword"

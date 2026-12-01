@@ -1,0 +1,257 @@
+uz	en	ru	ar
+Yuklanmoqda	Loading	Загрузка	جارٍ التحميل
+Yuklanmoqda…	Loading…	Загрузка…	جارٍ التحميل…
+Mavzular va materiallar	Topics and materials	Темы и материалы
+Shaxsiy	Personal	Личное	شخصي
+Sertifikatlarim	My certificates	Мои сертификаты	شهاداتي
+Ma’muriyat	Administration	Администрация	الإدارة
+O‘qituvchi	Teacher	Учитель	المعلّم
+O‘quvchi	Student	Ученик	الطالب
+Ota-ona	Parent	Родитель	وليّ الأمر
+Platforma egasi	Platform owner	Владелец платформы	مالك المنصّة
+Server bilan aloqa yo‘q	No connection to the server	Нет связи с сервером	لا يوجد اتصال بالخادم
+Sahifa har {0} soniyada o‘zi qayta urinadi. Hisobingiz va ma’lumotlaringiz joyida — server javob berishi bilan davom etasiz.	The page retries every {0} seconds. Your account and data are safe — you will continue as soon as the server responds.	Страница повторяет попытку каждые {0} с. Ваш аккаунт и данные на месте — вы продолжите, как только сервер ответит.
+Qayta urinish	Try again	Повторить	إعادة المحاولة
+Chiqilmoqda	Signing out	Выход…
+Bildirishnomalar	Notifications	Уведомления	الإشعارات
+Profil	Profile	Профиль	الملف الشخصي
+Chiqib bo‘lmadi: {0}	Could not sign out: {0}	Не удалось выйти: {0}
+Asosiy mazmunga o‘tish	Skip to main content	Перейти к основному содержанию	الانتقال إلى المحتوى الرئيسي
+Asosiy menyu	Main menu	Главное меню	القائمة الرئيسية
+Bosh panel	Dashboard	Панель	لوحة التحكم
+Menyuni yopish	Close menu	Закрыть меню	إغلاق القائمة
+Chiqish	Sign out	Выйти	تسجيل الخروج
+Menyuni ochish	Open menu	Открыть меню	فتح القائمة
+Internet yo‘q — ko‘rinib turgan ma’lumotlar oxirgi yuklangani. Aloqa tiklanganda o‘zi yangilanadi.	No internet — you are seeing the last loaded data. It will refresh when the connection is back.	Нет интернета — показаны последние загруженные данные. Обновится, когда связь восстановится.
+AI yordamchi Ziyo bilan suhbat	Chat with Ziyo, the AI assistant	Чат с ИИ-помощником Ziyo
+Ziyo’dan so‘rang	Ask Ziyo	Спросите Ziyo
+Tezkor menyu	Quick menu	Быстрое меню
+Xabarlar	Messages	Сообщения	الرسائل
+Barcha bo‘limlar	All sections	Все разделы	كل الأقسام
+Menyu	Menu	Меню	القائمة
+Sertifikatlar	Certificates	Сертификаты	الشهادات
+Til	Language	Язык	اللغة
+Chat	Chat	Чат	الدردشة
+Farzandlarim	My children	Мои дети	أبنائي
+Sinf jurnali	Class journal	Классный журнал	سجلّ الصف
+Dars jadvali	Timetable	Расписание	الجدول الدراسي
+Uy vazifalari	Homework	Домашние задания	الواجبات المنزلية
+Davomat	Attendance	Посещаемость	الحضور
+Foydalanuvchilar	Users	Пользователи	المستخدمون
+E’lonlar	Announcements	Объявления	الإعلانات
+Baholar	Grades	Оценки	الدرجات
+Bosh sahifa	Home	Главная	الرئيسية
+Import (Excel/CSV)	Import (Excel/CSV)	Импорт (Excel/CSV)	استيراد (Excel/CSV)
+Sinflar	Classes	Классы	الصفوف
+Fanlar va biriktiruv	Subjects and assignments	Предметы и назначения	المواد والتكليفات
+Mavzular	Topics	Темы	المواضيع
+Imtihon va testlar	Exams and tests	Экзамены и тесты	الامتحانات والاختبارات
+Kutubxona	Library	Библиотека	المكتبة
+Onlayn darslar	Online lessons	Онлайн-уроки	الدروس عبر الإنترنت
+Ota-onalar majlisi	Parent meetings	Родительские собрания	اجتماعات أولياء الأمور
+Jonli efir	Live broadcast	Прямой эфир	بث مباشر
+Hisobotlar	Reports	Отчёты	التقارير
+Maktab va sozlamalar	School and settings	Школа и настройки	المدرسة والإعدادات
+Obuna va to‘lovlar	Subscription and payments	Подписка и оплата	الاشتراك والمدفوعات
+Karta to‘lovlari	Card payments	Оплаты картой	مدفوعات البطاقة
+Premium boshqaruvi	Premium management	Управление Premium	إدارة Premium
+Bog‘lash arizalari	Link requests	Заявки на привязку	طلبات الربط
+AI sozlamalari	AI settings	Настройки ИИ	إعدادات الذكاء الاصطناعي
+Audit jurnali	Audit log	Журнал аудита	سجل التدقيق
+Tizim monitoringi	System monitoring	Мониторинг системы	مراقبة النظام
+AI yordamchi	AI assistant	ИИ-помощник	المساعد الذكي
+Platforma holati	Platform status	Состояние платформы	حالة المنصّة
+Maktablar	Schools	Школы	المدارس
+Arizalar	Applications	Заявки	الطلبات
+Xavfsizlik	Security	Безопасность	الأمان
+Monitoring	Monitoring	Мониторинг	المراقبة
+Profil va Telegram	Profile and Telegram	Профиль и Telegram	الملف الشخصي وTelegram
+Tez orada qo‘shiladi	Coming soon	Скоро появится	قريبًا
+Brauzer tanlovni saqlay olmadi	The browser could not save the choice	Браузер не смог сохранить выбор
+Til saqlandi — sahifani qayta oching	Language saved — reopen the page	Язык сохранён — откройте страницу заново
+Tilni saqlab bo‘lmadi	Could not save the language	Не удалось сохранить язык
+Login	Login	Логин	اسم الدخول
+Xush kelibsiz	Welcome	Добро пожаловать	مرحبًا بك
+kelajak	the future	будущее
+Kabinetga kirish	Sign in to your account	Вход в кабинет	الدخول إلى الحساب
+Kirish	Sign in	Войти	دخول
+Ta’lim, texnologiya va	Education, technology and	Образование, технологии и
+— birgalikda.	— together.	— вместе.
+Darslar, vazifalar, baholar va maktab bilan aloqa — bitta zamonaviy raqamli platformada.	Lessons, homework, grades and contact with the school — on one modern digital platform.	Уроки, задания, оценки и связь со школой — на одной современной цифровой платформе.
+Har bir rol faqat o‘ziga ruxsat berilgan ma’lumotni ko‘radi	Each role sees only the data it is allowed to see	Каждая роль видит только разрешённые ей данные
+Sayt, telefon va Telegram botlari bitta bazada	Website, phone and Telegram bots on one database	Сайт, телефон и Telegram-боты на одной базе
+Ziyo — maktabning AI yordamchisi	Ziyo — the school’s AI assistant	Ziyo — ИИ-помощник школы
+Parolni yashirish	Hide password	Скрыть пароль	إخفاء كلمة المرور
+Parolni ko‘rsatish	Show password	Показать пароль	إظهار كلمة المرور
+Maktab bergan login va parolingizni kiriting.	Enter the login and password your school gave you.	Введите логин и пароль, выданные школой.	أدخل اسم الدخول وكلمة المرور التي أعطتك إياها المدرسة.
+Server bilan aloqa yo‘q — kirish hozir ishlamaydi.	No connection to the server — signing in does not work right now.	Нет связи с сервером — вход сейчас не работает.
+Tizim hali sozlanmagan — avval	The system is not set up yet — first	Система ещё не настроена — сначала
+birinchi administratorni yarating	create the first administrator	создайте первого администратора
+Parol	Password	Пароль	كلمة المرور
+Parolingizni unutdingizmi? Maktab ma’muriyatiga murojaat qiling — ular vaqtinchalik parol beradi.	Forgot your password? Contact the school administration — they will give you a temporary password.	Забыли пароль? Обратитесь в администрацию школы — вам выдадут временный пароль.
+Hisobingiz yo‘qmi?	No account yet?	Нет аккаунта?
+Ro‘yxatdan o‘tish	Sign up	Регистрация	التسجيل
+Yopish	Close	Закрыть	إغلاق
+Kutilmagan xatolik yuz berdi	An unexpected error occurred	Произошла непредвиденная ошибка	حدث خطأ غير متوقع
+Kunduzgi rejimga o‘tish	Switch to light mode	Включить светлую тему
+Tungi rejimga o‘tish	Switch to dark mode	Включить тёмную тему
+Kunduzgi rejim	Light mode	Светлая тема	الوضع الفاتح
+Tungi rejim	Dark mode	Тёмная тема	الوضع الداكن
+Kunduzgi	Light	Светлая	فاتح
+Tungi	Dark	Тёмная	داكن
+Bugun	Today	Сегодня	اليوم
+Ertaga	Tomorrow	Завтра	غدًا
+Kecha	Yesterday	Вчера	أمس
+Keldi	Present	Присутствовал	حاضر
+Kelmadi	Absent	Отсутствовал	غائب
+Kechikdi	Late	Опоздал	متأخر
+Erta ketdi	Left early	Ушёл раньше	غادر مبكرًا
+Sababli	Excused	По уважительной причине	بعذر
+Tasdiqlangan	Approved	Подтверждено	معتمد
+Dushanba	Monday	Понедельник	الاثنين
+Seshanba	Tuesday	Вторник	الثلاثاء
+Chorshanba	Wednesday	Среда	الأربعاء
+Payshanba	Thursday	Четверг	الخميس
+Juma	Friday	Пятница	الجمعة
+Shanba	Saturday	Суббота	السبت
+Yakshanba	Sunday	Воскресенье	الأحد
+Yillik	Annual	Годовая	سنوي
+Muddati o‘tgan	Overdue	Просрочено	متأخر عن الموعد
+Tekshirilmoqda	Under review	На проверке	قيد المراجعة
+Tekshirildi	Reviewed	Проверено	تمت المراجعة
+Qaytarildi	Returned	Возвращено	أُعيد
+Tekshiruvda	Under review	На проверке	قيد المراجعة
+Rad etilgan	Rejected	Отклонено	مرفوض
+To‘lanmagan	Unpaid	Не оплачено	غير مدفوع
+Tasdiq kutilmoqda	Awaiting approval	Ожидает подтверждения	بانتظار الموافقة
+To‘langan	Paid	Оплачено	مدفوع
+Bekor qilingan	Cancelled	Отменено	ملغى
+Qaytarilgan	Refunded	Возвращено	مسترد
+Karta o‘tkazmasi	Card transfer	Перевод на карту	تحويل بالبطاقة
+Raqamli maktab	Digital school	Цифровая школа	المدرسة الرقمية
+{0}-Global maktab	{0}-Global School	{0}-Global школа	مدرسة {0} العالمية
+Materiallar	Materials	Материалы	المواد
+Topshiriqlar	Assignments	Задания	المهام
+Faollik tarixi	Activity history	История активности	سجل النشاط
+Import	Import	Импорт	استيراد
+Darslar	Lessons	Уроки	الدروس
+Sozlamalar	Settings	Настройки	الإعدادات
+Botni ochish	Open the bot	Открыть бота	فتح البوت
+Uzish	Disconnect	Отключить	فصل
+Telegram akkauntini bog‘lash, akkaunt tasdiqlash, obuna, parol va faollik tarixi.	Linking your Telegram account, account verification, subscription, password and activity history.	Привязка Telegram, подтверждение аккаунта, подписка, пароль и история активности.
+Ko‘rinish	Appearance	Оформление	المظهر
+Kunduzgi yoki tungi rejim. Tanlov shu qurilmada saqlanadi.	Light or dark mode. The choice is saved on this device.	Светлая или тёмная тема. Выбор сохраняется на этом устройстве.
+Parolni almashtirish	Change password	Сменить пароль	تغيير كلمة المرور
+Parol yangilandi. Boshqa qurilmalardagi sessiyalar yopildi.	Password updated. Sessions on other devices were closed.	Пароль обновлён. Сеансы на других устройствах закрыты.
+Telegram uzildi	Telegram disconnected	Telegram отключён
+Telegram bot	Telegram bot	Telegram-бот	بوت Telegram
+Holatni yangilash	Refresh status	Обновить статус	تحديث الحالة
+Telegramni ulash	Connect Telegram	Подключить Telegram	ربط Telegram
+so‘nggi {0} ta amal	last {0} actions	последние {0} действий
+Hali amallar yo‘q	No actions yet	Пока нет действий
+Bildirishnoma sozlamalari saqlandi	Notification settings saved	Настройки уведомлений сохранены
+Saytda hammasi saqlanadi. Telegram’ga qaysilari yuborilishini tanlang.	Everything is kept on the website. Choose which ones are sent to Telegram.	На сайте сохраняется всё. Выберите, что отправлять в Telegram.
+Telegram’ga yuborish	Send to Telegram	Отправлять в Telegram
+Tillar saqlandi	Languages saved	Языки сохранены	تم حفظ اللغات
+Tillar	Languages	Языки	اللغات
+doim yoqilgan	always on	всегда включён	مفعّل دائمًا
+Til: {0}	Language: {0}	Язык: {0}	اللغة: {0}
+Sayt, ilova va botlar shu tilda ishlaydi. Tillarni maktab ma’muriyati yoqadi.	The website, the app and the bots work in this language. The school administration turns languages on.	Сайт, приложение и боты работают на этом языке. Языки включает администрация школы.
+Hozircha maktabingizda faqat O‘zbekcha (lotin) yoqilgan.	So far only Uzbek (Latin) is turned on in your school.	Пока в вашей школе включён только узбекский (латиница).
+O‘chirish	Delete	Удалить	حذف
+Bekor qilish	Cancel	Отмена	إلغاء
+Yuborish	Send	Отправить	إرسال
+Saqlash	Save	Сохранить	حفظ
+Tahrirlash	Edit	Редактировать	تعديل
+Qidirish	Search	Поиск	بحث
+Orqaga	Back	Назад	رجوع
+Suhbatlar	Conversations	Диалоги	المحادثات
+Yangi	New	Новый	جديد
+Yangi suhbat	New conversation	Новый диалог	محادثة جديدة
+O‘qituvchilar, ota-onalar va ma’muriyat	Teachers, parents and administration	Учителя, родители и администрация
+Ism bo‘yicha qidirish	Search by name	Поиск по имени	البحث بالاسم
+Suhbatlarni ism bo‘yicha qidirish	Search conversations by name	Поиск диалогов по имени
+Topilmadi	Not found	Не найдено	لم يُعثر عليه
+Hali suhbat yo‘q	No conversations yet	Пока нет диалогов	لا توجد محادثات بعد
+Boshqa ism bilan qidirib ko‘ring.	Try searching for another name.	Попробуйте другое имя.
+Farzandingiz o‘qituvchisiga, ota-onaga yoki ma’muriyatga yozish uchun «Yangi» tugmasini bosing.	To write to your child’s teacher, a parent or the administration, press «New».	Чтобы написать учителю ребёнка, родителю или администрации, нажмите «Новый».
+O‘chirilgan foydalanuvchi	Deleted user	Удалённый пользователь	مستخدم محذوف
+Siz:	You:	Вы:	أنت:
+Ovozsiz	Muted	Без звука	مكتوم
+Suhbat	Conversation	Диалог	محادثة
+Suhbatni tanlang	Choose a conversation	Выберите диалог	اختر محادثة
+Chapdagi ro‘yxatdan suhbatni oching yoki yangisini boshlang.	Open a conversation from the list or start a new one.	Откройте диалог из списка или начните новый.
+Kimga yozasiz: ism bo‘yicha qidirish	Who are you writing to: search by name	Кому пишете: поиск по имени
+Bu ism bo‘yicha yozish mumkin bo‘lgan odam topilmadi.	No one you can write to was found by this name.	Не найдено, кому можно написать, с таким именем.
+Hozircha yozish mumkin bo‘lgan odam yo‘q. Ota-ona farzandiga bog‘langach, uning o‘qituvchilari shu yerda ko‘rinadi.	There is no one you can write to yet. Once a parent is linked to their child, the child’s teachers appear here.	Пока некому написать. Когда родитель будет привязан к ребёнку, здесь появятся его учителя.
+Shikoyat maktab ma’muriyatiga yuborildi	The report was sent to the school administration	Жалоба отправлена администрации школы
+Suhbatlar ro‘yxatiga qaytish	Back to conversations	Назад к диалогам
+Bildirishnomalarni yoqish	Turn notifications on	Включить уведомления
+Ovozsiz qilish (Telegram’ga yubormaslik)	Mute (do not send to Telegram)	Без звука (не отправлять в Telegram)
+Ovozsiz qilish	Mute	Отключить звук	كتم
+Oldingi xabarlar	Earlier messages	Предыдущие сообщения	الرسائل السابقة
+Xabarni o‘chirish	Delete message	Удалить сообщение	حذف الرسالة
+Xabar o‘chirildi	Message deleted	Сообщение удалено	تم حذف الرسالة
+Yuborilmoqda	Sending	Отправка	جارٍ الإرسال
+O‘qildi	Read	Прочитано	مقروءة
+Yuborildi	Sent	Отправлено	أُرسلت
+Xabar ustidan shikoyat qilish	Report the message	Пожаловаться на сообщение
+Yangi xabar	New message	Новое сообщение	رسالة جديدة
+Xabar yozing…	Write a message…	Напишите сообщение…	اكتب رسالة…
+Xabar matni	Message text	Текст сообщения	نص الرسالة
+Enter — yuborish, Shift+Enter — yangi qator	Enter — send, Shift+Enter — new line	Enter — отправить, Shift+Enter — новая строка
+Xabarni o‘chirasizmi?	Delete the message?	Удалить сообщение?	حذف الرسالة؟
+Shikoyat qilish	Report	Пожаловаться	إبلاغ
+Shikoyat yuborish	Send report	Отправить жалобу	إرسال البلاغ
+Sabab (ixtiyoriy)	Reason (optional)	Причина (необязательно)	السبب (اختياري)
+Ochish	Open	Открыть	فتح
+Hammasini o‘qildi deb belgilash	Mark all as read	Отметить все как прочитанные	تعليم الكل كمقروء
+Bildirishnomalar yo‘q	No notifications	Нет уведомлений	لا توجد إشعارات
+Yangi baho, vazifa, davomat yoki e’lon bo‘lsa shu yerda ko‘rinadi.	New grades, homework, attendance and announcements appear here.	Здесь появятся новые оценки, задания, посещаемость и объявления.
+o‘qilmagan	unread	непрочитанные	غير مقروءة
+Kamida {0} belgi	At least {0} characters	Минимум {0} символов
+Kamida bitta harf bo‘lsin	At least one letter	Хотя бы одна буква
+Kamida bitta raqam bo‘lsin	At least one digit	Хотя бы одна цифра
+Parollar mos emas	Passwords do not match	Пароли не совпадают	كلمتا المرور غير متطابقتين
+Joriy (vaqtinchalik) parol	Current (temporary) password	Текущий (временный) пароль
+Yangi parol	New password	Новый пароль	كلمة مرور جديدة
+Kamida {0} belgi, harf va raqam	At least {0} characters, letters and digits	Минимум {0} символов, буквы и цифры
+Yangi parolni takrorlang	Repeat the new password	Повторите новый пароль
+Parolni saqlash	Save password	Сохранить пароль	حفظ كلمة المرور
+Yangi parol o‘rnating	Set a new password	Установите новый пароль
+Siz vaqtinchalik parol bilan kirdingiz. Davom etish uchun faqat o‘zingiz biladigan parol o‘rnating.	You signed in with a temporary password. To continue, set a password only you know.	Вы вошли с временным паролем. Чтобы продолжить, задайте пароль, который знаете только вы.
+Parol yangilandi	Password updated	Пароль обновлён	تم تحديث كلمة المرور
+Xayrli tong	Good morning	Доброе утро	صباح الخير
+Xayrli kun	Good afternoon	Добрый день	نهارك سعيد
+Xayrli kech	Good evening	Добрый вечер	مساء الخير
+Xayrli tun	Good night	Доброй ночи	تصبح على خير
+Server bilan aloqa yo‘q. Internetni tekshiring.	No connection to the server. Check your internet.	Нет связи с сервером. Проверьте интернет.
+Fayl juda katta.	The file is too large.	Файл слишком большой.	الملف كبير جدًا.
+Server hozir javob bermayapti (qayta ishga tushmoqda yoki to‘xtagan). Birozdan so‘ng qayta urinib ko‘ring.	The server is not responding right now (restarting or stopped). Try again shortly.	Сервер сейчас не отвечает (перезапускается или остановлен). Попробуйте чуть позже.
+Serverda nosozlik ({0}). Birozdan so‘ng qayta urinib ko‘ring.	Server error ({0}). Try again shortly.	Ошибка сервера ({0}). Попробуйте чуть позже.
+Yuklash uzildi — internetni tekshirib, qayta urinib ko‘ring.	Upload interrupted — check your internet and try again.	Загрузка прервана — проверьте интернет и попробуйте снова.
+Yuklash to‘xtatildi.	Upload stopped.	Загрузка остановлена.
+Asosiy menyu:	Main menu:	Главное меню:	القائمة الرئيسية:
+⚠️ Bu tilga tarjima to‘liq emas ({0} %) — tarjima qilinmagan matnlar o‘zbekcha (lotin) ko‘rsatiladi.	⚠️ This language is not fully translated ({0} %) — untranslated texts are shown in Uzbek (Latin).	⚠️ Перевод на этот язык неполный ({0} %) — непереведённые тексты показываются на узбекском (латиница).	⚠️ الترجمة إلى هذه اللغة غير مكتملة ({0} %) — تُعرض النصوص غير المترجمة بالأوزبكية (اللاتينية).
+Bu tilga tarjima to‘liq emas ({0} %). Tarjima qilinmagan matnlar o‘zbek tilida (lotin) ko‘rsatiladi.	This language is not fully translated ({0} %). Untranslated texts are shown in Uzbek (Latin).	Перевод на этот язык неполный ({0} %). Непереведённые тексты показываются на узбекском (латиница).	الترجمة إلى هذه اللغة غير مكتملة ({0} %). تُعرض النصوص غير المترجمة بالأوزبكية (اللاتينية).
+Tarjimalar yuklanmadi — sahifa o‘zbek tilida (lotin) ko‘rsatilmoqda. Internetni tekshirib, sahifani qayta oching.	Translations did not load — the page is shown in Uzbek (Latin). Check your internet and reopen the page.	Переводы не загрузились — страница показана на узбекском (латиница). Проверьте интернет и откройте страницу заново.	لم يتم تحميل الترجمات — تُعرض الصفحة بالأوزبكية (اللاتينية). تحقّق من الإنترنت وأعد فتح الصفحة.
+manba til	source language	исходный язык	اللغة المصدر
+to‘liq emas	incomplete	неполный	غير مكتمل
+avtomatik	automatic	автоматический	تلقائي
+tekshirilgan	reviewed	проверен	تمت مراجعته
+yoqilgan	on	включён	مفعّل
+Yoqish	Turn on	Включить	تفعيل
+Til qo‘shish	Add a language	Добавить язык	إضافة لغة
+Til nomi yoki kodi: English, ruscha, العربية, kaa…	Language name or code: English, ruscha, العربية, kaa…	Название или код языка: English, ruscha, العربية, kaa…	اسم اللغة أو رمزها: English, ruscha, العربية, kaa…
+Bunday til katalogda topilmadi.	No such language in the catalog.	Такого языка нет в каталоге.	لا توجد هذه اللغة في الفهرس.
+Tarjima to‘liq emas	Translation incomplete	Перевод неполный	الترجمة غير مكتملة
+Baribir yoqish	Turn on anyway	Всё равно включить	تفعيل على أي حال
+matnlarning {0} % i tarjima qilingan. Yoqsangiz, tarjima qilinmagan matnlar o‘zbek tilida (lotin) ko‘rsatiladi va bu tilni tanlaganlar sahifa tepasida shu haqda ogohlantirish ko‘radi.	{0} % of the texts are translated. If you turn it on, untranslated texts are shown in Uzbek (Latin) and people who choose this language see a warning at the top of the page.	переведено {0} % текстов. Если включить, непереведённые тексты будут показаны на узбекском (латиница), а выбравшие этот язык увидят предупреждение вверху страницы.	
+Tarjimalar	Translations	Переводы	الترجمات
+O‘quvchi, o‘qituvchi va ota-onalar tanlay oladigan interfeys tillari — dunyo tillari katalogidan istalgani. Har kim o‘z profilida («Profil», ilovada «Til», botlarda /til) o‘zi xohlaganini tanlaydi — sayt, ilova va botlar shu tilda ishlaydi.	Interface languages students, teachers and parents can choose — any language from the world catalog. Everyone picks theirs in their profile («Profile», «Language» in the app, /til in the bots) — the website, the app and the bots then work in it.	Языки интерфейса, которые могут выбрать ученики, учителя и родители, — любой язык из мирового каталога. Каждый выбирает свой в профиле («Профиль», «Язык» в приложении, /til в ботах) — сайт, приложение и боты работают на нём.	
+«Tekshirilgan» — hamma matn tarjima qilingan va inson tekshirgan. «Avtomatik» — hamma matn tarjima qilingan, bir qismini mashina (AI) yozgan. «To‘liq emas» — tarjima qilinmagan matnlar o‘zbek tilida (lotin) ko‘rsatiladi. Ўзбекча (кирилл) — butun interfeys imlo qoidalari bilan kirill yozuvida. Til o‘chirilsa, uni tanlaganlar O‘zbekcha (lotin)da ko‘radi.	«Reviewed» — every text is translated and checked by a person. «Automatic» — every text is translated, some by a machine (AI). «Incomplete» — untranslated texts are shown in Uzbek (Latin). Ўзбекча (кирилл) — the whole interface in Cyrillic by spelling rules. When a language is turned off, those who chose it see Uzbek (Latin).	«Проверен» — все тексты переведены и проверены человеком. «Автоматический» — все тексты переведены, часть — машиной (ИИ). «Неполный» — непереведённые тексты показываются на узбекском (латиница). Ўзбекча (кирилл) — весь интерфейс кириллицей по правилам орфографии. Если язык выключить, выбравшие его увидят узбекский (латиница).	
+Loginingiz:	Your login:	Ваш логин:	اسم المستخدم:
+Kamida {0} belgi, harf va raqam; loginingizga o‘xshamasin	At least {0} characters, letters and digits; not like your login	Минимум {0} символов, буквы и цифры; не похож на ваш логин	{0} أحرف على الأقل، حروف وأرقام؛ ولا تشبه اسم المستخدم
+Joriy parol	Current password	Текущий пароль	كلمة المرور الحالية
+Ko‘pi bilan {0} belgi	At most {0} characters	Не более {0} символов	{0} حرفًا كحد أقصى
+Vaqtinchalik parol noto‘g‘ri — tizimga kirishda yozgan parolingizni kiriting	The temporary password is wrong — enter the password you signed in with	Временный пароль неверен — введите пароль, с которым вы вошли	كلمة المرور المؤقتة غير صحيحة — أدخل كلمة المرور التي سجّلت الدخول بها

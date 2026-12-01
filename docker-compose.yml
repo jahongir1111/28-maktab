@@ -27,6 +27,17 @@ services:
   site:
     build: .
     restart: unless-stopped
+    # Runs as the unprivileged «node» user (Dockerfile) and may never gain more: no setuid, no Linux
+    # capabilities for the app (a non-root process has none). Only an operator's `docker compose exec -u root`
+    # may hand files to «node» (deploy/kochirish.sh): CHOWN, FOWNER and DAC_OVERRIDE stay for root, nothing else.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://maktab28:${POSTGRES_PASSWORD}@db:5432/maktab28
@@ -34,13 +45,17 @@ services:
       TZ_SCHOOL: ${TZ_SCHOOL:-Asia/Tashkent}
       SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-14}
       RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-600}
+      # Caddy is the only way in: the client's address is the one Caddy saw (server/src/config.ts).
+      TRUST_PROXY: 1
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
-      AI_PROVIDER: ${AI_PROVIDER:-anthropic}
-      AI_FALLBACK: ${AI_FALLBACK:-openai,gemini,groq}
+      # Encrypts secrets kept in the database (two-step sign-in keys, AI keys entered in the panel): packages/core/src/lib/secret-box.ts
+      SECRETS_KEY: ${SECRETS_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_FALLBACK: ${AI_FALLBACK:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-${AI_MODEL:-claude-haiku-5-5}}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6-luna}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
@@ -90,6 +105,10 @@ services:
       context: .
       dockerfile: bot/Dockerfile
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://maktab28:${POSTGRES_PASSWORD}@db:5432/maktab28
@@ -114,8 +133,10 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
-      AI_PROVIDER: ${AI_PROVIDER:-anthropic}
-      AI_FALLBACK: ${AI_FALLBACK:-openai,gemini,groq}
+      # Encrypts secrets kept in the database (two-step sign-in keys, AI keys entered in the panel): packages/core/src/lib/secret-box.ts
+      SECRETS_KEY: ${SECRETS_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_FALLBACK: ${AI_FALLBACK:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-${AI_MODEL:-claude-haiku-5-5}}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6-luna}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}

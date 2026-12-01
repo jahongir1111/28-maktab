@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["uz.maktab28.localproxy.LocalProxyModule"]
+  }
+}

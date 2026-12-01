@@ -6,7 +6,7 @@ export const BG_TASK = 'm28-location-share';
 export const BG_PREF_KEY = 'm28.share.background';
 export const backgroundSupported = false;
 
-export async function startBackgroundSharing(_untilIso: string): Promise<'started' | 'denied' | 'unavailable'> {
+export async function startBackgroundSharing(_untilIso: string, _persistent = false, _opts: { controlled?: boolean; ask?: boolean } = {}): Promise<'started' | 'denied' | 'unavailable'> {
   return 'unavailable';
 }
 export async function stopBackgroundSharing(_opts: { revoke?: boolean } = {}): Promise<void> {}

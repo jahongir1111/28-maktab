@@ -218,6 +218,76 @@
       "when": 1794938547236,
       "tag": "0030_student_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795089811059,
+      "tag": "0031_languages",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795114626765,
+      "tag": "0032_site_brand",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795572287913,
+      "tag": "0033_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795574068799,
+      "tag": "0034_recording_manage",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795575573980,
+      "tag": "0035_translations",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795609283279,
+      "tag": "0036_two_factor",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795611714149,
+      "tag": "0037_ai_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1795630977176,
+      "tag": "0038_site_credit",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1795669465583,
+      "tag": "0039_school_zone",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796098377777,
+      "tag": "0040_parent_controls_teacher_alert",
+      "breakpoints": true
     }
   ]
 }

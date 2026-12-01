@@ -31,7 +31,7 @@ const { E2E_ADMIN_LOGIN: ADMIN_LOGIN, E2E_ADMIN_PASSWORD: ADMIN_PASSWORD, E2E_SM
 if (!ADMIN_LOGIN || !ADMIN_PASSWORD || !SMS || !LK) throw new Error('Set E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD, E2E_SMS_STANDIN, E2E_LIVEKIT_STANDIN');
 mkdirSync(OUT, { recursive: true });
 
-const NEW_PASSWORD = 'QaLive2026';
+const NEW_PASSWORD = 'QaEfir-Yangi-2026';
 /** TEST-ONLY: the school's common first password for students, and a student's own password after it. */
 const COMMON_PASSWORD = 'TestOnly-Umumiy-2026';
 const OWN_PASSWORD = 'TestOnly-Shaxsiy-77';
@@ -252,7 +252,7 @@ try {
   // Before the stream: an honest waiting state for the student.
   await stu.goto(`${BASE}/app/lessons/${lesson.id}`);
   await settle(stu);
-  check(await seen(stu, 'Efir boshlanishini kuting'), 'student: «Efir boshlanishini kuting» before the teacher goes on air');
+  check(await seen(stu, 'Dars hali boshlanmadi'), 'student: «Dars hali boshlanmadi» before the teacher goes on air');
   await shot(stu, 'lesson-waiting-mobile');
 
   // ======================================================== the teacher goes on air
@@ -432,7 +432,7 @@ try {
   await must(tch, 'POST', `/api/meetings/${liveId}/end`);
   check((await must(par, 'GET', `/api/meetings/${liveId}`)).status === 'ended', 'the meeting ended');
 
-  // ======================================================== location sharing: request, consent, session, always visible
+  // ======================================================== location sharing: request, consent (starts it), always visible, only a parent stops it
   await must(admin, 'POST', `/api/admin/premium/users/${parent.user.id}/grant`, { duration: { months: 1 }, reason: 'E2E: joylashuv sinovi', opKey: randomUUID(), foundBy: 'user_id' });
   await par.goto(`${BASE}/app/child/${student.user.id}`);
   await settle(par);
@@ -447,9 +447,8 @@ try {
   check(await seen(stu, 'joylashuvingizni ko‘rishni so‘radi'), 'student: the request is on the profile page');
   check(await seen(stu, 'Ota-onam joylashuvimni ko‘rishiga ruxsat berish'), 'student: it reads «Ota-onam joylashuvimni ko‘rishiga ruxsat berish»');
   await stu.getByRole('button', { name: 'Roziman' }).click();
-  await stu.getByRole('combobox', { name: 'Ulashish muddati' }).selectOption('30');
-  await stu.getByRole('button', { name: 'Ulashishni boshlash' }).click();
-  check(await seen(stu, 'Joylashuvingiz ota-onangizga ulashilmoqda'), 'student: sharing starts for 30 minutes and says so');
+  check(await seen(stu, 'ga ulashilmoqda —'), 'student: accepting starts the sharing and says so');
+  check(await seen(stu, 'doimiy, faqat ota-onangiz to‘xtatadi'), 'student: it is on without an end — only a parent stops it');
   let pos = null;
   for (let i = 0; i < 30 && !pos; i++) {
     pos = (await must(par, 'GET', `/api/parent/children/${student.user.id}/location`)).position;
@@ -462,16 +461,20 @@ try {
   );
   await stu.goto(`${BASE}/app/grades`);
   await settle(stu);
-  check(await seen(stu, 'Joylashuvingiz ota-onangizga ulashilmoqda'), 'student: the sharing strip stays visible on other pages');
+  check(await seen(stu, 'ga ulashilmoqda —'), 'student: the sharing strip stays visible on other pages');
   await shot(stu, 'location-sharing-banner-mobile');
   await par.goto(`${BASE}/app/child/${student.user.id}`);
   await settle(par);
   await par.getByRole('tab', { name: 'Joylashuv' }).click();
   check(await seen(par, 'Oxirgi yangilanish'), 'parent: sees the point with its time');
   await shot(par, 'location-parent-mobile');
-  await stu.getByRole('button', { name: 'To‘xtatish' }).first().click();
-  check(await seen(stu, 'Ulashish to‘xtatildi'), 'student: «To‘xtatish» stops it at once');
+  check((await stu.getByRole('button', { name: 'To‘xtatish', exact: true }).count()) === 0, 'student: no «To‘xtatish» for the child (parent control)');
+  await par.getByRole('button', { name: 'Ulashishni to‘xtatish' }).click();
+  check(await seen(par, 'Ulashish to‘xtatildi — farzandingizga xabar berildi'), 'parent: «Ulashishni to‘xtatish» pauses it at once');
   check((await must(par, 'GET', `/api/parent/children/${student.user.id}/location`)).position === null, 'the parent no longer sees the point (deleted)');
+  await stu.goto(`${BASE}/app/profile`);
+  await settle(stu);
+  check(await seen(stu, 'uni faqat ota-onangiz qayta yoqadi'), 'student: sees that the parent paused it');
   const staffSees = await api(tch, 'GET', `/api/parent/children/${student.user.id}/location`);
   check(staffSees.status === 403, 'a teacher cannot see a child’s location', String(staffSees.status));
 

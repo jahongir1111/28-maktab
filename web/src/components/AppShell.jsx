@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { useReportLink } from './SiteCredit';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -18,6 +19,7 @@ import {
   Gift,
   FileQuestion,
   Library,
+  MapPinned,
   Link2,
   ShieldAlert,
   Video,
@@ -28,6 +30,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MessageCircle,
   NotebookPen,
   Radio,
   School,
@@ -38,6 +41,7 @@ import {
   UsersRound,
   WifiOff,
   X,
+  Languages,
 } from 'lucide-react';
 import { Logo } from './Crest';
 import { LocationBanner } from './Location';
@@ -77,6 +81,7 @@ import AdminMonitoring from '../pages/admin/Monitoring';
 import Premium from '../pages/Premium';
 import TeacherReview from '../pages/teacher/Review';
 import TeacherReports from '../pages/teacher/Reports';
+import TeacherZoneExits from '../pages/teacher/ZoneExits';
 import { StudentHomeworkPage } from '../pages/student/StudentPages';
 import { TopicsBrowser } from './Topics';
 import { CertificateList } from './Certificates';
@@ -87,9 +92,11 @@ import LessonsPage, { LessonPage } from '../pages/Lessons';
 import MeetingsPage, { MeetingPage } from '../pages/Meetings';
 import { AdminLinkRequests, AdminPaymentRequests } from '../pages/Requests';
 import { PlatformApplications, PlatformHealth, PlatformOverview, PlatformSchools, PlatformSecurity } from '../pages/platform/Platform';
+const PlatformTranslations = lazy(() => import('../pages/platform/Translations').then((m) => ({ default: m.PlatformTranslations })));
 
 // The assistant (chat UI + Markdown renderer) is only downloaded when opened.
 const Assistant = lazy(() => import('../pages/Assistant'));
+const Chat = lazy(() => import('../pages/Chat'));
 
 const AI_ITEM = { to: '/app/assistant', key: 'nav.ai', icon: <Sparkles size={20} />, ai: true };
 
@@ -111,6 +118,7 @@ const NAV = {
     { to: '/app/certificates', key: 'nav.certificates', icon: <Award size={20} /> },
     { to: '/app/reports', key: 'nav.reports', icon: <BarChart3 size={20} /> },
     { to: '/app/announcements', key: 'nav.announcements', icon: <Megaphone size={20} /> },
+    { to: '/app/chat', key: 'nav.chat', icon: <MessageCircle size={20} />, chat: true },
     { to: '/app/link-requests', key: 'nav.linkRequests', icon: <Link2 size={20} /> },
     { to: '/app/payment-requests', key: 'nav.paymentRequests', icon: <CreditCard size={20} /> },
     { to: '/app/payments', key: 'nav.payments', icon: <Crown size={20} /> },
@@ -130,6 +138,8 @@ const NAV = {
     { to: '/app/lessons', key: 'nav.lessons', icon: <Video size={20} /> },
     { to: '/app/live', key: 'nav.live', icon: <Radio size={20} /> },
     { to: '/app/meetings', key: 'nav.meetings', icon: <UsersRound size={20} /> },
+    { to: '/app/zone-exits', key: 'nav.zoneExits', icon: <MapPinned size={20} /> },
+    { to: '/app/chat', key: 'nav.chat', icon: <MessageCircle size={20} />, chat: true },
     { to: '/app/topics', key: 'nav.topics', icon: <BookMarked size={20} /> },
     { to: '/app/library', key: 'nav.library', icon: <Library size={20} /> },
     { to: '/app/reports', key: 'nav.reports', icon: <BarChart3 size={20} /> },
@@ -158,6 +168,7 @@ const NAV = {
     { to: '/app/announcements', key: 'nav.announcements', icon: <Megaphone size={20} />, primary: true },
     { to: '/app/premium', key: 'nav.premium', icon: <Crown size={20} />, primary: true },
     { to: '/app/meetings', key: 'nav.meetings', icon: <UsersRound size={20} />, primary: true },
+    { to: '/app/chat', key: 'nav.chat', icon: <MessageCircle size={20} />, chat: true },
     { to: '/app/lessons', key: 'nav.lessons', icon: <Video size={20} /> },
     { to: '/app/library', key: 'nav.library', icon: <Library size={20} /> },
     AI_ITEM,
@@ -169,6 +180,7 @@ const NAV = {
     { to: '/app/premium-manage', key: 'nav.premiumManage', icon: <Gift size={20} /> },
     { to: '/app/health', key: 'nav.health', icon: <Activity size={20} />, primary: true },
     { to: '/app/security', key: 'nav.security', icon: <ShieldAlert size={20} /> },
+    { to: '/app/translations', key: 'nav.translations', icon: <Languages size={20} /> },
   ],
 };
 
@@ -198,9 +210,23 @@ function OwnCertificates() {
   );
 }
 
+/** Roles with chat (services/chat.ts): pupils and the platform owner have none. */
+const CHAT_ROLES = new Set(['admin', 'teacher', 'parent']);
+
 function RoleRoutes({ role }) {
+  const chat = (
+    <Suspense fallback={<ListSkeleton rows={4} />}>
+      <Chat />
+    </Suspense>
+  );
   const common = (
     <>
+      {CHAT_ROLES.has(role) && (
+        <>
+          <Route path="chat" element={chat} />
+          <Route path="chat/:id" element={chat} />
+        </>
+      )}
       <Route path="announcements" element={<Announcements />} />
       <Route path="notifications" element={<Notifications />} />
       <Route path="profile" element={<Profile />} />
@@ -267,6 +293,7 @@ function RoleRoutes({ role }) {
         <Route path="lessons/:id" element={<LessonPage />} />
         <Route path="meetings" element={<MeetingsPage />} />
         <Route path="meetings/:id" element={<MeetingPage />} />
+        <Route path="zone-exits" element={<TeacherZoneExits />} />
         {common}
       </Routes>
     );
@@ -301,6 +328,7 @@ function RoleRoutes({ role }) {
         <Route path="applications" element={<PlatformApplications />} />
         <Route path="premium-manage" element={<PremiumManage />} />
         <Route path="security" element={<PlatformSecurity />} />
+        <Route path="translations" element={<PlatformTranslations />} />
         <Route path="health" element={<PlatformHealth />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="profile" element={<Profile />} />
@@ -363,6 +391,13 @@ export default function AppShell() {
     refetchInterval: 60_000,
   });
 
+  const chatUnread = useQuery({
+    queryKey: ['chat', 'unread'],
+    queryFn: () => api.get('/api/chat/unread'),
+    enabled: Boolean(user && !user.mustChangePassword && CHAT_ROLES.has(user.role)),
+    refetchInterval: 60_000,
+  });
+
   // New notifications, a child's moving point, a confirmed payment: the page updates by itself.
   useLiveEvents(Boolean(user && !user.mustChangePassword));
   const online = useOnline();
@@ -405,6 +440,7 @@ export default function AppShell() {
 
   const items = (NAV[user.role] ?? []).map((i) => ({ ...i, label: t(i.key) }));
   const unread = notif.data?.unread ?? 0;
+  const chatCount = chatUnread.data?.unread ?? 0;
   const current = [...items].reverse().find((i) => (i.to === '/app' ? location.pathname === '/app' : location.pathname.startsWith(i.to)));
   const title = current?.label ?? (location.pathname.includes('notifications') ? 'Bildirishnomalar' : location.pathname.includes('profile') ? 'Profil' : '');
   const onAssistant = location.pathname.startsWith('/app/assistant');
@@ -440,6 +476,7 @@ export default function AppShell() {
               {i.icon}
               <span>{i.label}</span>
               {i.ai && <span className="nav-ai">AI</span>}
+              {i.chat && chatCount > 0 && <span className="nav-count">{chatCount > 99 ? '99+' : chatCount}</span>}
             </NavLink>
           ))}
           <span className="nav-label">{t('nav.personal')}</span>
@@ -468,6 +505,7 @@ export default function AppShell() {
             <LogOut size={18} />
           </button>
         </div>
+        <ReportProblem />
       </aside>
 
       <div className="main">
@@ -482,6 +520,12 @@ export default function AppShell() {
           <span className="topbar-spacer" />
           <LanguageSwitcher compact />
           <ThemeToggle compact />
+          {CHAT_ROLES.has(user.role) && (
+            <NavLink to="/app/chat" className="btn btn-ghost btn-icon bell" aria-label={`Chat${chatCount ? `: ${chatCount} ta o‘qilmagan xabar` : ''}`}>
+              <MessageCircle size={20} />
+              {chatCount > 0 && <span className="bell-dot">{chatCount > 9 ? '9+' : chatCount}</span>}
+            </NavLink>
+          )}
           <NavLink to="/app/notifications" className="btn btn-ghost btn-icon bell" aria-label={`Bildirishnomalar${unread ? `: ${unread} ta o‘qilmagan` : ''}`}>
             <Bell size={20} />
             {unread > 0 && <span className="bell-dot">{unread > 9 ? '9+' : unread}</span>}
@@ -538,5 +582,16 @@ export default function AppShell() {
         </button>
       </nav>
     </div>
+  );
+}
+
+/** «Xato yoki kamchilik?» — opens the platform maker's Telegram with the page in the first message. */
+function ReportProblem() {
+  const href = useReportLink();
+  if (!href) return null;
+  return (
+    <a className="sidebar-report tiny" href={href} target="_blank" rel="noopener noreferrer" data-testid="report-problem-app">
+      Xato yoki kamchilik? Dasturchiga yozing
+    </a>
   );
 }

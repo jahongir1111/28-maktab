@@ -15,6 +15,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "hammasi": "node scripts/dev.mjs --ilova",
+    "telefon": "node scripts/dev.mjs --telefon",
     "tekshir": "tsx scripts/doctor.ts",
     "tekshir:pdf": "tsx scripts/check-pdf.ts",
     "env:yangila": "node scripts/env-merge.mjs",
@@ -51,8 +52,14 @@
     "e2e:all-bots": "tsx e2e/bots-premium-e2e.ts",
     "e2e:mobile": "node e2e/mobile-web.mjs",
     "e2e:live": "node e2e/live.mjs",
+    "e2e:live-media": "tsx e2e/live-media.mts",
+    "e2e:chat": "tsx e2e/chat-e2e.mts",
     "package:apps": "node scripts/package-apps.mjs",
-    "backup": "npm run backup -w server --"
+    "backup": "npm run backup -w server --",
+    "e2e:i18n": "tsx e2e/i18n-e2e.mts",
+    "e2e:stack": "tsx e2e/stack-suites.mts",
+    "e2e:crawl": "tsx e2e/crawl.mts",
+    "e2e:security": "tsx e2e/security-e2e.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

@@ -114,17 +114,24 @@ Batafsil: `CHANGELOG.md` (2026-11-12), `FEATURE_STATUS.md`, `TEST_REPORT.md` §9
 | Eksport XLSX/CSV (foydalanuvchilar parolsiz, baholar, davomat; audit) | VERIFIED |
 | SUPER_ADMIN paneli + platforma boti (faqat sozlangan chat, ikkinchi «Ha») | VERIFIED (lokal Telegram o‘rinbosari) |
 | Ochiq sahifalar (About, Features, Pricing, FAQ, Contact, Privacy, Terms, maktab arizasi) | VERIFIED (Terms/Privacy — beta matn) |
-| Til tanlash | PARTIAL — faqat uz-Latn; uz-Cyrl/ru/en «Tez orada qo‘shiladi» |
+| Til tanlash | uz-Latn (manba) va uz-Cyrl — to‘liq; 265 til katalogi, en/ru/ar — qisman (foiz bilan) — VERIFIED (`e2e:i18n`) |
 | Mobil ilova | VERIFIED Expo web eksportida (telefon o‘lchamidagi brauzer) · haqiqiy telefon va EAS yig‘ma — BLOCKED |
 | Ko‘p maktab (tenant: `schools`, `school_id`, Row Level Security) | **VERIFIED** (2026-11-16) — `docs/MULTI_SCHOOL.md`; SUPER_ADMIN faollashtiradi/to‘xtatadi |
 | Jonli efir (LiveKit), «Jonli efir» bo‘limi (sayt va ilovada rejalashtirish), yozib olish, ota-onalar majlisi, 10/15 daqiqa oldin eslatmalar, 3 kunlik Premium sinov, joylashuv sessiyasi | **VERIFIED** (2026-11-17, `docs/LIVE.md`) — haqiqiy video/ovoz oqimi **BLOCKED** (LiveKit binari va Go modullari yuklab bo‘lmadi; KI-29) |
-| Ilova yopiq bo‘lsa ham joylashuv (o‘quvchi yoqadi, doimiy bildirishnoma, sessiya oxirida to‘xtaydi) | IMPLEMENTED — haqiqiy telefonda sinalmagan (KI-30) |
+| Ilova yopiq bo‘lsa ham joylashuv (doimiy bildirishnoma, sessiya oxirida yoki ota-ona pauzasida to‘xtaydi) | IMPLEMENTED — haqiqiy telefonda sinalmagan (KI-30) |
+| **Joylashuv 2026-12** (2026-12-01): rozilik ulashishni o‘zi yoqadi, **faqat bog‘langan ota-ona** to‘xtatadi/qayta yoqadi; maktab hududidan ishonchli chiqish (ketma-ket 2 aniq nuqta, `uncertain`) → **sinf rahbari HA / YO‘Q** (sayt «Hududdan chiqishlar», ilova, Telegram) → ota-onaga PDF matnlari, qaror auditda; **haqiqiy batareya** (`expo-battery`, Battery API); 30 daqiqa jim telefon xabari; hudud o‘zgarishlari tarixi; migratsiya 0040 | **VERIFIED** (server/bot testlari, e2e premium/live/mobile) — haqiqiy telefonda sinalmagan (KI-56, KI-58) |
 | Mobil ilovani GitHub Actions’da yig‘ish (Android APK/AAB; iOS — EAS) — `.github/workflows/ilova-build.yml`, `mobile/README.md`; kod — `jahongir1111/28-maktab` (`main`, PR #1 qo‘shilgan) | **VERIFIED** (2026-11-17: GitHub’da APK yig‘ildi — run #2 va `main` dagi avtomatik run #5) — telefonda o‘rnatib sinalmagan; `main` ga push → APK avtomatik |
 | O‘quvchilar hisoblari: login qoidasi `familiya.ism` / `ism.familiya`, umumiy boshlang‘ich parol (faqat xesh, vaqtinchalik), hali kirmaganlarga qo‘llash — «Maktab va sozlamalar»; migratsiya 0030 | **VERIFIED** (2026-11-17: `student-accounts.test.ts` 4/4, e2e live +16 tekshiruv) |
 | Serverga (VPS) o‘rnatish: `deploy/ornatish.sh`, ko‘chirish `deploy/kochirish.sh`, qo‘llanma `docs/VPS.md`; Docker PostgreSQL 18 | **VERIFIED** GitHub Docker sinovida (2026-11-18, run #3) — haqiqiy VPS va domen hali sinalmagan; mobil ilova shu serverga (`https://28maktab.uz`) ulanadi |
-| Guruh arxivi, chat, push, ovozli AI, parolni o‘zi tiklash, 2FA, Face ID | NOT IMPLEMENTED |
+| Chat (ota-ona ↔ o‘qituvchi, xodimlar, ma’muriyat ↔ hamma) | VERIFIED (2026-11-25) — sinf/guruh/maktab chatlari, fayl biriktirish yo‘q |
+| Guruh arxivi, push, ovozli AI, parolni o‘zi tiklash, 2FA, Face ID, kutubxona page-flip reader, mamlakat sozlamalari, hudud poligoni | NOT IMPLEMENTED |
 
 ## 5. Testlar (oxirgi natijalar)
+
+- **2026-12-01 (14-bosqich, joylashuv / sinf rahbari / batareya):** `npm test` **174 / 269 / 67**; e2e smoke 106, modules 205,
+  live 99, mobile 208, premium 133, security 44, web 119, i18n 28, groups 114, import 37, phase4 26, exam-files 61,
+  telegram 13, chat 40, resilience 18, bots 31/31, all-bots 16, ai 22/22, live-media 54, crawl 654 — 0 muammo; APK run #61.
+  `TEST_REPORT.md` §32.
 
 - **2026-11-17 (jonli efir bosqichi va davomi):** `npm test` **411/411** (core 145, server 204, bot 62); E2E live 80,
   mobile 179, smoke 97 (0 muammo), modules 172, bots 31, web 119, groups 114, import 37, phase4 26, resilience 18, ai 21,
@@ -180,11 +187,21 @@ Batafsil: `CHANGELOG.md` (2026-11-12), `FEATURE_STATUS.md`, `TEST_REPORT.md` §9
 - Soxta ma’lumot, soxta AI javobi, soxta to‘lov, soxta statistika, «Connected» deb yolg‘on holat — yo‘q.
 - Ota-onani ism bo‘yicha avtomatik bog‘lamaslik; maktabni avtomatik faollashtirmaslik; AI rasmiy baho/davomatni
   o‘zgartirmaydi; biometrika standart o‘chiq; GPS’ga xodimlar va SUPER_ADMIN avtomatik kira olmaydi.
+- **Joylashuv (egasining qarori, 2026-12-01, Ultimate PDF §18–21):** 2026-12 roziligidan keyin o‘quvchi ulashishni to‘xtata
+  olmaydi — faqat bog‘langan ota-ona pauza qiladi/qayta yoqadi; o‘quvchi ulashish yoqilganini doim ko‘radi (yashirin
+  kuzatuv yo‘q), faqat oxirgi nuqta saqlanadi. Eski roziliklar o‘z va’dasida (o‘quvchi to‘xtata oladi). Sinf rahbari faqat
+  o‘z sinfi o‘quvchisining **chiqish nuqtasini** ko‘radi (joriy joylashuvni emas); qarori audit qilinadi, GPS hodisasining
+  o‘zi «qochdi» deb belgilamaydi. Batareya — faqat telefonning o‘z qiymati, taxmin yo‘q.
 - Yashirin tugma xavfsizlik emas — har ruxsat backendda tekshiriladi.
 
 ## 8. Qolgan ishlar va keyingi qadam
 
-**Keyingi aniq vazifa:** jonli efirning haqiqiy media sinovi (LiveKit: serverda `docker compose --profile live up -d`,
+**Keyingi aniq vazifa (2026-12-01):** egasi yangi APK’ni ikki telefonga o‘rnatib joylashuv, pauza, batareya va sinf
+rahbari HA/YO‘Q oqimini `docs/LIVE.md` 10-bo‘lim (12–14-qatorlar) bo‘yicha sinaydi. Keyin Ultimate PDF bo‘shliqlari:
+kutubxona page-flip reader (reading_progress, bookmark, sevimlilar), sinf/guruh/maktab chatlari va fayl biriktirish,
+push (Firebase kaliti kerak), mamlakat sozlamalari, hudud poligoni. Yangi chat uchun: `docs/HANDOFF.pdf`.
+
+**Oldingi «keyingi vazifa»:** jonli efirning haqiqiy media sinovi (LiveKit: serverda `docker compose --profile live up -d`,
 `docs/LIVE.md` §9; yoki `livekit_1.13.11_linux_amd64.tar.gz` biriktirilsa — shu muhitda E2E). Keyin ULTIMATE promptning
 ikki til bosqichi (reja: `PROGRESS.md`). Parallel
 ravishda foydalanuvchi kompyuterida haqiqiy tokenlar bilan tekshiruv: `npm run tekshir`, so‘ng `npm run dev`

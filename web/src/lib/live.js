@@ -11,7 +11,7 @@ const AFFECTS = [
   [/^(material|topic)/, [['topics'], ['topic']]],
   [/^(schedule|timetable)/, [['timetable'], ['schedule'], ['overview']]],
   [/^(premium|payment_request)/, [['subscription'], ['overview'], ['order'], ['premium-info']]],
-  [/^location/, [['location'], ['my-location']]],
+  [/^location/, [['location'], ['my-location'], ['teacher-zone-exits']]],
   [/^lesson\./, [['lessons'], ['lesson']]],
   [/^meeting\./, [['meetings'], ['meeting']]],
 ];
@@ -34,7 +34,7 @@ export function useLiveEvents(enabled) {
       try {
         d = JSON.parse(e.data);
       } catch {}
-      if (d.title && !window.location.pathname.startsWith('/app/notifications')) toast(`🔔 ${d.title}`);
+      if (d.title && !window.location.pathname.startsWith('/app/notifications') && !(d.kind === 'chat.message' && window.location.pathname.startsWith('/app/chat'))) toast(`🔔 ${d.title}`);
       // One grade for a class reaches every open page at the same moment: each page reloads its
       // data after a random 0–2 s, so the server is not hit by all of them at once.
       setTimeout(() => {
@@ -63,6 +63,15 @@ export function useLiveEvents(enabled) {
         const d = JSON.parse(e.data);
         void qc.invalidateQueries({ queryKey: ['meeting', d.id] });
         void qc.invalidateQueries({ queryKey: ['meetings'] });
+      } catch {}
+    });
+    // A chat message, a read receipt or a deleted message: the lists, the badge and the open conversation refresh.
+    es.addEventListener('chat', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        void qc.invalidateQueries({ queryKey: ['chat', 'list'] });
+        void qc.invalidateQueries({ queryKey: ['chat', 'unread'] });
+        if (typeof d.c === 'string') void qc.invalidateQueries({ queryKey: ['chat', 'conversation', d.c] });
       } catch {}
     });
     es.addEventListener('payment', (e) => {

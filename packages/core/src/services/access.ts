@@ -3,6 +3,7 @@
  * using the database as the source of truth — never client-supplied claims.
  */
 import { and, eq, inArray } from 'drizzle-orm';
+import type { LanguageCode } from '../lib/languages.js';
 import { db } from '../db/index.js';
 import { parentLinks, studentProfiles, teachingAssignments, users, type Role, type UserRole } from '../db/schema.js';
 import { forbidden, notFound } from '../lib/errors.js';
@@ -22,6 +23,9 @@ export type SessionUser = {
   /** The user's school (docs/MULTI_SCHOOL.md); null for the platform owner. */
   schoolId: string | null;
   schoolName: string | null;
+  /** The interface language in use (lib/languages.ts) and the ones the school offers to choose from. */
+  language: LanguageCode;
+  languages: LanguageCode[];
 };
 
 /** A signed-in school user (admin, teacher, student, parent) — what school routes work with. */

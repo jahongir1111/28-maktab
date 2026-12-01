@@ -1,12 +1,28 @@
 # Server (VPS) setup, end to end on a GitHub runner — the same steps a school runs on its own server:
-#   deploy/ornatish.sh → site + API + bots + PostgreSQL 18 + Caddy (HTTPS) in Docker;
+#   deploy/ornatish.sh → site + API + bots + PostgreSQL 18 + Caddy (HTTPS) + LiveKit (live video) in Docker;
 #   sign-in on the website and as the mobile app; a backup (pg_dump 18) with its restore test;
 #   deploy/kochirish.sh → that backup becomes the main database (moving a school's data from a computer).
 # Only TEST-ONLY passwords; no bot tokens or keys are used.
+# By hand (Actions → Run workflow) it can also run on an Arm runner (ubuntu-24.04-arm — the processor of Oracle Cloud's
+# free Ampere A1 servers), without Docker (the installer installs it, as on a fresh server) and starting from the
+# firewall rules Oracle's Ubuntu images ship with (docs/ORACLE.md).
 name: Server — Docker sinovi
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Runner: ubuntu-latest yoki ubuntu-24.04-arm (Oracle Cloud Ampere A1 kabi Arm)'
+        type: string
+        default: ubuntu-latest
+      oracle_firewall:
+        description: 'Oracle Cloud Ubuntu firewall qoidalaridan boshlash (/etc/iptables/rules.v4, REJECT)'
+        type: boolean
+        default: false
+      fresh_docker:
+        description: 'Docker’siz toza server kabi: runner’dagi Docker o‘chiriladi, o‘rnatuvchi uni o‘zi o‘rnatadi'
+        type: boolean
+        default: false
   push:
     branches: [main, master]
     paths:
@@ -45,13 +61,67 @@ concurrency:
 jobs:
   stack:
     name: O‘rnatish, kirish, zaxira va ko‘chirish
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: 60
     env:
       DIRECTOR_PASSWORD_TEST: TestOnly-Direktor-2026
       BASE: https://localhost
     steps:
       - uses: actions/checkout@v5
+
+      - name: Protsessor
+        run: uname -m && nproc && free -m | head -n 2
+
+      # A fresh server has no Docker and no Docker firewall chains: the installer installs Docker itself
+      # (get.docker.com), which then adds its own rules on top of whatever the server already has.
+      - name: Toza server — Docker yo‘q
+        if: inputs.fresh_docker
+        run: |
+          set -euo pipefail
+          sudo systemctl stop docker.socket docker.service containerd.service 2>/dev/null || true
+          pkgs=$(dpkg-query -W -f='${Package} ${Status}\n' | awk '$4 == "installed" && $1 ~ /^(docker|moby|containerd)/ { print $1 }' | tr '\n' ' ')
+          echo "o‘chiriladi: ${pkgs:-hech narsa}"
+          # shellcheck disable=SC2086
+          [ -z "$pkgs" ] || sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq $pkgs </dev/null
+          sudo rm -rf /var/lib/docker /var/lib/containerd /etc/docker
+          sudo rm -f /etc/apt/sources.list.d/docker* /etc/apt/keyrings/docker* /usr/share/keyrings/docker*
+          for t in filter nat mangle raw; do sudo iptables -t "$t" -F 2>/dev/null || true; sudo iptables -t "$t" -X 2>/dev/null || true; done
+          sudo iptables -P INPUT ACCEPT && sudo iptables -P FORWARD ACCEPT && sudo iptables -P OUTPUT ACCEPT
+          sudo iptables -S && sudo iptables -t nat -S
+          if sudo iptables-save | grep -q DOCKER; then echo "::error::Docker qoidalari qoldi"; exit 1; fi
+          if command -v docker; then echo "::error::docker hali bor: $(command -v docker)"; exit 1; fi
+          echo "✓ Docker yo‘q, iptables bo‘sh — toza server kabi"
+
+      # As on a fresh Oracle Cloud Ubuntu server: rules.v4 lets in only SSH and rejects the rest (INPUT and FORWARD).
+      # The same rules go live too, appended after the runner's and Docker's own (its connections keep working).
+      - name: Oracle Cloud Ubuntu firewall (o‘xshatilgan)
+        if: inputs.oracle_firewall
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /etc/iptables
+          sudo tee /etc/iptables/rules.v4 >/dev/null <<'RULES'
+          *filter
+          :INPUT ACCEPT [0:0]
+          :FORWARD ACCEPT [0:0]
+          :OUTPUT ACCEPT [0:0]
+          :InstanceServices - [0:0]
+          -A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT
+          -A INPUT -p icmp -j ACCEPT
+          -A INPUT -i lo -j ACCEPT
+          -A INPUT -p udp --sport 123 -j ACCEPT
+          -A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT
+          -A INPUT -j REJECT --reject-with icmp-host-prohibited
+          -A FORWARD -j REJECT --reject-with icmp-host-prohibited
+          COMMIT
+          RULES
+          sudo iptables -A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT
+          sudo iptables -A INPUT -p icmp -j ACCEPT
+          sudo iptables -A INPUT -i lo -j ACCEPT
+          sudo iptables -A INPUT -p udp --sport 123 -j ACCEPT
+          sudo iptables -A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT
+          sudo iptables -A INPUT -j REJECT --reject-with icmp-host-prohibited
+          sudo iptables -A FORWARD -j REJECT --reject-with icmp-host-prohibited
+          sudo iptables -S INPUT
 
       - name: O‘rnatish (deploy/ornatish.sh, domen — localhost)
         run: sudo M28_DOMAIN=localhost bash deploy/ornatish.sh
@@ -78,6 +148,72 @@ jobs:
           [ -n "$token" ] && [ "$token" != null ]
           curl -fsSk -H "authorization: Bearer $token" "$BASE/api/auth/me" | jq -e '.user.login == "direktor"' >/dev/null
           echo "✓ sayt, kirish va ilova tokeni ishlaydi"
+
+      # The installer set live video up by itself: its own key and secret, COMPOSE_PROFILES=live, LiveKit behind
+      # Caddy on LIVE_DOMAIN (live.localhost here), and the website talking to it with that key.
+      - name: Oracle firewall — o‘rnatuvchi portlarni ochdi
+        if: inputs.oracle_firewall
+        run: |
+          set -euo pipefail
+          live=$(sudo iptables -S INPUT)
+          reject=$(echo "$live" | grep -n -- '-j REJECT' | head -n 1 | cut -d: -f1)
+          for rule in 'tcp 80' 'tcp 443' 'udp 443' 'tcp 7881' 'udp 7882' 'udp 3478'; do
+            set -- $rule
+            line="-A INPUT -p $1 -m state --state NEW -m $1 --dport $2 -j ACCEPT"
+            at=$(echo "$live" | grep -nxF -- "$line" | head -n 1 | cut -d: -f1)
+            [ -n "$at" ] && [ "$at" -lt "$reject" ] || { echo "::error::iptables: $1/$2 REJECT dan oldin ochilmagan"; exit 1; }
+            sudo awk -v l="$line" '$0 == l { f = NR } /^-A INPUT -j REJECT/ && !r { r = NR } END { exit !(f && f < r) }' /etc/iptables/rules.v4 ||
+              { echo "::error::rules.v4: $1/$2 saqlanmagan"; exit 1; }
+          done
+          if sudo grep -q DOCKER /etc/iptables/rules.v4; then echo "::error::Docker qoidalari rules.v4 ga yozilgan"; exit 1; fi
+          echo "✓ Oracle firewall: 80, 443 (tcp, udp), 7881, 7882, 3478 — REJECT dan oldin, hozir va rules.v4 da; Docker qoidalari faylda yo‘q"
+
+      - name: Jonli efir serveri (LiveKit) — o‘rnatuvchi o‘zi sozladi
+        run: |
+          set -euo pipefail
+          sudo grep -qx "COMPOSE_PROFILES='live'" .env
+          secret=$(sudo sed -n "s/^LIVEKIT_API_SECRET='\(.*\)'$/\1/p" .env)
+          [ "${#secret}" -ge 32 ] || { echo "::error::LIVEKIT_API_SECRET yaratilmagan"; exit 1; }
+          sudo docker compose ps --status running --services | grep -qx livekit
+          curl -fsSk --resolve live.localhost:443:127.0.0.1 https://live.localhost/ | grep -qx OK
+          curl -fsSk -b /tmp/jar "$BASE/api/admin/settings/recordings" | jq -e '.live.state == "ok"' >/dev/null
+          if sudo docker compose logs --no-color 2>&1 | grep -qF "$secret"; then echo "::error::LiveKit siri logda"; exit 1; fi
+          echo "✓ LiveKit ishlayapti: Caddy orqali (wss://live.localhost), sayt uni o‘z kaliti bilan tekshirdi; sir logda yo‘q"
+
+      # From another machine, not from the server itself: a client in its own network namespace reaches the
+      # server's address the way the internet does (through Docker's port forwarding and, with the Oracle rules,
+      # past their REJECT lines) — the website, LiveKit over TCP 7881 and LiveKit's TURN over UDP 3478 (a STUN reply).
+      - name: Tashqi mijoz — boshqa kompyuterdan kabi (443, 7881/tcp, 3478/udp)
+        run: |
+          set -euo pipefail
+          sudo ip netns add m28ext
+          sudo ip link add m28host type veth peer name m28peer
+          sudo ip link set m28peer netns m28ext
+          sudo ip addr add 10.99.0.1/24 dev m28host && sudo ip link set m28host up
+          sudo ip netns exec m28ext ip addr add 10.99.0.2/24 dev m28peer
+          sudo ip netns exec m28ext ip link set m28peer up && sudo ip netns exec m28ext ip link set lo up
+          ext() { sudo ip netns exec m28ext "$@"; }
+          ext curl -fsSk --max-time 10 --resolve localhost:443:10.99.0.1 https://localhost/api/health | jq -e '.ok == true' >/dev/null
+          ext curl -fsSk --max-time 10 --resolve live.localhost:443:10.99.0.1 https://live.localhost/ | grep -qx OK
+          ext timeout 5 bash -c 'exec 3<>/dev/tcp/10.99.0.1/7881'
+          ext python3 -I - 10.99.0.1 <<'PY'
+          import os, socket, struct, sys
+          s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+          s.settimeout(5)
+          tid = os.urandom(12)
+          s.sendto(struct.pack('!HHI', 0x0001, 0, 0x2112A442) + tid, (sys.argv[1], 3478))
+          data = s.recv(2048)
+          kind, _, cookie = struct.unpack('!HHI', data[:8])
+          assert kind == 0x0101 and cookie == 0x2112A442 and data[8:20] == tid, data[:20].hex()
+          PY
+          echo "✓ tashqaridan: sayt (443), jonli efir signali (443), LiveKit TCP 7881 va TURN UDP 3478 javob berdi"
+
+      # Oracle Cloud stops an Always Free server that looks idle for 7 days (CPU p95, network and memory all under
+      # 20 %); what the whole stack uses at rest tells a school how much of the server it really needs.
+      - name: Xotira va protsessor (tinch holatda)
+        run: |
+          free -m | head -n 2
+          sudo docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
 
       - name: Zaxira nusxa (pg_dump 18 ↔ PostgreSQL 18) va tiklash sinovi
         run: sudo docker compose exec -T site node packages/core/dist/scripts/backup.js

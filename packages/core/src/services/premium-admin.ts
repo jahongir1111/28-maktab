@@ -14,7 +14,7 @@
  *    and after, the reason, how the person was found) and the audit log; one confirmation takes effect
  *    once (`op_key`). The person gets a notification (website, app) and a message from the Premium bot.
  */
-import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, like, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { currentTenant, db, inSchoolOf, type Tx } from '../db/index.js';
 import { auditLogs, paymentRequests, payments, premiumEvents, schools, subscriptionPlans, subscriptions, telegramAccounts, telegramIdentities, users, type UserRole } from '../db/schema.js';
@@ -24,6 +24,7 @@ import { ACTION_LABELS, actorName, audit } from './audit.js';
 import { createNotifications, dispatchNotifications } from './notifications.js';
 import { PREMIUM_ROLES, periodTitle, premiumStatus, som } from './subscriptions.js';
 import { queueBotMessage } from './telegram-identity.js';
+import { matchAny } from '../lib/search.js';
 
 export const PREMIUM_ACTION_LABEL = {
   PAID: 'To‘lov orqali (chek tasdiqlandi)',
@@ -147,7 +148,7 @@ export async function premiumUserCard(userId: string, now = new Date()) {
     roleLabel: ROLE_UZ[u.role],
     isActive: u.isActive,
     statusLabel: u.isActive ? 'Faol' : 'O‘chirilgan (faol emas)',
-    school: school?.name ?? '28-MAKTAB',
+    school: school?.name ?? '28-Global maktab',
     telegram: identity ? { id: identity.telegramUserId, username: identity.telegramUsername } : roleLink ? { id: roleLink.telegramUserId, username: null } : null,
     eligible,
     notEligible,
@@ -200,11 +201,10 @@ export async function searchPremiumUsers(raw: string, limit = 10) {
   } catch {
     // not an ID: a name or a login
   }
-  const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const rows = await db
     .select({ id: users.id })
     .from(users)
-    .where(and(inArray(users.role, [...PREMIUM_ROLES]), or(ilike(users.fullName, pattern), ilike(users.login, pattern))))
+    .where(and(inArray(users.role, [...PREMIUM_ROLES]), matchAny([users.fullName, users.login], q)))
     .orderBy(asc(users.fullName))
     .limit(limit);
   const cards = (await Promise.all(rows.map((r) => premiumUserCard(r.id)))).filter((c): c is PremiumUserCard => c !== null);

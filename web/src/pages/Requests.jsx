@@ -508,7 +508,10 @@ function LinkReview({ r, onClose }) {
                 <label key={s.id} className="option-pick" data-on={studentId === s.id || undefined}>
                   <input type="radio" name="link-student" checked={studentId === s.id} onChange={() => setStudentId(s.id)} />
                   <span>
-                    {s.fullName} · {s.className ?? 'sinfsiz'} <span className="tiny muted">{s.login}</span>
+                    {s.fullName} · {s.className ?? 'sinfsiz'}{' '}
+                    <span className="tiny muted" translate="no">
+                      {s.login}
+                    </span>
                   </span>
                 </label>
               ))}

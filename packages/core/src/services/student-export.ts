@@ -3,7 +3,7 @@
  * with the columns the administrator picks. Passwords and other sign-in secrets are never among
  * the columns — they are not even read.
  */
-import { and, asc, eq, exists, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, exists, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { classes, classGroupMembers, classGroups, parentLinks, studentProfiles, users } from '../db/schema.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
@@ -11,6 +11,7 @@ import type { Actor } from './access.js';
 import { audit } from './audit.js';
 import { studentListPdf } from './pdf.js';
 import { getSchoolProfile } from './school.js';
+import { matchAny } from '../lib/search.js';
 
 /** Columns an export may contain (title, relative width). */
 export const EXPORT_COLUMNS = {
@@ -57,8 +58,8 @@ export async function studentsForExport(filter: StudentExportFilter) {
     );
   const q = filter.q?.trim();
   if (q) {
-    const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-    conds.push(or(ilike(users.fullName, like), ilike(users.login, like)));
+    const cond = matchAny([users.fullName, users.login], q);
+    if (cond) conds.push(cond);
   }
   return db
     .select({

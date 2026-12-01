@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { currentTenant, db, requireSchoolId } from '../db/index.js';
-import { announcements, schoolSettings } from '../db/schema.js';
+import { asPlatform, currentTenant, db, requireSchoolId } from '../db/index.js';
+import { announcements, schools, schoolSettings } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
 import { isLoginStyle, type LoginStyle } from '../lib/text.js';
 import { audit } from './audit.js';
@@ -42,10 +42,18 @@ export type SchoolProfile = {
   workingHours: string | null;
   about: string | null;
   updatedAt: string | null;
+  /** The administrator's own logo (GET /api/public/logo?v=…) or null — the built-in 3D crest. */
+  logoUrl: string | null;
 };
 
+/** The site's name when the school has not chosen one (and the platform's own name). */
+export const DEFAULT_SITE_NAME = '28-Global maktab';
+
+/** The public address of a school's own logo; the version makes browsers and the app fetch a new one at once. */
+export const logoUrl = (updatedAt: Date | null, key: string | null) => (key && updatedAt ? `/api/public/logo?v=${updatedAt.getTime()}` : null);
+
 const EMPTY: SchoolProfile = {
-  name: '28-MAKTAB',
+  name: DEFAULT_SITE_NAME,
   officialName: null,
   address: null,
   phone: null,
@@ -55,6 +63,7 @@ const EMPTY: SchoolProfile = {
   workingHours: null,
   about: null,
   updatedAt: null,
+  logoUrl: null,
 };
 
 /** The school's public profile. Fields stay null until an admin fills them in — nothing is invented. */
@@ -62,7 +71,7 @@ export async function getSchoolProfile(): Promise<SchoolProfile> {
   const row = await db.query.schoolSettings.findFirst({ where: eq(schoolSettings.schoolId, requireSchoolId()) });
   if (!row) return EMPTY;
   return {
-    name: row.name,
+    name: row.name.trim() || DEFAULT_SITE_NAME,
     officialName: row.officialName,
     address: row.address,
     phone: row.phone,
@@ -72,10 +81,11 @@ export async function getSchoolProfile(): Promise<SchoolProfile> {
     workingHours: row.workingHours,
     about: row.about,
     updatedAt: row.updatedAt.toISOString(),
+    logoUrl: logoUrl(row.logoUpdatedAt, row.logoKey),
   };
 }
 
-export type SchoolPatch = Partial<Omit<SchoolProfile, 'updatedAt'>>;
+export type SchoolPatch = Partial<Omit<SchoolProfile, 'updatedAt' | 'logoUrl'>>;
 
 export async function updateSchoolProfile(actorId: string, patch: SchoolPatch): Promise<SchoolProfile> {
   const values = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as SchoolPatch;
@@ -87,6 +97,8 @@ export async function updateSchoolProfile(actorId: string, patch: SchoolPatch): 
       .onConflictDoUpdate({ target: schoolSettings.schoolId, set: { ...values, updatedBy: actorId, updatedAt: sql`now()` } });
     await audit(tx, actorId, 'school.update', 'school', schoolId, { fields: Object.keys(values) });
   });
+  // The school's own record carries the same name (people's menus, the platform's list of schools).
+  if (values.name?.trim()) await asPlatform(() => db.update(schools).set({ name: values.name!.trim() }).where(eq(schools.id, schoolId)));
   return getSchoolProfile();
 }
 

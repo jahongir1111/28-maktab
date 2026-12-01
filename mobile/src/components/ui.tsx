@@ -20,28 +20,46 @@ import { AlertTriangle, ChevronRight, Eye, EyeOff, Inbox, type LucideIcon } from
 import type { TypeStyle } from '@m28/tokens';
 import { errorText } from '../lib/api';
 import type { Tone } from '../lib/format';
+import { localizeChildren, useConvert, useCyrillic } from '../lib/language';
 import { T, useAppTheme } from '../lib/theme';
 
 /* ---------------- Text ---------------- */
 type Variant = keyof typeof T.type;
 type Weight = 400 | 500 | 600 | 700 | 800;
 
-export function fontFor(style: TypeStyle, weight?: Weight): string {
+export function fontFor(style: TypeStyle, weight?: Weight, cyrillic = false): string {
   const w = weight ?? style.weight;
-  if (style.family === 'display') return T.fonts.display[w >= 700 ? 700 : w >= 600 ? 600 : 500];
-  return T.fonts.sans[w];
+  // Space Grotesk has no Cyrillic letters: in «Ўзбекча (кирилл)» headings are set in Manrope.
+  if (style.family === 'display' && !cyrillic) return T.fonts.display[w >= 700 ? 700 : w >= 600 ? 600 : 500];
+  return T.fonts.sans[style.family === 'display' ? (w >= 700 ? 700 : w >= 600 ? 600 : 500) : w];
 }
 
-export function Txt({ variant = 'body', color, weight, align, style, children, ...rest }: TextProps & { variant?: Variant; color?: string; weight?: Weight; align?: TextStyle['textAlign'] }) {
+/**
+ * Text in the app's type scale. In «Ўзбекча (кирилл)» its text is shown in Cyrillic (lib/language.ts);
+ * `raw` keeps it exactly as written (logins, codes).
+ */
+export function Txt({
+  variant = 'body',
+  color,
+  weight,
+  align,
+  style,
+  children,
+  raw,
+  ...rest
+}: TextProps & { variant?: Variant; color?: string; weight?: Weight; align?: TextStyle['textAlign']; raw?: boolean }) {
   const { c } = useAppTheme();
+  const cyrillic = useCyrillic() && !raw;
+  const convert = useConvert();
   const t: TypeStyle = T.type[variant];
   return (
     <Text
       {...rest}
+      accessibilityLabel={!raw && rest.accessibilityLabel ? convert(rest.accessibilityLabel) : rest.accessibilityLabel}
       maxFontSizeMultiplier={t.family === 'display' ? 1.4 : 1.8}
       style={[
         {
-          fontFamily: fontFor(t, weight),
+          fontFamily: fontFor(t, weight, cyrillic),
           fontSize: t.size,
           lineHeight: t.lineHeight,
           letterSpacing: t.letterSpacing ?? 0,
@@ -52,7 +70,7 @@ export function Txt({ variant = 'body', color, weight, align, style, children, .
         style,
       ]}
     >
-      {children}
+      {raw ? children : localizeChildren(children, convert)}
     </Text>
   );
 }
@@ -347,6 +365,7 @@ export function Field({ label, hint, error, secure, style, ...input }: TextInput
   const { c } = useAppTheme();
   const [show, setShow] = useState(false);
   const [focus, setFocus] = useState(false);
+  const convert = useConvert();
   return (
     <View style={{ gap: 6 }}>
       <Txt variant="label" color={c.ink2}>
@@ -355,7 +374,8 @@ export function Field({ label, hint, error, secure, style, ...input }: TextInput
       <View style={[styles.inputWrap, { backgroundColor: c.surface, borderColor: error ? c.danger : focus ? c.primary : c.lineInput }]}>
         <TextInput
           {...input}
-          accessibilityLabel={label}
+          placeholder={input.placeholder ? convert(input.placeholder) : input.placeholder}
+          accessibilityLabel={convert(label)}
           secureTextEntry={secure && !show}
           placeholderTextColor={c.ink3}
           onFocus={(e) => {
@@ -391,8 +411,11 @@ export function ListRow({
   right,
   onPress,
   accessibilityLabel,
+  rawTitle,
 }: {
   title: string;
+  /** The title stays exactly as written (a language's own name, a login). */
+  rawTitle?: boolean;
   subtitle?: string;
   icon?: LucideIcon;
   iconTone?: 'blue' | 'gold' | 'cyan';
@@ -410,7 +433,7 @@ export function ListRow({
         </View>
       ) : null}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Txt variant="body" weight={700} numberOfLines={2}>
+        <Txt variant="body" weight={700} numberOfLines={2} raw={rawTitle}>
           {title}
         </Txt>
         {subtitle ? (

@@ -51,8 +51,8 @@ describe('.env examples', () => {
   });
 
   it.runIf(SITE && BOTS)('name only real settings (no typos, nothing left over)', () => {
-    // DOMAIN, LIVE_DOMAIN and POSTGRES_PASSWORD are read by docker-compose.yml itself.
-    const known = new Set([...CORE, ...SERVER, ...BOT, 'DOMAIN', 'LIVE_DOMAIN', 'POSTGRES_PASSWORD']);
+    // DOMAIN, LIVE_DOMAIN and POSTGRES_PASSWORD are read by docker-compose.yml itself, COMPOSE_PROFILES by docker compose.
+    const known = new Set([...CORE, ...SERVER, ...BOT, 'DOMAIN', 'LIVE_DOMAIN', 'POSTGRES_PASSWORD', 'COMPOSE_PROFILES']);
     for (const file of EXAMPLES)
       expect(
         [...documented(file)].filter((k) => !known.has(k)),

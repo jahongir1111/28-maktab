@@ -1,5 +1,5 @@
 /**
- * Interactive 3D 28-MAKTAB crest (Three.js). Loaded lazily, only on the home page.
+ * Interactive 3D 28-Global maktab crest (Three.js). Loaded lazily, only on the home page.
  * - Extruded gold shield, enamel face, 28 medallion, open book and a 3D graduation cap
  *   (same artwork as the app icon)
  * - "Knowledge orbits": thin rings with travelling beads

@@ -746,10 +746,20 @@ ol.steps {
 .choice-group {
   display: grid;
   gap: 10px;
+  /* A fieldset is as wide as its longest word by default: on a phone it would push the page sideways. */
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 14px;
   border: 1px solid var(--glass-border);
   border-radius: var(--r-md);
+}
+.choice-group > * {
+  min-width: 0;
+}
+/* A long status («yo‘q — har o‘quvchiga …») wraps instead of widening the page. */
+.choice-group .badge {
+  white-space: normal;
 }
 .lesson-video-choice legend,
 .choice-group legend {
@@ -1232,4 +1242,48 @@ ol.steps {
     order: -1;
     margin: 0;
   }
+}
+
+/* AI: the trial report (admin «AI sozlamalari») */
+.ai-report-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.ai-report-tile {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow-wrap: anywhere;
+}
+.ai-report-tile strong {
+  font-size: 1.25rem;
+}
+.ai-report-days {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  height: 64px;
+  padding-top: 4px;
+}
+.ai-report-days > div {
+  flex: 1 1 0;
+  min-width: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--success);
+}
+.ai-report-days > div[data-err] {
+  background: var(--warning);
+}
+/* 👍 / 👎 under an answer */
+.ai-rate {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.ai-rate button[aria-pressed="true"] {
+  color: var(--success);
 }

@@ -8,6 +8,7 @@ import { readBotStatus } from '@m28/core/services/bots.js';
 import { serviceHealth } from '@m28/core/services/health.js';
 import { healthSnapshot, listErrors, resolveError } from '@m28/core/services/monitoring.js';
 import * as platform from '@m28/core/services/platform.js';
+import { getSiteCredit, saveSiteCredit } from '@m28/core/services/site-credit.js';
 import { activateSchool, getSchool, listSchools, rejectSchool, resumeSchool, suspendSchool } from '@m28/core/services/schools.js';
 import { jobsStatus } from '@m28/core/services/reminders.js';
 import { requireRole } from '../auth/session.js';
@@ -39,6 +40,18 @@ export async function platformRoutes(app: FastifyInstance) {
     const { website: _honeypot, ...input } = body;
     reply.code(201);
     return await platform.createSchoolApplication(input);
+  });
+
+  // «Sayt yaratuvchisi» — who made the platform, at the bottom of every public page (only the owner sets it).
+  app.get('/api/platform/credit', async (request) => {
+    requireRole(request, 'super_admin');
+    return getSiteCredit();
+  });
+  app.put('/api/platform/credit', async (request) => {
+    const me = requireRole(request, 'super_admin');
+    const opt = z.string().trim().max(200).nullable().optional();
+    const body = parse(z.object({ enabled: z.boolean(), name: z.string().max(120), telegram: opt, instagram: opt, phone: opt, website: opt }), request.body);
+    return saveSiteCredit(me.id, body);
   });
 
   app.get('/api/platform/overview', async (request) => {

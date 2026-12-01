@@ -14,7 +14,7 @@ export function Laptop({ children, label }) {
           <span />
           <span />
           <span />
-          <em>28-maktab · {label}</em>
+          <em>28-Global maktab · {label}</em>
         </div>
         <div className="mk-app">{children}</div>
       </div>
@@ -172,7 +172,7 @@ export function PhoneScreen() {
     <div className="mk-phone-app">
       <div className="mk-phone-top">
         <span className="mk-logo" />
-        <b>28-MAKTAB</b>
+        <b>28-Global maktab</b>
         <Bell size={13} />
       </div>
       <div className="mk-welcome mk-welcome-sm">

@@ -11,7 +11,7 @@ import { and, eq } from 'drizzle-orm';
 import { db, pool } from '../db/index.js';
 import { users } from '../db/schema.js';
 import { badRequest, conflict } from '../lib/errors.js';
-import { isStrongEnough, PASSWORD_RULES } from '../lib/password.js';
+import { passwordProblem } from '../lib/password.js';
 import { audit } from './audit.js';
 import { createUser } from './users.js';
 
@@ -42,7 +42,8 @@ export function setupCodeMatches(given: string, expected: string): boolean {
 export async function createFirstAdmin(input: { login: string; fullName: string; password: string }) {
   const fullName = input.fullName.trim();
   if (fullName.length < 3) throw badRequest('Familiya va ismni yozing', 'invalid_name');
-  if (!isStrongEnough(input.password)) throw badRequest(PASSWORD_RULES, 'weak_password');
+  const weak = passwordProblem(input.password, input.login);
+  if (weak) throw badRequest(weak, 'weak_password');
   const lock = await pool.connect();
   try {
     await lock.query('select pg_advisory_lock($1)', [SETUP_LOCK]);

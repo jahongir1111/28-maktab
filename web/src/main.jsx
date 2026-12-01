@@ -11,8 +11,10 @@ import './styles/premium.css';
 import './styles/glass.css';
 import './styles/modules.css';
 import './styles/live.css';
+import './styles/rtl.css';
 import App from './App';
 import { registerServiceWorker } from './lib/pwa';
+import { prepareLanguage } from './lib/locale';
 import { installErrorReporting } from './lib/report';
 
 installErrorReporting();
@@ -20,10 +22,15 @@ installErrorReporting();
 const root = document.getElementById('root');
 if (!root) throw new Error('#root element missing from index.html');
 
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// The page's language first (direction, translations), so the first paint is already in it.
+prepareLanguage()
+  .catch(() => undefined)
+  .finally(() =>
+    createRoot(root).render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    ),
+  );
 
 registerServiceWorker();

@@ -28,6 +28,27 @@ havolasi; materiallar 2 daqiqalik havola bilan; «ONLAYN DARS» bildirishnomasi 
 > Hali faqat **saytda / Telegramda**: test tuzish (shu jumladan fayldan) va qisqa javobni qo‘lda baholash, javob yuklash (uy vazifasi fayli),
 > sertifikatlar, mavzular va PDF materiallar, import, hisobotlar.
 
+## O‘rnatilgan ilova (APK) — server manzili
+
+Ilova yig‘ilganda server manzili ichiga yoziladi (`EXPO_PUBLIC_API_URL`, GitHub yig‘masida `https://28maktab.uz`). Kirish
+oynasining pastida **«Server: …  O‘zgartirish»** bor — boshqa 28-MAKTAB serveriga ulash uchun (`src/lib/server.ts`):
+
+- internetdagi manzil faqat `https://` bilan; oddiy `http://` faqat shaxsiy tarmoq manziliga (`192.168.…`, `10.…`,
+  `172.16–31.…`) — parollar internetda ochiq yurmaydi (Android’da http shu uchun yoqilgan: `plugins/lan-http.js`);
+- manzil faqat o‘zini 28-MAKTAB serveri deb javob bersa saqlanadi (`/api/health`); u yerda boshqa sayt bo‘lsa, ilova
+  «28-MAKTAB serveri ishlamayapti» deydi (boshqa saytning «The page could not be found» matnini ko‘rsatmaydi);
+- «Standart: 28maktab.uz» — ichiga yozilgan manzilga qaytaradi.
+
+**Maktab serveri hali yo‘q bo‘lsa** (VPS’gacha): kompyuterda `npm run telefon` — sayt, botlar va API ishga tushadi,
+API Wi-Fi tarmog‘iga ochiladi va oxirida `Telefon: http://192.168.…:4000` chiqadi. Telefondagi ilovada «Server» → shu
+manzil → «Tekshirish va saqlash» → odatdagi login va parol. Telefon va kompyuter bitta Wi-Fi’da bo‘lsin; Windows Firewall
+so‘rasa — «Ruxsat berish». Kompyuter o‘chsa yoki manzili o‘zgarsa, ilova ulana olmaydi — doimiy ishlash uchun server
+(`docs/VPS.md`); server ishga tushgach «Server» → «Standart» bosiladi (yoki hech narsa o‘zgartirilmagan bo‘lsa, shart emas).
+
+> **Expo Go (2026-10-23 dan):** Play Market / App Store’dagi Expo Go endi faqat SDK 58 loyihalarini ochadi, bu ilova
+> esa SDK 57 da — quyidagi `./ilova.sh` / `npm run hammasi` QR yo‘li do‘kondagi Expo Go bilan ochilmaydi (KI-42).
+> Telefonda sinash uchun — APK va `npm run telefon`.
+
 ## Telefonda sinash — `./ilova.sh`
 
 Loyiha papkasida (Git Bash — Windows, yoki Linux terminali), sayt alohida oynada ishlab turganda (`./sayt.sh`):

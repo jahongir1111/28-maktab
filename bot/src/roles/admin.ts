@@ -175,7 +175,7 @@ export function registerAdmin(kit: BotKit) {
     const s = await adminStats();
     await ctx.reply(
       [
-        '📊 <b>28-MAKTAB statistikasi</b>',
+        '📊 <b>28-Global maktab statistikasi</b>',
         '',
         `🧑‍🏫 O‘qituvchilar: ${s.users.teacher}`,
         `🎓 O‘quvchilar: ${s.users.student}`,

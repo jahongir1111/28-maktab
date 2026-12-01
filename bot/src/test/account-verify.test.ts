@@ -19,7 +19,7 @@ const TOKEN = '7300:TEST-account';
 const info = {
   id: 7300,
   is_bot: true,
-  first_name: '28-MAKTAB',
+  first_name: '28-Global maktab',
   username: 'test_only_cod_bot',
   can_join_groups: false,
   can_read_all_group_messages: false,
@@ -29,7 +29,7 @@ let mark = 0;
 
 beforeAll(async () => {
   await tg.start();
-  tg.registerBot(TOKEN, { id: 7300, username: 'test_only_cod_bot', first_name: '28-MAKTAB' });
+  tg.registerBot(TOKEN, { id: 7300, username: 'test_only_cod_bot', first_name: '28-Global maktab' });
 });
 afterAll(async () => {
   await tg.close();
@@ -76,7 +76,7 @@ describe('account bot: linking a person’s own Telegram', () => {
 
     await b.say(CHAT, `/start ${payload}`);
     const ask = b.out(CHAT).at(-1) ?? '';
-    expect(ask).toContain('28-MAKTAB akkauntini tasdiqlash');
+    expect(ask).toContain('28-Global maktab akkauntini tasdiqlash');
     expect(ask).toContain('Parolingizni hech qachon yubormang');
     expect(JSON.stringify(b.lastMarkup(CHAT))).toContain('"request_contact":true');
 
@@ -87,7 +87,7 @@ describe('account bot: linking a person’s own Telegram', () => {
     await b.say(CHAT, 'parent1');
     const code = codeIn(b.out(CHAT));
     expect(code).toMatch(/^\d{6}$/);
-    expect(b.out(CHAT).join('\n')).toContain('28-MAKTAB saytiga yoki mobil ilovaga qayting va ushbu kodni tasdiqlash maydoniga kiriting.');
+    expect(b.out(CHAT).join('\n')).toContain('28-Global maktab saytiga yoki mobil ilovaga qayting va ushbu kodni tasdiqlash maydoniga kiriting.');
 
     await confirmTelegramVerification(parent.user.id, code!);
     expect(await flushOutbox('account', b.front.api)).toBe(1);

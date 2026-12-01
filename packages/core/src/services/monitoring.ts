@@ -44,26 +44,80 @@ function fingerprint(source: ErrorSource, path: string | null, message: string, 
     .slice(0, 40);
 }
 
-/** Never throws (monitoring must not break the thing it watches). */
-export async function recordError(source: ErrorSource, err: unknown, ctx: { path?: string | null } = {}): Promise<void> {
+const HOUR_MS = 3_600_000;
+/**
+ * Reports of signed-out visitors (POST /api/client-errors without a session) are believed least — anyone can
+ * send them. They never alert the platform owner, and only this many NEW kinds an hour get a row of their own;
+ * beyond it they are counted in one «overflow» row. Penetration test, 2026-11-26: before this, every made-up
+ * message from anywhere became a row and a Telegram alert to the owner (an unlimited flood).
+ */
+export const ANONYMOUS_NEW_KINDS_PER_HOUR = 30;
+/** New-error alerts to the owner an hour; past it, one «many new errors» alert for that hour (the rest is in monitoring). */
+export const ERROR_ALERTS_PER_HOUR = 10;
+const anonymousNewKinds: number[] = [];
+const alertsSent: number[] = [];
+/** The moments in `list` within the last hour (older ones dropped): one process's count, like FailureThrottle. */
+const lastHour = (list: number[], now: number) => {
+  while (list.length && now - list[0]! >= HOUR_MS) list.shift();
+  return list;
+};
+
+/** The owner hears of a new kind of error — at most ERROR_ALERTS_PER_HOUR an hour, then once that it goes on. */
+function alertNewError(source: ErrorSource, id: string, path: string | null, message: string, now = Date.now()) {
+  const sent = lastHour(alertsSent, now);
+  if (sent.length < ERROR_ALERTS_PER_HOUR) {
+    sent.push(now);
+    void alertPlatformOwners({ kind: 'platform.error', title: `Yangi xato (${source})`, body: `${path ? `${path}: ` : ''}${message}`.slice(0, 600), key: `err:${id}` });
+    return;
+  }
+  const hour = new Date(now).toISOString().slice(0, 13);
+  void alertPlatformOwners({
+    kind: 'platform.error',
+    title: 'Ko‘p yangi xato',
+    body: `Bir soatda ${ERROR_ALERTS_PER_HOUR} tadan ko‘p yangi xato. Qolganlari «Tizim monitoringi»da.`,
+    key: `err-flood:${hour}`,
+  });
+}
+
+/**
+ * Never throws (monitoring must not break the thing it watches). `anonymous`: reported by a signed-out visitor
+ * (no owner alert, new kinds capped per hour).
+ */
+export async function recordError(source: ErrorSource, err: unknown, ctx: { path?: string | null; anonymous?: boolean } = {}): Promise<void> {
   try {
     const e = err as { message?: unknown; stack?: unknown; name?: unknown } | null;
     const name = typeof e?.name === 'string' ? e.name : '';
     const text = typeof e?.message === 'string' && e.message ? (name && !e.message.startsWith(name) ? `${name}: ${e.message}` : e.message) : String(err);
-    const message = cleanText(text, 500);
-    const stack = typeof e?.stack === 'string' ? cleanText(e.stack.split('\n').slice(0, 8).join('\n'), 2000) : null;
-    const path = ctx.path ? cleanText(ctx.path.split('?')[0] ?? '', 200) : null;
+    let message = cleanText(text, 500);
+    let stack = typeof e?.stack === 'string' ? cleanText(e.stack.split('\n').slice(0, 8).join('\n'), 2000) : null;
+    let path = ctx.path ? cleanText(ctx.path.split('?')[0] ?? '', 200) : null;
     const firstFrame = stack?.split('\n').find((l) => l.trim().startsWith('at ')) ?? '';
+    let print = fingerprint(source, path, message, firstFrame);
+    if (ctx.anonymous) {
+      const known = await db.select({ id: errorEvents.id }).from(errorEvents).where(eq(errorEvents.fingerprint, print)).limit(1);
+      if (!known.length) {
+        const now = Date.now();
+        const recent = lastHour(anonymousNewKinds, now);
+        if (recent.length < ANONYMOUS_NEW_KINDS_PER_HOUR) recent.push(now);
+        else {
+          message = 'Kirmagan foydalanuvchilardan juda ko‘p turli xabar keldi — birlashtirildi';
+          stack = null;
+          path = null;
+          print = fingerprint(source, null, 'anonymous-overflow', '');
+        }
+      }
+    }
     const [row] = await db
       .insert(errorEvents)
-      .values({ source, fingerprint: fingerprint(source, path, message, firstFrame), message, detail: stack, path })
+      .values({ source, fingerprint: print, message, detail: stack, path })
       .onConflictDoUpdate({
         target: errorEvents.fingerprint,
         set: { count: sql`${errorEvents.count} + 1`, lastAt: new Date(), resolvedAt: null, detail: stack },
       })
       .returning({ id: errorEvents.id, count: errorEvents.count });
-    // A new kind of error (not a repeat) is told to the platform owner once (already cleaned of secrets).
-    if (row?.count === 1) void alertPlatformOwners({ kind: 'platform.error', title: `Yangi xato (${source})`, body: `${path ? `${path}: ` : ''}${message}`.slice(0, 600), key: `err:${row.id}` });
+    // A new kind of error (not a repeat) is told to the platform owner (already cleaned of secrets) — never one
+    // only a signed-out visitor reported.
+    if (row?.count === 1 && !ctx.anonymous) alertNewError(source, row.id, path, message);
   } catch {
     // ignore
   }

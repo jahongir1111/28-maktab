@@ -8,6 +8,12 @@ const ServerEnv = z.object({
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(14),
   /** Requests per minute per signed-in session (or per IP when signed out). */
   RATE_LIMIT_PER_MIN: z.coerce.number().int().min(30).max(10_000).default(600),
+  /**
+   * How many reverse proxies stand in front of the site (docker-compose.yml: 1 — Caddy). 0 (default): the site
+   * is reached directly and the client's own address is used — an X-Forwarded-For header written by the client
+   * is then never believed (it would choose the address every per-address limit is counted for).
+   */
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   /** Request log level; default info in production, debug otherwise. ./sayt.sh uses warn (quiet terminal). */
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   /**

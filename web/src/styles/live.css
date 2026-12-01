@@ -72,6 +72,28 @@
 .live-rec svg {
   animation: live-pulse 1.4s var(--ease-standard) infinite;
 }
+/* «Yozib olish N soniyadan keyin boshlanadi»: told before the recording starts. */
+.live-rec-soon {
+  background: color-mix(in srgb, var(--warn, #b7791f) 16%, var(--surface));
+  color: var(--warn, #b7791f);
+}
+/* A camera or microphone problem: what happened, what to do, «Qayta urinish». */
+.live-issue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  background: var(--danger-soft);
+  color: var(--ink);
+}
+.live-issue > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--danger);
+}
 .live-stage {
   position: relative;
   overflow: hidden;
@@ -82,6 +104,11 @@
 .live-stage[data-full] {
   border-radius: 0;
   aspect-ratio: auto;
+}
+/* A phone held upright while on air: the picture is taller than wide — the stage grows taller so it is not a thin strip. */
+.live-stage[data-shape="portrait"]:not([data-full]) {
+  aspect-ratio: 3 / 4;
+  max-height: min(78vh, 820px);
 }
 .live-video {
   display: block;
@@ -256,6 +283,17 @@
   margin: 0 auto;
   padding: 12px;
 }
+/* There the room fills the screen like a call: the header on top, the picture in all the free height (the video
+   keeps its own shape inside it), the controls right under it — no empty bands on a tall phone screen. */
+.live-page > .live-room:not(.live-room-msg) {
+  display: flex;
+  flex-direction: column;
+}
+.live-page > .live-room:not(.live-room-msg) > .live-stage:not([data-full]) {
+  flex: 1 1 0;
+  min-height: 200px;
+  aspect-ratio: auto;
+}
 
 /* Recordings */
 .rec-list {
@@ -383,4 +421,113 @@
 }
 .content.content-banner:empty {
   display: none;
+}
+
+/* «Qurilmalar» */
+.live-dev-preview {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-md);
+  background: #020a18;
+  color: #c9d6ea;
+  text-align: center;
+}
+.live-dev-preview video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.live-dev-preview video[data-mirror] {
+  transform: scaleX(-1);
+}
+.live-dev-level {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--surface-2);
+}
+.live-dev-level span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--success);
+  transition: width 90ms linear;
+}
+
+/* «Ulanishni tekshirish» */
+.tone-ok {
+  color: var(--success);
+}
+.tone-warn {
+  color: var(--warning);
+}
+.tone-bad {
+  color: var(--danger);
+}
+.live-check-facts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.live-check-facts li::before {
+  content: "●";
+  margin-right: 8px;
+  color: var(--success);
+}
+.live-check-facts li[data-tone="warn"]::before {
+  color: var(--warning);
+}
+.live-check-facts li[data-tone="bad"]::before {
+  color: var(--danger);
+}
+.live-check-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.live-check-list > li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.live-check-list > li[data-state="fail"] {
+  border-color: var(--danger);
+}
+.live-check-list > li[data-state="warn"] {
+  border-color: var(--warning);
+}
+.live-check-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.live-check-body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.live-check-what {
+  display: block;
+}
+.live-check-verdict {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--success);
+  border-radius: var(--r-md);
+}
+.live-check-verdict[data-tone="warn"] {
+  border-color: var(--warning);
+}
+.live-check-verdict[data-tone="bad"] {
+  border-color: var(--danger);
 }
