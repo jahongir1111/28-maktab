@@ -1,6 +1,6 @@
 /**
  * PDF documents generated on the server with the brand fonts (Noto Sans covers Uzbek Latin ʻ ʼ
- * and Uzbek Cyrillic ғ қ ҳ ў; Space Grotesk is used for the 28-MAKTAB wordmark only).
+ * and Uzbek Cyrillic ғ қ ҳ ў; Space Grotesk is used for the 28-Global maktab wordmark only).
  */
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
@@ -8,6 +8,7 @@ import { env } from '../config.js';
 import { WEEKDAYS_UZ } from '../lib/time.js';
 import type { AssignmentReport, ClassReport, SchoolReport, StudentReport } from './reports.js';
 import type { Timetable } from './timetable.js';
+import { brandLogoBytes, currentBrand, PLATFORM_NAME } from './branding.js';
 
 const FONTS = fileURLToPath(new URL('../../assets/fonts/', import.meta.url));
 
@@ -36,20 +37,44 @@ export const fmtNum = (n: number | null | undefined) =>
 export const fmtPct = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `${String(n).replace('.', ',')} %`);
 export const fmtDate = (iso: string) => iso.split('-').reverse().join('.');
 
-function newDoc(title: string, opts: { landscape?: boolean } = {}): Doc {
+/** Whose document it is: the school's own name and logo (services/branding.ts) — the platform's in platform mode. */
+type DocBrand = { name: string; logo: Buffer | null };
+const docBrands = new WeakMap<Doc, DocBrand>();
+
+/** A document of the running code's school: its name (and logo, PNG/JPEG) in every page's header. */
+async function newDoc(title: string, opts: { landscape?: boolean } = {}): Promise<Doc> {
+  const brand = await currentBrand().catch(() => ({ name: PLATFORM_NAME, logoFile: null }));
+  const logo = await brandLogoBytes(brand.logoFile);
   const doc = new PDFDocument({
     size: 'A4',
     layout: opts.landscape ? 'landscape' : 'portrait',
     margins: { top: 96, bottom: 56, left: 40, right: 40 },
     bufferPages: true,
-    info: { Title: title, Author: '28-MAKTAB', Creator: '28-MAKTAB raqamli maktab platformasi', CreationDate: new Date() },
+    info: { Title: title, Author: brand.name, Creator: `${PLATFORM_NAME} raqamli maktab platformasi`, CreationDate: new Date() },
   });
+  docBrands.set(doc, { name: brand.name, logo });
   doc.registerFont('Body', `${FONTS}NotoSans-Regular.ttf`);
   doc.registerFont('Semi', `${FONTS}NotoSans-SemiBold.ttf`);
   doc.registerFont('Bold', `${FONTS}NotoSans-Bold.ttf`);
   doc.registerFont('Brand', `${FONTS}SpaceGrotesk-Bold.ttf`);
   doc.font('Body').fontSize(10).fillColor(C.ink);
   return doc;
+}
+
+/** The school's logo on a white tile (fitted whole, never stretched), or the built-in «28» mark. */
+function brandIcon(doc: Doc, x: number, y: number, size: number) {
+  const logo = docBrands.get(doc)?.logo;
+  if (!logo) return brandMark(doc, x, y, size);
+  doc.save();
+  doc.roundedRect(x, y, size, size, size * 0.24).fill(C.white);
+  try {
+    const pad = size * 0.08;
+    doc.image(logo, x + pad, y + pad, { fit: [size - pad * 2, size - pad * 2], align: 'center', valign: 'center' });
+  } catch {
+    doc.restore();
+    return brandMark(doc, x, y, size);
+  }
+  doc.restore();
 }
 
 function brandMark(doc: Doc, x: number, y: number, size: number) {
@@ -81,9 +106,18 @@ function decorate(doc: Doc, title: string, subtitle: string) {
     doc.save();
     doc.rect(0, 0, w, 72).fill(C.navy);
     doc.rect(0, 72, w, 3).fill(C.gold);
-    brandMark(doc, 40, 16, 40);
-    doc.font('Brand').fontSize(17).fillColor(C.white).text('28-MAKTAB', 90, 20, { lineBreak: false });
-    doc.font('Body').fontSize(8.5).fillColor('#BFD0EA').text('Raqamli maktab platformasi', 90, 42, { lineBreak: false });
+    brandIcon(doc, 40, 16, 40);
+    // The school's own name (Noto Sans: any Uzbek or Cyrillic letter); the platform is credited under it.
+    doc
+      .font('Bold')
+      .fontSize(14)
+      .fillColor(C.white)
+      .text(docBrands.get(doc)?.name ?? PLATFORM_NAME, 90, 19, { width: w / 2 - 100, lineBreak: false, ellipsis: true });
+    doc
+      .font('Body')
+      .fontSize(8.5)
+      .fillColor('#BFD0EA')
+      .text(`${PLATFORM_NAME} raqamli maktab platformasi`, 90, 42, { width: w / 2 - 100, lineBreak: false, ellipsis: true });
     doc
       .font('Semi')
       .fontSize(12)
@@ -233,7 +267,7 @@ const periodText = (p: { from: string; to: string }) => `${fmtDate(p.from)} — 
 
 export async function timetablePdf(t: Timetable): Promise<Buffer> {
   const subtitle = t.kind === 'class' ? `${t.class.shift}-smena${t.class.room ? ` · ${t.class.room}-xona` : ''}` : 'O‘qituvchining haftalik jadvali';
-  const doc = newDoc(`Dars jadvali — ${t.title}`, { landscape: true });
+  const doc = await newDoc(`Dars jadvali — ${t.title}`, { landscape: true });
   const maxLesson = Math.max(1, ...t.days.flatMap((d) => d.lessons.map((l) => l.lessonNumber)));
   doc.font('Bold').fontSize(16).fillColor(C.navy).text(`Dars jadvali: ${t.title}`);
   doc.font('Body').fontSize(9.5).fillColor(C.muted).text(subtitle);
@@ -263,7 +297,7 @@ export async function timetablePdf(t: Timetable): Promise<Buffer> {
 // ---------------- Reports ----------------
 
 export async function studentReportPdf(r: StudentReport): Promise<Buffer> {
-  const doc = newDoc(`O‘quvchi hisoboti — ${r.student.fullName}`);
+  const doc = await newDoc(`O‘quvchi hisoboti — ${r.student.fullName}`);
   doc.font('Bold').fontSize(16).fillColor(C.navy).text(r.student.fullName);
   doc
     .font('Body')
@@ -361,7 +395,7 @@ const studentRow = (s: AssignmentReport['students'][number], i: number) => [
 
 export async function assignmentReportPdf(r: AssignmentReport): Promise<Buffer> {
   const name = `${r.assignment.className} — ${r.assignment.subjectName}`;
-  const doc = newDoc(`Hisobot — ${name}`);
+  const doc = await newDoc(`Hisobot — ${name}`);
   doc.font('Bold').fontSize(16).fillColor(C.navy).text(name);
   doc
     .font('Body')
@@ -382,7 +416,7 @@ export async function assignmentReportPdf(r: AssignmentReport): Promise<Buffer> 
 }
 
 export async function classReportPdf(r: ClassReport): Promise<Buffer> {
-  const doc = newDoc(`Sinf hisoboti — ${r.class.name}`);
+  const doc = await newDoc(`Sinf hisoboti — ${r.class.name}`);
   doc.font('Bold').fontSize(16).fillColor(C.navy).text(`${r.class.name} sinf`);
   doc
     .font('Body')
@@ -415,7 +449,7 @@ export async function classReportPdf(r: ClassReport): Promise<Buffer> {
 }
 
 export async function schoolReportPdf(r: SchoolReport): Promise<Buffer> {
-  const doc = newDoc('Maktab hisoboti');
+  const doc = await newDoc('Maktab hisoboti');
   doc.font('Bold').fontSize(16).fillColor(C.navy).text('Maktab bo‘yicha umumiy hisobot');
   doc
     .font('Body')
@@ -452,7 +486,7 @@ export type StudentListPdfInput = {
 
 /** Student list for printing: school name, the selection, a numbered table repeated over pages. Never passwords. */
 export async function studentListPdf(d: StudentListPdfInput): Promise<Buffer> {
-  const doc = newDoc('O‘quvchilar ro‘yxati', { landscape: d.columns.length > 5 });
+  const doc = await newDoc('O‘quvchilar ro‘yxati', { landscape: d.columns.length > 5 });
   doc
     .font('Bold')
     .fontSize(15)
@@ -473,7 +507,7 @@ const ROLE_UZ = { student: 'O‘quvchi', teacher: 'O‘qituvchi', parent: 'Ota-o
 
 /** Cut-out cards (8 per A4 page) with each new account's login and temporary password. */
 export async function credentialsPdf(rows: CredentialRow[], siteUrl: string): Promise<Buffer> {
-  const doc = newDoc('Kirish ma’lumotlari');
+  const doc = await newDoc('Kirish ma’lumotlari');
   const left = doc.page.margins.left;
   const top = doc.page.margins.top;
   const cardW = (doc.page.width - left * 2 - 12) / 2;
@@ -485,12 +519,12 @@ export async function credentialsPdf(rows: CredentialRow[], siteUrl: string): Pr
     const y = top + Math.floor(slot / 2) * (cardH + 12);
     doc.save();
     doc.roundedRect(x, y, cardW, cardH, 8).dash(4, { space: 3 }).lineWidth(0.8).stroke(C.line).undash();
-    brandMark(doc, x + 12, y + 12, 26);
+    brandIcon(doc, x + 12, y + 12, 26);
     doc
-      .font('Brand')
-      .fontSize(11)
+      .font('Bold')
+      .fontSize(10.5)
       .fillColor(C.navy)
-      .text('28-MAKTAB', x + 46, y + 14, { lineBreak: false });
+      .text(docBrands.get(doc)?.name ?? PLATFORM_NAME, x + 46, y + 14, { width: cardW - 58, lineBreak: false, ellipsis: true });
     doc
       .font('Body')
       .fontSize(7.5)

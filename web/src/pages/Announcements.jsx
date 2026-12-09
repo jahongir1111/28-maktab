@@ -63,8 +63,9 @@ function Compose() {
   const isAdmin = user?.role === 'admin';
   const qc = useQueryClient();
   const toast = useToast();
-  const classes = useClasses();
-  const mine = useMyAssignments();
+  // Each role asks only what it may: the administrator all classes, a teacher the classes they teach.
+  const classes = useClasses(isAdmin);
+  const mine = useMyAssignments(!isAdmin);
   const [f, setF] = useState({ title: '', body: '', audience: isAdmin ? 'all' : 'class', classId: '', isPublic: false });
 
   // Teachers may only target classes they teach.

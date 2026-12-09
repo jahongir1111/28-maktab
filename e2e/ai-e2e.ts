@@ -31,6 +31,8 @@ const OUT = process.env.E2E_OUT ?? join(ROOT, 'e2e/shots/ai');
 const ADMIN_PASSWORD = 'AiE2eDirektor2026'; // throwaway database only
 // TEST-ONLY values: accepted by the local stand-ins only, worthless anywhere else.
 const KEYS = { anthropic: 'sk-ant-e2e-test-only-key-0001', openai: 'sk-e2e-test-only-key-0002', gemini: 'AIza-e2e-test-only-key-0003', groq: 'gsk_e2etestonlykey0004' };
+/** Pasted in the panel's «Ziyo’ni bepul ulash» (TEST-ONLY, Groq-shaped): one the provider refuses, one it accepts. */
+const PANEL_KEYS = { refused: `gsk_TESTONLYrefused${'0'.repeat(16)}`, quick: 'gsk_e2etestonlyQuickStart0005' };
 const BOT_TOKEN = '9301:E2E-shared-ai-test-only-token';
 const BOT_USERNAME = 'maktab28_ai_e2e_bot';
 const ADMIN_CHAT = 7001;
@@ -260,7 +262,7 @@ async function main() {
   const uploads = mkdtempSync(join(tmpdir(), 'm28-ai-e2e-'));
   fake = await startFakeAi(0);
   await tg.start();
-  tg.registerBot(BOT_TOKEN, { id: 9301, username: BOT_USERNAME, first_name: '28-MAKTAB' });
+  tg.registerBot(BOT_TOKEN, { id: 9301, username: BOT_USERNAME, first_name: '28-Global maktab' });
   await resetDatabase();
   const port = await freePort();
   const botPort = await freePort();
@@ -401,7 +403,7 @@ async function main() {
     const html = await page.content();
     for (const k of Object.values(KEYS)) assert(!html.includes(k), 'a key reached the browser');
     for (const masked of ['sk-ant-…0001', 'sk-…0002', 'AIza…0003']) assert(html.includes(masked), `masked key ${masked} shown`);
-    assert((await page.locator('p.small').first().innerText()).includes('Asosiy: Claude (Anthropic) → Zaxira 1: ChatGPT (OpenAI) → Zaxira 2: Gemini (Google)'), 'order line');
+    assert((await page.getByTestId('ai-order').innerText()).includes('Asosiy: Claude (Anthropic) → Zaxira 1: ChatGPT (OpenAI) → Zaxira 2: Gemini (Google)'), 'order line');
     await inspect(page, 'ai-settings-desktop-light');
   });
 
@@ -426,7 +428,7 @@ async function main() {
     await page.getByText('AI sozlamalari saqlandi').first().waitFor({ timeout: 10_000 });
     await page.reload();
     await settle(page);
-    const order = await page.locator('p.small').first().innerText();
+    const order = await page.getByTestId('ai-order').innerText();
     assert(order.includes('Asosiy: Gemini (Google) → Zaxira 1: ChatGPT (OpenAI)') && !order.includes('Claude'), `order after reload: ${order}`);
     const first = await page.locator('article h3').first().innerText();
     assert(first === 'Gemini (Google)', `first card after reload: ${first}`);
@@ -523,8 +525,8 @@ async function main() {
     await pg2.waitForURL(/\/(app|change-password)/, { timeout: 15_000 });
     if (pg2.url().includes('change-password')) {
       await pg2.fill('#cur', password);
-      await pg2.fill('#new', 'ZiyoE2eYangi2026');
-      await pg2.fill('#rep', 'ZiyoE2eYangi2026');
+      await pg2.fill('#new', 'QaYordamchi-Yangi-2026');
+      await pg2.fill('#rep', 'QaYordamchi-Yangi-2026');
       await pg2.click('form button[type=submit]');
       await pg2.waitForURL(/\/app$/, { timeout: 15_000 });
     }
@@ -634,6 +636,57 @@ async function main() {
   });
 
   console.log('\n5) Free keys only — Gemini (Google AI Studio) and Groq');
+  await step('no key at all: «Ziyo’ni bepul ulash» — a refused key is not kept; a free Groq key is checked for real and answers', async () => {
+    const mark = problems.length;
+    await stopProc(site);
+    modes('ok', 'ok', 'ok', 'ok');
+    fake.freeLimit = {};
+    fake.reply = { anthropic: 'Ishlayapman (Claude)', openai: 'Ishlayapman (ChatGPT)', gemini: 'Ishlayapman (Gemini)', groq: 'Ishlayapman (Groq)' };
+    site = await spawnProc(
+      'website/API (no keys)',
+      ['server/dist/index.js'],
+      { ...siteEnv, ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '', GROQ_API_KEY: '', GROQ_BASE_URL: `${fake.url}/groq/openai/v1` },
+      `${apiBase}/api/health`,
+    );
+    await new Promise((r) => setTimeout(r, 2000));
+    const during = problems.splice(mark);
+    problems.push(...during.filter((p) => !/ \/api\/events/.test(p)));
+    await page.goto(`${base}/app/ai-settings`);
+    await settle(page);
+    const quick = page.getByTestId('ai-free-start');
+    await quick.waitFor({ timeout: 15_000 });
+    const text = await quick.innerText();
+    assert(text.includes('console.groq.com/keys') && text.includes('Bepul tarif: openai/gpt-oss-120b') && text.includes('Ulash va tekshirish'), `quick start: ${text}`);
+    await inspect(page, 'ai-free-quick-start');
+    const input = quick.getByLabel('Groq (GroqCloud) kaliti');
+    const connectBtn = quick.getByRole('button', { name: 'Ulash va tekshirish', exact: true });
+    // Something that is not a Groq key (a name, a sentence): said at once, nothing is sent.
+    await input.fill('wrong-e2e-test-only-key-0000');
+    await quick.getByText('Bu Groq kalitiga o‘xshamaydi', { exact: false }).waitFor({ timeout: 5_000 });
+    assert(await connectBtn.isDisabled(), 'a key of the wrong shape cannot be sent');
+    // A Groq-shaped key the provider refuses (TEST-ONLY): said so, not kept, nothing switched on.
+    modes('ok', 'ok', 'ok', 'auth');
+    await input.fill(PANEL_KEYS.refused);
+    await connectBtn.click();
+    await page.getByText('Provayder bu kalitni qabul qilmadi', { exact: false }).first().waitFor({ timeout: 20_000 });
+    assert(await quick.isVisible(), 'the quick start stays after a refused key');
+    modes('ok', 'ok', 'ok', 'ok');
+    // A working Groq-shaped key (TEST-ONLY): one real question, «Ziyo ulandi», Groq becomes the main service.
+    const quickKey = PANEL_KEYS.quick;
+    await input.fill(quickKey);
+    await connectBtn.click();
+    await page.getByText('Ziyo ulandi — haqiqiy javob keldi', { exact: false }).first().waitFor({ timeout: 20_000 });
+    await page.getByTestId('ai-order').filter({ hasText: 'Asosiy: Groq (GroqCloud)' }).waitFor({ timeout: 15_000 });
+    assert(!(await page.content()).includes(quickKey), 'the key reached the browser');
+    await page.goto(`${base}/app/assistant`);
+    await settle(page);
+    const answer = await ask(page, 'Salom, ishlayapsanmi?');
+    assert(answer.includes('Ishlayapman (Groq)'), `Groq answer: ${answer.slice(-300)}`);
+    // The next steps use keys from the server's .env: the panel key is removed again.
+    const removed = await page.evaluate(() => fetch('/api/admin/ai/keys/groq', { method: 'DELETE', headers: { 'x-m28-csrf': '1' } }).then((r) => r.status));
+    assert(removed === 200, `panel key removal: ${removed}`);
+  });
+
   await step('website restarted with only the two free keys: both answer the start-up check', async () => {
     // The open page's live-updates stream is cut while the website restarts: those few failed requests
     // are this step's own doing, not page problems.
@@ -699,7 +752,7 @@ async function main() {
 
   await step('no key or token in any log; no browser errors', async () => {
     for (const p of procs) {
-      for (const secret of [...Object.values(KEYS), BOT_TOKEN]) assert(!p.log.includes(secret), `a secret appeared in the ${p.name} log`);
+      for (const secret of [...Object.values(KEYS), ...Object.values(PANEL_KEYS), BOT_TOKEN]) assert(!p.log.includes(secret), `a secret appeared in the ${p.name} log`);
     }
     // Requests the scenario itself caused to fail on purpose are not page problems.
     const real = problems.filter((p) => !/\/api\/ai\/chat|\/api\/admin\/ai\/check/.test(p));

@@ -1,15 +1,39 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { apiUrl } from '../../../lib/config';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Bell, BellRing, Crown, FlaskConical, Info, KeyRound, Languages, Library, LogOut, MapPin, Megaphone, Radio, Send, ShieldCheck, Sparkles, UsersRound, Video } from '../../../components/icons';
+import {
+  Bell,
+  BellRing,
+  Crown,
+  FlaskConical,
+  Info,
+  KeyRound,
+  Languages,
+  Library,
+  LogOut,
+  MapPin,
+  MapPinned,
+  Megaphone,
+  MessageCircle,
+  Radio,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  UsersRound,
+  Video,
+} from '../../../components/icons';
 import { ConfirmDialog, useToast } from '../../../components/Feedback';
 import { Screen } from '../../../components/Screen';
 import { Badge, Button, Card, ListRow, Segmented, Txt } from '../../../components/ui';
 import { errorText } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
+import { CHAT_ROLES, useChatUnread } from '../../../lib/chat';
 import { APP_VERSION } from '../../../lib/config';
 import { initials, ROLE_LABEL } from '../../../lib/format';
+import { languageName, usePack } from '../../../lib/language';
 import { useAiStatus, useSubscription, useUnreadCount } from '../../../lib/queries';
 import { T, useAppTheme, type ThemePref } from '../../../lib/theme';
 
@@ -22,12 +46,14 @@ const THEMES: { value: ThemePref; label: string }[] = [
 /** Profile, secondary destinations, settings and sign-out. */
 export default function More() {
   const { user, logout } = useAuth();
+  const pack = usePack();
   const { c, pref, setPref } = useAppTheme();
   const toast = useToast();
   const unread = useUnreadCount().data ?? 0;
   const ai = useAiStatus();
   const premiumUser = user?.role === 'student' || user?.role === 'parent';
   const sub = useSubscription(premiumUser);
+  const chatUnread = useChatUnread(Boolean(user && CHAT_ROLES.includes(user.role)));
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!user) return null;
@@ -61,7 +87,10 @@ export default function More() {
             {user.fullName}
           </Txt>
           <Txt variant="caption" color="#C6D3EA">
-            {ROLE_LABEL[user.role]} · {user.login}
+            {ROLE_LABEL[user.role]} ·{' '}
+            <Txt raw variant="caption" color="#C6D3EA">
+              {user.login}
+            </Txt>
           </Txt>
         </View>
       </LinearGradient>
@@ -108,6 +137,15 @@ export default function More() {
               onPress={() => router.push('/meetings')}
             />
           ) : null}
+          {CHAT_ROLES.includes(user.role) ? (
+            <ListRow
+              icon={MessageCircle}
+              title="Chat"
+              subtitle={chatUnread.data ? `${chatUnread.data} ta o‘qilmagan xabar` : user.role === 'parent' ? 'Farzandingiz o‘qituvchilari va ma’muriyat' : 'Ota-onalar, o‘qituvchilar va ma’muriyat'}
+              right={chatUnread.data ? <Badge text={chatUnread.data > 99 ? '99+' : String(chatUnread.data)} tone="blue" /> : undefined}
+              onPress={() => router.push('/chat')}
+            />
+          ) : null}
           {school ? <ListRow icon={Library} iconTone="gold" title="Kutubxona" subtitle="Kitoblar, darsliklar va fayllar" onPress={() => router.push('/library')} /> : null}
           <ListRow
             icon={Bell}
@@ -117,6 +155,9 @@ export default function More() {
             onPress={() => router.push('/notifications')}
           />
           {user.role === 'student' ? <ListRow icon={MapPin} iconTone="cyan" title="Joylashuv" subtitle="Ota-ona so‘rovi, rozilik va ulashish" onPress={() => router.push('/location')} /> : null}
+          {user.role === 'teacher' ? (
+            <ListRow icon={MapPinned} iconTone="cyan" title="Hududdan chiqishlar" subtitle="Sinfingiz o‘quvchilari maktab hududidan chiqqanda — HA / YO‘Q" onPress={() => router.push('/zone-exits')} />
+          ) : null}
           {premiumUser ? (
             <ListRow
               icon={Crown}
@@ -138,7 +179,8 @@ export default function More() {
             Ko‘rinish
           </Txt>
           <Segmented label="Mavzu" value={pref} onChange={setPref} items={THEMES} />
-          <ListRow icon={Languages} title="Til" subtitle="O‘zbekcha (lotin)" onPress={() => router.push('/language')} />
+          <ListRow icon={Languages} title="Til" subtitle={languageName(user.language ?? 'uz-Latn', pack?.tag === user.language ? pack : null)} onPress={() => router.push('/language')} />
+          <ReportRow />
           <Txt variant="caption" color={c.ink3}>
             «Tizim» — telefon sozlamasiga qarab kunduzgi yoki tungi rejim.
           </Txt>
@@ -158,7 +200,7 @@ export default function More() {
             />
           ) : null}
           <ListRow icon={KeyRound} iconTone="gold" title="Parolni o‘zgartirish" onPress={() => router.push('/password')} />
-          <ListRow icon={Info} title="Ilova versiyasi" subtitle={`28-MAKTAB ${APP_VERSION}`} />
+          <ListRow icon={Info} title="Ilova versiyasi" subtitle={`28-Global maktab ${APP_VERSION}`} />
         </View>
       </Card>
 
@@ -183,3 +225,32 @@ const styles = StyleSheet.create({
   avatar: { width: 56, height: 56, borderRadius: 18, backgroundColor: '#FFC94D', alignItems: 'center', justifyContent: 'center' },
   group: { padding: 4 },
 });
+
+type Credit = { name: string; telegram: string | null; phone: string | null } | null;
+
+/**
+ * «Xato yoki kamchilik?» — the platform maker's Telegram (or phone) from «Sayt yaratuvchisi» on the server;
+ * the person's own Telegram opens with the first words ready — nothing is sent by itself.
+ */
+function ReportRow() {
+  const q = useQuery({
+    queryKey: ['public-info-credit', apiUrl()],
+    queryFn: async () => {
+      const res = await fetch(`${apiUrl()}/api/public/info`, { headers: { Accept: 'application/json' } });
+      return res.ok ? (((await res.json()) as { credit?: Credit }).credit ?? null) : null;
+    },
+    staleTime: 10 * 60_000,
+  });
+  const c = q.data;
+  if (!c || (!c.telegram && !c.phone)) return null;
+  const text = encodeURIComponent('Salom! 28-Global maktab ilovasida xato yoki kamchilik topdim.\n\nNima bo‘ldi: ');
+  const href = c.telegram ? `https://t.me/${c.telegram}?text=${text}` : `tel:${c.phone}`;
+  return (
+    <ListRow
+      icon={MessageCircle}
+      title="Xato yoki kamchilik? Dasturchiga yozing"
+      subtitle={c.telegram ? `Telegram: @${c.telegram}` : `Telefon: ${c.phone}`}
+      onPress={() => void Linking.openURL(href)}
+    />
+  );
+}

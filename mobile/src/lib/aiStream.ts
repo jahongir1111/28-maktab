@@ -1,6 +1,6 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { ApiError, authHeaders } from './api';
-import { API_URL } from './config';
+import { apiUrl } from './config';
 import type { AiConversation, AiMessage } from './types';
 
 export type StreamHandlers = {
@@ -17,7 +17,7 @@ export type StreamHandlers = {
 export async function streamAssistant(path: string, body: unknown, h: StreamHandlers, signal: AbortSignal): Promise<void> {
   let res: Awaited<ReturnType<typeof expoFetch>>;
   try {
-    res = await expoFetch(`${API_URL}${path}`, {
+    res = await expoFetch(`${apiUrl()}${path}`, {
       method: 'POST',
       headers: { ...authHeaders('POST'), 'Content-Type': 'application/json', Accept: 'text/event-stream' },
       body: JSON.stringify(body),

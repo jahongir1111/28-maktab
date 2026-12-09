@@ -25,7 +25,8 @@ beforeEach(async () => {
 });
 
 const OWNER_PASSWORD = 'TestOnly-Owner-2026';
-const NEW_PASSWORD = 'TestOnly-NewAdmin-2026';
+const EXPECTED_ISOLATION = process.env.TEST_EXPECT_ISOLATION ?? 'rls';
+const NEW_PASSWORD = 'TestOnly-NewChief-2026';
 
 async function ownerClient() {
   const applied = await applyPlatformOwner({ login: 'platforma', password: OWNER_PASSWORD, fullName: 'Platforma egasi' });
@@ -97,8 +98,9 @@ describe('several schools on one platform', () => {
     const logged = await asPlatform(() => db.select().from(auditLogs).where(eq(auditLogs.action, 'school.activate')));
     expect(logged).toHaveLength(1);
     expect(logged[0]).toMatchObject({ actorId: owner.id, schoolId: null });
-    expect(json(await owner.client.get('/api/platform/overview')).schools).toMatchObject({ active: 2, isolation: 'rls' });
-    expect(json(await owner.client.get('/api/platform/health')).tenant).toEqual({ isolation: 'rls' });
+    // 'rls' here (a superuser test database); 'forced' on a database owned by an ordinary user (shared hosting).
+    expect(json(await owner.client.get('/api/platform/overview')).schools).toMatchObject({ active: 2, isolation: EXPECTED_ISOLATION });
+    expect(json(await owner.client.get('/api/platform/health')).tenant).toEqual({ isolation: EXPECTED_ISOLATION });
   });
 
   it('the API never shows or changes another school’s people and records', async () => {
@@ -135,7 +137,7 @@ describe('several schools on one platform', () => {
     expect((await b.admin.patch(`/api/admin/classes/${aClass.id}`, { name: '5-B' })).statusCode).toBe(404);
     expect((await a.client.get(`/api/students/${bStudent.id}/overview`)).statusCode).toBe(404);
 
-    // The AI providers are the platform's (shared keys): only 28-MAKTAB's administration changes them.
+    // The AI providers are the platform's (shared keys): only 28-Global maktabs administration changes them.
     expect(json(await a.client.get('/api/admin/ai')).canManage).toBe(true);
     const bAi = json(await b.admin.get('/api/admin/ai'));
     expect(bAi.canManage).toBe(false);
@@ -155,7 +157,7 @@ describe('several schools on one platform', () => {
     const owner = await ownerClient();
     const a = await userClient(app, 'admin', 'admin1');
     const b = await secondSchool(owner.client);
-    expect(await tenantIsolation()).toBe('rls');
+    expect(await tenantIsolation()).toBe(EXPECTED_ISOLATION);
     const aClass = json(await a.client.post('/api/admin/classes', { name: '6-A', gradeLevel: 6 })).item;
 
     // Reading: school B's connection does not see school A's rows, even by id.
@@ -177,10 +179,12 @@ describe('several schools on one platform', () => {
     // Rows written in a school's context carry that school.
     const [made] = await withSchool(b.schoolId, () => db.insert(classes).values({ name: '7-B', gradeLevel: 7 }).returning({ schoolId: classes.schoolId }));
     expect(made?.schoolId).toBe(b.schoolId);
-    // The raw role really is limited: without a school it sees nothing at all.
+    // Fail-closed: a connection that names no school (and is not in platform mode) sees nothing at all — as the role
+    // m28_app ('rls'), or as the tables' owner bound by the FORCEd policies ('forced', shared hosting).
     const client = await pool.connect();
     try {
-      await client.query(`select set_config('role', 'm28_app', false), set_config('app.school_id', '', false)`);
+      if (EXPECTED_ISOLATION === 'rls') await client.query(`select set_config('role', 'm28_app', false), set_config('app.school_id', '', false), set_config('app.platform', '', false)`);
+      else await client.query(`select set_config('role', 'none', false), set_config('app.school_id', '', false), set_config('app.platform', '', false)`);
       const { rows } = await client.query('select count(*)::int as n from users');
       expect(rows[0].n).toBe(0);
     } finally {

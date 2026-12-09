@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Phone, ShieldCheck } from '../../components/icons';
+import { CheckCircle2, Phone, Send, ShieldCheck } from '../../components/icons';
 import { useToast } from '../../components/Feedback';
 import { Screen } from '../../components/Screen';
 import { Async, Badge, Button, Card, Field, Txt } from '../../components/ui';
@@ -22,7 +23,10 @@ function useCountdown(at: string | undefined) {
   return Math.max(0, Math.ceil((target - now) / 1000));
 }
 
-/** Account verification by SMS code — the same flow as on the website. */
+/**
+ * Account verification — the same as on the website: through the account bot (@user28_cod_bot) in the
+ * «Telegram» screen. SMS appears only where the server really has an SMS service set up.
+ */
 export default function VerifyScreen() {
   const q = useQuery({ queryKey: ['verification'], queryFn: () => api.get<VerificationStatus>('/api/me/verification') });
   return (
@@ -63,7 +67,11 @@ function Body({ s }: { s: VerificationStatus }) {
       <Card>
         <View style={{ gap: 10 }}>
           <Badge text="Tasdiqlangan" tone="green" />
-          <Txt>Akkauntingiz SMS kod bilan tasdiqlangan ({s.phone}). Raqam o‘zgarsa, maktabga murojaat qiling — keyin qayta tasdiqlaysiz.</Txt>
+          <Txt>
+            {s.by?.sms
+              ? `Akkauntingiz SMS kod bilan tasdiqlangan (${s.phone}). Raqam o‘zgarsa, maktabga murojaat qiling — keyin qayta tasdiqlaysiz.`
+              : 'Akkauntingiz Telegram orqali tasdiqlangan. Telegram akkauntini uzsangiz, tasdiq ham bekor bo‘ladi.'}
+          </Txt>
         </View>
       </Card>
     );
@@ -71,11 +79,17 @@ function Body({ s }: { s: VerificationStatus }) {
   return (
     <View style={{ gap: 14 }}>
       <Txt variant="bodySm" color={c.ink3}>
-        Premium obuna, jonli lokatsiya va farzandni ulash uchun akkaunt tasdiqlangan bo‘lishi kerak. Telefoningizga 6 xonali kod keladi — u 5 daqiqa amal qiladi.
+        Premium obuna, jonli lokatsiya va farzandni ulash uchun akkaunt tasdiqlangan bo‘lishi kerak.
+        {s.smsAvailable ? ' Telefoningizga 6 xonali kod keladi — u 5 daqiqa amal qiladi.' : ''}
       </Txt>
       {!s.smsAvailable ? (
         <Card>
-          <Txt color={c.warning}>SMS orqali tasdiqlash o‘chiq. Akkauntni «Telegram» bo‘limida «Telegram akkauntini bog‘lash» orqali tasdiqlang.</Txt>
+          <View style={{ gap: 10 }}>
+            <Txt>1. «Telegram akkauntini bog‘lash» ni bosing — @user28_cod_bot ochiladi.</Txt>
+            <Txt>2. Botda «Start» ni bosing va loginingizni yoki telefon raqamingizni yuboring (parol so‘ralmaydi).</Txt>
+            <Txt>3. Bot bergan 6 xonali kodni ilovaga kiriting — akkaunt tasdiqlanadi.</Txt>
+            <Button title="Telegram akkauntini bog‘lash" icon={Send} variant="gold" full onPress={() => router.push('/telegram')} />
+          </View>
         </Card>
       ) : !s.pending ? (
         <Card>

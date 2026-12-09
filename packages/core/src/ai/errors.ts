@@ -12,7 +12,7 @@ export type AiFailureKind = 'auth' | 'quota' | 'rate_limit' | 'model' | 'network
 
 const USER_MESSAGE: Record<AiFailureKind, [AiErrorCode, string]> = {
   auth: ['misconfigured', 'AI xizmati sozlamasida muammo bor. Maktab ma’muriyatiga xabar bering.'],
-  quota: ['misconfigured', 'AI xizmati sozlamasida muammo bor. Maktab ma’muriyatiga xabar bering.'],
+  quota: ['misconfigured', 'AI xizmatining limiti tugadi. Ma’muriyatga xabar berildi — birozdan so‘ng yoki ertaga qayta urinib ko‘ring.'],
   model: ['misconfigured', 'AI xizmati sozlamasida muammo bor. Maktab ma’muriyatiga xabar bering.'],
   rate_limit: ['rate_limited', 'AI xizmati hozir band. Bir daqiqadan so‘ng qayta urinib ko‘ring.'],
   network: ['unavailable', 'AI xizmati vaqtincha ishlamayapti. Birozdan so‘ng qayta urinib ko‘ring.'],
@@ -103,6 +103,14 @@ export function hintFor(kind: AiFailureKind, detail: string | null | undefined):
     if (freeTier || scope) return limitHint({ freeTier, scope, retryAfterSec: null });
   }
   return ADMIN_HINT[kind];
+}
+
+/**
+ * A free tier's DAILY limit ran out (Gemini «…PerDay…FreeTier», Groq «(RPD) … Upgrade to Dev Tier»): it comes
+ * back only the next day, so the administration is told (services/ai-monitor.ts), like an account out of money.
+ */
+export function isDailyFreeLimit(kind: AiFailureKind | null, detail: string | null | undefined): boolean {
+  return kind === 'rate_limit' && Boolean(detail) && FREE_TIER.test(detail as string) && scopeOf(detail as string) === 'day';
 }
 
 /** Google says «free_tier» / «FreeTier»; Groq's free plan says «Upgrade to Dev Tier». */
@@ -225,6 +233,20 @@ export function classifyHttp(status: number, bodyText: string, retryAfter: strin
   if (status === 408) return AiProviderError.of('timeout', status, detail);
   if (status >= 500) return AiProviderError.of('server', status, detail);
   return AiProviderError.of('bad_request', status, detail);
+}
+
+/**
+ * The HTTP status an error sent inside a stream stands for. OpenAI's Responses API (and OpenAI-compatible
+ * services) may answer «200 OK» and then send the failure as an event — «no credits» there must still read as
+ * no money, a limit as a limit, not as a server fault.
+ */
+export function streamErrorStatus(e: { code?: string | null; type?: string | null } | null | undefined): number {
+  const what = `${e?.code ?? ''} ${e?.type ?? ''}`.toLowerCase();
+  if (/insufficient_quota|credit|billing|quota|rate_limit/.test(what)) return 429;
+  if (/invalid_api_key|authentication|unauthorized|permission/.test(what)) return 401;
+  if (/model_not_found|not_found/.test(what)) return 404;
+  if (/invalid_request|invalid_prompt|bad_request|context_length|unsupported|invalid_value/.test(what)) return 400;
+  return 500;
 }
 
 /** A failed fetch (no HTTP answer): timeout, or the network. */

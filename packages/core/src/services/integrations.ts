@@ -26,9 +26,12 @@ async function purposeBots(now = Date.now()) {
   const processAlive = roleBots.some((b) => !b.stale) || fresh(platform.lastSeenAt);
 
   const account = profile('account');
+  // No username: no account bot has reported itself — none is configured, or its name was forgotten (it was
+  // the Premium bot's own token). That is not «running», whatever else the bot process does.
+  const accountName = account?.username ?? null;
   // In the one-for-all mode the account bot also answers for the roles without their own token.
-  const served = account?.username ? roleBots.filter((b) => b.username === account.username) : [];
-  const accountState: PurposeBotState = !account
+  const served = accountName ? roleBots.filter((b) => b.username === accountName) : [];
+  const accountState: PurposeBotState = !accountName
     ? 'unknown'
     : served.length
       ? served.some((b) => b.state === 'running')
@@ -43,7 +46,7 @@ async function purposeBots(now = Date.now()) {
   const premium = profile('premium');
   const premiumState: PurposeBotState = !platform.configured && !premium ? 'unknown' : platform.state;
   return {
-    account: { username: account?.username ?? null, startedAt: account?.updatedAt.toISOString() ?? null, state: accountState },
+    account: { username: accountName, startedAt: accountName ? (account?.updatedAt.toISOString() ?? null) : null, state: accountState },
     premium: { username: premium?.username ?? platform.username, startedAt: premium?.updatedAt.toISOString() ?? null, state: premiumState },
   };
 }

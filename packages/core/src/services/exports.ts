@@ -9,6 +9,7 @@ import { and, asc, eq, gte, lte, ne, type SQL } from 'drizzle-orm';
 import writeXlsxFile from 'write-excel-file/node';
 import { db } from '../db/index.js';
 import { attendance, classes, grades, studentProfiles, subjects, teachingAssignments, users, type AttendanceStatus, type Role } from '../db/schema.js';
+import { csvCell } from '../lib/csv.js';
 import { badRequest, forbidden } from '../lib/errors.js';
 import { schoolToday, addDays } from '../lib/time.js';
 import { assertAssignmentAccess, type Actor } from './access.js';
@@ -23,12 +24,8 @@ const KIND_UZ: Record<string, string> = { lesson: 'Dars', term: 'Chorak', semest
 
 type Cell = string | number | null;
 
-/** A cell that starts like a formula (=, +, -, @, tab, CR) is written as text, never run by Excel. */
-export function csvCell(v: Cell): string {
-  let s = v === null || v === undefined ? '' : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
+// A cell that starts like a formula (=, +, -, @, tab, CR) is written as text, never run by Excel (lib/csv.ts).
+export { csvCell };
 
 async function build(format: ExportFormat, name: string, sheet: string, header: string[], rows: Cell[][], widths: number[]): Promise<ExportFile> {
   const date = schoolToday();

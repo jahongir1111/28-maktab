@@ -258,10 +258,11 @@ class Compositor {
  * (it checks that this person hosts and may record); the sources are functions read on every frame.
  */
 export class LiveRecorder {
-  constructor({ startUrl, getMain, getCorner, getAudio, onChange = () => {} }) {
+  constructor({ startUrl, getMain, getCorner, getAudio, onChange = () => {}, videoBitsPerSecond = 2_500_000, audioBitsPerSecond = 128_000 }) {
     this.startUrl = startUrl;
     this.sources = { getMain, getCorner, getAudio };
     this.onChange = onChange;
+    this.bitrates = { videoBitsPerSecond, audioBitsPerSecond };
     this.state = 'idle';
     this.startedAt = 0;
     this.recordingId = null;
@@ -296,7 +297,7 @@ export class LiveRecorder {
     this.uploader = new ChunkUploader(data.id, data.nextSeq ?? 0, () => this.onChange(this));
     this.compositor = new Compositor(this.sources);
     this.compositor.start();
-    this.media = new MediaRecorder(this.compositor.stream, { mimeType: mime, videoBitsPerSecond: 2_500_000, audioBitsPerSecond: 128_000 });
+    this.media = new MediaRecorder(this.compositor.stream, { mimeType: mime, ...this.bitrates });
     this.media.ondataavailable = (e) => {
       this.uploader.push(e.data);
       if (this.uploader.error && this.state === 'recording') {
@@ -348,7 +349,8 @@ export class LiveRecorder {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-m28-csrf': '1' },
-      body: JSON.stringify({ keep, durationSec: this.durationSec ?? this.elapsedSec }),
+      // The size it was recorded in (the canvas): shown as the quality where the server cannot probe the file.
+      body: JSON.stringify({ keep, durationSec: this.durationSec ?? this.elapsedSec, width: WIDTH, height: HEIGHT }),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new UploadError(res.status, data?.error?.code ?? 'error', data?.error?.message ?? `Xatolik (${res.status})`);

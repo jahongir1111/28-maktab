@@ -9,7 +9,7 @@
 #
 # Ilova: oxirida QR kod chiqadi — telefonda «Expo Go» ilovasi bilan skanerlang (telefon va kompyuter
 # bitta Wi-Fi’da bo‘lsin). Mobil ilova kutubxonalari yo‘q bo‘lsa, birinchi marta o‘zi o‘rnatadi (2–5 daqiqa).
-# PostgreSQL o‘rnatish shart emas (loyiha ichidagi baza). Kerak faqat Node.js 22 yoki 24 LTS (kamida 20.12).
+# PostgreSQL o‘rnatish shart emas (loyiha ichidagi baza). Kerak faqat Node.js 22 yoki 24 LTS (kamida 22.12).
 # Bot tokenlari va AI kalitlari: ./kalit.sh. To‘xtatish: Ctrl+C — hammasi, ilova ham to‘xtaydi.
 # Faqat sayt va botlar: ./sayt-bot.sh
 

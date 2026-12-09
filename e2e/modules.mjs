@@ -20,6 +20,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
 import { trackRequests, waitForQuiet } from './lib/settle.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
@@ -381,7 +382,7 @@ try {
     };
   };
   /** The teacher's «Yangi dars» form; resolves when the editor has closed and the toast says so. */
-  const putLesson = async ({ title, topic, minutes, meeting, video, shot }) => {
+  const putLesson = async ({ title, topic, minutes, video, shot }) => {
     await tch.goto(`${BASE}/app/lessons`);
     await settle(tch);
     await tch.getByRole('button', { name: 'Yangi dars' }).click();
@@ -395,11 +396,6 @@ try {
       await source.getByRole('button', { name: 'Video yuklash' }).click();
       await tch.locator('#ls-vf').setInputFiles(video);
     } else await source.getByRole('button', { name: 'Videosiz' }).click();
-    if (meeting) {
-      // An outside meeting link (the platform's own stream is the other choice — e2e/live.mjs).
-      await tch.getByRole('group', { name: 'Jonli dars' }).getByRole('button', { name: 'Tashqi havola (Zoom, Meet…)' }).click();
-      await tch.fill('#ls-u', meeting);
-    }
     if (shot) await layout(tch, shot);
     await tch.locator('.modal').getByRole('button', { name: 'Darsni joylash' }).click();
     const closed = await tch
@@ -412,10 +408,37 @@ try {
     return closed && (await toastText(tch, 'Dars joylandi'));
   };
 
-  // A live lesson three minutes from now: «Darsga kirish» is open from ten minutes before the start.
+  // Live lessons stay on the platform (e2e/live.mjs, e2e/live-media.mts): a new lesson offers no outside link.
+  await tch.goto(`${BASE}/app/lessons`);
+  await settle(tch);
+  await tch.getByRole('button', { name: 'Yangi dars' }).click();
+  const liveChoices = await tch.getByRole('group', { name: 'Jonli dars' }).getByRole('button').allTextContents();
   check(
-    await putLesson({ title: 'Hujayra tuzilishi — onlayn dars', topic: 'Hujayra', minutes: 3, meeting: 'https://meet.google.com/abc-defg-hij' }),
-    'teacher: «Yangi dars» — a live lesson with its meeting link, on the school’s date and time',
+    liveChoices.join('|') === 'Jonli darssiz|Platformada jonli efir',
+    'teacher: «Yangi dars» offers a live lesson only on the platform — no Zoom/Meet link to send students away',
+    liveChoices.join('|'),
+  );
+  await tch.locator('.modal').getByRole('button', { name: 'Bekor qilish' }).click();
+  // A lesson made earlier with an outside link keeps working: three minutes from now, «Darsga kirish» is open
+  // from ten minutes before the start. (Such lessons can no longer be made in the editor: made here through the API.)
+  const earlier = schoolClock(3 * 60_000);
+  const assignment = (await must(tch, 'GET', '/api/teacher/assignments')).items[0];
+  check(
+    Boolean(
+      (
+        await must(tch, 'POST', '/api/lessons', {
+          assignmentId: assignment.id,
+          title: 'Hujayra tuzilishi — onlayn dars',
+          topic: 'Hujayra',
+          date: earlier.date,
+          time: earlier.time,
+          durationMin: 45,
+          meetingUrl: 'https://meet.google.com/abc-defg-hij',
+          notifyParents: true,
+        })
+      ).id,
+    ),
+    'an earlier lesson with an outside meeting link (made before the editor stopped offering it)',
   );
   await stu.goto(`${BASE}/app/lessons`);
   await settle(stu);
@@ -473,6 +496,152 @@ try {
   check(await par.getByText('Mitoz — video dars').first().isVisible(), 'parent: sees the child’s online lessons (with the video lesson)');
   await layout(par, 'lessons-parent-mobile');
 
+  // ======================================================== the site's name and logo (the administrator's «Sayt nomi va logotip»)
+  {
+    /** A real one-colour PNG (TEST-ONLY picture). */
+    const png = (w, h, [r, g, b]) => {
+      const table = Array.from({ length: 256 }, (_, n) => {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        return c >>> 0;
+      });
+      const crc = (buf) => {
+        let c = 0xffffffff;
+        for (const x of buf) c = table[(c ^ x) & 0xff] ^ (c >>> 8);
+        return (c ^ 0xffffffff) >>> 0;
+      };
+      const chunk = (type, data) => {
+        const len = Buffer.alloc(4);
+        len.writeUInt32BE(data.length);
+        const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+        const c = Buffer.alloc(4);
+        c.writeUInt32BE(crc(body));
+        return Buffer.concat([len, body, c]);
+      };
+      const ihdr = Buffer.alloc(13);
+      ihdr.writeUInt32BE(w, 0);
+      ihdr.writeUInt32BE(h, 4);
+      ihdr[8] = 8;
+      ihdr[9] = 2;
+      const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: w }, () => [r, g, b]).flat())]);
+      return Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        chunk('IHDR', ihdr),
+        chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))),
+        chunk('IEND', Buffer.alloc(0)),
+      ]);
+    };
+    await admin.goto(`${BASE}/app/school`);
+    await settle(admin);
+    const brand = admin.getByTestId('site-brand');
+    const startName = await brand.getByLabel('Maktab nomi').inputValue();
+    check(startName.length >= 2, `brand: the school's own name is shown for editing («${startName}»)`);
+    await brand.getByLabel('Maktab nomi').fill('Sinov maktabi');
+    await brand.getByRole('button', { name: 'Nomni saqlash' }).click();
+    check(await toastText(admin, 'Nom saqlandi'), 'brand: the director renames their own school');
+    // The cabinet's header follows at once (no reload); the main site keeps «28-Global Maktab».
+    check(
+      await admin
+        .locator('.logo-name')
+        .filter({ hasText: 'Sinov maktabi' })
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+      'brand: the cabinet header shows the new school name without a reload',
+    );
+    const logoFile = join(mkdtempSync(join(tmpdir(), 'm28-logo-')), 'logo.png');
+    writeFileSync(logoFile, png(300, 200, [242, 196, 90]));
+    await brand.getByTestId('site-brand-file').setInputFiles(logoFile);
+    check(
+      await brand
+        .getByText('Oldindan ko‘rish — hali saqlanmagan')
+        .waitFor({ timeout: 10_000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+      'brand: the chosen logo is previewed before saving',
+    );
+    await brand.getByTestId('site-brand-save').click();
+    check(await toastText(admin, 'Logotip saqlandi'), 'brand: the director saves the school’s own logo');
+    const icon = admin.locator('.logo img.app-icon-custom').first();
+    check(
+      await icon.waitFor({ timeout: 10_000 }).then(
+        () => true,
+        () => false,
+      ),
+      'brand: the cabinet shows the school’s logo',
+    );
+    const logoState = await icon.evaluate((img) => ({ w: img.naturalWidth, h: img.naturalHeight, complete: img.complete, src: img.currentSrc })).catch((e) => ({ error: String(e) }));
+    check(logoState.w === 512, 'brand: the logo was fitted into a 512×512 square', JSON.stringify(logoState));
+    check(((await admin.locator('link[rel="icon"]').first().getAttribute('href')) ?? '').includes('/api/public/schools/'), 'brand: the browser tab icon is the school’s own logo');
+    const pub = await newPage();
+    await pub.goto(`${BASE}/about`);
+    await settle(pub);
+    check(/28-Global Maktab/.test(await pub.locator('header .logo-name').first().innerText()), 'brand: the public pages keep the main site’s name «28-Global Maktab»');
+    check((await pub.locator('header img.app-icon-custom').count()) === 0, 'brand: the public pages keep the main site’s crest');
+    await pub.close();
+    await brand.getByRole('button', { name: 'Standart logotipga qaytarish' }).click();
+    check(await toastText(admin, 'Standart 3D logotip qaytarildi'), 'brand: back to the built-in 3D logo');
+    await brand.getByLabel('Maktab nomi').fill(startName);
+    await brand.getByRole('button', { name: 'Nomni saqlash' }).click();
+    check(await toastText(admin, 'Nom saqlandi'), 'brand: the name is set back for the rest of the run');
+  }
+
+  // ======================================================== interface languages: the administrator turns them on, people choose
+  await admin.goto(`${BASE}/app/school`);
+  await settle(admin);
+  const langs = admin.getByTestId('school-languages');
+  // Any language of the world catalog can be turned on; one not fully translated says how much is.
+  await admin.getByTestId('language-search').fill('Русский');
+  check(
+    await admin
+      .getByTestId('language-results')
+      .locator('.lang-row', { hasText: '· ru' })
+      .first()
+      .getByText(/to‘liq emas · [\d,]+ %/)
+      .isVisible(),
+    'languages: a language not fully translated says how much is',
+  );
+  await admin.getByTestId('language-search').fill('uz-Cyrl');
+  await admin.getByTestId('language-results').locator('.lang-row', { hasText: '· uz-Cyrl' }).getByRole('button', { name: 'Yoqish' }).click();
+  check(await toastText(admin, 'Tillar saqlandi'), 'languages: the administrator turns «Ўзбекча (кирилл)» on');
+  for (const [page, who] of [
+    [stu, 'student'],
+    [tch, 'teacher'],
+    [par, 'parent'],
+  ]) {
+    await page.goto(`${BASE}/app/profile`);
+    await settle(page);
+    await Promise.all([page.waitForEvent('load'), page.getByTestId('my-language').getByLabel('Ўзбекча (кирилл)').check()]);
+    await settle(page);
+    check((await page.evaluate(() => document.documentElement.lang)) === 'uz-Cyrl', `languages: ${who} chooses Cyrillic in the profile — the site opens in it`);
+    check(await page.getByText('Профиль ва Telegram').first().isVisible(), `languages: ${who}: the page is written in Cyrillic`);
+    check(
+      (await page
+        .locator('.num')
+        .filter({ hasText: `mod-${who}` })
+        .count()) > 0,
+      `languages: ${who}: the login stays as written`,
+    );
+    const latinLeft = await page.evaluate(() =>
+      [...document.querySelectorAll('main h1, main h2, nav a, header a, button')].map((e) => e.textContent ?? '').filter((t) => /\b(?:va|bilan|uchun|sahifa|sozlamalar)\b/.test(t)),
+    );
+    check(latinLeft.length === 0, `languages: ${who}: no Uzbek Latin left in headings, menus and buttons`, latinLeft.slice(0, 3).join(' | '));
+    if (who === 'student') await layout(page, 'cyrillic-profile-mobile');
+    // Back to O‘zbekcha (lotin) for the rest of the run (the language's own name stays in Latin).
+    await Promise.all([page.waitForEvent('load'), page.getByTestId('my-language').getByLabel('O‘zbekcha (lotin)').check()]);
+    await settle(page);
+    check(await page.getByText('Profil va Telegram').first().isVisible(), `languages: ${who} switches back to O‘zbekcha (lotin)`);
+  }
+  const offered = await (await fetch(`${BASE}/api/public/info`)).json();
+  check(JSON.stringify(offered.languages) === '["uz-Latn","uz-Cyrl"]', 'languages: the public pages offer the school’s languages');
+  await langs.locator('.lang-row', { hasText: '· uz-Cyrl' }).getByRole('button', { name: 'O‘chirish' }).click();
+  check(await toastText(admin, 'Tillar saqlandi'), 'languages: the administrator turns Cyrillic off again');
+
   // ======================================================== public pages and the school application
   const pub = await newPage('mobile');
   for (const [path, text] of [
@@ -504,21 +673,31 @@ try {
   await layout(pub, 'apply-mobile');
   await pub.goto(`${BASE}/about`);
   await settle(pub);
-  await pub.locator('.lang-switch select').selectOption('ru');
-  check(await toastText(pub, 'Tez orada qo‘shiladi'), 'language picker: an unfinished language says «Tez orada qo‘shiladi»');
-  // BCP 47 (ULTIMATE §7): Uzbek in Latin script; the unfinished language changes nothing.
+  check((await pub.locator('.lang-switch select').count()) === 0, 'language picker: not shown while the school offers only O‘zbekcha (lotin)');
+  // BCP 47 (ULTIMATE §7): Uzbek in Latin script.
   check((await pub.evaluate(() => document.documentElement.lang)) === 'uz-Latn', 'the site stays in Uzbek (uz-Latn)');
 
   // ======================================================== the platform owner (SUPER_ADMIN)
   const own = await newPage('desktop', 'dark');
   await login(own, OWNER_LOGIN, OWNER_PASSWORD);
   await settle(own);
-  check(await own.getByText('Platforma holati').first().isVisible(), 'owner: platform overview opens');
+  check(
+    await own
+      .getByTestId('control-center')
+      .waitFor({ timeout: 20_000 })
+      .then(
+        () => true,
+        () => false,
+      ),
+    'owner: platform overview (control centre) opens',
+  );
   await layout(own, 'platform-overview-desktop-dark');
   await own.goto(`${BASE}/app/applications`);
   await settle(own);
   await own.getByRole('button', { name: 'Ko‘rish' }).first().click();
-  await own.getByRole('button', { name: 'Tasdiqlash' }).click();
+  // Two steps on purpose: «Tasdiqlash», then «Ha, tasdiqlash».
+  await own.getByTestId('app-approve').click();
+  await own.getByTestId('app-approve-yes').click();
   check(await toastText(own, 'Ariza tasdiqlandi'), 'owner: the school application approved (never automatically)');
   await layout(own, 'platform-applications-desktop-dark');
 
@@ -530,6 +709,8 @@ try {
   const newRow = own.locator('tr', { hasText: '15-maktab (E2E)' });
   check((await newRow.textContent())?.includes('Faollashtirilmagan'), 'owner: the approved school waits for activation');
   await newRow.getByRole('button', { name: 'Faollashtirish' }).click();
+  // The dialog opens on «Direktorga taklif havolasi»; this run takes the temporary-password way.
+  await own.getByTestId('mode-password').click();
   await own.fill('#sa-name', 'Qodirov Botir');
   await own.fill('#sa-login', 'botir.e2e');
   await own.locator('.modal').getByRole('button', { name: 'Faollashtirish' }).click();
@@ -641,6 +822,96 @@ try {
   const csvPath = await csvFile.path();
   const csvText = csvPath ? readFileSync(csvPath, 'utf8') : '';
   check(csvText.includes('Aliyev Sardor;Erta ketdi;Shifokorga ketdi'), 'teacher: the CSV has the «left early» mark with its note');
+
+  // ======================================================== «Sinf rahbari» from the teacher's card, «Hozir onlayn»
+  // The live count: the teacher's and the student's pages are open — the administrator's panel counts them.
+  await tch.goto(`${BASE}/app`);
+  await admin.goto(`${BASE}/app`);
+  await settle(admin);
+  check(await admin.getByTestId('online-pill').isVisible(), 'administrator: «Hozir onlayn» always in the top bar');
+  // Counted from the open live streams; the administrator's own page is counted too (asked again once its stream is open).
+  const onlineTotal = async (page, atLeast) => {
+    const end = Date.now() + 8000;
+    let n = 0;
+    while (Date.now() < end) {
+      n = Number((await page.getByTestId('online-total').first().innerText()).replace(/\D/g, ''));
+      if (n >= atLeast) break;
+      await page.waitForTimeout(250);
+    }
+    return n;
+  };
+  const onlineNow = await onlineTotal(admin, 4);
+  check(
+    onlineNow >= 4,
+    'administrator: the panel counts the people with a page open now (administrator, teacher, pupil, parent)',
+    onlineNow >= 4 ? String(onlineNow) : `${onlineNow} ${JSON.stringify((await must(admin, 'GET', '/api/presence')).byRole)} ${stu.url()} ${par.url()}`,
+  );
+  await tch.goto(`${BASE}/app`);
+  await settle(tch);
+  check(await tch.getByTestId('online-pill').isVisible(), 'teacher: «Hozir onlayn» in the top bar (the number only)');
+  check((await tch.getByTestId('online-pill').evaluate((el) => el.tagName)) === 'SPAN', 'teacher: no breakdown to open (only the administration sees it)');
+  // The administrator: «Foydalanuvchilar» → the teacher's name → choose 8-M → «Sinf rahbari qilish».
+  await admin.goto(`${BASE}/app/users`);
+  await settle(admin);
+  await admin.getByRole('button', { name: 'Karimova Dilnoza', exact: true }).click();
+  await admin.getByTestId('homeroom-none').waitFor({ timeout: 10_000 });
+  await admin.locator('#hr-class').selectOption(cls.id);
+  await admin.getByRole('button', { name: 'Sinf rahbari qilish' }).click();
+  check(await toastText(admin, 'Karimova Dilnoza endi 8-M sinf rahbari'), 'administrator: the teacher becomes 8-M’s homeroom teacher from their card');
+  await admin.getByTestId('homeroom-led').getByText('8-M sinfi').waitFor({ timeout: 10_000 });
+  await layout(admin, 'homeroom-card-desktop');
+  await admin.keyboard.press('Escape');
+  await settle(admin);
+  check(await admin.getByText('8-M · sinf rahbari').first().isVisible(), 'administrator: the accounts list shows «8-M · sinf rahbari» for the teacher');
+  const told = await must(tch, 'GET', '/api/notifications?limit=20');
+  check(
+    told.items.some((n) => n.kind === 'homeroom.assigned' && n.title === 'Siz 8-M sinfining sinf rahbarisiz'),
+    'teacher: told «Siz 8-M sinfining sinf rahbarisiz»',
+  );
+  await tch.goto(`${BASE}/app/reports`);
+  await settle(tch);
+  check(await tch.getByRole('heading', { name: '8-M sinf' }).isVisible(), 'teacher: the class report of their homeroom class opens («8-M sinf»)');
+  // Another teacher for 8-M: the card names who leads it and asks to confirm («Almashtirish»).
+  await must(admin, 'POST', '/api/admin/users', { role: 'teacher', login: 'mod-teacher2', fullName: 'Aliyev Bobur' });
+  await admin.goto(`${BASE}/app/users?r=1`);
+  await settle(admin);
+  await admin.getByRole('button', { name: 'Aliyev Bobur', exact: true }).click();
+  await admin.getByTestId('homeroom-none').waitFor({ timeout: 10_000 });
+  await admin.locator('#hr-class').selectOption(cls.id);
+  check(await toastText(admin, 'sinfining sinf rahbari hozir — Karimova Dilnoza'), 'administrator: choosing a class that has a homeroom teacher says who it is');
+  await admin.getByRole('button', { name: 'Almashtirish' }).click();
+  check(await toastText(admin, 'Aliyev Bobur endi 8-M sinf rahbari'), 'administrator: confirmed — the class has the new homeroom teacher');
+  const classes = (await must(admin, 'GET', '/api/admin/classes')).items;
+  check(classes.find((c) => c.id === cls.id)?.homeroomTeacherName === 'Aliyev Bobur', 'database: 8-M’s homeroom teacher is the new one');
+  const released = (await must(tch, 'GET', '/api/notifications?limit=20')).items;
+  check(
+    released.some((n) => n.kind === 'homeroom.removed'),
+    'previous teacher: told that 8-M has another homeroom teacher',
+  );
+  // A phone: the same card fits the screen.
+  await admin.setViewportSize({ width: 375, height: 812 });
+  await admin.goto(`${BASE}/app/users`);
+  await settle(admin);
+  await admin.getByRole('button', { name: 'Aliyev Bobur', exact: true }).click();
+  await admin.getByTestId('homeroom-led').waitFor({ timeout: 10_000 });
+  await layout(admin, 'homeroom-card-phone');
+  await admin.keyboard.press('Escape');
+  await admin.goto(`${BASE}/app`);
+  const afterMove = await onlineTotal(admin, 4);
+  check(
+    afterMove >= 4,
+    'administrator: after moving to another page the panel still counts their own page',
+    afterMove >= 4
+      ? String(afterMove)
+      : `${afterMove} ${JSON.stringify((await must(admin, 'GET', '/api/presence')).byRole)} totals=${JSON.stringify(await admin.getByTestId('online-total').allInnerTexts())} ${tch.url()} ${stu.url()} ${par.url()}`,
+  );
+  await layout(admin, 'online-panel-phone');
+  await admin.setViewportSize({ width: 1440, height: 900 });
+  // The public pages: one number.
+  const visitor = await newPage('mobile');
+  await visitor.goto(`${BASE}/`);
+  await settle(visitor);
+  check(await visitor.getByTestId('public-online').first().isVisible(), 'visitor: «Hozir onlayn» on the home page');
 
   // ======================================================== more layouts: tablet, dark phone
   const tab = await newPage('tablet');

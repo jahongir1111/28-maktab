@@ -27,7 +27,7 @@ bot o‘chiq bo‘lsa, qayta yoqilganda oxirgi 6 soatdagi yuborilmaganlari yubor
 
 ## Talablar
 
-- **Node.js ≥ 20.12** (tavsiya 22) va **PostgreSQL ≥ 14** — saytniki bilan **bir xil baza**.
+- **Node.js ≥ 22.12** (tavsiya 22) va **PostgreSQL ≥ 14** — saytniki bilan **bir xil baza**.
 - Bitta bot tokeni (@BotFather → `/newbot`) — hamma rollar uchun yetadi. Har bir rolga alohida bot ham mumkin
   (tokeni bo‘sh rol umumiy botdan foydalanadi; umumiy bot ham bo‘lmasa — o‘chiq).
 - Foydalanuvchilar botni **sayt** orqali ulaydi (Profil → Telegramni ulash → bir martalik kod), shuning uchun sayt ham ishlab

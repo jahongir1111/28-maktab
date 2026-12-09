@@ -9,14 +9,15 @@ import { Async, Button, Field, errorText } from './ui';
 
 const STEP_TEXT = {
   started: 'Botni oching va «Start» ni bosing.',
-  identify: 'Botga 28-MAKTAB loginingizni yoki ro‘yxatdan o‘tgan telefon raqamingizni yuboring.',
+  identify: 'Botga 28-Global maktab loginingizni yoki ro‘yxatdan o‘tgan telefon raqamingizni yuboring.',
   code_sent: 'Bot bergan 6 xonali kodni pastga kiriting.',
 };
 
 /**
  * The person's own Telegram account, linked through the account bot (@user28_cod_bot): deep link from
- * here, login or phone in the bot, the bot's code typed back here. When the account bot is not running
- * (no username reported yet), `fallback` — the older per-role bot card — is shown instead.
+ * here, login or phone in the bot, the bot's code typed back here. This card is always shown — it is the
+ * way to verify the account. While the account bot is not running (no username reported yet) its button
+ * waits and says why; `fallback` — the per-role bot card (notifications) — is shown under it meanwhile.
  */
 export function TelegramIdentityCard({ fallback = null }) {
   const qc = useQueryClient();
@@ -33,7 +34,16 @@ export function TelegramIdentityCard({ fallback = null }) {
     void qc.invalidateQueries({ queryKey: ['verification'] });
     void refreshMe();
   };
-  if (status.data && !status.data.linked && !status.data.pending && !status.data.botUsername && fallback) return fallback;
+  const botOff = Boolean(status.data && !status.data.linked && !status.data.pending && !status.data.botUsername);
+  return (
+    <>
+      <IdentitySection status={status} refresh={refresh} />
+      {botOff ? fallback : null}
+    </>
+  );
+}
+
+function IdentitySection({ status, refresh }) {
   return (
     <section className="card stack" aria-labelledby="tg-identity-title">
       <div className="card-head" style={{ marginBottom: 0 }}>
@@ -82,7 +92,11 @@ function NotLinked({ s, onChange }) {
           Telegram akkauntingizni bog‘lang: bildirishnomalar Telegram’ga keladi, akkauntingiz tasdiqlanadi va Premium’ni @super_adminuz_bot orqali sotib olishingiz mumkin bo‘ladi. Bot parolingizni
           hech qachon so‘ramaydi.
         </p>
-        {!s.botUsername && <div className="alert alert-gold">Akkaunt boti hozircha ishga tushmagan — bot jarayoni ishlayotganini tekshiring yoki ma’muriyatga murojaat qiling.</div>}
+        {!s.botUsername && (
+          <div className="alert alert-gold" role="status">
+            Tasdiqlash boti (@user28_cod_bot) hozircha ulanmagan — tugma u ishga tushgach ishlaydi. Uzoq davom etsa, ma’muriyatga murojaat qiling.
+          </div>
+        )}
         {start.error && <div className="alert alert-error">{errorText(start.error)}</div>}
         <div>
           <Button variant="gold" icon={<Send size={16} />} loading={start.isPending} disabled={!s.botUsername} onClick={() => start.mutate()}>

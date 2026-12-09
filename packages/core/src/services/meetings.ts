@@ -17,13 +17,13 @@
 import { and, asc, count, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { db, requireSchoolId, type Tx } from '../db/index.js';
 import { classes, liveAttendance, liveRecordings, parentLinks, parentMeetingInvites, parentMeetings, studentProfiles, users } from '../db/schema.js';
-import { AppError, badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { fmtUzDay, schoolClock, schoolDateTime } from '../lib/time.js';
 import type { Actor } from './access.js';
 import { audit } from './audit.js';
 import { publishToUsers } from './events.js';
-import { attendanceOf, closeRoom, joinToken, liveConfigured, LIVE_OFF_MESSAGE, markPresence } from './live.js';
-import { openRecording, presentRecording, recordingsOf, viewsOf, watchedEnough, type Recording } from './live-recordings.js';
+import { attendanceOf, closeRoom, joinToken, markPresence } from './live.js';
+import { openRecording, presentRecording, type Recording, recordingSizes, recordingsOf, viewsOf, watchedEnough } from './live-recordings.js';
 import { createNotifications, dispatchNotifications, type NotificationInput } from './notifications.js';
 
 type Meeting = typeof parentMeetings.$inferSelect;
@@ -283,7 +283,6 @@ export async function startMeeting(actor: Who & { fullName: string }, id: string
   const row = await hosted(actor, id);
   const m = row.m;
   if (m.status === 'ended' || m.status === 'cancelled') throw conflict('Majlis tugagan yoki bekor qilingan');
-  if (!liveConfigured()) throw new AppError(503, 'live_not_configured', LIVE_OFF_MESSAGE);
   const start = m.startsAt.getTime();
   const end = start + m.durationMin * 60_000;
   if (now.getTime() < start - MEETING_EARLY_MIN * 60_000) throw badRequest(`Majlisni boshlanishidan ko‘pi bilan ${MEETING_EARLY_MIN} daqiqa oldin ochish mumkin`, 'too_early');
@@ -384,6 +383,19 @@ export async function meetingPresence(actor: Actor, id: string, now = new Date()
   return { live: true };
 }
 
+/** The meeting's stream through the website (live-relay.ts): only a host sends it, only while it is open. */
+export async function assertMeetingHostOnAir(actor: Actor, id: string) {
+  const row = await hosted(actor, id);
+  if (row.m.status !== 'live') throw conflict('Majlis ochilmagan', 'not_on_air');
+}
+
+/** May this person watch the meeting's stream (hosts, parents of the class)? Returns whether it is open; writes nothing. */
+export async function canWatchMeeting(actor: Actor, id: string): Promise<boolean> {
+  const row = await load(id);
+  if (!hosts(actor, row.m, row.homeroomId) && !(actor.role === 'parent' && (await parentOfClass(actor.id, row.m.classId)).length)) throw notFound('Majlis topilmadi');
+  return row.m.status === 'live';
+}
+
 /** Only a host records, only an open meeting, and only when recording was announced in advance. */
 export async function assertCanRecordMeeting(actor: Actor, id: string) {
   const row = await hosted(actor, id);
@@ -474,7 +486,9 @@ export async function getMeeting(actor: Actor, id: string) {
   const row = await load(id);
   const host = hosts(actor, row.m, row.homeroomId);
   const base = present(row.m, row.className, row.hostName);
-  const recordings = (await recordingsOf('meeting', id)).map(presentRecording);
+  const list = await recordingsOf('meeting', id);
+  const sizes = await recordingSizes(list);
+  const recordings = list.map((r) => presentRecording(r, sizes.get(r.id)));
   const notice = row.m.recordingPlanned ? recordingNotice(await retentionDays()) : null;
   if (!host) {
     if (actor.role !== 'parent') throw notFound('Majlis topilmadi');
@@ -490,7 +504,8 @@ export async function getMeeting(actor: Actor, id: string) {
       recordingViewed: Boolean(invite?.recordingViewedAt),
       notice,
       recordings: recordings.filter((r) => r.status === 'ready'),
-      liveConfigured: liveConfigured(),
+      // Live video always runs: through LiveKit when it is set up, otherwise through the website (live-relay.ts).
+      liveConfigured: true,
     };
   }
   const [invites, seen] = await Promise.all([
@@ -520,7 +535,8 @@ export async function getMeeting(actor: Actor, id: string) {
     role: 'host' as const,
     notice,
     recordings,
-    liveConfigured: liveConfigured(),
+    // Live video always runs: through LiveKit when it is set up, otherwise through the website (live-relay.ts).
+    liveConfigured: true,
     invites: invites.map((i) => ({
       ...i,
       rsvpLabel: RSVP_LABEL[i.rsvp],

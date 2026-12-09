@@ -156,7 +156,7 @@ describe('Super Admin panel: Premium by ID', () => {
       `Ichki ID: <code>${stu.id}</code>`,
       `Telegram ID: <code>${STU_TG}</code> · @test_student1`,
       'Rol: O‘quvchi',
-      'Maktab: 28-MAKTAB',
+      'Maktab: 28-Global maktab',
       'Akkaunt: 🟢 Faol',
       'Premium: ❌ yo‘q',
       'Topildi: ichki ID orqali',

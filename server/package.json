@@ -6,7 +6,7 @@
   "description": "28-MAKTAB API server: serves the website (web/) and the API used by the website and the mobile app",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json --singleThreaded",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

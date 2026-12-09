@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, Inbox, Moon, Sun, X } from 'lucide-react';
 import { useTheme } from '../lib/theme';
@@ -11,6 +11,45 @@ export function Button({ loading, variant = 'default', size, icon, children, cla
       {loading ? <span className="spinner" aria-hidden /> : icon}
       {children}
     </button>
+  );
+}
+
+/**
+ * A two-step button for a consequential action: the first press asks («Ha, …» / «Bekor»), the second does it — an
+ * in-page question instead of the browser's confirm() window. The question goes away by itself after 8 s.
+ */
+export function ConfirmButton({ children, confirmLabel, onConfirm, variant = 'default', size, icon, loading, disabled, testId }) {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!asking) return undefined;
+    const t = setTimeout(() => setAsking(false), 8000);
+    return () => clearTimeout(t);
+  }, [asking]);
+  if (!asking || loading)
+    return (
+      <Button variant={variant} size={size} icon={icon} loading={loading} disabled={disabled} onClick={() => setAsking(true)} data-testid={testId}>
+        {children}
+      </Button>
+    );
+  return (
+    <span className="confirm-inline" role="group" aria-label={confirmLabel}>
+      <Button
+        variant={variant}
+        size={size}
+        // The second step of a button the person has just pressed: focus follows their action.
+        autoFocus
+        onClick={() => {
+          setAsking(false);
+          onConfirm();
+        }}
+        data-testid={testId ? `${testId}-yes` : undefined}
+      >
+        {confirmLabel}
+      </Button>
+      <Button variant="ghost" size={size} onClick={() => setAsking(false)}>
+        Bekor
+      </Button>
+    </span>
   );
 }
 

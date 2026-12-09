@@ -40,7 +40,7 @@ import { listPlans, updatePlan } from '@m28/core/services/subscriptions.js';
 import { esc } from './format.js';
 import { sendOrderTo } from './premium-bot.js';
 
-// The card in this menu is 28-MAKTAB's (the platform's own school): each school keeps its own card in its
+// The card in this menu is 28-Global maktabs (the platform's own school): each school keeps its own card in its
 // settings, and the owner works in platform mode, so the school is named here (docs/MULTI_SCHOOL.md).
 const manualPaymentSettings = () => withSchool(DEFAULT_SCHOOL_ID, () => schoolCard());
 const updateManualPaymentSettings = (...args: Parameters<typeof saveSchoolCard>) => withSchool(DEFAULT_SCHOOL_ID, () => saveSchoolCard(...args));
@@ -257,7 +257,7 @@ export async function sendCard(ctx: Ctx) {
     .text(s.enabled ? '⏸ Karta orqali to‘lovni o‘chirish' : '▶️ Karta orqali to‘lovni yoqish', 'po:card:toggle');
   await ctx.reply(
     [
-      '<b>💳 To‘lov kartasi</b> — 28-MAKTAB (xaridorlarga buyurtma bilan birga ko‘rsatiladi)',
+      '<b>💳 To‘lov kartasi</b> — 28-Global maktab (xaridorlarga buyurtma bilan birga ko‘rsatiladi)',
       `Karta: <code>${maskCard(s.cardNumber)}</code>`,
       `Egasi: ${esc(s.cardHolder ?? '—')}`,
       `Bank: ${esc(s.cardBank ?? '—')}`,

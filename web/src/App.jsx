@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import { ToastProvider } from './lib/toast';
-import { I18nProvider } from './lib/i18n';
+import { I18nProvider, LanguageNotice, useLanguageSync } from './lib/i18n';
+import { BrandSync } from './lib/brand';
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
 import Setup from './pages/Setup';
@@ -28,6 +29,8 @@ const Terms = pub('TermsPage');
 const Apply = pub('ApplyPage');
 const Register = pub('RegisterPage');
 const Verify = pub('VerifyPage');
+const ApplicationTrack = pub('ApplicationTrackPage');
+const InviteAccept = pub('InviteAcceptPage');
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -49,13 +52,22 @@ function ScreenLoader() {
   );
 }
 
+/** The page's language follows the account (or, signed out, what the school offers): lib/i18n.jsx. */
+function LanguageSync() {
+  useLanguageSync();
+  return null;
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <I18nProvider>
           <AuthProvider>
+            <LanguageSync />
+            <LanguageNotice />
             <BrowserRouter>
+              <BrandSync />
               <ErrorBoundary>
                 <Suspense fallback={<ScreenLoader />}>
                   <Routes>
@@ -73,6 +85,8 @@ export default function App() {
                     <Route path="/apply" element={<Apply />} />
                     <Route path="/register" element={<Register />} />
                     <Route path="/verify/:code" element={<Verify />} />
+                    <Route path="/ariza/:token" element={<ApplicationTrack />} />
+                    <Route path="/taklif/:token" element={<InviteAccept />} />
                     <Route path="/app/*" element={<AppShell />} />
                     <Route path="/live/:kind/:id" element={<LivePage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />

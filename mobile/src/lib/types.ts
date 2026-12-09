@@ -1,4 +1,4 @@
-// Response shapes of the shared 28-MAKTAB API (same contracts as the web app).
+// Response shapes of the shared 28-Global maktab API (same contracts as the web app).
 /** The four roles inside a school. */
 export type SchoolRole = 'admin' | 'teacher' | 'student' | 'parent';
 /** Every account: the school roles and the platform owner (SUPER_ADMIN), who sees no school records. */
@@ -6,7 +6,17 @@ export type Role = SchoolRole | 'super_admin';
 export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused' | 'left_early';
 export type Audience = 'all' | 'students' | 'parents' | 'teachers' | 'class';
 
-export type SessionUser = { id: string; role: Role; login: string; fullName: string; mustChangePassword: boolean; verified?: boolean };
+export type SessionUser = {
+  id: string;
+  role: Role;
+  login: string;
+  fullName: string;
+  mustChangePassword: boolean;
+  verified?: boolean;
+  /** Interface language in use and the ones the school offers (lib/language.ts); older servers send none. */
+  language?: string;
+  languages?: string[];
+};
 
 /** Account verification by SMS code (GET /api/me/verification). */
 export type VerificationStatus = {
@@ -15,6 +25,8 @@ export type VerificationStatus = {
   phone: string | null;
   phoneOnFile: boolean;
   smsAvailable: boolean;
+  /** How the account was verified. */
+  by?: { sms: boolean; telegram: boolean };
   pending: { sentTo: string | null; expiresAt: string; resendAt: string; attemptsLeft: number } | null;
 };
 
@@ -29,6 +41,36 @@ export type UserRow = {
   createdAt: string;
   classId: string | null;
   className: string | null;
+  /** A teacher: the classes they lead as homeroom teacher («sinf rahbari»); older servers send none. */
+  homeroomClasses?: string[];
+};
+
+/** GET /api/admin/classes — a class with its homeroom teacher («sinf rahbari»). */
+export type ClassRow = {
+  id: string;
+  name: string;
+  gradeLevel: number;
+  room: string | null;
+  shift: number;
+  homeroomTeacherId: string | null;
+  homeroomTeacherName: string | null;
+  studentCount: number;
+};
+
+/** GET /api/admin/teachers/:id/homeroom — the teacher's card: the classes they lead. */
+export type TeacherHomeroom = { teacher: { id: string; fullName: string; isActive: boolean }; classes: { id: string; name: string; gradeLevel: number; studentCount: number }[] };
+
+/**
+ * GET /api/presence — «Hozir onlayn»: people with the website or the app open now (the school's; the platform's
+ * for its owner). The breakdown comes only to the school's administrators and the platform owner.
+ */
+export type Presence = {
+  scope: 'school' | 'platform';
+  online: number;
+  byRole?: Record<SchoolRole, number>;
+  byClient?: { web: number; app: number };
+  schools?: { schoolId: string; name: string; online: number }[];
+  at?: string;
 };
 
 /** groupId/groupName: set when the subject is taught to one group of the class («1-guruh»), not the whole class. */
@@ -162,24 +204,69 @@ export type SchoolProfile = {
 };
 export type PublicInfo = { school: SchoolProfile; bots: { student: string | null; parent: string | null; teacher: string | null }; features: { ai: boolean } };
 
-export type AiStatus = { enabled: boolean; dailyLimit: number; usedToday: number };
+export type AiStatus = {
+  enabled: boolean;
+  dailyLimit: number;
+  usedToday: number;
+  /** The school's rules for this person (checked again by the server before every answer). */
+  access?: { ok: true; dailyLimit: number } | { ok: false; code: string; message: string };
+  trial?: { phase: 'scheduled' | 'active' | 'ended'; startsAt: string | null; endsAt: string | null } | null;
+};
 export type AiConversation = { id: string; title: string; createdAt: string; updatedAt: string };
 export type AiMessage = { id: string; role: 'user' | 'assistant'; content: string; status: 'complete' | 'error' | 'interrupted'; usedContext: boolean; createdAt: string };
 
 export type LocationConsentStatus = 'requested' | 'active' | 'declined' | 'revoked';
 export type LocationSource = 'telegram' | 'app' | 'web';
 export type LocationPosition = { lat: number; lng: number; accuracyM: number | null; source: LocationSource; recordedAt: string; live: boolean };
-/** A sharing session the child started (15 minutes – 12 hours) from the app or the website. */
-export type LocationShare = { source: 'app' | 'web'; startedAt: string; until: string };
+/**
+ * A sharing session from the app or the website: under the 2026-12 consent always `persistent` and only a
+ * parent pauses it; under an earlier consent 15 minutes – 12 hours, or `persistent` (until the child stops it).
+ */
+export type LocationShare = { source: 'app' | 'web'; startedAt: string; until: string; persistent?: boolean };
+/** The school's area: a reliable exit during its hours tells the homeroom teacher (HA / YO‘Q), whose answer goes to the parents. */
+export type SchoolZone = { lat: number; lng: number; radiusM: number; hours: string };
+export type ZoneExitStatus = 'uncertain' | 'pending' | 'allowed' | 'denied' | 'returned';
+export type ZoneExit = { id: string; exitedAt: string; status: ZoneExitStatus; answeredAt: string | null; answeredByName: string | null; returnedAt: string | null };
+/** A parent paused the sharing (only a parent resumes it). */
+export type LocationPause = { at: string; byName: string | null };
+/** The phone's own battery reading — never estimated; `fresh`: sent within the last 15 minutes. */
+export type DeviceBattery = { levelPct: number; charging: boolean | null; source: 'app' | 'web'; recordedAt: string; fresh: boolean };
 export type ParentLocation = {
   requirements: { parentVerified: boolean; childVerified: boolean; premium: boolean };
   share?: LocationShare | null;
+  paused?: LocationPause | null;
+  parentControlled?: boolean;
+  controls?: { canPause: boolean; canResume: boolean };
+  battery?: DeviceBattery | null;
+  zone?: SchoolZone | null;
+  zoneExits?: ZoneExit[];
   consent: { id: string; status: LocationConsentStatus; requestedAt: string; answeredAt: string | null; revokedAt: string | null } | null;
   position: LocationPosition | null;
   consentText: string;
 };
+/** GET /api/teacher/zone-exits — the homeroom teacher's reported exits (the exit point only, never a live position). */
+export type TeacherZoneExit = {
+  id: string;
+  studentId: string;
+  studentName: string;
+  className: string | null;
+  exitedAt: string;
+  confirmedAt: string | null;
+  status: ZoneExitStatus;
+  accuracyM: number | null;
+  lat: number | null;
+  lng: number | null;
+  answeredAt: string | null;
+  returnedAt: string | null;
+};
+export type TeacherZoneExits = { zone: SchoolZone | null; homeroomClasses: string[]; items: TeacherZoneExit[] };
 export type StudentLocation = {
   share?: LocationShare | null;
+  /** Under the 2026-12 consent only a parent stops or resumes the sharing — the child cannot. */
+  parentControlled?: boolean;
+  paused?: LocationPause | null;
+  zone?: SchoolZone | null;
+  zoneExits?: ZoneExit[];
   requests: { id: string; status: LocationConsentStatus; requestedAt: string; parentName: string }[];
   active: { id: string; status: LocationConsentStatus; requestedAt: string; answeredAt: string | null; parentName: string; canSee: boolean }[];
   sharingAllowed: boolean;
@@ -362,6 +449,11 @@ export type RecordingQuality = 'hq' | 'sd';
 export type RecordingAccess = { qualities: RecordingQuality[]; download: boolean; manage: boolean; premiumNeeded: boolean; freeUntil: string | null; reason: string | null };
 export type LiveRecording = {
   id: string;
+  /** The teacher's name for it (null — the date). */
+  title?: string | null;
+  /** «Asosiy material»: open without Premium in standard quality. */
+  essential?: boolean;
+  sizeBytes?: number | null;
   status: 'recording' | 'processing' | 'ready' | 'failed' | 'deleted';
   durationSec: number | null;
   width: number | null;

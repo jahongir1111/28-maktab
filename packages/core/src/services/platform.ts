@@ -3,12 +3,15 @@
  * errors and service health. Only totals and platform records — never a school's private records
  * (grades, messages, locations, payer names). Every decision is audited.
  *
- * School applications: a school asks to join; the owner reviews (pending → under_review → approved /
- * rejected). Approving creates the school (status «approved»: no one can sign in yet); the owner then
- * activates it with its first administrator (services/schools.ts, docs/MULTI_SCHOOL.md). Everything here
- * runs in platform mode: totals across all schools.
+ * School applications: a school asks to join; the owner reviews (pending → under_review ⇄ needs_info →
+ * approved / rejected). «Qo‘shimcha ma’lumot kutilmoqda» (needs_info): the owner's question appears on the
+ * applicant's tracking page (/ariza/<token>, the link is shown once, at sending) and the applicant answers
+ * there. Approving creates the school (status «approved»: no one can sign in yet); the owner then activates it
+ * — with a one-time invite for its director (services/school-invites.ts) or a temporary password
+ * (services/schools.ts, docs/MULTI_SCHOOL.md). Everything here runs in platform mode.
  */
-import { and, count, desc, eq, gte, inArray, sql, sum } from 'drizzle-orm';
+import { randomBytes } from 'node:crypto';
+import { and, count, desc, eq, gte, inArray, isNull, sql, sum } from 'drizzle-orm';
 import { asPlatform, db, tenantIsolation } from '../db/index.js';
 import {
   auditLogs,
@@ -18,6 +21,7 @@ import {
   paymentRequests,
   payments,
   schoolApplications,
+  schoolInvites,
   schools,
   sessions,
   subscriptions,
@@ -26,12 +30,19 @@ import {
 } from '../db/schema.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { normalizeUzPhone } from '../lib/phone.js';
+import { open as openSealed, sha256hex } from '../lib/secret-box.js';
 import { audit } from './audit.js';
 import { alertPlatformOwners } from './platform-alerts.js';
 import { schoolCounts } from './schools.js';
 import { som } from './subscriptions.js';
 
-export const APPLICATION_STATUS_UZ: Record<SchoolApplicationStatus, string> = { pending: 'Yangi', under_review: 'Ko‘rib chiqilmoqda', approved: 'Tasdiqlandi', rejected: 'Rad etildi' };
+export const APPLICATION_STATUS_UZ: Record<SchoolApplicationStatus, string> = {
+  pending: 'Yangi',
+  under_review: 'Ko‘rib chiqilmoqda',
+  needs_info: 'Qo‘shimcha ma’lumot kutilmoqda',
+  approved: 'Tasdiqlandi',
+  rejected: 'Rad etildi',
+};
 
 export function platformOverview() {
   return asPlatform(overview);
@@ -82,9 +93,7 @@ async function overview() {
       ...bySchool,
       isolation,
       note:
-        isolation === 'rls'
-          ? 'Har maktab ma’lumoti baza darajasida ajratilgan (Row Level Security).'
-          : 'Baza maktablarni ajrata olmaydi (m28_app roli yo‘q): faqat bitta maktab ishlaydi — docs/MULTI_SCHOOL.md.',
+        isolation === 'single-school' ? 'Baza maktablarni ajratmayapti: faqat bitta maktab ishlaydi — docs/MULTI_SCHOOL.md.' : 'Har maktab ma’lumoti baza darajasida ajratilgan (Row Level Security).',
     },
     users: roles,
     activeSessions: sess[0]?.n ?? 0,
@@ -106,17 +115,30 @@ async function overview() {
 
 export type ApplicationInput = {
   schoolName: string;
+  schoolNumber?: string | null;
+  country?: string | null;
   region: string;
   district?: string | null;
   address?: string | null;
   contactName: string;
   contactPhone: string;
   contactEmail?: string | null;
+  directorName?: string | null;
+  directorPhone?: string | null;
   studentsCount?: number | null;
+  teachersCount?: number | null;
   message?: string | null;
 };
 
 const t = (s: string | null | undefined, max: number) => (s ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
+const count1 = (n: number | null | undefined, max: number, what: string) => {
+  const v = n ?? null;
+  if (v !== null && !(Number.isInteger(v) && v >= 1 && v <= max)) throw badRequest(`${what} 1–${max.toLocaleString('uz-UZ')}`);
+  return v;
+};
+
+/** The applicant's tracking link token (/ariza/<token>): only its SHA-256 is stored. */
+export const trackHash = (token: string) => sha256hex(`track:${token}`);
 
 export async function createSchoolApplication(input: ApplicationInput) {
   const schoolName = t(input.schoolName, 200);
@@ -129,8 +151,16 @@ export async function createSchoolApplication(input: ApplicationInput) {
   if (!phone) throw badRequest('Telefon raqami noto‘g‘ri (masalan, +998 90 123 45 67)');
   const email = t(input.contactEmail, 160) || null;
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('Email noto‘g‘ri');
-  const studentsCount = input.studentsCount ?? null;
-  if (studentsCount !== null && !(Number.isInteger(studentsCount) && studentsCount >= 1 && studentsCount <= 20000)) throw badRequest('O‘quvchilar soni 1–20 000');
+  const studentsCount = count1(input.studentsCount, 20000, 'O‘quvchilar soni');
+  const teachersCount = count1(input.teachersCount, 2000, 'O‘qituvchilar soni');
+  const directorName = t(input.directorName, 120) || null;
+  if (directorName !== null && directorName.length < 3) throw badRequest('Direktorning ism-familiyasini to‘liq yozing');
+  const rawDirectorPhone = t(input.directorPhone, 30);
+  const directorPhone = rawDirectorPhone ? normalizeUzPhone(rawDirectorPhone) : null;
+  if (rawDirectorPhone && !directorPhone) throw badRequest('Direktor telefon raqami noto‘g‘ri (masalan, +998 90 123 45 67)');
+  const schoolNumber = t(input.schoolNumber, 20) || null;
+  const country = t(input.country, 60) || 'O‘zbekiston';
+  const token = randomBytes(24).toString('base64url');
   // A platform record (not any school's): platform mode, so its audit entry belongs to no school.
   const row = await asPlatform(() =>
     db.transaction(async (tx) => {
@@ -138,14 +168,20 @@ export async function createSchoolApplication(input: ApplicationInput) {
         .insert(schoolApplications)
         .values({
           schoolName,
+          schoolNumber,
+          country,
           region,
           district: t(input.district, 100) || null,
           address: t(input.address, 300) || null,
           contactName,
           contactPhone: phone,
           contactEmail: email,
+          directorName,
+          directorPhone,
           studentsCount,
+          teachersCount,
           message: t(input.message, 1000) || null,
+          trackHash: trackHash(token),
         })
         .returning({ id: schoolApplications.id, number: schoolApplications.number });
       await audit(tx, null, 'school_application.create', 'school_application', row!.id, { number: row!.number, school: schoolName, region });
@@ -153,7 +189,8 @@ export async function createSchoolApplication(input: ApplicationInput) {
     }),
   );
   void alertPlatformOwners({ kind: 'platform.application', title: 'Yangi maktab arizasi', body: `№${row.number} · ${schoolName} (${region}) · ${contactName}`, key: `app:${row.id}` });
-  return { id: row.id, number: row.number };
+  // The tracking token is in this answer only (the form shows the link to keep); the database has its hash.
+  return { id: row.id, number: row.number, trackToken: token };
 }
 
 export function listSchoolApplications(opts: { status?: SchoolApplicationStatus; limit: number; offset: number }) {
@@ -175,18 +212,25 @@ export async function getSchoolApplication(id: string) {
   return { ...a, statusLabel: APPLICATION_STATUS_UZ[a.status] };
 }
 
-const NEXT: Record<SchoolApplicationStatus, SchoolApplicationStatus[]> = { pending: ['under_review', 'approved', 'rejected'], under_review: ['approved', 'rejected'], approved: [], rejected: [] };
+const NEXT: Record<SchoolApplicationStatus, SchoolApplicationStatus[]> = {
+  pending: ['under_review', 'needs_info', 'approved', 'rejected'],
+  under_review: ['needs_info', 'approved', 'rejected'],
+  needs_info: ['under_review', 'approved', 'rejected'],
+  approved: [],
+  rejected: [],
+};
 
 export async function reviewSchoolApplication(ownerId: string, id: string, status: Exclude<SchoolApplicationStatus, 'pending'>, note?: string | null) {
   const reason = t(note, 1000) || null;
   if (status === 'rejected' && (!reason || reason.length < 3)) throw badRequest('Rad etish sababini yozing');
+  if (status === 'needs_info' && (!reason || reason.length < 5)) throw badRequest('Qanday ma’lumot kerakligini yozing — ariza beruvchi uni kuzatish sahifasida ko‘radi');
   await asPlatform(() =>
     db.transaction(async (tx) => {
       const [a] = await tx.select().from(schoolApplications).where(eq(schoolApplications.id, id)).for('update');
       if (!a) throw notFound('Ariza topilmadi');
       if (!NEXT[a.status].includes(status)) throw conflict(`Ariza «${APPLICATION_STATUS_UZ[a.status]}» holatida — bu o‘zgarishni qilib bo‘lmaydi`);
       const now = new Date();
-      // Approved: the school is created — not active; the owner activates it with its first administrator.
+      // Approved: the school is created — not active; the owner activates it (an invite or the first administrator).
       let schoolId = a.schoolId;
       if (status === 'approved' && !schoolId) {
         const [school] = await tx
@@ -196,8 +240,11 @@ export async function reviewSchoolApplication(ownerId: string, id: string, statu
             region: a.region,
             district: a.district,
             address: a.address,
-            contactName: a.contactName,
-            contactPhone: a.contactPhone,
+            country: a.country,
+            schoolNumber: a.schoolNumber,
+            // The school's contact is its director when the form named one.
+            contactName: a.directorName ?? a.contactName,
+            contactPhone: a.directorPhone ?? a.contactPhone,
             contactEmail: a.contactEmail,
             status: 'approved',
             applicationId: a.id,
@@ -205,14 +252,85 @@ export async function reviewSchoolApplication(ownerId: string, id: string, statu
           .returning({ id: schools.id });
         schoolId = school!.id;
       }
+      const ask = status === 'needs_info';
       await tx
         .update(schoolApplications)
-        .set({ status, schoolId, reviewNote: reason ?? a.reviewNote, reviewedBy: ownerId, reviewedAt: now, updatedAt: now })
+        .set({
+          status,
+          schoolId,
+          // The question stays separate from the decision's note (a rejection's reason, an approval's remark).
+          reviewNote: ask ? a.reviewNote : (reason ?? a.reviewNote),
+          ...(ask ? { infoRequest: reason, infoRequestedAt: now, infoReply: null, infoRepliedAt: null } : {}),
+          reviewedBy: ownerId,
+          reviewedAt: now,
+          updatedAt: now,
+        })
         .where(eq(schoolApplications.id, id));
       await audit(tx, ownerId, `school_application.${status}`, 'school_application', id, { number: a.number, school: a.schoolName, schoolId });
     }),
   );
   return getSchoolApplication(id);
+}
+
+/** The applicant's view of the application (/ariza/<token>): its state and the owner's words — nothing else. */
+export async function trackApplication(token: string) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) throw notFound('Ariza topilmadi');
+  return asPlatform(async () => {
+    const a = await db.query.schoolApplications.findFirst({ where: eq(schoolApplications.trackHash, trackHash(token)) });
+    if (!a) throw notFound('Ariza topilmadi');
+    // The director's invite, when the owner chose to show it here (still valid and unused).
+    let invite: { url: string; fullName: string; expiresAt: Date } | null = null;
+    if (a.status === 'approved' && a.schoolId) {
+      const [inv] = await db
+        .select()
+        .from(schoolInvites)
+        .where(and(eq(schoolInvites.applicationId, a.id), isNull(schoolInvites.usedAt), isNull(schoolInvites.revokedAt), gte(schoolInvites.expiresAt, new Date())))
+        .orderBy(desc(schoolInvites.createdAt))
+        .limit(1);
+      const raw = inv ? openSealed(inv.tokenSealed, 'school-invite') : null;
+      if (inv && raw) invite = { url: `/taklif/${raw}`, fullName: inv.fullName, expiresAt: inv.expiresAt };
+    }
+    return {
+      number: a.number,
+      schoolName: a.schoolName,
+      region: a.region,
+      status: a.status,
+      statusLabel: APPLICATION_STATUS_UZ[a.status],
+      createdAt: a.createdAt,
+      updatedAt: a.updatedAt,
+      infoRequest: a.status === 'needs_info' || a.infoReply ? a.infoRequest : null,
+      infoRequestedAt: a.infoRequestedAt,
+      infoReply: a.infoReply,
+      infoRepliedAt: a.infoRepliedAt,
+      // A rejection's reason, or the owner's remark on an approval.
+      decisionNote: a.status === 'rejected' || a.status === 'approved' ? a.reviewNote : null,
+      invite,
+    };
+  });
+}
+
+/** The applicant answers the owner's question: the application goes back to «Ko‘rib chiqilmoqda». */
+export async function replyToApplication(token: string, text: string) {
+  const reply = t(text, 2000);
+  if (reply.length < 5) throw badRequest('Javobni to‘liqroq yozing');
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) throw notFound('Ariza topilmadi');
+  const a = await asPlatform(() =>
+    db.transaction(async (tx) => {
+      const [a] = await tx
+        .select()
+        .from(schoolApplications)
+        .where(eq(schoolApplications.trackHash, trackHash(token)))
+        .for('update');
+      if (!a) throw notFound('Ariza topilmadi');
+      if (a.status !== 'needs_info') throw conflict('Bu ariza bo‘yicha hozir savol yo‘q', 'no_info_request');
+      const now = new Date();
+      await tx.update(schoolApplications).set({ status: 'under_review', infoReply: reply, infoRepliedAt: now, updatedAt: now }).where(eq(schoolApplications.id, a.id));
+      await audit(tx, null, 'school_application.info_reply', 'school_application', a.id, { number: a.number });
+      return a;
+    }),
+  );
+  void alertPlatformOwners({ kind: 'platform.application', title: 'Arizaga javob keldi', body: `№${a.number} · ${a.schoolName}: ${reply.slice(0, 300)}`, key: `app-reply:${a.id}:${Date.now()}` });
+  return trackApplication(token);
 }
 
 // ---------------------------------------------------------------- security

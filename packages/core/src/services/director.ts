@@ -12,9 +12,9 @@
  *
  * The password is never logged, audited or stored in plain text — only its salted hash.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { asPlatform, db, pool, withSchool, type Tx } from '../db/index.js';
-import { DEFAULT_SCHOOL_ID, directorSettings, sessions, users, type UserRole } from '../db/schema.js';
+import { DEFAULT_SCHOOL_ID, directorSettings, schools, sessions, users, type UserRole } from '../db/schema.js';
 import { hashPassword, isStrongEnough, PASSWORD_RULES, verifyPassword } from '../lib/password.js';
 import { audit } from './audit.js';
 import { SETUP_LOCK } from './setup.js';
@@ -29,9 +29,19 @@ export type DirectorResult = { status: 'off' } | { status: 'created' | 'updated'
 
 const ROLE_NAME: Record<UserRole, string> = { admin: 'administrator', teacher: 'o‘qituvchi', student: 'o‘quvchi', parent: 'ota-ona', super_admin: 'platforma egasi' };
 
-/** The director is 28-MAKTAB's (the platform's own school); a login is checked across all schools. */
-export function applyDirector(input: DirectorInput): Promise<DirectorResult> {
-  return withSchool(DEFAULT_SCHOOL_ID, () => apply(input));
+/** The director is 28-Global maktabs (the platform's own school); a login is checked across all schools. */
+export async function applyDirector(input: DirectorInput): Promise<DirectorResult> {
+  const result = await withSchool(DEFAULT_SCHOOL_ID, () => apply(input));
+  // That account is the school's director (schools.director_user_id) unless the platform owner named another.
+  if ('userId' in result && result.userId) {
+    await asPlatform(() =>
+      db
+        .update(schools)
+        .set({ directorUserId: result.userId })
+        .where(and(eq(schools.id, DEFAULT_SCHOOL_ID), isNull(schools.directorUserId))),
+    );
+  }
+  return result;
 }
 
 async function apply(input: DirectorInput): Promise<DirectorResult> {

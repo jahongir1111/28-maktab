@@ -4,12 +4,14 @@ import type { Role } from '@m28/core/db/schema.js';
 import { botUsernames } from '@m28/core/services/bots.js';
 import { telegramCodeRole } from '@m28/core/services/linking.js';
 import { getSchoolProfile } from '@m28/core/services/school.js';
+import { platformBrand } from '@m28/core/services/branding.js';
 import { BRAND, GENERAL_TITLE, ROLE_ICON, ROLE_LABEL } from './brand.js';
 import { env } from './config.js';
 import { esc } from './format.js';
 import { TELEGRAM_TIMEOUT_SECONDS } from './handlers.js';
 import { buttonUrl, tidyMarkup } from './ui.js';
 import { accountVerification } from './account-verify.js';
+import { languageTransformer, sourceLabel } from './language.js';
 
 export { buttonUrl };
 
@@ -35,6 +37,13 @@ export function buildGeneralBot(token: string, opts: GeneralOptions = {}): Bot<C
   const bot = new Bot<Context>(token, { ...(opts.botInfo ? { botInfo: opts.botInfo } : {}), client: { apiRoot: opts.apiRoot ?? env.TELEGRAM_API_ROOT, timeoutSeconds: TELEGRAM_TIMEOUT_SECONDS } });
   // Keyboards without empty rows (Telegram rejects them), as in the role bots.
   bot.api.config.use((prev, method, payload, signal) => prev(method, tidyMarkup(payload), signal));
+  // The person's language (language.ts): what is sent, and Cyrillic button presses back to their labels.
+  bot.api.config.use(languageTransformer);
+  bot.use(async (ctx, next) => {
+    const pressed = ctx.message?.text ? await sourceLabel(ctx.message.text) : undefined;
+    if (pressed && ctx.message) ctx.message.text = pressed;
+    await next();
+  });
   bot.use(async (ctx, next) => {
     // Private chats only: nothing about the school goes into groups.
     if (ctx.chat && ctx.chat.type !== 'private') return;
@@ -60,10 +69,11 @@ export function buildGeneralBot(token: string, opts: GeneralOptions = {}): Bot<C
     return kb;
   };
   const welcome = async () => {
-    const school = await getSchoolProfile().catch(() => null);
+    // The platform's own name («28-Global Maktab», changed only by its owner) — never one school's name.
+    const platform = await platformBrand().catch(() => null);
     return (
       `🏫 <b>${esc(GENERAL_TITLE)}</b>\n` +
-      `${esc(school?.name || BRAND)} raqamli maktab platformasining yordam boti.\n\n` +
+      `${esc(platform?.name || BRAND)} raqamli maktab platformasining yordam boti.\n\n` +
       'Bu yerda: hisob qanday ochilishi, saytga va ilovaga kirish, parolni tiklash va Telegramni ulash. ' +
       'Dars jadvali, baholar, vazifalar va xabarlar — o‘z rolingiz botida («🤖 Rol botlari»).\n\n' +
       'Saytdagi «Telegramni ulash» kodini shu yerga yuborsangiz, sizni kerakli botga yo‘naltiraman.'

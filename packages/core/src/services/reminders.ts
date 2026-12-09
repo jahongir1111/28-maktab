@@ -54,6 +54,13 @@ export type JobState = {
 };
 
 const jobs = new Map<string, JobState>();
+/** Each job's «run once now» (the AI System Doctor's «retry a failed job»): resolves when that run ends. */
+const runners = new Map<string, () => Promise<{ ok: boolean; error: string | null }>>();
+
+/** Runs a background job once now (or waits for the run in progress). Null: no such job in this process. */
+export function runJobNow(name: string): Promise<{ ok: boolean; error: string | null }> | null {
+  return runners.get(name)?.() ?? null;
+}
 
 /** Background jobs of this process (copies). */
 export function jobsStatus(): JobState[] {
@@ -68,32 +75,38 @@ export function jobsStatus(): JobState[] {
 export function every(name: string, ms: number, fn: () => Promise<unknown>, opts: { now?: boolean } = {}): () => void {
   const state: JobState = { name, everyMs: ms, runs: 0, running: false, lastStartAt: null, lastOkAt: null, lastErrorAt: null, lastError: null, lastMs: null };
   jobs.set(name, state);
+  let current: Promise<{ ok: boolean; error: string | null }> | null = null;
   const run = () => {
-    if (state.running) return;
+    if (state.running && current) return current;
     state.running = true;
     const started = Date.now();
     state.lastStartAt = new Date(started).toISOString();
-    fn()
+    current = fn()
       .then(() => {
         state.lastOkAt = new Date().toISOString();
         state.lastError = null;
+        return { ok: true, error: null };
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
         state.lastErrorAt = new Date().toISOString();
         state.lastError = redactSecrets(message).slice(0, 300);
         console.error(`[job:${name}]`, state.lastError);
+        return { ok: false, error: state.lastError };
       })
       .finally(() => {
         state.running = false;
         state.runs++;
         state.lastMs = Date.now() - started;
       });
+    return current;
   };
-  if (opts.now) run();
-  const t = setInterval(run, ms);
+  runners.set(name, run);
+  if (opts.now) void run();
+  const t = setInterval(() => void run(), ms);
   return () => {
     clearInterval(t);
     if (jobs.get(name) === state) jobs.delete(name);
+    if (runners.get(name) === run) runners.delete(name);
   };
 }

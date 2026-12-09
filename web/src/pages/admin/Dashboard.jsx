@@ -22,6 +22,7 @@ import {
   UserCog,
 } from 'lucide-react';
 import { Crest } from '../../components/Crest';
+import { OnlineCard } from '../../components/OnlineNow';
 import { Async, PageHeader, Skeleton } from '../../components/ui';
 import { WelcomeHero } from '../../components/WelcomeHero';
 import { api } from '../../lib/api';
@@ -100,6 +101,8 @@ export default function AdminDashboard() {
         }
         art={<Crest size={118} />}
       />
+
+      <OnlineCard className="enter enter-1" />
 
       <Async
         q={stats}

@@ -72,7 +72,7 @@ describe('finding a person by ID', () => {
     expect(byId.foundBy).toBe('user_id');
     expect(byId.users).toHaveLength(1);
     const card = byId.users[0]!;
-    expect(card).toMatchObject({ id: s.user.id, login: 'student1', role: 'student', roleLabel: 'O‘quvchi', isActive: true, school: '28-MAKTAB', eligible: true, notEligible: null });
+    expect(card).toMatchObject({ id: s.user.id, login: 'student1', role: 'student', roleLabel: 'O‘quvchi', isActive: true, school: '28-Global maktab', eligible: true, notEligible: null });
     expect(card.telegram).toEqual({ id: 7_510_001, username: 'test_student1' });
     expect(card.premium).toMatchObject({ active: false, until: null });
     expect(Object.keys(card).join(',')).not.toMatch(/password|phone|hash/i);

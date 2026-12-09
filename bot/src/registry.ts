@@ -23,6 +23,9 @@ import { esc } from './format.js';
 import { botIdOf, claimPolling, closePollingLocks } from './polling-lock.js';
 import { buttonUrl, tidyMarkup } from './ui.js';
 import { rsvpButtons } from './roles/meetings.js';
+import { zoneTeacherButtons } from './roles/location.js';
+import { chatButtons } from './roles/chat.js';
+import { languageTransformer, sourceLabel } from './language.js';
 
 /**
  * The Telegram bots of this process. Either one bot per role (BOT_<ROLE>_TOKEN), or one bot for every
@@ -201,6 +204,13 @@ export function buildSharedFront(token: string, roles: Role[], handlers: Map<Rol
   const front = new Bot<Context>(token, { ...(opts.botInfo ? { botInfo: opts.botInfo } : {}), client: { apiRoot: opts.apiRoot ?? env.TELEGRAM_API_ROOT, timeoutSeconds: TELEGRAM_TIMEOUT_SECONDS } });
   // Keyboards without empty rows (Telegram rejects them), as in the role bots.
   front.api.config.use((prev, method, payload, signal) => prev(method, tidyMarkup(payload), signal));
+  // The person's language (language.ts): what is sent, and Cyrillic button presses back to their labels.
+  front.api.config.use(languageTransformer);
+  front.use(async (ctx, next) => {
+    const pressed = ctx.message?.text ? await sourceLabel(ctx.message.text) : undefined;
+    if (pressed && ctx.message) ctx.message.text = pressed;
+    await next();
+  });
   front.use(async (ctx, next) => {
     // School records never go into groups.
     if (ctx.chat && ctx.chat.type !== 'private') return;
@@ -262,18 +272,29 @@ async function routeRole(ctx: Context, roles: Role[]): Promise<Role> {
 
 // ---------------------------------------------------------------- start / stop
 
-export type BotTokens = { shared?: string; roles: Partial<Record<Role, string>> };
+export type BotTokens = { shared?: string; roles: Partial<Record<Role, string>>; platform?: string };
 
 /**
  * Which bots this process runs for the given tokens: one per role token; TELEGRAM_BOT_TOKEN serves the
  * roles without one — or, when every role has its own, it is the help bot (unless it repeats one of them).
+ * A token that is the platform owner's bot (TELEGRAM_ADMIN_BOT_TOKEN, started by platform-bot.ts) is left
+ * out: one Telegram bot cannot answer in two places — with webhooks whichever process calls setWebhook last
+ * takes every update (a different one after each restart), with polling the two fight over getUpdates.
  */
-export function planRunners(tokens: BotTokens = { shared: env.TELEGRAM_BOT_TOKEN, roles: ROLE_TOKENS }): Runner[] {
+export function planRunners(tokens: BotTokens = { shared: env.TELEGRAM_BOT_TOKEN, roles: ROLE_TOKENS, platform: env.TELEGRAM_ADMIN_BOT_TOKEN }): Runner[] {
   const list: Runner[] = [];
   const sharedRoles: Role[] = [];
-  const sharedToken = tokens.shared;
+  const platformToken = tokens.platform?.trim();
+  const notPlatform = (token: string | undefined, name: string) => {
+    if (!token || !platformToken || token.trim() !== platformToken) return token;
+    console.warn(
+      `[bot] ${name} TELEGRAM_ADMIN_BOT_TOKEN (platforma egasining boti) bilan bir xil — bu token bilan maktab boti ishga tushmadi (bitta bot ikki joyda ishlamaydi). @BotFather’da alohida bot oching va uning tokenini ${name} ga yozing`,
+    );
+    return undefined;
+  };
+  const sharedToken = notPlatform(tokens.shared, 'TELEGRAM_BOT_TOKEN');
   for (const role of ROLES) {
-    const token = tokens.roles[role];
+    const token = notPlatform(tokens.roles[role], `BOT_${role.toUpperCase()}_TOKEN`);
     if (token)
       list.push({ id: role, token, roles: [role], shared: false, front: buildBot(role, token), handlers: new Map(), username: null, state: 'stopped', error: null, stopped: false, standby: false });
     else if (sharedToken) sharedRoles.push(role);
@@ -549,6 +570,9 @@ async function sendLessonCard(api: Api, botKey: string, chatId: number, title: s
 }
 
 const MEETING_LINK = /^\/app\/meetings\/([0-9a-f-]{36})$/;
+const CHAT_LINK = /^\/app\/chat\/([0-9a-f-]{36})$/;
+/** «Maktab hududidan chiqdi — ruxsat bilanmi?» to the homeroom teacher: the exit's id is in the link (services/school-zone.ts). */
+const ZONE_TEACHER_LINK = /^\/app\/zone-exits\?exit=([0-9a-f-]{36})$/;
 
 /**
  * A parents' meeting message: the class, the day, the start and the topic (in the body), «Qatnashaman» /
@@ -652,9 +676,15 @@ async function deliver(ids: string[]): Promise<void> {
       if (examId && !examCards.has(examId)) examCards.set(examId, await examTelegramCard(examId));
       const examCard = examId ? examCards.get(examId) : null;
       const meetingId = n.kind.startsWith('meeting.') && n.link ? MEETING_LINK.exec(n.link)?.[1] : undefined;
-      if (card && r && r.state === 'running') await sendLessonCard(r.front.api, r.token.split(':')[0] ?? n.role, n.chatId, n.title, card, n.kind);
+      const chatConversationId = n.kind === 'chat.message' && n.link ? CHAT_LINK.exec(n.link)?.[1] : undefined;
+      const zoneExitId = n.kind === 'location.zone_teacher' && n.link ? ZONE_TEACHER_LINK.exec(n.link)?.[1] : undefined;
+      if (zoneExitId && r && r.state === 'running')
+        await r.front.api.sendMessage(n.chatId, `<b>${esc(n.title)}</b>\n${esc(n.body)}`, { parse_mode: 'HTML', reply_markup: new InlineKeyboard().row(...zoneTeacherButtons(zoneExitId)) });
+      else if (card && r && r.state === 'running') await sendLessonCard(r.front.api, r.token.split(':')[0] ?? n.role, n.chatId, n.title, card, n.kind);
       else if (examCard) await sendExamCard(send, r && r.state === 'running' ? r.front.api : null, n.chatId, n.kind, n.title, examCard);
       else if (meetingId && r && r.state === 'running') await sendMeetingCard(r.front.api, n.chatId, n.kind, n.title, n.body, meetingId);
+      else if (chatConversationId && r && r.state === 'running')
+        await r.front.api.sendMessage(n.chatId, `<b>${esc(n.title)}</b>\n${esc(n.body)}`, { parse_mode: 'HTML', reply_markup: chatButtons(chatConversationId) });
       else await send(n.chatId, `<b>${esc(n.title)}</b>\n${esc(n.body)}`);
     } catch (err) {
       if (err instanceof GrammyError && err.error_code === 403) {

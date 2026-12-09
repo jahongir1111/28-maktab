@@ -69,7 +69,7 @@ export default function PremiumManage() {
                         <UserRound size={18} aria-hidden />
                         <span className="pm-result-name">{u.fullName}</span>
                         <span className="muted small">
-                          {u.roleLabel} · {u.login}
+                          {u.roleLabel} · <span translate="no">{u.login}</span>
                           {u.school ? ` · ${u.school}` : ''}
                         </span>
                         <span className={`badge ${u.premium.active ? 'badge-green' : ''}`}>{u.premium.active ? (u.premium.byRole ? 'Rol bo‘yicha' : 'Premium') : 'Premium yo‘q'}</span>

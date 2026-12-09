@@ -1,4 +1,4 @@
-import { API_CONFIGURED, API_URL } from './config';
+import { apiConfigured, apiUrl } from './config';
 
 /** At most this many reports per app run; the same message is sent once. */
 const MAX_REPORTS = 5;
@@ -11,14 +11,14 @@ const sent = new Set<string>();
  */
 export function reportError(err: unknown, screen?: string): void {
   try {
-    if (!API_CONFIGURED || sent.size >= MAX_REPORTS) return;
+    if (!apiConfigured() || sent.size >= MAX_REPORTS) return;
     const e = err as { message?: unknown; name?: unknown; stack?: unknown } | null;
     const name = typeof e?.name === 'string' && e.name !== 'Error' ? `${e.name}: ` : '';
     const message = (typeof e?.message === 'string' && e.message ? `${name}${e.message}` : String(err)).slice(0, 1000);
     if (!message || sent.has(message)) return;
     sent.add(message);
     const stack = typeof e?.stack === 'string' ? e.stack.split('\n').slice(0, 8).join('\n').slice(0, 4000) : null;
-    void fetch(`${API_URL}/api/client-errors`, {
+    void fetch(`${apiUrl()}/api/client-errors`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-m28-csrf': '1' },
       body: JSON.stringify({ source: 'mobile', message, stack, url: screen ?? null }),

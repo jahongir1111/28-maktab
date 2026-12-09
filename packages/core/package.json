@@ -9,7 +9,7 @@
     "./*": "./dist/*"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json --singleThreaded",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
@@ -27,7 +27,7 @@
     "read-excel-file": "^9.3.12",
     "tar": "^7.5.22",
     "toqr": "^0.1.1",
-    "unpdf": "^1.4.0",
+    "unpdf": "^1.8.1",
     "write-excel-file": "^4.1.1",
     "zod": "^4.6.7"
   },

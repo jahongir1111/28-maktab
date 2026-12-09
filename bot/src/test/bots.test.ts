@@ -1,11 +1,12 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Update, UserFromGetMe } from 'grammy/types';
 import { Api, InputFile, type Bot } from 'grammy';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db, pool } from '@m28/core/db/index.js';
 import {
   announcements,
   attendance,
+  classes,
   certificates,
   grades,
   homework,
@@ -13,6 +14,9 @@ import {
   notifications,
   locationConsents,
   locationPositions,
+  locationZoneExits,
+  schoolSettings,
+  DEFAULT_SCHOOL_ID,
   parentLinks,
   payments,
   scheduleEntries,
@@ -61,6 +65,8 @@ import { updateSchoolProfile } from '@m28/core/services/school.js';
 import { markVerified, PASSWORD, resetData } from '@m28/core/testing/db.js';
 import { TEST_JPEG, TEST_PDF } from '@m28/core/testing/fixtures.js';
 import { account, linkCode, school, type Account } from './school.js';
+import { setSchoolLanguages } from '@m28/core/services/languages.js';
+import { forgetLanguages } from '../language.js';
 
 /**
  * The four bots run with their real handlers and the real database. Outgoing Bot API calls go over
@@ -218,7 +224,7 @@ describe('telegram bots: linking and safety', () => {
     await b.say(901, '/start');
     const welcome = b.calls(901, ['sendPhoto']).at(-1)!;
     expect(String(welcome.payload.caption)).toContain('Assalomu alaykum, Vali');
-    expect(String(welcome.payload.caption)).toContain('28-MAKTAB · O‘quvchi boti');
+    expect(String(welcome.payload.caption)).toContain('28-Global maktab · O‘quvchi boti');
     expect(Object.keys(welcome.files)).toHaveLength(0); // …then Telegram's file_id is reused
     expect(welcome.payload.photo).toBe((first.result as { photo: { file_id: string }[] }).photo.at(-1)!.file_id);
     const keyboard = JSON.stringify(welcome.payload.reply_markup);
@@ -860,7 +866,7 @@ describe('telegram: live location (parent profile only, with consent)', () => {
     await db.insert(subscriptions).values({ userId, planId: '1m', paymentId: order!.id, startsAt: new Date(Date.now() - 60_000), endsAt: new Date(Date.now() + 30 * 86_400_000) });
   }
 
-  it('the parent asks, the child accepts, Telegram live location moves the point; stopping deletes it', async () => {
+  it('the parent asks, the child accepts (sharing starts), Telegram live location moves the point; only the parent pauses or ends it', async () => {
     const s = await school();
     const parentBot = await linked('parent', s.parent, 971);
     const studentBot = await linked('student', s.student, 972);
@@ -892,6 +898,9 @@ describe('telegram: live location (parent profile only, with consent)', () => {
     expect(studentBot.last(972)).toContain('«Ota-onam joylashuvimni ko‘rishiga ruxsat berish»');
     await studentBot.tap(972, /^✅ Roziman/);
     expect(studentBot.last(972)).toContain('ko‘ra oladi');
+    // Accepting started the sharing; only a parent stops it — the child sees that and has nothing to stop.
+    expect(studentBot.last(972)).toContain('Uni faqat ota-onangiz to‘xtatadi');
+    expect(tg.buttons(studentBot.token, 972).filter((b) => b.startsWith('⏹'))).toEqual([]);
 
     // Live location for 15 minutes, then Telegram moves it.
     const msgId = await studentBot.location(972, 41.311081, 69.240562, { livePeriod: 900, accuracy: 12 });
@@ -916,22 +925,106 @@ describe('telegram: live location (parent profile only, with consent)', () => {
     await otherBot.forge(973, `pl:q:${kid}`);
     expect(otherBot.calls(973, ['sendLocation'])).toHaveLength(0);
 
-    // The child stops: consent revoked, position deleted, the parent is told.
-    await studentBot.say(972, '📍 Joylashuv');
-    await studentBot.tap(972, '⏹ Hammasini to‘xtatish va o‘chirish');
+    // A forged «stop everything» from the child is refused (parent control).
+    await studentBot.forge(972, 'lc:x');
+    expect(studentBot.last(972)).toContain('faqat ota-onangiz to‘xtata oladi');
+    expect((await db.select().from(locationConsents))[0]?.status).toBe('active');
+
+    // The parent pauses: the point goes (Telegram's too), Telegram updates are dropped; the child is told.
+    await parentBot.tap(971, '⏸ To‘xtatish');
+    expect(parentBot.toasts().at(-1)).toBe('Ulashish to‘xtatildi');
     expect(await db.select().from(locationPositions)).toHaveLength(0);
-    expect((await db.select().from(locationConsents))[0]?.status).toBe('revoked');
+    const quiet = studentBot.out(972).length;
+    await studentBot.moveLive(972, msgId, 41.3135, 69.244);
+    expect(studentBot.out(972).length).toBe(quiet);
+    expect(await db.select().from(locationPositions)).toHaveLength(0);
+    await studentBot.location(972, 41.3135, 69.244);
+    expect(studentBot.last(972)).toContain('Ota-onangiz joylashuv ulashishni to‘xtatib qo‘ygan');
+    await studentBot.say(972, '📍 Joylashuv');
+    expect(studentBot.last(972)).toContain('Ulashish to‘xtatilgan (Aliyeva Malika) — faqat ota-onangiz qayta yoqadi');
     expect(
       await db
         .select()
         .from(notifications)
-        .where(and(eq(notifications.userId, s.parent.user.id), eq(notifications.kind, 'location.stopped'))),
+        .where(and(eq(notifications.userId, s.student.user.id), eq(notifications.kind, 'location.stopped'))),
     ).toHaveLength(1);
-    // Later updates of the same live location are dropped quietly.
+    // Resumed: Telegram locations are accepted again.
+    await parentBot.tap(971, '▶️ Qayta yoqish');
+    expect(parentBot.toasts().at(-1)).toBe('Ulashish qayta yoqildi');
+    await studentBot.location(972, 41.3136, 69.2441);
+    expect(studentBot.last(972)).toContain('Joylashuv qabul qilindi');
+
+    // The parent ends the consent: position deleted; later updates of the live location are dropped quietly.
+    await parentBot.tap(971, '🗑 Kuzatishni butunlay bekor qilish');
+    expect(await db.select().from(locationPositions)).toHaveLength(0);
+    expect((await db.select().from(locationConsents))[0]?.status).toBe('revoked');
     const before = studentBot.out(972).length;
     await studentBot.moveLive(972, msgId, 41.32, 69.25);
     expect(studentBot.out(972).length).toBe(before);
     expect(await db.select().from(locationPositions)).toHaveLength(0);
+  });
+
+  it('the school area: two clear outside fixes ask the homeroom teacher; HA / YO‘Q in the teacher bot reach the parent', async () => {
+    const s = await school();
+    // TEST-ONLY: the school's area around a point, every day all day; the student's class has a homeroom teacher.
+    await db
+      .insert(schoolSettings)
+      .values({ schoolId: DEFAULT_SCHOOL_ID, zoneLat: 41.311081, zoneLng: 69.240562, zoneRadiusM: 200, zoneFromMin: 0, zoneToMin: 1440, zoneDays: 127 })
+      .onConflictDoUpdate({ target: schoolSettings.schoolId, set: { zoneLat: 41.311081, zoneLng: 69.240562, zoneRadiusM: 200, zoneFromMin: 0, zoneToMin: 1440, zoneDays: 127 } });
+    await db.update(classes).set({ homeroomTeacherId: s.teacher.user.id }).where(eq(classes.id, s.cls.id));
+    const parentBot = await linked('parent', s.parent, 974);
+    const studentBot = await linked('student', s.student, 975);
+    const teacherBot = await linked('teacher', s.teacher, 977);
+    await premium(s.parent.user.id);
+    await parentBot.say(974, '👨‍👩‍👧 Farzandlarim');
+    await parentBot.tap(974, '📍 Jonli lokatsiya');
+    await parentBot.tap(974, '📨 Rozilik so‘rash');
+    await studentBot.say(975, '📍 Joylashuv');
+    await studentBot.tap(975, /^✅ Roziman/);
+    expect(studentBot.last(975)).toContain('Maktab hududi: radius 200 m');
+
+    // Inside, then about 600 m away twice (Telegram's live updates, minutes apart): one reliable exit.
+    const msgId = await studentBot.location(975, 41.311081, 69.240562, { livePeriod: 3600, accuracy: 10 });
+    const later = () => db.execute(sql`update location_positions set recorded_at = recorded_at - interval '2 minutes'`);
+    await later();
+    await studentBot.moveLive(975, msgId, 41.3165, 69.240562);
+    expect((await db.select().from(locationZoneExits)).map((x) => x.status)).toEqual(['uncertain']);
+    await later();
+    await studentBot.moveLive(975, msgId, 41.317, 69.240562);
+    const exits = await db.select().from(locationZoneExits);
+    expect(exits.map((x) => x.status)).toEqual(['pending']);
+    const [ask] = await db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, s.teacher.user.id), eq(notifications.kind, 'location.zone_teacher')));
+    expect(ask!.link).toBe(`/app/zone-exits?exit=${exits[0]!.id}`);
+    // The parent waits for the teacher (no question to the parent); the view says so.
+    await parentBot.tap(974, '📍 Jonli lokatsiya');
+    expect(parentBot.last(974)).toContain('hududdan chiqdi: sinf rahbari javobi kutilmoqda');
+
+    // The homeroom teacher answers in the bot (the buttons come with the notification); YO‘Q is recorded and ticked.
+    await teacherBot.forge(977, `zt:d:${cid(exits[0]!.id)}`);
+    expect(teacherBot.toasts().at(-1)).toBe('YO‘Q — ota-onaga ogohlantirish yuborildi');
+    expect((await db.select().from(locationZoneExits))[0]!.status).toBe('denied');
+    const toParent = await db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, s.parent.user.id), eq(notifications.kind, 'location.zone')));
+    expect(toParent.map((n) => n.title)).toEqual(['Diqqat: darsdan ruxsatsiz chiqish']);
+    expect(toParent[0]!.body).toContain('Sinf rahbari bu holatni ruxsatsiz chiqish ehtimoli sifatida tekshirmoqda. Iltimos, maktab bilan bog‘laning.');
+    await teacherBot.forge(977, `zt:a:${cid(exits[0]!.id)}`);
+    expect((await db.select().from(locationZoneExits))[0]!.status).toBe('allowed');
+    const both = await db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, s.parent.user.id), eq(notifications.kind, 'location.zone')));
+    expect(both.map((n) => n.title)).toEqual(expect.arrayContaining(['Farzandingiz uyga qaytmoqda']));
+    // Another teacher (not this class's homeroom teacher) cannot answer.
+    const other = await account('teacher', 'teacher8', { fullName: 'Begona Ustoz' });
+    const otherBot = await linked('teacher', other, 976);
+    await otherBot.forge(976, `zt:d:${cid(exits[0]!.id)}`);
+    expect(otherBot.last(976)).toContain('Hodisa topilmadi');
+    expect((await db.select().from(locationZoneExits))[0]!.status).toBe('allowed');
   });
 });
 
@@ -973,7 +1066,7 @@ const SHARED_TOKEN = '7100:TEST-shared';
 const sharedInfo = {
   id: 7100,
   is_bot: true,
-  first_name: '28-MAKTAB',
+  first_name: '28-Global maktab',
   username: 'maktab28_test_bot',
   can_join_groups: false,
   can_read_all_group_messages: false,
@@ -1005,7 +1098,7 @@ class SharedBot {
 }
 
 describe('telegram: one bot for every role (TELEGRAM_BOT_TOKEN)', () => {
-  beforeAll(() => tg.registerBot(SHARED_TOKEN, { id: 7100, username: 'maktab28_test_bot', first_name: '28-MAKTAB' }));
+  beforeAll(() => tg.registerBot(SHARED_TOKEN, { id: 7100, username: 'maktab28_test_bot', first_name: '28-Global maktab' }));
 
   it('routes each user to their own role: link codes, menus and actions', async () => {
     const s = await school();
@@ -1013,7 +1106,7 @@ describe('telegram: one bot for every role (TELEGRAM_BOT_TOKEN)', () => {
 
     // Not linked: the shared bot's own wording, with linking instructions.
     await bot.say(500, '/start');
-    expect(bot.out(500)[0]).toContain('28-MAKTAB boti');
+    expect(bot.out(500)[0]).toContain('28-Global maktab boti');
     expect(bot.out(500)[0]).toContain('Telegramni ulash');
 
     await bot.say(501, `/start ${await linkCode(s.teacher)}`);
@@ -1074,7 +1167,7 @@ const GENERAL_TOKEN = '7200:TEST-general';
 const generalInfo = {
   id: 7200,
   is_bot: true,
-  first_name: '28-MAKTAB yordam',
+  first_name: '28-Global maktab yordam',
   username: 'maktab28_help_test_bot',
   can_join_groups: false,
   can_read_all_group_messages: false,
@@ -1106,7 +1199,7 @@ class HelpBot {
 }
 
 describe('telegram: the fifth bot — help, accounts and access', () => {
-  beforeAll(() => tg.registerBot(GENERAL_TOKEN, { id: 7200, username: 'maktab28_help_test_bot', first_name: '28-MAKTAB yordam' }));
+  beforeAll(() => tg.registerBot(GENERAL_TOKEN, { id: 7200, username: 'maktab28_help_test_bot', first_name: '28-Global maktab yordam' }));
 
   it('five tokens: one bot per role, and TELEGRAM_BOT_TOKEN becomes the help bot (never a sixth copy of a role bot)', () => {
     const roles = Object.fromEntries(ROLES.map((r) => [r, tokenOf(r)])) as Record<Role, string>;
@@ -1126,6 +1219,33 @@ describe('telegram: the fifth bot — help, accounts and access', () => {
     ]);
     // The shared token repeating a role's token would make one bot run twice: no help bot.
     expect(ids({ shared: roles.parent, roles }).map(([id]) => id)).toEqual(['admin', 'teacher', 'student', 'parent']);
+  });
+
+  it('the platform owner’s bot (TELEGRAM_ADMIN_BOT_TOKEN) never doubles as a school bot: that token is left out, with a warning', () => {
+    const roles = Object.fromEntries(ROLES.map((r) => [r, tokenOf(r)])) as Record<Role, string>;
+    const ids = (tokens: Parameters<typeof planRunners>[0]) => planRunners(tokens).map((r) => [r.id, r.roles.join(',')]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      // TELEGRAM_BOT_TOKEN = the owner's bot: no help bot (the owner's bot keeps its webhook / getUpdates).
+      expect(ids({ shared: GENERAL_TOKEN, roles, platform: GENERAL_TOKEN }).map(([id]) => id)).toEqual(['admin', 'teacher', 'student', 'parent']);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('TELEGRAM_BOT_TOKEN TELEGRAM_ADMIN_BOT_TOKEN'));
+      // …and with roles lacking a bot, it serves none of them either.
+      expect(ids({ shared: GENERAL_TOKEN, roles: { admin: roles.admin }, platform: ` ${GENERAL_TOKEN} ` })).toEqual([['admin', 'admin']]);
+      // A role token = the owner's bot: that role falls back to the shared bot, as if it had no token.
+      expect(ids({ shared: GENERAL_TOKEN, roles, platform: roles.parent })).toEqual([
+        ['admin', 'admin'],
+        ['teacher', 'teacher'],
+        ['student', 'student'],
+        ['all', 'parent'],
+      ]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('BOT_PARENT_TOKEN TELEGRAM_ADMIN_BOT_TOKEN'));
+      // Different tokens: nothing changes.
+      warn.mockClear();
+      expect(ids({ shared: GENERAL_TOKEN, roles, platform: SHARED_TOKEN }).map(([id]) => id)).toEqual(['admin', 'teacher', 'student', 'parent', 'general']);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('greets anyone with the menu; every page answers; nothing personal is asked or shown', async () => {
@@ -1342,5 +1462,88 @@ describe('telegram: problems explained in plain words', () => {
     const quoted = describeTelegramError(new HttpError('Network request for getMe failed', new Error(`network timeout at: https://api.telegram.org/bot${token}/getMe`)));
     expect(quoted.message).not.toContain(token);
     expect(quoted.message).toContain('7000000009:…hijk');
+  });
+});
+
+describe('telegram bots: the person’s language', () => {
+  it('«Ўзбекча (кирилл)»: menus, answers and pop-ups in Cyrillic, Cyrillic buttons work, /til switches back', async () => {
+    const s = await school();
+    await records.addGrades(s.teacher.user, { assignmentId: s.ta.id, gradedOn: schoolToday(), entries: [{ studentId: s.student.user.id, value: 5, comment: 'Barakalla' }] });
+    const b = await linked('student', s.student, 7701);
+    const keyboardOf = (user: number) => {
+      const rm = b.calls(user, ['sendMessage', 'sendPhoto']).at(-1)?.payload.reply_markup;
+      const parsed = (typeof rm === 'string' ? JSON.parse(rm) : rm) as { keyboard?: ({ text: string } | string)[][] } | undefined;
+      return (parsed?.keyboard ?? []).flat().map((k) => (typeof k === 'string' ? k : k.text));
+    };
+
+    // Not offered by the school yet: /til says so and nothing changes.
+    await b.say(7701, '/til');
+    expect(b.last(7701)).toContain('faqat O‘zbekcha (lotin) yoqilgan');
+
+    await setSchoolLanguages(s.admin.user.id, ['uz-Latn', 'uz-Cyrl']);
+    forgetLanguages();
+    await b.say(7701, '/til');
+    await b.tap(7701, /кирилл/);
+    expect(b.toasts().at(-1)).toContain('Ўзбекча (кирилл)');
+    expect(b.last(7701)).toBe('Асосий меню:');
+    const keys = keyboardOf(7701);
+    expect(keys).toContain('⭐ Баҳолар');
+
+    // The person presses the Cyrillic button: the grades come, written in Cyrillic (the subject and the
+    // teacher's comment too); numbers stay as they are.
+    await b.say(7701, '⭐ Баҳолар');
+    expect(b.last(7701)).toContain('Математика');
+    expect(b.last(7701)).toContain('<b>5</b>');
+    expect(b.last(7701)).toContain('Баракалла');
+    expect(b.last(7701)).not.toContain('Menyudan bo‘lim tanlang');
+
+    // Saved in the profile: the website and the app see the same choice.
+    const row = await db.query.users.findFirst({ columns: { language: true }, where: eq(users.id, s.student.user.id) });
+    expect(row?.language).toBe('uz-Cyrl');
+
+    // The school turns Cyrillic off: back to O‘zbekcha (lotin) at once.
+    await setSchoolLanguages(s.admin.user.id, ['uz-Latn']);
+    forgetLanguages();
+    await b.say(7701, '/menu');
+    expect(b.last(7701)).toBe('Asosiy menyu:');
+    expect(keyboardOf(7701)).toContain('⭐ Baholar');
+
+    // On again, and the person switches back with /til.
+    await setSchoolLanguages(s.admin.user.id, ['uz-Latn', 'uz-Cyrl']);
+    forgetLanguages();
+    await b.say(7701, '/menu');
+    expect(b.last(7701)).toBe('Асосий меню:');
+    await b.say(7701, '/til');
+    await b.tap(7701, /lotin/);
+    expect(b.last(7701)).toBe('Asosiy menyu:');
+    const back = await db.query.users.findFirst({ columns: { language: true }, where: eq(users.id, s.student.user.id) });
+    expect(back?.language).toBeNull();
+  });
+  it('another language: menus through its translations (untranslated lines stay Uzbek), translated buttons work, the gap is said', async () => {
+    const s = await school();
+    await records.addGrades(s.teacher.user, { assignmentId: s.ta.id, gradedOn: schoolToday(), entries: [{ studentId: s.student.user.id, value: 5, comment: 'Barakalla' }] });
+    const b = await linked('student', s.student, 7702);
+    const keyboardOf = (user: number) => {
+      const rm = b.calls(user, ['sendMessage', 'sendPhoto']).at(-1)?.payload.reply_markup;
+      const parsed = (typeof rm === 'string' ? JSON.parse(rm) : rm) as { keyboard?: ({ text: string } | string)[][] } | undefined;
+      return (parsed?.keyboard ?? []).flat().map((k) => (typeof k === 'string' ? k : k.text));
+    };
+    await setSchoolLanguages(s.admin.user.id, ['uz-Latn', 'en']);
+    forgetLanguages();
+    await b.say(7702, '/til');
+    await b.tap(7702, /English/);
+    expect(b.toasts().at(-1)).toContain('English');
+    // English is not fully translated: the bot says so, in English.
+    const edits = b.calls(7702, ['editMessageText']).map((c) => String(c.payload.text));
+    expect(edits.at(-1)).toContain('⚠️ This language is not fully translated (');
+    expect(b.last(7702)).toBe('Main menu:');
+    const keys = keyboardOf(7702);
+    // «⭐ Baholar»: the label is translated once («Baholar» → «Grades») and keeps its icon.
+    expect(keys).toContain('⭐ Grades');
+    await b.say(7702, '⭐ Grades');
+    // The grades come; what has no translation yet (the subject) stays as written.
+    expect(b.last(7702)).toContain('Matematika');
+    const row = await db.query.users.findFirst({ columns: { language: true }, where: eq(users.id, s.student.user.id) });
+    expect(row?.language).toBe('en');
   });
 });

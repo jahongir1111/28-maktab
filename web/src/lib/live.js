@@ -11,9 +11,12 @@ const AFFECTS = [
   [/^(material|topic)/, [['topics'], ['topic']]],
   [/^(schedule|timetable)/, [['timetable'], ['schedule'], ['overview']]],
   [/^(premium|payment_request)/, [['subscription'], ['overview'], ['order'], ['premium-info']]],
-  [/^location/, [['location'], ['my-location']]],
+  [/^location/, [['location'], ['my-location'], ['teacher-zone-exits']]],
   [/^lesson\./, [['lessons'], ['lesson']]],
   [/^meeting\./, [['meetings'], ['meeting']]],
+  [/^broadcast\./, [['broadcasts'], ['broadcast']]],
+  // Made (or no longer) a class's homeroom teacher: the class report and «Hududdan chiqishlar» follow at once.
+  [/^homeroom\./, [['homeroom'], ['teacher-zone-exits'], ['meetings']]],
 ];
 
 const SPREAD_MS = 2000;
@@ -34,7 +37,7 @@ export function useLiveEvents(enabled) {
       try {
         d = JSON.parse(e.data);
       } catch {}
-      if (d.title && !window.location.pathname.startsWith('/app/notifications')) toast(`🔔 ${d.title}`);
+      if (d.title && !window.location.pathname.startsWith('/app/notifications') && !(d.kind === 'chat.message' && window.location.pathname.startsWith('/app/chat'))) toast(`🔔 ${d.title}`);
       // One grade for a class reaches every open page at the same moment: each page reloads its
       // data after a random 0–2 s, so the server is not hit by all of them at once.
       setTimeout(() => {
@@ -52,8 +55,9 @@ export function useLiveEvents(enabled) {
     es.addEventListener('live', (e) => {
       try {
         const d = JSON.parse(e.data);
-        void qc.invalidateQueries({ queryKey: [d.kind === 'meeting' ? 'meeting' : 'lesson', d.id] });
-        void qc.invalidateQueries({ queryKey: [d.kind === 'meeting' ? 'meetings' : 'lessons'] });
+        const [one, list] = d.kind === 'meeting' ? ['meeting', 'meetings'] : d.kind === 'broadcast' ? ['broadcast', 'broadcasts'] : ['lesson', 'lessons'];
+        void qc.invalidateQueries({ queryKey: [one, d.id] });
+        void qc.invalidateQueries({ queryKey: [list] });
         window.dispatchEvent(new CustomEvent('m28-live', { detail: d }));
       } catch {}
     });
@@ -64,6 +68,34 @@ export function useLiveEvents(enabled) {
         void qc.invalidateQueries({ queryKey: ['meeting', d.id] });
         void qc.invalidateQueries({ queryKey: ['meetings'] });
       } catch {}
+    });
+    // A chat message, a read receipt or a deleted message: the lists, the badge and the open conversation refresh.
+    es.addEventListener('chat', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        void qc.invalidateQueries({ queryKey: ['chat', 'list'] });
+        void qc.invalidateQueries({ queryKey: ['chat', 'unread'] });
+        if (typeof d.c === 'string') void qc.invalidateQueries({ queryKey: ['chat', 'conversation', d.c] });
+      } catch {}
+    });
+    // The stream is open (first time or after a drop): this page now counts as «online» — ask the number again
+    // (it may have been asked a moment before this page was counted, e.g. right after moving to another page).
+    es.addEventListener('ready', () => void qc.invalidateQueries({ queryKey: ['presence'] }));
+    // «Hozir onlayn» changed: the new number (an administrator also the breakdown) — no request needed.
+    // The platform owner's per-school list is asked again (one person).
+    es.addEventListener('presence', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        const old = qc.getQueryData(['presence']);
+        if (!old) return;
+        qc.setQueryData(['presence'], { ...old, ...d });
+        if (old.scope === 'platform') void qc.invalidateQueries({ queryKey: ['presence'] });
+      } catch {}
+    });
+    // The school's name or logo (or the main site's) changed: every header, the tab icon and the settings card
+    // show the new one at once — the session carries the school's, /api/public/info the main site's.
+    es.addEventListener('brand', () => {
+      for (const queryKey of [['me'], ['public-info'], ['admin-school'], ['platform-brand'], ['platform-schools']]) void qc.invalidateQueries({ queryKey });
     });
     es.addEventListener('payment', (e) => {
       try {

@@ -29,6 +29,7 @@ import { asPlatform, db, pool } from '../db/index.js';
 import { backupRuns } from '../db/schema.js';
 import { AppError } from '../lib/errors.js';
 import { UPLOAD_ROOT } from '../lib/storage.js';
+import { RELAY_DIR } from './live-relay.js';
 import { schoolHour } from '../lib/time.js';
 import { cleanText } from './monitoring.js';
 import { alertPlatformOwners } from './platform-alerts.js';
@@ -111,6 +112,9 @@ async function toolVersion(path: string): Promise<{ text: string; major: number 
  * The database for the tools: the address without the password (a command line is visible to
  * other programs on the machine) and the password in PGPASSWORD.
  */
+/** Connection options for platform mode outside the pool (pg_dump, restore checks): every table's platform policy applies. */
+export const PLATFORM_PGOPTIONS = '-c app.platform=on';
+
 function connection(url: string, database?: string): { dbUrl: string; env: NodeJS.ProcessEnv; name: string } {
   const u = new URL(url);
   const password = decodeURIComponent(u.password);
@@ -136,13 +140,20 @@ function sha256File(path: string): Promise<string> {
 /** Storage keys are written with «/»; on Windows the walked paths use «\». */
 const keyOf = (root: string, path: string) => relative(root, path).split(sep).join('/');
 
-/** Files under `dir` (the ones whose storage key is in `skip` not counted). */
+/**
+ * Passing data that is never backed up: a live stream's few-second pieces (services/live-relay.ts) come and
+ * go while the archive is made — counting them would fail the completeness check, and they are worthless later.
+ */
+const TRANSIENT = new RegExp(`^${RELAY_DIR}(/|$)`);
+
+/** Files under `dir` (the ones whose storage key is in `skip` not counted, nor passing data). */
 function walk(dir: string, skip: ReadonlySet<string> = new Set(), root = dir): { count: number; bytes: number } {
   let count = 0;
   let bytes = 0;
   if (!existsSync(dir)) return { count, bytes };
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
+    if (TRANSIENT.test(keyOf(root, p))) continue;
     if (e.isDirectory()) {
       const sub = walk(p, skip, root);
       count += sub.count;
@@ -305,7 +316,13 @@ export async function createBackup(trigger: Trigger, startedBy: string | null = 
         .catch(() => null);
 
       const conn = connection(env.DATABASE_URL);
-      const dump = await run(pgDump, ['--format=custom', '--compress=6', '--no-owner', '--no-privileges', `--snapshot=${snapshotId}`, `--file=${tmp.dump}`, `--dbname=${conn.dbUrl}`], conn.env);
+      // The tables are FORCEd (migration 0044): their policies bind the owner too. pg_dump reads them under row
+      // level security in platform mode, which every table's platform policy lets see all rows (the counts above).
+      const dump = await run(
+        pgDump,
+        ['--format=custom', '--compress=6', '--no-owner', '--no-privileges', '--enable-row-security', `--snapshot=${snapshotId}`, `--file=${tmp.dump}`, `--dbname=${conn.dbUrl}`],
+        { ...conn.env, PGOPTIONS: PLATFORM_PGOPTIONS },
+      );
       await snap.query('commit');
       if (dump.code !== 0) throw toolError('pg_dump', dump);
 
@@ -320,7 +337,19 @@ export async function createBackup(trigger: Trigger, startedBy: string | null = 
         const skip = new Set((videos?.rows ?? []).map((r) => r.key));
         const content = walk(UPLOAD_ROOT, skip);
         mkdirSync(UPLOAD_ROOT, { recursive: true });
-        await tar.c({ gzip: true, file: tmp.files, cwd: UPLOAD_ROOT, portable: true, filter: (p) => !skip.has(p.replace(/^\.\//, '')) }, ['.']);
+        await tar.c(
+          {
+            gzip: true,
+            file: tmp.files,
+            cwd: UPLOAD_ROOT,
+            portable: true,
+            filter: (p) => {
+              const key = p.replace(/^\.\//, '');
+              return !skip.has(key) && !TRANSIENT.test(key);
+            },
+          },
+          ['.'],
+        );
         const read = await readArchive(tmp.files);
         if (read.count < content.count) throw new Error(`Fayllar arxivi to‘liq emas: ${read.count} / ${content.count}`);
         const skippedVideos = [...skip].filter((k) => existsSync(join(UPLOAD_ROOT, k))).length;
@@ -408,6 +437,8 @@ export async function restoreTest(stamp: string | null, trigger: Trigger, starte
           u.pathname = `/${target}`;
           return u.toString();
         })(),
+        // The restored tables are FORCEd too: count every school's rows (platform mode).
+        options: PLATFORM_PGOPTIONS,
       });
       await client.connect();
       const mismatches: string[] = [];

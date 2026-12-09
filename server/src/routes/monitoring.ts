@@ -8,7 +8,7 @@ import { backupAndVerify, backupStatus } from '@m28/core/services/backup.js';
 import { authHealth, healthSnapshot, listErrors, recordError, resolveError } from '@m28/core/services/monitoring.js';
 import { jobsStatus } from '@m28/core/services/reminders.js';
 import { requireRole } from '../auth/session.js';
-import { requestMetrics } from '../metrics.js';
+import { pageMetrics, requestMetrics } from '../metrics.js';
 import { aiWorkerStatus } from '../ai-worker.js';
 import { hub } from '../realtime.js';
 
@@ -24,7 +24,18 @@ export async function monitoringRoutes(app: FastifyInstance) {
       }),
       request.body,
     );
-    await recordError(body.source, { name: '', message: body.message, stack: body.stack ?? undefined }, { path: body.url ? safePath(body.url) : null });
+    // A signed-out visitor's report is kept but believed least: no alert to the owner, new kinds capped per hour.
+    await recordError(body.source, { name: '', message: body.message, stack: body.stack ?? undefined }, { path: body.url ? safePath(body.url) : null, anonymous: !request.user });
+    return reply.code(204).send();
+  });
+
+  // Page load times from people's browsers (lib/vitals.js): numbers and a path pattern only. Signed-out visitors
+  // count too (the home page matters most), so the values are bounded and the paths capped (metrics.ts).
+  app.post('/api/client-metrics', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } }, bodyLimit: 2 * 1024 }, async (request, reply) => {
+    const ms = z.number().min(0).max(120_000);
+    const body = parse(z.object({ path: z.string().trim().min(1).max(120), lcp: ms, load: ms, ttfb: ms }), request.body);
+    const path = pagePattern(body.path);
+    if (path) pageMetrics.record(path, body.lcp, body.load, body.ttfb);
     return reply.code(204).send();
   });
 
@@ -79,4 +90,15 @@ function safePath(url: string): string {
   } catch {
     return url.split('?')[0]?.slice(0, 200) ?? '';
   }
+}
+
+/** A page path as a pattern: ids, numbers and tokens become «:id», query strings go; null for odd input. */
+export function pagePattern(raw: string): string | null {
+  const path = safePath(raw);
+  if (!path.startsWith('/') || path.length > 120) return null;
+  const parts = path
+    .split('/')
+    .slice(1, 6)
+    .map((p) => (/^[0-9a-f-]{8,}$/i.test(p) || /^\d+$/.test(p) || p.length > 24 ? ':id' : p.replace(/[^a-z0-9._-]/gi, '')));
+  return `/${parts.join('/')}`;
 }

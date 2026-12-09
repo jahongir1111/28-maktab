@@ -69,7 +69,7 @@ function main(argv) {
   if (given === resolve(project)) throw new MergeError('bu loyihaning o‘z papkasi — sozlamalar olinadigan boshqa papkani yozing');
   const from = sourceRoot(given);
   if (!from) throw new MergeError(`${folder} ichida .env, server/.env yoki bot/.env topilmadi`);
-  out(paint(1, `\n28-MAKTAB — sozlamalarni olib kirish${dryRun ? ' (faqat ko‘rsatish — hech narsa yozilmaydi)' : ''}`));
+  out(paint(1, `\n28-Global maktab — sozlamalarni olib kirish${dryRun ? ' (faqat ko‘rsatish — hech narsa yozilmaydi)' : ''}`));
   out(`Manba:  ${from}\nLoyiha: ${project}\n`);
   const planned = planMerge(project, from);
   if (planned.plan.length === 0) throw new MergeError(`${folder} ichida bu loyiha uchun fayl yo‘q`);

@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Eye, EyeOff, LogIn, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import { Crest, Logo } from '../components/Crest';
 import { Button, Field, ThemeToggle, errorText } from '../components/ui';
-import { api } from '../lib/api';
+import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
 export function AuthLayout({ children }) {
@@ -13,7 +13,7 @@ export function AuthLayout({ children }) {
       <aside className="auth-side stage" aria-hidden>
         <div className="stage-grid" />
         <Link to="/" tabIndex={-1}>
-          <Logo />
+          <Logo platform />
         </Link>
         <div className="stack" style={{ gap: 18, position: 'relative' }}>
           <h2>
@@ -40,7 +40,7 @@ export function AuthLayout({ children }) {
         <div className="auth-card enter">
           <div className="row-between">
             <Link to="/" className="home-brand" aria-label="Bosh sahifa">
-              <Logo size={30} />
+              <Logo size={30} platform />
             </Link>
             <ThemeToggle compact />
           </div>
@@ -75,9 +75,17 @@ export function PasswordInput({ id, value, onChange, autoComplete, invalid }) {
 }
 
 export default function Login() {
-  const { user, login, unavailable } = useAuth();
+  const { user, login, secondStep, unavailable } = useAuth();
   const nav = useNavigate();
   const [form, setForm] = useState({ login: '', password: '' });
+  // Two-step sign-in: the password was right, the authenticator code comes next.
+  const [challenge, setChallenge] = useState(null);
+  const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState(false);
+  // The code field takes the cursor when it appears.
+  useEffect(() => {
+    if (challenge) document.getElementById('code')?.focus();
+  }, [challenge]);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   // A fresh installation has no administrator yet: point to the first-run setup.
@@ -90,9 +98,16 @@ export default function Login() {
     setError(null);
     setBusy(true);
     try {
-      const u = await login(form.login.trim(), form.password);
+      const u = challenge ? await secondStep(challenge, code.trim()) : await login(form.login.trim(), form.password);
+      if (u.twoFactor) {
+        setChallenge(u.challenge);
+        setCode('');
+        return;
+      }
       nav(u.mustChangePassword ? '/change-password' : '/app', { replace: true });
     } catch (err) {
+      // An expired challenge (or 5 wrong codes): back to the password.
+      if (err instanceof ApiError && err.code === 'challenge_expired') setChallenge(null);
       setError(errorText(err));
     } finally {
       setBusy(false);
@@ -118,36 +133,86 @@ export default function Login() {
           </span>
         </div>
       )}
-      <form className="form-grid" onSubmit={submit} noValidate>
-        {error && (
-          <div className="alert alert-error" role="alert">
-            {error}
+      {challenge ? (
+        <form className="form-grid" onSubmit={submit} noValidate data-testid="second-step">
+          {error && (
+            <div className="alert alert-error" role="alert">
+              {error}
+            </div>
+          )}
+          <p className="small" style={{ margin: 0 }}>
+            {recovery ? 'Zaxira kodlardan birini kiriting (har biri bir marta ishlaydi).' : 'Telefoningizdagi autentifikator ilovasidagi 6 xonali kodni kiriting.'}
+          </p>
+          <Field label={recovery ? 'Zaxira kod' : 'Tasdiqlash kodi'} htmlFor="code">
+            <input
+              id="code"
+              className="input num"
+              value={code}
+              onChange={(e) => setCode(recovery ? e.target.value : e.target.value.replace(/\D/g, ''))}
+              inputMode={recovery ? 'text' : 'numeric'}
+              autoComplete="one-time-code"
+              maxLength={recovery ? 9 : 6}
+              aria-invalid={Boolean(error) || undefined}
+            />
+          </Field>
+          <Button type="submit" variant="primary" className="btn-block" loading={busy} disabled={code.trim().length < (recovery ? 8 : 6)} icon={<LogIn size={18} />}>
+            Tasdiqlash
+          </Button>
+          <div className="row-between">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                setRecovery(!recovery);
+                setCode('');
+              }}
+            >
+              {recovery ? 'Ilovadagi kod bilan' : 'Zaxira kod bilan kirish'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                setChallenge(null);
+                setError(null);
+              }}
+            >
+              Orqaga
+            </button>
           </div>
-        )}
-        <Field label="Login" htmlFor="login">
-          <input
-            id="login"
-            className="input"
-            value={form.login}
-            onChange={(e) => setForm({ ...form, login: e.target.value })}
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            aria-invalid={Boolean(error) || undefined}
-          />
-        </Field>
-        <Field label="Parol" htmlFor="password">
-          <PasswordInput id="password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} autoComplete="current-password" invalid={Boolean(error)} />
-        </Field>
-        <Button type="submit" variant="primary" className="btn-block" loading={busy} disabled={!form.login || !form.password} icon={<LogIn size={18} />}>
-          Kirish
-        </Button>
-        <p className="tiny muted">Parolingizni unutdingizmi? Maktab ma’muriyatiga murojaat qiling — ular vaqtinchalik parol beradi.</p>
-        <p className="tiny muted">
-          Hisobingiz yo‘qmi? <Link to="/register">Ro‘yxatdan o‘tish</Link>
-        </p>
-      </form>
+        </form>
+      ) : (
+        <form className="form-grid" onSubmit={submit} noValidate>
+          {error && (
+            <div className="alert alert-error" role="alert">
+              {error}
+            </div>
+          )}
+          <Field label="Login" htmlFor="login">
+            <input
+              id="login"
+              className="input"
+              value={form.login}
+              onChange={(e) => setForm({ ...form, login: e.target.value })}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              aria-invalid={Boolean(error) || undefined}
+            />
+          </Field>
+          <Field label="Parol" htmlFor="password">
+            <PasswordInput id="password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} autoComplete="current-password" invalid={Boolean(error)} />
+          </Field>
+          <Button type="submit" variant="primary" className="btn-block" loading={busy} disabled={!form.login || !form.password} icon={<LogIn size={18} />}>
+            Kirish
+          </Button>
+          <p className="tiny muted">Parolingizni unutdingizmi? Maktab ma’muriyatiga murojaat qiling — ular vaqtinchalik parol beradi.</p>
+          <p className="tiny muted">
+            Hisobingiz yo‘qmi? <Link to="/register">Ro‘yxatdan o‘tish</Link>
+          </p>
+        </form>
+      )}
     </AuthLayout>
   );
 }

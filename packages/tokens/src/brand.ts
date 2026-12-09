@@ -1,6 +1,6 @@
 /**
  * Brand artwork shared by web and mobile (rendered with innerHTML on the web and
- * react-native-svg's SvgXml on mobile). Original artwork for 28-MAKTAB.
+ * react-native-svg's SvgXml on mobile). Original artwork for 28-Global maktab.
  *
  * "Ziyo" — the AI assistant mascot: a friendly owl-bot (owls = knowledge) with glowing
  * cyan eye-screens and a gold graduation cap. `mascot-eyes` is animated (blink) on the web.

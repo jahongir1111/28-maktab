@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
+import { SiteCredit } from '../components/SiteCredit';
+import { PublicOnline } from '../components/OnlineNow';
 import { Link, NavLink, useParams } from 'react-router';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Building2, CheckCircle2, Crown, Mail, MapPin, Phone, Send, XCircle } from 'lucide-react';
 import { Logo } from '../components/Crest';
+import { usePlatformBrand } from '../lib/brand';
 import { Button, Field, ThemeToggle, errorText } from '../components/ui';
 import { api } from '../lib/api';
 import { fmtDate, fmtDateTime, fmtSom } from '../lib/format';
@@ -18,8 +21,9 @@ const LINKS = [
 
 /** Header, footer and page title shared by every public page. */
 function PublicLayout({ title, description, children, noindex = false }) {
+  const { name: siteName } = usePlatformBrand();
   useEffect(() => {
-    document.title = `${title} — 28-MAKTAB`;
+    document.title = `${title} — ${siteName}`;
     const meta = document.querySelector('meta[name="description"]');
     const prev = meta?.getAttribute('content');
     if (meta && description) meta.setAttribute('content', description);
@@ -32,19 +36,19 @@ function PublicLayout({ title, description, children, noindex = false }) {
       document.head.appendChild(robots);
     }
     return () => {
-      document.title = '28-MAKTAB — raqamli maktab';
+      document.title = `${siteName} — raqamli maktab`;
       if (meta && prev) meta.setAttribute('content', prev);
       robots?.remove();
     };
-  }, [title, description, noindex]);
+  }, [title, description, noindex, siteName]);
   return (
     <div className="public-page">
       <a className="skip-link" href="#public-main">
         Asosiy mazmunga o‘tish
       </a>
       <header className="public-nav">
-        <Link to="/" aria-label="28-MAKTAB bosh sahifa" className="home-brand">
-          <Logo />
+        <Link to="/" aria-label="28-Global maktab bosh sahifa" className="home-brand">
+          <Logo platform />
         </Link>
         <nav aria-label="Sayt bo‘limlari" className="public-links">
           {LINKS.map((l) => (
@@ -73,7 +77,11 @@ function PublicLayout({ title, description, children, noindex = false }) {
           <Link to="/terms">Foydalanish shartlari</Link>
           <Link to="/contact">Aloqa</Link>
         </nav>
-        <span className="small muted">© {new Date().getFullYear()} 28-MAKTAB · Beta versiya</span>
+        <span className="small muted">
+          © {new Date().getFullYear()} {siteName} · Beta versiya
+        </span>
+        <PublicOnline />
+        <SiteCredit />
       </footer>
     </div>
   );
@@ -85,9 +93,9 @@ export function AboutPage() {
   const info = usePublicInfo();
   const s = info.data?.school;
   return (
-    <PublicLayout title="Biz haqimizda" description="28-MAKTAB — o‘quvchi, ota-ona, o‘qituvchi va ma’muriyat uchun yagona raqamli maktab platformasi.">
+    <PublicLayout title="Biz haqimizda" description="28-Global maktab — o‘quvchi, ota-ona, o‘qituvchi va ma’muriyat uchun yagona raqamli maktab platformasi.">
       <section className="glass-panel public-card stack">
-        <h2>{s?.officialName ?? s?.name ?? '28-MAKTAB'}</h2>
+        <h2>{s?.officialName ?? s?.name ?? '28-Global maktab'}</h2>
         {s?.about ? <p>{s.about}</p> : <p className="muted">Maktab haqida ma’lumot ma’muriyat tomonidan to‘ldiriladi.</p>}
         {s?.address && (
           <p className="row small" style={{ gap: 6 }}>
@@ -150,7 +158,7 @@ export function FeaturesPage() {
     ],
   ];
   return (
-    <PublicLayout title="Imkoniyatlar" description="28-MAKTAB imkoniyatlari: jurnal, davomat, baholar, testlar, kutubxona, Telegram botlar va mobil ilova.">
+    <PublicLayout title="Imkoniyatlar" description="28-Global maktab imkoniyatlari: jurnal, davomat, baholar, testlar, kutubxona, Telegram botlar va mobil ilova.">
       <section className="public-grid">
         {rows.map(([role, items]) => (
           <article key={role} className="glass-panel public-card">
@@ -177,7 +185,7 @@ export function FeaturesPage() {
 export function PricingPage() {
   const q = useQuery({ queryKey: ['public-plans'], queryFn: () => api.get('/api/public/plans') });
   return (
-    <PublicLayout title="Narxlar" description="28-MAKTAB Premium: 1 oy 25 000 so‘m, 2 oy 45 000 so‘m, 1 yil 240 000 so‘m, 3 yil 600 000 so‘m.">
+    <PublicLayout title="Narxlar" description="28-Global maktab Premium: 1 oy 25 000 so‘m, 2 oy 45 000 so‘m, 1 yil 240 000 so‘m, 3 yil 600 000 so‘m.">
       <p className="muted center">Bitta Premium darajasi. Ma’muriyat va o‘qituvchilar uchun bepul. Narxlar maktab ma’muriyati tomonidan boshqariladi.</p>
       <div className="pricing-grid">
         {(q.data?.items ?? []).map((p) => (
@@ -243,7 +251,7 @@ const FAQ = [
 
 export function FaqPage() {
   return (
-    <PublicLayout title="Ko‘p beriladigan savollar" description="28-MAKTAB haqida savol-javoblar: hisob, ota-ona bog‘lash, Telegram, AI, joylashuv, mobil ilova.">
+    <PublicLayout title="Ko‘p beriladigan savollar" description="28-Global maktab haqida savol-javoblar: hisob, ota-ona bog‘lash, Telegram, AI, joylashuv, mobil ilova.">
       <section className="glass-panel public-card faq">
         {FAQ.map(([q, a]) => (
           <details key={q}>
@@ -261,7 +269,7 @@ export function ContactPage() {
   const s = info.data?.school;
   const bots = info.data?.bots ?? {};
   return (
-    <PublicLayout title="Aloqa" description="28-MAKTAB bilan bog‘lanish: telefon, email, manzil va Telegram botlar.">
+    <PublicLayout title="Aloqa" description="28-Global maktab bilan bog‘lanish: telefon, email, manzil va Telegram botlar.">
       <section className="glass-panel public-card stack">
         {!s?.phone && !s?.email && !s?.address && <p className="muted">Aloqa ma’lumotlari ma’muriyat tomonidan to‘ldiriladi.</p>}
         {s?.phone && (
@@ -294,7 +302,7 @@ export function ContactPage() {
 
 export function PrivacyPage() {
   return (
-    <PublicLayout title="Maxfiylik siyosati" description="28-MAKTAB qanday ma’lumot yig‘adi, qayerda saqlaydi va kim ko‘radi.">
+    <PublicLayout title="Maxfiylik siyosati" description="28-Global maktab qanday ma’lumot yig‘adi, qayerda saqlaydi va kim ko‘radi.">
       <article className="glass-panel public-card legal">
         <p className="small muted">Loyiha matni (beta). Maktab rahbariyati va yurist tomonidan tasdiqlanishi kerak.</p>
         <h2>Qanday ma’lumot saqlanadi</h2>
@@ -332,7 +340,7 @@ export function PrivacyPage() {
 
 export function TermsPage() {
   return (
-    <PublicLayout title="Foydalanish shartlari" description="28-MAKTAB platformasidan foydalanish qoidalari.">
+    <PublicLayout title="Foydalanish shartlari" description="28-Global maktab platformasidan foydalanish qoidalari.">
       <article className="glass-panel public-card legal">
         <p className="small muted">Loyiha matni (beta). Maktab rahbariyati va yurist tomonidan tasdiqlanishi kerak.</p>
         <h2>Hisob</h2>
@@ -375,7 +383,7 @@ const REGIONS = [
  */
 export function RegisterPage() {
   return (
-    <PublicLayout title="Ro‘yxatdan o‘tish" description="28-MAKTAB’da hisob olish: o‘quvchi, o‘qituvchi va ota-ona hisobini maktab yaratadi; maktab platformaga ariza bilan ulanadi.">
+    <PublicLayout title="Ro‘yxatdan o‘tish" description="28-Global maktabda hisob olish: o‘quvchi, o‘qituvchi va ota-ona hisobini maktab yaratadi; maktab platformaga ariza bilan ulanadi.">
       <section className="glass-panel public-card">
         <h2>O‘quvchi, o‘qituvchi yoki ota-ona</h2>
         <p>
@@ -397,7 +405,7 @@ export function RegisterPage() {
       </section>
       <section className="glass-panel public-card">
         <h2>Maktab: platformaga ulanish</h2>
-        <p>Maktabingizni 28-MAKTAB’ga ulamoqchi bo‘lsangiz, ariza yuboring. Ariza ko‘rib chiqiladi, siz bilan bog‘lanishadi; tasdiqlanmaguncha maktab ochilmaydi.</p>
+        <p>Maktabingizni 28-Global maktabga ulamoqchi bo‘lsangiz, ariza yuboring. Ariza ko‘rib chiqiladi, siz bilan bog‘lanishadi; tasdiqlanmaguncha maktab ochilmaydi.</p>
         <p className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <Link to="/apply" className="btn btn-primary">
             Maktabni ulash arizasi
@@ -415,30 +423,58 @@ export function RegisterPage() {
 }
 
 export function ApplyPage() {
-  const [form, setForm] = useState({ schoolName: '', region: '', district: '', address: '', contactName: '', contactPhone: '', contactEmail: '', studentsCount: '', message: '', website: '' });
+  const [form, setForm] = useState({
+    schoolName: '',
+    schoolNumber: '',
+    country: 'O‘zbekiston',
+    region: '',
+    district: '',
+    address: '',
+    contactName: '',
+    contactPhone: '',
+    contactEmail: '',
+    directorName: '',
+    directorPhone: '',
+    studentsCount: '',
+    teachersCount: '',
+    message: '',
+    website: '',
+  });
   const set = (p) => setForm((f) => ({ ...f, ...p }));
   const send = useMutation({
     mutationFn: () =>
       api.post('/api/public/school-applications', {
         ...form,
+        schoolNumber: form.schoolNumber || null,
+        country: form.country || null,
         district: form.district || null,
         address: form.address || null,
         contactEmail: form.contactEmail || null,
+        directorName: form.directorName || null,
+        directorPhone: form.directorPhone || null,
         studentsCount: form.studentsCount ? Number(form.studentsCount) : null,
+        teachersCount: form.teachersCount ? Number(form.teachersCount) : null,
         message: form.message || null,
         website: form.website || undefined,
       }),
   });
+  const track = send.data ? `${window.location.origin}/ariza/${send.data.trackToken}` : '';
   return (
-    <PublicLayout title="Maktabni ulash" description="Maktabingizni 28-MAKTAB platformasiga ulash uchun ariza.">
+    <PublicLayout title="Maktabni ulash" description="Maktabingizni 28-Global Maktab platformasiga ulash uchun ariza.">
       {send.isSuccess ? (
-        <section className="glass-panel public-card stack center" role="status">
+        <section className="glass-panel public-card stack center" role="status" data-testid="apply-done">
           <CheckCircle2 size={36} aria-hidden />
           <h2>Ariza №{send.data.number} qabul qilindi</h2>
-          <p>Platforma egasi arizani ko‘rib chiqadi va ko‘rsatilgan telefon orqali bog‘lanadi. Maktab avtomatik ulanmaydi.</p>
-          <Link className="btn" to="/">
-            Bosh sahifa
-          </Link>
+          <p>Platforma egasi arizani ko‘rib chiqadi. Holatini, savollarni va javobni shu havoladan kuzatasiz — uni saqlab qo‘ying (faqat hozir ko‘rsatiladi):</p>
+          <a className="track-link" href={track} data-testid="apply-track-link">
+            {track}
+          </a>
+          <div className="row" style={{ gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Button onClick={() => navigator.clipboard?.writeText(track)}>Havoladan nusxa olish</Button>
+            <Link className="btn" to={`/ariza/${send.data.trackToken}`}>
+              Holatni ko‘rish
+            </Link>
+          </div>
         </section>
       ) : (
         <form
@@ -449,11 +485,18 @@ export function ApplyPage() {
           }}
         >
           <p className="small muted">
-            <Building2 size={14} aria-hidden /> Ariza ko‘rib chiqilgandan keyin maktab bilan bog‘lanamiz. Har bir maktab uchun alohida ma’lumotlar bo‘limi hozir ishlab chiqilmoqda.
+            <Building2 size={14} aria-hidden /> Har bir maktab platformada alohida bo‘lim (o‘z direktori, o‘qituvchilari, o‘quvchilari va sozlamalari) oladi. Ariza tasdiqlangach, direktorga bir
+            martalik ro‘yxatdan o‘tish havolasi beriladi.
           </p>
           <div className="form-grid cols-2">
-            <Field label="Maktab nomi" htmlFor="ap-name">
+            <Field label="Maktabning to‘liq nomi" htmlFor="ap-name">
               <input id="ap-name" className="input" required minLength={3} maxLength={200} value={form.schoolName} onChange={(e) => set({ schoolName: e.target.value })} />
+            </Field>
+            <Field label="Maktab raqami" htmlFor="ap-number">
+              <input id="ap-number" className="input" maxLength={20} value={form.schoolNumber} onChange={(e) => set({ schoolNumber: e.target.value })} placeholder="28" />
+            </Field>
+            <Field label="Mamlakat" htmlFor="ap-country">
+              <input id="ap-country" className="input" maxLength={60} value={form.country} onChange={(e) => set({ country: e.target.value })} />
             </Field>
             <Field label="Viloyat" htmlFor="ap-region">
               <select id="ap-region" className="select" required value={form.region} onChange={(e) => set({ region: e.target.value })}>
@@ -469,10 +512,7 @@ export function ApplyPage() {
             <Field label="Manzil" htmlFor="ap-address">
               <input id="ap-address" className="input" maxLength={300} value={form.address} onChange={(e) => set({ address: e.target.value })} />
             </Field>
-            <Field label="Mas’ul shaxs (F.I.Sh.)" htmlFor="ap-contact">
-              <input id="ap-contact" className="input" required minLength={3} maxLength={120} value={form.contactName} onChange={(e) => set({ contactName: e.target.value })} />
-            </Field>
-            <Field label="Telefon" htmlFor="ap-phone">
+            <Field label="Maktab telefoni / mas’ul telefoni" htmlFor="ap-phone">
               <input
                 id="ap-phone"
                 className="input"
@@ -484,14 +524,26 @@ export function ApplyPage() {
                 onChange={(e) => set({ contactPhone: e.target.value })}
               />
             </Field>
-            <Field label="Email (ixtiyoriy)" htmlFor="ap-email">
+            <Field label="Elektron pochta (ixtiyoriy)" htmlFor="ap-email">
               <input id="ap-email" className="input" type="email" maxLength={160} value={form.contactEmail} onChange={(e) => set({ contactEmail: e.target.value })} />
+            </Field>
+            <Field label="Arizani to‘ldiruvchi (F.I.Sh.)" htmlFor="ap-contact">
+              <input id="ap-contact" className="input" required minLength={3} maxLength={120} value={form.contactName} onChange={(e) => set({ contactName: e.target.value })} />
+            </Field>
+            <Field label="Direktorning F.I.Sh." htmlFor="ap-director">
+              <input id="ap-director" className="input" maxLength={120} value={form.directorName} onChange={(e) => set({ directorName: e.target.value })} />
+            </Field>
+            <Field label="Direktor telefon raqami" htmlFor="ap-dphone">
+              <input id="ap-dphone" className="input" type="tel" maxLength={30} placeholder="+998 9_ ___ __ __" value={form.directorPhone} onChange={(e) => set({ directorPhone: e.target.value })} />
             </Field>
             <Field label="O‘quvchilar soni (taxminan)" htmlFor="ap-count">
               <input id="ap-count" className="input" type="number" min={1} max={20000} value={form.studentsCount} onChange={(e) => set({ studentsCount: e.target.value })} />
             </Field>
+            <Field label="O‘qituvchilar soni" htmlFor="ap-tcount">
+              <input id="ap-tcount" className="input" type="number" min={1} max={2000} value={form.teachersCount} onChange={(e) => set({ teachersCount: e.target.value })} />
+            </Field>
           </div>
-          <Field label="Xabar (ixtiyoriy)" htmlFor="ap-msg">
+          <Field label="Maktab haqida qisqacha (ixtiyoriy)" htmlFor="ap-msg">
             <textarea id="ap-msg" className="input" rows={3} maxLength={1000} value={form.message} onChange={(e) => set({ message: e.target.value })} />
           </Field>
           {/* Bots fill every field; people never see this one. */}
@@ -512,13 +564,233 @@ export function ApplyPage() {
   );
 }
 
+const TRACK_STEPS = [
+  ['pending', 'Ariza qabul qilindi'],
+  ['under_review', 'Ko‘rib chiqilmoqda'],
+  ['approved', 'Tasdiqlandi — maktab yaratildi'],
+];
+
+/** The applicant's tracking page (/ariza/<token>): the state, the owner's question and the answer to it. */
+export function ApplicationTrackPage() {
+  const { token } = useParams();
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ['track', token],
+    queryFn: () => api.get(`/api/public/applications/track/${encodeURIComponent(token ?? '')}`).then((r) => r.item),
+    retry: false,
+    refetchInterval: 60_000,
+  });
+  const [reply, setReply] = useState('');
+  const send = useMutation({
+    mutationFn: () => api.post(`/api/public/applications/track/${encodeURIComponent(token ?? '')}/reply`, { reply: reply.trim() }),
+    onSuccess: (r) => {
+      qc.setQueryData(['track', token], r.item);
+      setReply('');
+    },
+  });
+  const a = q.data;
+  const reached = (k) => {
+    if (!a) return false;
+    const order = ['pending', 'under_review', 'approved'];
+    const at = a.status === 'needs_info' ? 1 : a.status === 'rejected' ? 1 : order.indexOf(a.status);
+    return order.indexOf(k) <= at;
+  };
+  return (
+    <PublicLayout title="Ariza holati" description="Maktab arizasining holati." noindex>
+      <section className="glass-panel public-card stack" aria-live="polite" data-testid="track-page">
+        {q.isPending && <p className="muted">Yuklanmoqda…</p>}
+        {q.error && (
+          <>
+            <h2 className="row" style={{ gap: 8 }}>
+              <XCircle size={22} aria-hidden /> Ariza topilmadi
+            </h2>
+            <p className="muted">Havolani to‘liq ochganingizni tekshiring.</p>
+          </>
+        )}
+        {a && (
+          <>
+            <span className="tiny muted">Ariza №{a.number}</span>
+            <h2>{a.schoolName}</h2>
+            <p className="small muted">{a.region}</p>
+            <p>
+              Holat: <strong data-testid="track-status">{a.statusLabel}</strong>
+            </p>
+            <ol className="track-steps" aria-label="Ariza bosqichlari">
+              {TRACK_STEPS.map(([k, label], i) => (
+                <li key={k} data-state={reached(k) ? 'done' : 'wait'}>
+                  <span>{reached(k) ? '✓' : i + 1}</span>
+                  <div>{label}</div>
+                </li>
+              ))}
+            </ol>
+            {a.status === 'needs_info' && (
+              <div className="alert alert-gold stack" style={{ gap: 8 }} data-testid="track-question">
+                <strong>Platforma ma’muriyati qo‘shimcha ma’lumot so‘radi:</strong>
+                <p style={{ margin: 0 }}>{a.infoRequest}</p>
+                <form
+                  className="stack"
+                  style={{ gap: 6 }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    send.mutate();
+                  }}
+                >
+                  <textarea className="input" rows={3} maxLength={2000} value={reply} onChange={(e) => setReply(e.target.value)} aria-label="Javobingiz" data-testid="track-reply" />
+                  {send.error && <div className="alert alert-error small">{errorText(send.error)}</div>}
+                  <div>
+                    <Button type="submit" variant="primary" icon={<Send size={16} />} loading={send.isPending} disabled={reply.trim().length < 5} data-testid="track-send">
+                      Javob yuborish
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            )}
+            {a.infoReply && a.status !== 'needs_info' && (
+              <p className="small">
+                <strong>Siz yuborgan javob:</strong> {a.infoReply}
+              </p>
+            )}
+            {a.status === 'rejected' && a.decisionNote && (
+              <div className="alert alert-error small">
+                <strong>Rad etish sababi:</strong> {a.decisionNote}
+              </div>
+            )}
+            {a.status === 'approved' && (
+              <div className="alert alert-info stack" style={{ gap: 6 }}>
+                <span>Maktabingiz platformada yaratildi.{a.decisionNote ? ` ${a.decisionNote}` : ''}</span>
+                {a.invite ? (
+                  <>
+                    <span>
+                      Direktor ({a.invite.fullName}) uchun bir martalik ro‘yxatdan o‘tish havolasi ({new Date(a.invite.expiresAt).toLocaleDateString('uz-UZ')} gacha):
+                    </span>
+                    <Link className="btn btn-primary" to={a.invite.url} data-testid="track-invite">
+                      Direktor hisobini ochish
+                    </Link>
+                  </>
+                ) : (
+                  <span>Direktor uchun ro‘yxatdan o‘tish havolasini platforma ma’muriyati yuboradi.</span>
+                )}
+              </div>
+            )}
+            <p className="tiny muted">Yangilangan: {new Date(a.updatedAt).toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent' })}</p>
+          </>
+        )}
+      </section>
+    </PublicLayout>
+  );
+}
+
+/** The director's one-time invite (/taklif/<token>): choose a login and password — the account is ready at once. */
+export function InviteAcceptPage() {
+  const { token } = useParams();
+  const q = useQuery({ queryKey: ['invite', token], queryFn: () => api.get(`/api/public/invites/${encodeURIComponent(token ?? '')}`).then((r) => r.item), retry: false });
+  const [login, setLogin] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const accept = useMutation({ mutationFn: () => api.post(`/api/public/invites/${encodeURIComponent(token ?? '')}/accept`, { login: login.trim().toLowerCase() || null, password }) });
+  const inv = q.data;
+  const mismatch = again.length > 0 && again !== password;
+  return (
+    <PublicLayout title="Direktor taklifi" description="Maktab direktori hisobini ochish." noindex>
+      <section className="glass-panel public-card stack" data-testid="invite-page">
+        {q.isPending && <p className="muted">Yuklanmoqda…</p>}
+        {q.error && (
+          <>
+            <h2 className="row" style={{ gap: 8 }}>
+              <XCircle size={22} aria-hidden /> Taklif topilmadi
+            </h2>
+            <p className="muted">Havolani to‘liq ochganingizni tekshiring yoki platforma ma’muriyatidan yangisini so‘rang.</p>
+          </>
+        )}
+        {accept.isSuccess ? (
+          <div className="stack center" role="status" data-testid="invite-done">
+            <CheckCircle2 size={36} aria-hidden />
+            <h2>Hisobingiz tayyor</h2>
+            <p>
+              «{accept.data.schoolName}» — login: <code>{accept.data.login}</code>
+            </p>
+            <Link className="btn btn-primary" to="/login" state={{ login: accept.data.login }}>
+              Kirish
+            </Link>
+          </div>
+        ) : (
+          inv && (
+            <>
+              <span className="tiny muted">Maktab kodi: {inv.schoolCode}</span>
+              <h2>{inv.schoolName}</h2>
+              <p>
+                {inv.fullName}, sizni maktabingizning {inv.director ? 'direktori' : 'ma’muriyat vakili'} sifatida 28-Global Maktab platformasiga taklif qilishdi.
+              </p>
+              {inv.state !== 'open' ? (
+                <div className="alert alert-gold" data-testid="invite-state">
+                  {inv.stateLabel}
+                </div>
+              ) : (
+                <form
+                  className="stack"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!mismatch) accept.mutate();
+                  }}
+                >
+                  <Field label="Login (ixtiyoriy)" hint="Lotin harf, raqam, «.», «_» yoki «-»; bo‘sh qolsa, ismingizdan tuziladi." htmlFor="inv-login">
+                    <input id="inv-login" className="input" autoComplete="username" maxLength={40} value={login} onChange={(e) => setLogin(e.target.value)} data-testid="invite-login" />
+                  </Field>
+                  <Field label="Parol" hint="Kamida 8 belgi, harf va raqam bilan." htmlFor="inv-pass">
+                    <input
+                      id="inv-pass"
+                      className="input"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      data-testid="invite-password"
+                    />
+                  </Field>
+                  <Field label="Parolni takrorlang" error={mismatch ? 'Parollar mos emas' : undefined} htmlFor="inv-pass2">
+                    <input
+                      id="inv-pass2"
+                      className="input"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      maxLength={128}
+                      value={again}
+                      onChange={(e) => setAgain(e.target.value)}
+                      data-testid="invite-password2"
+                    />
+                  </Field>
+                  {accept.error && (
+                    <div className="alert alert-error" role="alert">
+                      {errorText(accept.error)}
+                    </div>
+                  )}
+                  <div>
+                    <Button type="submit" variant="primary" loading={accept.isPending} disabled={!password || mismatch} data-testid="invite-accept">
+                      Hisobni ochish
+                    </Button>
+                  </div>
+                  <p className="tiny muted">Havola bir martalik: hisob ochilgach, keyingi safar login va parolingiz bilan kirasiz.</p>
+                </form>
+              )}
+            </>
+          )
+        )}
+      </section>
+    </PublicLayout>
+  );
+}
+
 /** Certificate verification (QR): what the school confirmed, or a plain «not found». */
 export function VerifyPage() {
   const { code } = useParams();
   const q = useQuery({ queryKey: ['verify', code], queryFn: () => api.get(`/api/public/certificates/${encodeURIComponent(code ?? '')}`), retry: false });
   const c = q.data?.certificate;
   return (
-    <PublicLayout title="Sertifikatni tekshirish" description="28-MAKTAB tasdiqlagan sertifikatni tekshirish." noindex>
+    <PublicLayout title="Sertifikatni tekshirish" description="28-Global maktab tasdiqlagan sertifikatni tekshirish." noindex>
       <section className="glass-panel public-card stack verify-card" aria-live="polite">
         {q.isPending && <p className="muted">Tekshirilmoqda…</p>}
         {q.error && (

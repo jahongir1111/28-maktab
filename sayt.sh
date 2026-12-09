@@ -9,7 +9,7 @@
 #   ./sayt.sh --no-open  brauzerni o‘zi ochmasin
 #   ./sayt.sh --help     shu yordam
 #
-# Kerak: Node.js 22 yoki 24 LTS (kamida 20.12) va PostgreSQL 14+.
+# Kerak: Node.js 22 yoki 24 LTS (kamida 22.12) va PostgreSQL 14+.
 # Faqat veb-sayt (server/ + web/). Telegram botlar — ./bot.sh, telefondagi ilova — ./ilova.sh (alohida oynalarda).
 
 set -euo pipefail

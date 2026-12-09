@@ -102,6 +102,12 @@ const CoreEnv = z.object({
    * resolved against the project root, so both processes agree on it whatever folder they run from.
    */
   UPLOAD_DIR: z.string().trim().min(1).default('data/uploads'),
+  /**
+   * The key that seals secrets stored in the database — AI keys entered in the admin panel, two-step sign-in
+   * secrets (lib/secret-box.ts: 64 hex or base64 characters). Unset: a key file is made in UPLOAD_DIR/.keys.
+   * Keep it with the backups' owner, not in the backups: a restored database needs the same key.
+   */
+  SECRETS_KEY: optionalString,
   /** Largest accepted upload. Telegram bots can download at most 20 MB per file. */
   MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(50).default(20),
 
@@ -192,8 +198,26 @@ export const isProd = env.NODE_ENV === 'production';
 
 /** AI providers whose API key is set (in the default order). */
 export const aiConfiguredProviders = () => AI_PROVIDERS.filter((p) => Boolean(aiKey(p)));
+/** Keys entered in the admin panel (services/ai-keys.ts decrypts them into memory); never written anywhere else. */
+const panelAiKeys = new Map<string, string>();
+export function setPanelAiKey(provider: (typeof AI_PROVIDERS)[number], key: string | null): void {
+  if (key) panelAiKeys.set(provider, key);
+  else panelAiKeys.delete(provider);
+}
+const envAiKey = (provider: (typeof AI_PROVIDERS)[number]): string | undefined =>
+  ({ anthropic: env.ANTHROPIC_API_KEY, openai: env.OPENAI_API_KEY, gemini: env.GEMINI_API_KEY, groq: env.GROQ_API_KEY })[provider];
+/** The provider's key: the one entered in the admin panel, otherwise the server's .env. */
 export function aiKey(provider: (typeof AI_PROVIDERS)[number]): string | undefined {
-  return { anthropic: env.ANTHROPIC_API_KEY, openai: env.OPENAI_API_KEY, gemini: env.GEMINI_API_KEY, groq: env.GROQ_API_KEY }[provider];
+  return panelAiKeys.get(provider) ?? envAiKey(provider);
+}
+/** Where the key in use comes from (for the panel — never the key itself). */
+export function aiKeySource(provider: (typeof AI_PROVIDERS)[number]): 'panel' | 'env' | null {
+  if (panelAiKeys.has(provider)) return 'panel';
+  return envAiKey(provider) ? 'env' : null;
+}
+/** Providers the server's .env names in AI_PROVIDER / AI_FALLBACK — the administrator's own choice there. */
+export function aiEnvListed(): (typeof AI_PROVIDERS)[number][] {
+  return [normalizeProvider(env.AI_PROVIDER), ...(env.AI_FALLBACK ?? '').split(',').map((p) => normalizeProvider(p))].filter((p): p is (typeof AI_PROVIDERS)[number] => p !== null);
 }
 /** Main provider and fallbacks from AI_PROVIDER / AI_FALLBACK (used until the admin panel saves a choice). */
 export function aiDefaultOrder(): (typeof AI_PROVIDERS)[number][] {

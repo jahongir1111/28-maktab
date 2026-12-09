@@ -20,7 +20,8 @@ export default async function setup() {
   if (exists.rowCount === 0) await c.query(`create database "${name.replace(/"/g, '')}"`);
   await c.end();
 
-  const pool = new pg.Pool({ connectionString: url });
+  // Platform mode for the migrations: after 0044 the tables are FORCEd and only the platform policy lets data changes through.
+  const pool = new pg.Pool({ connectionString: url, options: '-c app.platform=on' });
   await pool.query('drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;');
   await migrate(drizzle(pool), { migrationsFolder: resolve(dirname(fileURLToPath(import.meta.url)), '../../drizzle') });
   await pool.end();

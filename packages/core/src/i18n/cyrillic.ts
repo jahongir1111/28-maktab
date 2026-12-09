@@ -313,8 +313,9 @@ export function wordToCyrillic(word: string): string {
 }
 
 /** Himoyalanadigan bo‘laklar: o‘rinbosar, HTML teg, havola, email, @username, yo‘l, kod. */
+// The platform's own name «28-Global maktab» stays as written in Cyrillic too (like the logo), suffixes included.
 const PROTECTED =
-  /(\{[^{}]*\}|<[^<>]+>|https?:\/\/[^\s<>«»"]+|[\w.+-]+@[\w-]+\.[\w.-]+|@[A-Za-z0-9_]{3,}|(?<![\w-])\/[A-Za-z0-9_\-/.:?=&%]*|`[^`]*`|\b[A-Z][A-Z0-9_]*_[A-Z0-9_]+\b|\b(?:TEST-ONLY)\b)/g;
+  /(\{[^{}]*\}|<[^<>]+>|https?:\/\/[^\s<>«»"]+|[\w.+-]+@[\w-]+\.[\w.-]+|@[A-Za-z0-9_]{3,}|(?<![\w-])\/[A-Za-z0-9_\-/.:?=&%]*|`[^`]*`|\b[A-Z][A-Z0-9_]*_[A-Z0-9_]+\b|\b(?:TEST-ONLY)\b|\b28-Global maktab[A-Za-z‘ʻ`'’ʼ]*)/g;
 /** So‘z: lotin harflari, ichida o‘‘/tutuq belgisi. */
 const WORD = /[A-Za-z]+(?:[‘ʻ`'’ʼ][A-Za-z]+)*[‘ʻ`'’ʼ]?/g;
 
@@ -348,4 +349,123 @@ export function latinLeftovers(text: string): string[] {
     if (wordToCyrillic(w) !== w) left.push(w);
   }
   return left;
+}
+
+// ---------------------------------------------------------------- interface text (website, app, bots)
+
+/** English (or another Latin-script language) function words: a text full of them is not Uzbek. */
+const FOREIGN = new Set(
+  'the and of to is are was were you your with for this that what which have has will would should could from they their them she his her our who why when where how please hello thanks'.split(' '),
+);
+/** Uzbek Latin spelling has no «w», and «c» only in «ch». */
+const NOT_UZBEK = /w|c(?!h)/i;
+
+/** A text that is not Uzbek (an English exercise, a quotation): shown as written. */
+function looksForeign(text: string): boolean {
+  let words = 0;
+  let foreign = 0;
+  for (const m of text.matchAll(/[A-Za-z]+(?:[‘ʻ`'’ʼ][A-Za-z]+)*/g)) {
+    const w = m[0];
+    if (KEEP.has(w) || isName(w)) continue;
+    words++;
+    if (FOREIGN.has(w.toLowerCase()) || NOT_UZBEK.test(w)) foreign++;
+  }
+  return foreign > 0 && foreign / words >= 0.25;
+}
+
+/**
+ * Pieces of interface text that must stay exactly as written: logins and file names (aliyev.jasur,
+ * hisobot.xlsx), codes and passwords with digits (AB12cd, kitob2026), @usernames, HTML entities.
+ */
+const EXACT_TOKEN = /&(?:[a-z]+|#\d+|#x[0-9a-f]+);|(?<![\p{L}\p{N}])[\p{L}\p{N}_‘ʻ`'’ʼ-]*(?:[\p{L}][._][\p{L}\p{N}]|\p{N}[\p{L}_]|[\p{L}_]\p{N}|_)[\p{L}\p{N}._‘ʻ`'’ʼ-]*/giu;
+
+/**
+ * Interface text in Cyrillic, for someone who chose «Ўзбекча (кирилл)» (lib/languages.ts): what toCyrillic
+ * does, and also — because this runs on whole screens, not only on prepared texts — leaves alone what must
+ * not change: logins, codes and passwords, file names, @usernames, links and e-mails, and texts that are not
+ * Uzbek at all (an English homework, a quotation). Cyrillic text comes back unchanged.
+ */
+export function toCyrillicText(text: string): string {
+  if (!/[A-Za-z]/.test(text)) return text;
+  const kept: string[] = [];
+  const masked = text.replace(EXACT_TOKEN, (m) => {
+    // Only real identifiers: a dot or underscore inside a word, or digits mixed with letters.
+    if (!/[A-Za-z]/.test(m) && !m.startsWith('&')) return m;
+    kept.push(m);
+    return `${kept.length - 1}`;
+  });
+  if (looksForeign(masked.replace(PROTECTED, ' '))) return text;
+  const out = toCyrillic(masked);
+  return kept.length ? out.replace(/(\d+)/g, (_, i: string) => kept[Number(i)] ?? '') : out;
+}
+
+// ---------------------------------------------------------------- Cyrillic → Latin (search)
+
+const TO_LATIN: Record<string, string> = {
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'g',
+  д: 'd',
+  ж: 'j',
+  з: 'z',
+  и: 'i',
+  й: 'y',
+  к: 'k',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ф: 'f',
+  х: 'x',
+  ц: 's',
+  ч: 'ch',
+  ш: 'sh',
+  щ: 'sh',
+  ъ: '’',
+  ы: 'i',
+  ь: '',
+  э: 'e',
+  ё: 'yo',
+  ю: 'yu',
+  я: 'ya',
+  ў: 'o‘',
+  қ: 'q',
+  ғ: 'g‘',
+  ҳ: 'h',
+};
+const VOWELS_CYR = 'аеёиоуўэюяы';
+
+/**
+ * Uzbek Cyrillic → Latin: «Шаҳзода Ўринова» → «Shahzoda O‘rinova». Used so a search typed in Cyrillic finds
+ * what is stored in Latin (lib/search.ts). е is «ye» at the start of a word and after a vowel or ъ/ь.
+ */
+export function toLatinText(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] as string;
+    const lower = ch.toLowerCase();
+    let lat: string | undefined;
+    if (lower === 'е') {
+      const prev = text[i - 1]?.toLowerCase() ?? '';
+      lat = !prev || !/[\p{L}]/u.test(prev) || VOWELS_CYR.includes(prev) || prev === 'ъ' || prev === 'ь' ? 'ye' : 'e';
+    } else lat = TO_LATIN[lower];
+    if (lat === undefined) {
+      out += ch;
+      continue;
+    }
+    if (ch !== lower && lat) {
+      // Ш → «Sh», but «SH» inside an all-capitals word.
+      const next = text[i + 1];
+      const allCaps = next !== undefined && next !== next.toLowerCase();
+      lat = allCaps ? lat.toUpperCase() : lat.charAt(0).toUpperCase() + lat.slice(1);
+    }
+    out += lat;
+  }
+  return out;
 }

@@ -4,7 +4,7 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { utf8Decoder } from './aiStream';
 import { authHeaders } from './api';
-import { API_CONFIGURED, API_URL } from './config';
+import { apiConfigured, apiUrl } from './config';
 
 /** Which cached data a notification kind may have changed (only what is on screen refetches). */
 const AFFECTS: [RegExp, string[][]][] = [
@@ -16,6 +16,8 @@ const AFFECTS: [RegExp, string[][]][] = [
   [/^location/, [['location'], ['my-location']]],
   [/^lesson\./, [['lessons'], ['lesson']]],
   [/^meeting\./, [['meetings'], ['meeting']]],
+  // Made (or no longer) a class's homeroom teacher: «Hududdan chiqishlar» and meetings follow at once.
+  [/^homeroom\./, [['teacher-zone-exits'], ['meetings']]],
 ];
 
 const RETRY_MIN_MS = 5_000;
@@ -41,6 +43,26 @@ export function applyLiveEvent(qc: QueryClient, event: string, data: Record<stri
   } else if (event === 'meeting' && typeof data.id === 'string') {
     void qc.invalidateQueries({ queryKey: ['meeting', data.id] });
     void qc.invalidateQueries({ queryKey: ['meetings'] });
+  } else if (event === 'chat') {
+    // A message, a read receipt or a deleted message: the list, the badge and the open conversation refresh.
+    void qc.invalidateQueries({ queryKey: ['chat', 'list'] });
+    void qc.invalidateQueries({ queryKey: ['chat', 'unread'] });
+    if (typeof data.c === 'string') void qc.invalidateQueries({ queryKey: ['chat', 'conversation', data.c] });
+  } else if (event === 'brand') {
+    // The school's (or the main site's) name or logo changed: the header and the opening screen show the new one.
+    void qc.invalidateQueries({ queryKey: ['public-info'] });
+    void qc.invalidateQueries({ queryKey: ['me'] });
+  } else if (event === 'ready') {
+    // The stream is open (first time or again): this app now counts as «online» — ask the number again.
+    void qc.invalidateQueries({ queryKey: ['presence'] });
+  } else if (event === 'presence' && typeof data.online === 'number') {
+    // «Hozir onlayn» changed: the new number (an administrator also the breakdown) — no request needed.
+    const old = qc.getQueryData<Record<string, unknown>>(['presence']);
+    if (old) {
+      qc.setQueryData(['presence'], { ...old, ...data });
+      // The platform owner's per-school list is asked again (one person).
+      if (old.scope === 'platform') void qc.invalidateQueries({ queryKey: ['presence'] });
+    }
   } else if (event === 'payment') {
     if (typeof data.orderId === 'string') void qc.invalidateQueries({ queryKey: ['order', data.orderId] });
     void qc.invalidateQueries({ queryKey: ['subscription'] });
@@ -56,7 +78,7 @@ export function applyLiveEvent(qc: QueryClient, event: string, data: Record<stri
 export function useLiveEvents(enabled: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
-    if (!enabled || !API_CONFIGURED) return undefined;
+    if (!enabled || !apiConfigured()) return undefined;
     let ctrl: AbortController | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let wait = RETRY_MIN_MS;
@@ -85,7 +107,7 @@ export function useLiveEvents(enabled: boolean) {
       const mine = new AbortController();
       ctrl = mine;
       try {
-        const res = await expoFetch(`${API_URL}/api/events`, { headers: { ...authHeaders('GET'), Accept: 'text/event-stream' }, signal: mine.signal });
+        const res = await expoFetch(`${apiUrl()}/api/events`, { headers: { ...authHeaders('GET'), Accept: 'text/event-stream' }, signal: mine.signal });
         if (!res.ok || !res.body) {
           // 401: signed out — the auth layer handles it; anything else: try again later.
           if (ctrl === mine) ctrl = null;

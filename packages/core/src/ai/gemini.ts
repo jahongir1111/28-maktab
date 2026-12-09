@@ -1,7 +1,8 @@
 /**
  * Google Gemini provider — POST /v1beta/models/{model}:streamGenerateContent?alt=sse, key in the
  * x-goog-api-key header (never in the URL, so it cannot end up in proxy logs). Plain fetch. Works with a
- * free Google AI Studio key: a free-tier limit moves the question once to a spare free model.
+ * free Google AI Studio key: a free-tier limit — or the chosen model overloaded («high demand», 5xx) — moves
+ * the question once to a spare free model.
  * Chunks: candidates[0].content.parts[].text (parts with thought=true are skipped),
  * candidates[0].finishReason, usageMetadata.{promptTokenCount,candidatesTokenCount,thoughtsTokenCount},
  * promptFeedback.blockReason.
@@ -84,8 +85,10 @@ export class GeminiProvider implements AiProvider {
           continue;
         }
         const err = classifyHttp(res.status, text, res.headers.get('retry-after'));
-        // A free-tier limit (or a model without a free tier): the spare model has a limit of its own.
-        if (spare && model !== spare && (err.limit?.freeTier || err.noFreeTier)) {
+        // A free-tier limit (or a model without a free tier) — or the chosen model is overloaded right now (5xx,
+        // Google's «This model is currently experiencing high demand»): the spare model has a limit and capacity
+        // of its own. Once per question: when the spare fails too, that error is told.
+        if (spare && model !== spare && (err.limit?.freeTier || err.noFreeTier || err.kind === 'server')) {
           model = spare;
           thinking = geminiThinks(model);
           continue;

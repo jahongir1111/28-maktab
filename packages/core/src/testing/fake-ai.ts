@@ -23,6 +23,8 @@ export type FakeAiMode =
   | 'model'
   | 'server'
   | 'midstream'
+  /** OpenAI: «200 OK», then the account's «no credits» as a stream event (what the real API does). */
+  | 'stream-quota'
   | 'blocked'
   | 'hang'
   | 'no-effort'
@@ -43,6 +45,8 @@ export type FakeAi = {
   delayMs: Record<FakeAiName, number>;
   /** Gemini models (by id) that answer with a free-tier limit instead of text. */
   freeLimit: Record<string, FakeFreeLimit>;
+  /** Gemini models (by id) that are overloaded right now: 503 «This model is currently experiencing high demand». */
+  busy: Record<string, boolean>;
   /**
    * Groq's free-tier tokens-per-minute limit (null: none). A request whose estimate (characters / 3 plus
    * max_completion_tokens, as Groq counts the answer budget too) is larger gets Groq's 413 «Request too large».
@@ -69,6 +73,7 @@ export async function startFakeAi(port = 0): Promise<FakeAi> {
     reply: { anthropic: 'Ishlayapman (Claude)', openai: 'Ishlayapman (ChatGPT)', gemini: 'Ishlayapman (Gemini)', groq: 'Ishlayapman (Groq)' },
     delayMs: { anthropic: 0, openai: 0, gemini: 0, groq: 0 },
     freeLimit: {},
+    busy: {},
     groqTpm: null,
     requests: [],
     close: async () => undefined,
@@ -130,6 +135,18 @@ export async function startFakeAi(port = 0): Promise<FakeAi> {
     const send = (data: Record<string, unknown>) => res.write(`event: ${String(data.type)}\ndata: ${JSON.stringify({ ...data, sequence_number: seq++ })}\n\n`);
     send({ type: 'response.created', response: { id: 'resp_test', status: 'in_progress', usage: null } });
     const parts = pieces(state.reply.openai);
+    if (mode === 'stream-quota') {
+      const error = {
+        message: 'You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.',
+        type: 'insufficient_quota',
+        param: null,
+        code: 'credit_balance_exhausted',
+      };
+      send({ type: 'response.in_progress', response: { id: 'resp_test', status: 'in_progress', usage: null } });
+      send({ type: 'error', error });
+      send({ type: 'response.failed', response: { id: 'resp_test', status: 'failed', error } });
+      return res.end();
+    }
     if (mode === 'midstream') {
       send({ type: 'response.output_text.delta', item_id: 'msg_test', output_index: 0, content_index: 0, delta: parts[0] });
       send({ type: 'response.failed', response: { id: 'resp_test', status: 'failed', error: { code: 'server_error', message: 'The model failed to generate a response.' } } });
@@ -192,6 +209,7 @@ export async function startFakeAi(port = 0): Promise<FakeAi> {
       json(res, code, { error: { code, message, status, ...(reason ? { details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason, domain: 'googleapis.com' }] } : {}) } });
     if (mode === 'auth' || !googleKey(req)) return err(400, 'INVALID_ARGUMENT', 'API key not valid. Please pass a valid API key.', 'API_KEY_INVALID');
     if (mode === 'location') return err(400, 'FAILED_PRECONDITION', 'User location is not supported for the API use.');
+    if (state.busy[model]) return err(503, 'UNAVAILABLE', 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.');
     const limited = state.freeLimit[model];
     if (limited) return freeTierLimit(res, model, limited);
     if (mode === 'quota') return err(429, 'RESOURCE_EXHAUSTED', 'You exceeded your current quota, please check your plan and billing details.');

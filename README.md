@@ -58,13 +58,15 @@ jadval o‘zgarishi, muddat eslatmasi). Kunduzgi/tungi rejim, telefon/planshet/k
   qidiruv, fan/sinf/o‘qituvchi/sana/holat bo‘yicha filtr va saralash. Yangi dars sinfga (ixtiyoriy — ota-onalarga ham)
   sayt, ilova va Telegram orqali **«ONLAYN DARS»** xabari bilan boradi: 50 MB gacha MP4 — videoning o‘zi, kattasi yoki
   havola — dars sahifasiga tugma; takrorlanmaydi, yuborilmagani qayta yuboriladi.
-- **Jonli efir** (platformaning o‘zida, LiveKit/WebRTC) — o‘qituvchining «Jonli efir» bo‘limi: sinf yoki bir nechta guruh,
+- **Jonli efir** (platformaning o‘zida, LiveKit/WebRTC — **Zoom kerak emas**, xona sayt va ilova ichida) — o‘qituvchining «Jonli efir» bo‘limi: sinf yoki bir nechta guruh,
   sana va vaqt; efirni faqat tanlangan sinf o‘quvchilari ko‘radi, sifat internetga qarab moslashadi; mikrofon, kamera,
   to‘liq ekran, ekran ulashish; **yozib olish** (MP4 + 360p, saqlash muddati, ko‘rish tarixi). Yozuvni yuqori sifatda ko‘rish
   va saqlab olish — Premium (yoki bir martalik **3 kunlik bepul sinov**). **Ota-onalar majlisi** — ADMIN yoki sinf rahbari
   belgilaydi, sinfning bog‘langan ota-onalariga taklif («Qatnashaman» / «Bandman»), boshlanganda avtomatik ochiladi,
   yozib olish faqat oldindan aytilganda va rozilik bilan, qatnashmaganlarga yozuv va ko‘rmaguncha kunlik eslatma.
-  Batafsil va serverga o‘rnatish — [`docs/LIVE.md`](docs/LIVE.md).
+  Video-server o‘zi ishga tushadi: kompyuterda `npm run dev` / `npm run telefon` (LiveKit bir marta yuklanadi va SHA-256
+  bilan tekshiriladi), serverda `deploy/ornatish.sh`. Haqiqiy video va ovoz sinalgan (`npm run e2e:live-media`).
+  Batafsil — [`docs/LIVE.md`](docs/LIVE.md).
 - **Ota-onaning bog‘lanish arizasi** — farzand ismi-familiyasi va o‘z ismi bilan ariza; **ADMIN tasdiqlaydi**, ism bo‘yicha
   avtomatik bog‘lanmaydi.
 - **Jurnal** — «Erta ketdi» holati va izoh (ota-onaga xabar boradi), chorak / yarim yillik / yillik baho (har biri bittadan),
@@ -160,7 +162,7 @@ Talablardagi nomlar bilan moslik (papka nomlari ataylab o‘zgartirilmagan — s
 
 ## Ishga tushirish — `npm install` va `npm run dev`
 
-Kerak faqat **[Node.js](https://nodejs.org) ≥ 20.12** (tavsiya — 22 yoki 24 LTS). PostgreSQL’ni alohida o‘rnatish
+Kerak faqat **[Node.js](https://nodejs.org) ≥ 22.12** (tavsiya — 22 yoki 24 LTS). PostgreSQL’ni alohida o‘rnatish
 shart emas. Loyiha papkasida istalgan terminalda (Git Bash, PowerShell, cmd, Linux/macOS):
 
 ```bash
@@ -434,7 +436,7 @@ o‘chiring.
 | `MAX_UPLOAD_MB` | sayt + bot | standart 20 (Telegram botlar 20 MB dan katta faylni yuklab ololmaydi) |
 | `VIDEO_MAX_MB`, `VIDEO_STORAGE_GB` | sayt | onlayn dars videosi (MP4/WebM): bitta videoning eng katta hajmi (standart 500 MB) va hamma videolar uchun joy (standart 20 GB). Chegaradan o‘tadigan yoki diskda 1 GB dan kam joy qoldiradigan video qabul qilinmaydi |
 | `TZ_SCHOOL` | sayt + bot | standart `Asia/Tashkent` |
-| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (`LIVEKIT_API_URL`, `LIVE_DOMAIN`, `RECORDING_MAX_MB`) | sayt | jonli efir va majlis (LiveKit server; `docker compose --profile live`). Kalit va sir faqat serverda; bo‘sh bo‘lsa jonli efir o‘chiq va sahifalar buni aytadi — `docs/LIVE.md` |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (`LIVEKIT_API_URL`, `LIVE_DOMAIN`, `RECORDING_MAX_MB`) | sayt | jonli efir va majlis (LiveKit server). Odatda **yozish shart emas**: `npm run dev` kompyuterning o‘z LiveKit’ini, `deploy/ornatish.sh` serverdagisini o‘zi sozlaydi; boshqa server (LiveKit Cloud) uchun yoziladi. Kalit va sir faqat serverda — `docs/LIVE.md` |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | sayt (+ bot: faqat PDF/rasm importini o‘qish; Groq o‘qimaydi) | ixtiyoriy: «Ziyo» (sayt, ilova, bot) va PDF/rasm importini o‘qish. Gemini va Groq — bepul kalit bilan ham. Kalitlar faqat serverda — brauzer va telefonga hech qachon yuborilmaydi. Kiritish: `./kalit.sh` |
 | `AI_PROVIDER`, `AI_FALLBACK` | sayt | asosiy va zaxira xizmat (`anthropic`, `openai`, `gemini`, `groq`) — admin panel o‘z tartibini saqlaguncha |
 | `ANTHROPIC_MODEL`, `OPENAI_MODEL`, `GEMINI_MODEL`, `GROQ_MODEL` | sayt | modellar (standart: `claude-haiku-5-5`, `gpt-5.6-luna`, `gemini-3.8-flash`, `openai/gpt-oss-120b`); admin panelda ham o‘zgartiriladi |
@@ -442,6 +444,7 @@ o‘chiring.
 | `AI_EXTRACT_MODEL`, `OPENAI_EXTRACT_MODEL`, `GEMINI_EXTRACT_MODEL` | sayt + bot | PDF/rasm importini o‘qiydigan modellar: Claude (standart `claude-sonnet-5-5`), zaxiradagi ChatGPT va Gemini (bo‘sh = yuqoridagi model) |
 | `AI_DAILY_LIMIT`, `AI_MAX_OUTPUT_TOKENS`, `AI_TIMEOUT_MS`, `AI_STARTUP_CHECK`, `AI_ENABLED` | sayt | kunlik javoblar (40), javob uzunligi, kutish vaqti (90 s), ishga tushishda tekshiruv (`auto`/`off`), umuman o‘chirish |
 | `HOST`, `PORT`, `SESSION_TTL_DAYS`, `RATE_LIMIT_PER_MIN` | sayt | standart `0.0.0.0`, `4000`, 14, 600 |
+| `TRUST_PROXY` | sayt | oldidagi proksilar soni: standart 0 (mijozning `X-Forwarded-For` sarlavhasiga ishonilmaydi); Docker’da Caddy uchun 1 |
 | `TEMP_PASSWORD_DAYS` | sayt + bot | vaqtinchalik parol (yangi hisob, parolni tiklash) necha kun amal qiladi: standart 7 (1–90). Ikkalasida bir xil bo‘lsin |
 | `LOG_LEVEL` | sayt | so‘rovlar logi: standart `info` (prod) / `debug`; `./sayt.sh` va `npm run dev` `warn` ishlatadi |
 | `M28_SETUP_CODE` | sayt | ixtiyoriy: birinchi administrator uchun `/setup` kodini o‘zingiz berasiz (8 raqam, masalan `4821-7365`); bo‘lmasa sayt tasodifiy kod yaratib, logga yozadi |
@@ -456,6 +459,8 @@ o‘chiring.
 | `BOT_HOST`, `BOT_PORT` | bot | botning kichik HTTP serveri: `/health` va webhook (standart 4100) |
 
 Mobil ilova uchun yagona sozlama — `mobile/.env` dagi `EXPO_PUBLIC_API_URL` (sayt manzili). U yerga hech qachon kalit qo‘yilmaydi.
+Telefonda uni kirish oynasidagi «Server» bilan boshqa 28-MAKTAB serveriga almashtirish mumkin; maktab serveri hali yo‘q
+bo‘lsa — kompyuterda `npm run telefon` (bir Wi-Fi’da), batafsil: `mobile/README.md`.
 
 ### Hosting qo‘llanmalaridagi nomlar (Replit Secrets va boshqalar)
 
@@ -615,8 +620,11 @@ o‘zida ham (PostgreSQL Row Level Security). Mavjud ma’lumot — **28-MAKTAB*
 3. Keyin maktab ADMIN’i o‘z o‘qituvchi, o‘quvchi va ota-onalarini qo‘shadi yoki import qiladi; login butun platformada yagona.
 4. «To‘xtatish» (sabab bilan) — maktab foydalanuvchilari darhol chiqariladi va sababini ko‘radi; «Qayta yoqish» — qaytadi.
 
-Baza foydalanuvchisi `m28_app` rolini yarata olishi kerak (Docker’dagi PostgreSQL — ha). Aks holda platforma bitta maktab
-rejimida qoladi va ikkinchi maktabni faollashtirish rad etiladi. Batafsil — [`docs/MULTI_SCHOOL.md`](docs/MULTI_SCHOOL.md).
+Maktablar baza darajasida ajratiladi — o‘z serverida ham, umumiy hostingda (cPanel) ham: rol yaratish huquqi bo‘lsa
+`m28_app` roli bilan (`rls`), bo‘lmasa jadvallar egasining o‘zida FORCE ROW LEVEL SECURITY bilan (`forced`, migratsiya
+`0044`). Faqat baza foydalanuvchisi superuser yoki `BYPASSRLS` bo‘lsa, platforma bitta maktab rejimida qoladi va ikkinchi
+maktabni faollashtirish rad etiladi. Qo‘lda ulanishda (psql, phpPgAdmin) maktab jadvallari bo‘sh ko‘rinadi — bu himoya;
+hammasini ko‘rish uchun avval `set app.platform = 'on';`. Batafsil — [`docs/MULTI_SCHOOL.md`](docs/MULTI_SCHOOL.md).
 
 ## Maktab ma’lumotlarini import qilish (Excel / CSV / PDF / rasm)
 
@@ -789,6 +797,9 @@ PLAYWRIGHT_MODULE=… npm run e2e:modules   # testlar, kutubxona, karta to‘lov
 # Mobil ilova — Expo web eksporti telefon o‘lchamidagi brauzerda (bu telefon emas):
 (cd mobile && EXPO_PUBLIC_API_URL= npx expo export --platform web --output-dir dist-web)
 PLAYWRIGHT_MODULE=… E2E_API=http://127.0.0.1:4000 E2E_MOBILE_DIST=mobile/dist-web npm run e2e:mobile
+# iPhone — Safari motori (WebKit): sayt HTTPS orqali (e2e/lib/https-front.mjs), telefon o‘lchamlari iPhone Safari
+# sifatida. WebKit bu muhitda yo‘q — GitHub Actions’da `iphone-safari.yml` ishlatadi (E2E_HTTPS=1 — Chromium’da ham HTTPS):
+E2E_BROWSER=webkit PLAYWRIGHT_MODULE=… E2E_EXAMS_DB=postgres://postgres@localhost:5432/maktab28_exams_e2e npm run e2e:exam-files
 ```
 
 `e2e:resilience` — sayt (Vite) API’siz ishga tushadi: `/app` «Server bilan aloqa yo‘q» va «Qayta urinish» ko‘rsatadi (kirish
@@ -880,6 +891,12 @@ avtomatik HTTPS) ko‘taradi. Sayt va bot — alohida konteynerlar, umumiy baza 
 serverga (`https://DOMEN`) ulanadi.
 
 Kerak: Ubuntu 22.04/24.04 (≥ 2 GB RAM, 20 GB disk), domen va uning **A yozuvi** server IP’siga; 80 va 443 portlar ochiq.
+
+**Bepul server:** Oracle Cloud «Always Free» (Arm, 2 OCPU / 12 GB) — boshidan oxirigacha: [docs/ORACLE.md](docs/ORACLE.md).
+O‘rnatuvchi Arm (aarch64) serverda ham, Oracle Ubuntu’ning firewall’i bilan ham sinalgan.
+
+**cPanel hosting** (Setup Node.js App, root huquqisiz): Node.js ≥ 22.12, PostgreSQL, terminaldan `npm ci` va
+`npm run build:site` — talablar, cheklovlar va xatolar: [docs/CPANEL.md](docs/CPANEL.md).
 
 **Eng oson yo‘l — bitta buyruq** (Windows’dan qadamma-qadam: [docs/VPS.md](docs/VPS.md)):
 

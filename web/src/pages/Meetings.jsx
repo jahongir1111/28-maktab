@@ -10,6 +10,8 @@ import { fmtDate, fmtDateTime, todayIso } from '../lib/format';
 import { useToast } from '../lib/toast';
 
 const LiveRoom = lazy(() => import('../components/LiveRoom'));
+// Without a LiveKit server live video goes through the website itself (components/RelayRoom.jsx).
+const RelayRoom = lazy(() => import('../components/RelayRoom'));
 
 const STATUS_BADGE = { scheduled: 'badge-blue', live: 'badge-red', ended: 'badge', cancelled: 'badge-orange' };
 const RSVP_BADGE = { pending: 'badge', going: 'badge-green', busy: 'badge-orange' };
@@ -303,15 +305,19 @@ export function MeetingPage() {
   });
   const m = q.data;
   const host = m?.role === 'host';
+  const live = useQuery({ queryKey: ['live-status'], queryFn: () => api.get('/api/live/status'), staleTime: 5 * 60_000 });
+  // In relay mode parents only watch and listen (one-way video), so there is no "may I speak" consent to ask.
+  const relay = live.data?.mode === 'relay';
+  const Room = live.isPending ? RoomLoader : relay ? RelayRoom : LiveRoom;
 
   const enter = useCallback(() => {
     if (!m) return;
-    if (!host && m.recordingPlanned && consent.current === null && !m.consentGiven) setAskConsent(true);
+    if (!host && !relay && m.recordingPlanned && consent.current === null && !m.consentGiven) setAskConsent(true);
     else {
-      if (consent.current === null) consent.current = Boolean(m.consentGiven);
+      if (consent.current === null) consent.current = relay ? false : Boolean(m.consentGiven);
       setInRoom(true);
     }
-  }, [m, host]);
+  }, [m, host, relay]);
 
   // The meeting started while the page is open: a parent goes in by themselves (consent asked first when it is recorded).
   useEffect(() => {
@@ -383,8 +389,9 @@ export function MeetingPage() {
                 </header>
                 {m.status === 'live' && inRoom ? (
                   <Suspense fallback={<RoomLoader />}>
-                    <LiveRoom
+                    <Room
                       kind="meeting"
+                      relayBase={`/api/live/relay/meeting/${id}`}
                       title={`${m.className} — ${m.topic}`}
                       subtitle="Ota-onalar majlisi"
                       join={join}
@@ -401,13 +408,9 @@ export function MeetingPage() {
                     {m.status === 'live' ? (
                       <>
                         <strong>Majlis jonli efirda</strong>
-                        {!m.liveConfigured ? (
-                          <span className="small">Jonli efir serveri sozlanmagan — maktab ma’muriyatiga xabar bering.</span>
-                        ) : (
-                          <Button variant="primary" icon={<Radio size={16} />} onClick={enter}>
-                            Majlisga qo‘shilish
-                          </Button>
-                        )}
+                        <Button variant="primary" icon={<Radio size={16} />} onClick={enter}>
+                          Majlisga qo‘shilish
+                        </Button>
                       </>
                     ) : m.status === 'scheduled' ? (
                       <>
@@ -415,15 +418,12 @@ export function MeetingPage() {
                         <span className="small">
                           {fmtDate(m.date)}, {m.time} da boshlanadi. Boshlanganda bu sahifa o‘zi efirga ulanadi.
                         </span>
-                        {host &&
-                          (m.liveConfigured ? (
-                            <Button variant="primary" icon={<Radio size={16} />} loading={start.isPending} disabled={!canStart} onClick={() => start.mutate()}>
-                              Majlisni boshlash
-                            </Button>
-                          ) : (
-                            <span className="small field-error">Jonli efir serveri sozlanmagan (LIVEKIT_URL) — majlisni boshlab bo‘lmaydi.</span>
-                          ))}
-                        {host && !canStart && m.liveConfigured && <span className="tiny muted">Majlisni boshlanishidan 30 daqiqa oldindan ochish mumkin.</span>}
+                        {host && (
+                          <Button variant="primary" icon={<Radio size={16} />} loading={start.isPending} disabled={!canStart} onClick={() => start.mutate()}>
+                            Majlisni boshlash
+                          </Button>
+                        )}
+                        {host && !canStart && <span className="tiny muted">Majlisni boshlanishidan 30 daqiqa oldindan ochish mumkin.</span>}
                       </>
                     ) : m.status === 'cancelled' ? (
                       <>

@@ -229,7 +229,9 @@ describe('free keys only (Gemini from Google AI Studio, Groq)', () => {
     fake.mode.groq = 'free-day';
     const results = Object.fromEntries(json(await admin.post('/api/admin/ai/check', {})).results.map((r: any) => [r.provider, r]));
     expect(results.gemini).toMatchObject({ ok: true, reply: 'Ishlayapman (Gemini)', model: 'gemini-3.8-flash' });
-    expect(results.gemini.message).toMatch(/^Ulandi — javob zaxira bepul modeldan keldi \(gemini-3\.5-flash-lite, [\d.]+ s\): gemini-3\.8-flash ning bepul limiti hozircha tugagan$/);
+    expect(results.gemini.message).toMatch(
+      /^Ulandi — javob zaxira bepul modeldan keldi \(gemini-3\.5-flash-lite, [\d.]+ s\): gemini-3\.8-flash hozircha javob bermadi \(bepul limiti tugagan yoki model band\)$/,
+    );
     expect(results.groq).toMatchObject({ ok: false, kind: 'rate_limit' });
     expect(results.groq.message).toMatch(/^Bepul tarif limiti \(kunlik\) tugadi — 8 daqiqadan so‘ng tiklanadi\. Ko‘proq kerak bo‘lsa/);
   });

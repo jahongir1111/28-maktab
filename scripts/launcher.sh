@@ -147,8 +147,8 @@ check_node() {
   command -v npm >/dev/null 2>&1 || fail "npm topilmadi (u Node.js bilan birga o‘rnatiladi)." "Node.js’ni qayta o‘rnating: https://nodejs.org"
   local version
   version=$(node -p 'process.versions.node')
-  node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 20 || (a === 20 && b >= 12) ? 0 : 1)' ||
-    fail "Node.js $version juda eski: kamida 20.12 kerak (tavsiya — 22 yoki 24 LTS)." "Yangilang: https://nodejs.org"
+  node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)' ||
+    fail "Node.js $version juda eski: kamida 22.12 kerak (tavsiya — 22 yoki 24 LTS)." "Yangilang: https://nodejs.org"
   ok "Node.js $version, npm $(npm -v)"
 }
 

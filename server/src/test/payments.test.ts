@@ -358,5 +358,10 @@ describe('director: tariffs, payments, subscriptions', () => {
     const after = json(await admin.client.get('/api/admin/integrations'));
     // Its username is known (it once started), but without a heartbeat it is "stopped", not "running".
     expect(after.bots.premium).toMatchObject({ username: 'test_only_premium_bot', state: 'stopped' });
+    // An account bot whose name was forgotten (it had been the Premium bot's own token): not running, no start time.
+    await saveBotProfile('account', null);
+    expect(json(await admin.client.get('/api/admin/integrations')).bots.account).toEqual({ username: null, startedAt: null, state: 'unknown' });
+    await saveBotProfile('account', 'test_only_cod_bot');
+    expect(json(await admin.client.get('/api/admin/integrations')).bots.account).toMatchObject({ username: 'test_only_cod_bot', state: 'stopped' });
   });
 });

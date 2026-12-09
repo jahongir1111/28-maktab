@@ -1,9 +1,11 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { currentTenant, db, requireSchoolId } from '../db/index.js';
-import { announcements, schoolSettings } from '../db/schema.js';
+import { asPlatform, currentTenant, db, requireSchoolId } from '../db/index.js';
+import { announcements, schools, schoolSettings } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
 import { isLoginStyle, type LoginStyle } from '../lib/text.js';
 import { audit } from './audit.js';
+import { checkedName, PLATFORM_NAME, schoolLogoUrl } from './branding.js';
+import { publishToSchool } from './events.js';
 
 /** The running code's school, or null in platform mode (no school settings apply there). */
 function schoolOrNull(): string | null {
@@ -42,10 +44,14 @@ export type SchoolProfile = {
   workingHours: string | null;
   about: string | null;
   updatedAt: string | null;
+  /** The school's own logo (GET /api/public/schools/:id/logo?v=…) or null — the built-in 3D crest. */
+  logoUrl: string | null;
+  /** The cabinet's colour (branding.ts SCHOOL_COLORS) or null — the platform's standard. */
+  color: string | null;
 };
 
 const EMPTY: SchoolProfile = {
-  name: '28-MAKTAB',
+  name: PLATFORM_NAME,
   officialName: null,
   address: null,
   phone: null,
@@ -55,14 +61,24 @@ const EMPTY: SchoolProfile = {
   workingHours: null,
   about: null,
   updatedAt: null,
+  logoUrl: null,
+  color: null,
 };
 
-/** The school's public profile. Fields stay null until an admin fills them in — nothing is invented. */
+/**
+ * The school's profile. Fields stay null until an admin fills them in — nothing is invented. The name is the
+ * school's own record (schools.name — what the platform's list and people's menus show), never the platform's.
+ */
 export async function getSchoolProfile(): Promise<SchoolProfile> {
-  const row = await db.query.schoolSettings.findFirst({ where: eq(schoolSettings.schoolId, requireSchoolId()) });
-  if (!row) return EMPTY;
+  const schoolId = requireSchoolId();
+  const [row, record] = await Promise.all([
+    db.query.schoolSettings.findFirst({ where: eq(schoolSettings.schoolId, schoolId) }),
+    asPlatform(() => db.query.schools.findFirst({ columns: { name: true }, where: eq(schools.id, schoolId) })),
+  ]);
+  const name = record?.name?.trim() || row?.name?.trim() || PLATFORM_NAME;
+  if (!row) return { ...EMPTY, name };
   return {
-    name: row.name,
+    name,
     officialName: row.officialName,
     address: row.address,
     phone: row.phone,
@@ -72,21 +88,39 @@ export async function getSchoolProfile(): Promise<SchoolProfile> {
     workingHours: row.workingHours,
     about: row.about,
     updatedAt: row.updatedAt.toISOString(),
+    logoUrl: schoolLogoUrl(schoolId, row.logoUpdatedAt, row.logoKey),
+    color: row.brandColor ?? null,
   };
 }
 
-export type SchoolPatch = Partial<Omit<SchoolProfile, 'updatedAt'>>;
+export type SchoolPatch = Partial<Omit<SchoolProfile, 'updatedAt' | 'logoUrl' | 'color'>>;
 
+/**
+ * The school's administration (the director) edits its own school's profile — never another school's (the
+ * school comes from the signed-in session) and never the platform's name. A new name reaches every open page
+ * and app of this school at once.
+ */
 export async function updateSchoolProfile(actorId: string, patch: SchoolPatch): Promise<SchoolProfile> {
   const values = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as SchoolPatch;
+  if (values.name !== undefined) values.name = checkedName(values.name);
   const schoolId = requireSchoolId();
+  let renamed: { from: string; to: string } | null = null;
   await db.transaction(async (tx) => {
+    const record = await asPlatform(() => db.query.schools.findFirst({ columns: { name: true }, where: eq(schools.id, schoolId) }));
+    const current = record?.name ?? PLATFORM_NAME;
     await tx
       .insert(schoolSettings)
-      .values({ schoolId, ...values, name: values.name ?? EMPTY.name, updatedBy: actorId, updatedAt: new Date() })
+      .values({ schoolId, ...values, name: values.name ?? current, updatedBy: actorId, updatedAt: new Date() })
       .onConflictDoUpdate({ target: schoolSettings.schoolId, set: { ...values, updatedBy: actorId, updatedAt: sql`now()` } });
-    await audit(tx, actorId, 'school.update', 'school', schoolId, { fields: Object.keys(values) });
+    if (values.name && values.name !== current) renamed = { from: current, to: values.name };
+    await audit(tx, actorId, 'school.update', 'school', schoolId, { fields: Object.keys(values), ...(renamed ? { renamed } : {}) });
   });
+  // The school's own record carries the same name (people's menus, the platform's list of schools).
+  if (renamed) {
+    const to = (renamed as { to: string }).to;
+    await asPlatform(() => db.update(schools).set({ name: to }).where(eq(schools.id, schoolId)));
+    await publishToSchool(schoolId, 'brand', { scope: 'school' });
+  }
   return getSchoolProfile();
 }
 

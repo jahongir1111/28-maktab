@@ -1,7 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
 
 /**
- * 28-MAKTAB mobile app. The API address is baked in at build time:
+ * 28-Global maktab mobile app. The API address is baked in at build time:
  *   EXPO_PUBLIC_API_URL=https://28maktab.uz npx expo start
  * (leave empty only for the web preview served from the same origin as the API).
  *
@@ -13,9 +13,15 @@ import type { ExpoConfig } from 'expo/config';
  */
 const VERSION = /^\d+\.\d+\.\d+$/.test(process.env.M28_APP_VERSION ?? '') ? (process.env.M28_APP_VERSION as string) : '0.1.0';
 const BUILD = Math.max(1, Math.floor(Number(process.env.M28_VERSION_CODE) || 1));
+/**
+ * APK builds update themselves from the school's server (src/lib/selfUpdate.ts, docs/ILOVA.md): Android's
+ * installer is opened with the downloaded APK, which needs REQUEST_INSTALL_PACKAGES. A Google Play build
+ * (M28_ANDROID_FORMAT=aab) is updated by Play instead — without that permission.
+ */
+const SELF_UPDATE = process.env.M28_ANDROID_FORMAT !== 'aab';
 
 const config: ExpoConfig = {
-  name: '28-MAKTAB',
+  name: '28-Global maktab',
   slug: 'maktab28',
   scheme: 'maktab28',
   version: VERSION,
@@ -30,16 +36,27 @@ const config: ExpoConfig = {
     config: { usesNonExemptEncryption: false },
     // Live lessons and parents' meetings (docs/LIVE.md): asked only when the person goes on air or speaks.
     infoPlist: {
-      NSCameraUsageDescription: '28-MAKTAB kamerani faqat siz jonli dars yoki ota-onalar majlisida kamerani yoqqaningizda ishlatadi.',
-      NSMicrophoneUsageDescription: '28-MAKTAB mikrofonni faqat siz jonli dars yoki ota-onalar majlisida gapirmoqchi bo‘lganingizda ishlatadi.',
+      NSCameraUsageDescription: '28-Global maktab kamerani faqat siz jonli dars yoki ota-onalar majlisida kamerani yoqqaningizda ishlatadi.',
+      NSMicrophoneUsageDescription: '28-Global maktab mikrofonni faqat siz jonli dars yoki ota-onalar majlisida gapirmoqchi bo‘lganingizda ishlatadi.',
+      // Until the school has its own server: the computer in the same Wi-Fi (src/lib/discover.ts). iOS asks once
+      // for the local network, and allows plain http only to local network addresses (never on the internet).
+      NSLocalNetworkUsageDescription: '28-Global maktab shu Wi-Fi’dagi maktab kompyuterini (serverni) topish va unga ulanish uchun mahalliy tarmoqdan foydalanadi.',
+      NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
     },
   },
   android: {
     package: 'uz.maktab28.app',
     versionCode: BUILD,
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#1559E0' },
+    // 3D crest (scripts/brand): foreground inside the safe circle, the brand gradient behind it, and a one-colour
+    // version for Android 13+ themed icons.
+    adaptiveIcon: {
+      foregroundImage: './assets/adaptive-icon.png',
+      backgroundImage: './assets/adaptive-bg.png',
+      monochromeImage: './assets/adaptive-monochrome.png',
+      backgroundColor: '#1C4FD8',
+    },
     // Camera and microphone for speaking in a live room (asked at that moment, never in the background).
-    permissions: ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'],
+    permissions: ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', ...(SELF_UPDATE ? ['android.permission.REQUEST_INSTALL_PACKAGES'] : [])],
   },
   web: { bundler: 'metro', output: 'single', favicon: './assets/favicon.png' },
   plugins: [
@@ -53,11 +70,11 @@ const config: ExpoConfig = {
     [
       'expo-location',
       {
-        locationWhenInUsePermission: '28-MAKTAB joylashuvingizni faqat siz ulashishni yoqqaningizda va faqat rozilik bergan ota-onangizga yuboradi.',
+        locationWhenInUsePermission: '28-Global maktab joylashuvingizni faqat siz ulashishni yoqqaningizda va faqat rozilik bergan ota-onangizga yuboradi.',
         locationAlwaysAndWhenInUsePermission:
-          '«Ilova yopiq bo‘lsa ham yuborish» ni yoqsangiz, 28-MAKTAB joylashuvingizni siz tanlagan muddat tugaguncha ilova yopiq turganda ham faqat rozilik bergan ota-onangizga yuboradi.',
+          '«Ilova yopiq bo‘lsa ham yuborish» ni yoqsangiz, 28-Global maktab joylashuvingizni siz tanlagan muddat tugaguncha ilova yopiq turganda ham faqat rozilik bergan ota-onangizga yuboradi.',
         locationAlwaysPermission:
-          '«Ilova yopiq bo‘lsa ham yuborish» ni yoqsangiz, 28-MAKTAB joylashuvingizni siz tanlagan muddat tugaguncha ilova yopiq turganda ham faqat rozilik bergan ota-onangizga yuboradi.',
+          '«Ilova yopiq bo‘lsa ham yuborish» ni yoqsangiz, 28-Global maktab joylashuvingizni siz tanlagan muddat tugaguncha ilova yopiq turganda ham faqat rozilik bergan ota-onangizga yuboradi.',
         isIosBackgroundLocationEnabled: true,
         isAndroidBackgroundLocationEnabled: true,
         isAndroidForegroundServiceEnabled: true,
@@ -75,8 +92,10 @@ const config: ExpoConfig = {
     ],
     // Android release signing with the school's upload key when the build machine has it (plugins/release-signing.js).
     './plugins/release-signing.js',
+    // Plain http only for a server in the same Wi-Fi; the app refuses http to internet addresses (plugins/lan-http.js).
+    './plugins/lan-http.js',
   ],
-  ...(process.env.EAS_PROJECT_ID ? { extra: { eas: { projectId: process.env.EAS_PROJECT_ID } } } : {}),
+  extra: { selfUpdate: SELF_UPDATE, ...(process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {}) },
 };
 
 export default config;

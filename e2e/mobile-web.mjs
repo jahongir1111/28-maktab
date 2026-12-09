@@ -309,13 +309,69 @@ try {
   await A('POST', `/api/admin/link-requests/${lr.id}/approve`, { studentId: s.user.id });
   check(true, 'setup: class, accounts, published test, online lesson, library PDF, card payments on, parent linked');
 
+  // ======================================================== the server address (sign-in screen)
+  // A phone can be pointed at another 28-Global maktab server — the school's own, or a computer in the same Wi-Fi
+  // (`npm run telefon`). Plain http only to a private-network address; an address is kept only after it
+  // answered as a 28-Global maktab server; another site at the address is named as such. The stand-in answers the
+  // way the address the app was built with answered before the school's server was there.
+  const otherSite = createServer((req, res) => {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors);
+      res.end();
+      return;
+    }
+    res.writeHead(404, { 'content-type': 'application/json', ...cors });
+    res.end(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'The page could not be found' } }));
+  });
+  await new Promise((r) => otherSite.listen(0, '127.0.0.1', r));
+  const otherUrl = `http://127.0.0.1:${otherSite.address().port}`;
+  const srv = await phone();
+  await go(srv, '/login');
+  check(await seen(srv, 'Server:'), 'login: the server the app talks to is shown');
+  await srv.getByRole('button', { name: /^Server: .*O‘zgartirish$/ }).click();
+  check(await seen(srv, 'Server manzili'), 'login: «Server» opens the address dialog');
+  const address = srv.getByLabel('Manzil', { exact: true });
+  const save = () => srv.getByRole('button', { name: 'Tekshirish va saqlash', exact: true }).click();
+  await address.fill('http://example.com');
+  await save();
+  check(await seen(srv, 'faqat https://'), 'server: plain http to an internet address is refused (passwords stay encrypted)');
+  await address.fill(otherUrl);
+  await save();
+  check(await seen(srv, '28-Global maktab serveri ishlamayapti'), 'server: an address where another site answers is not kept — and is named as such');
+  check((await srv.evaluate(() => localStorage.getItem('m28.server'))) === null, 'server: nothing was kept for it');
+  await shot(srv, 'm-server-dialog');
+  await address.fill(BASE);
+  await save();
+  check(await seen(srv, 'Server saqlandi'), 'server: a 28-Global maktab server in the same network is checked and kept');
+  check(await seen(srv, '(o‘zgartirilgan)'), 'login: a changed server is marked on the sign-in screen');
+  check((await srv.evaluate(() => localStorage.getItem('m28.server'))) === BASE, 'server: the address is kept on the phone');
+  // The address the app uses answers as another site (28maktab.uz before the school's server was there).
+  await srv.evaluate((u) => localStorage.setItem('m28.server', u), otherUrl);
+  await go(srv, '/login');
+  await srv.getByLabel('Login', { exact: true }).fill('mob-student');
+  await srv.getByLabel('Parol', { exact: true }).fill('TEST-ONLY-any-password');
+  await srv.getByRole('button', { name: 'Kirish', exact: true }).click();
+  check(await seen(srv, '28-Global maktab serveri ishlamayapti', 15_000), 'login: no 28-Global maktab server at the address → said plainly');
+  check(!(await seen(srv, 'The page could not be found', 1000)), 'login: the other site’s own text is not shown as the reason');
+  await shot(srv, 'm-login-no-server');
+  await done(srv);
+  otherSite.close();
+
   // ======================================================== student: sign in through the app's own screen
   const stu = await phone();
   await go(stu, '/login');
+  // Signed out, the app is the main site's: «28-Global Maktab» (set only by the platform owner).
+  check(await seen(stu, '28-Global Maktab'), 'brand (app): the sign-in screen shows the main site’s name «28-Global Maktab»');
   await stu.getByLabel('Login', { exact: true }).fill('mob-student');
   await stu.getByLabel('Parol', { exact: true }).fill(NEW_PASSWORD);
   await stu.getByRole('button', { name: 'Kirish', exact: true }).click();
   check(await seen(stu, 'Onlayn darslar', 15_000), 'student: signs in on the login screen and reaches the home screen');
+  // Signed in: the person's own school's name (what the server gives this account), not the platform's.
+  {
+    const schoolName = (await call(teacher.token, 'GET', '/api/public/info')).school?.name;
+    check(Boolean(schoolName) && (await seen(stu, schoolName)), `brand (app): signed in, the home screen shows the school’s own name («${schoolName}»)`);
+  }
   await shot(stu, 'm-student-home');
 
   // ---- tests: list → take (autosave, server grading) → result
@@ -564,13 +620,64 @@ try {
   check(prefs.categories.filter((c) => !c.telegram).length === 1, 'parent: one kind is muted for Telegram on the server');
   await shot(par, 'm-notification-settings');
   await go(par, '/language');
-  await par.getByRole('button', { name: /Русский/ }).click();
-  check(await seen(par, 'Tez orada qo‘shiladi'), 'language: unfinished languages say «Tez orada qo‘shiladi»');
+  check((await par.getByRole('button', { name: /Русский/ }).count()) === 0, 'language: a language the school did not turn on is not offered');
   await shot(par, 'm-language');
+  // The administrator turns «Ўзбекча (кирилл)» and Russian on: Russian says how much of it is translated.
+  await A('PUT', '/api/admin/settings/languages', { languages: ['uz-Latn', 'uz-Cyrl', 'ru'] });
+  await go(par, '/notification-settings');
+  await go(par, '/language');
+  check(await seen(par, /to‘liq emas · [\d,]+ %/), 'language: Russian says it is not fully translated (and how much)');
+  await par.getByRole('button', { name: /Ўзбекча \(кирилл\)/ }).click();
+  check(await seen(par, 'Танланган'), 'language: the parent chooses Cyrillic — the app is written in it');
+  check((await call(parent.token, 'GET', '/api/auth/me')).user.language === 'uz-Cyrl', 'language: the choice is saved in the profile (website and bots follow)');
+  await shot(par, 'm-language-cyrillic');
+  // Russian: the app's texts come through its translations; what is not translated stays in Uzbek.
+  await par.getByRole('button', { name: /Русский/ }).click();
+  check(await seen(par, 'tarjima to‘liq emas'), 'language: choosing Russian says its translation is not complete');
+  check((await call(parent.token, 'GET', '/api/auth/me')).user.language === 'ru', 'language: Russian is saved in the profile');
+  check(await seen(par, 'Язык', 15_000), 'language: the screen title comes in Russian («Язык»)');
+  await shot(par, 'm-language-russian');
+  await par.getByRole('button', { name: /O‘zbekcha \(lotin\)/ }).click();
+  check(await seen(par, 'Tanlangan'), 'language: back to O‘zbekcha (lotin)');
+  await A('PUT', '/api/admin/settings/languages', { languages: ['uz-Latn'] });
   await done(par);
 
+  // ======================================================== «Sinf rahbari» in the app: the administrator taps the teacher, then the class
+  const am = await phone({ token: admin.token });
+  await go(am, '/home');
+  check(await seen(am, 'kishi hozir saytda yoki ilovada'), 'administrator (app): «Hozir onlayn» on the panel with the breakdown');
+  check((await am.getByTestId('online-pill').filter({ visible: true }).count()) > 0, 'administrator (app): «Hozir onlayn» in the top bar');
+  await shot(am, 'm-online-admin');
+  // The narrowest phones (320 px): the name gets «…», the pill keeps the number, nothing leaves the screen.
+  const am320 = await phone({ token: admin.token, extra: { viewport: { width: 320, height: 640 } } });
+  await go(am320, '/home');
+  await am320.getByTestId('online-pill').filter({ visible: true }).first().waitFor({ timeout: 10_000 });
+  await shot(am320, 'm-online-admin-320');
+  await done(am320);
+  await go(am, '/users');
+  await am
+    .getByRole('button', { name: /^Yusupova Kamola/ })
+    .filter({ visible: true })
+    .first()
+    .click();
+  check(await seen(am, 'Hali sinf rahbari emas'), 'administrator (app): the teacher’s sheet says she leads no class yet');
+  await am.getByRole('button', { name: 'Sinf rahbari qilish — sinfni tanlash' }).filter({ visible: true }).first().click();
+  await am
+    .getByRole('button', { name: /^9-B sinfi, sinf rahbari yo‘q/ })
+    .filter({ visible: true })
+    .first()
+    .click();
+  check(await seen(am, 'Endi 9-B sinf rahbari'), 'administrator (app): tap the teacher, then 9-B — she becomes 9-B’s homeroom teacher');
+  check(await seen(am, 'Sinf rahbari · 1 ta o‘quvchi'), 'administrator (app): the sheet lists 9-B under the classes she leads');
+  await shot(am, 'm-homeroom-admin');
+  check((await A('GET', '/api/admin/classes')).items.find((c) => c.id === cls.id)?.homeroomTeacherId === t.user.id, 'the server: 9-B’s homeroom teacher is the one tapped');
+  check(
+    ((await call(teacher.token, 'GET', '/api/notifications')).items ?? []).some((n) => n.kind === 'homeroom.assigned' && n.title === 'Siz 9-B sinfining sinf rahbarisiz'),
+    'teacher: told «Siz 9-B sinfining sinf rahbarisiz»',
+  );
+  await done(am);
+
   // ======================================================== parents' meeting: the homeroom teacher sets it in the app
-  await A('PATCH', `/api/admin/classes/${cls.id}`, { homeroomTeacherId: t.user.id });
   const tm = await phone({ token: teacher.token });
   await go(tm, '/meetings');
   await tm.getByRole('button', { name: 'Ota-onalar majlisi' }).filter({ visible: true }).first().click();
@@ -584,8 +691,12 @@ try {
   await tm.waitForURL(/\/meeting\/[0-9a-f-]{36}$/, { timeout: 10_000 }).catch(() => undefined);
   const meetingId = /\/meeting\/([0-9a-f-]{36})$/.exec(new URL(tm.url()).pathname)?.[1];
   check(Boolean(meetingId), 'teacher: the new meeting’s page opens', tm.url());
-  // This suite runs without a media server: the page says so instead of offering a button that cannot work.
-  check(await seen(tm, 'Jonli efir serveri sozlanmagan — majlisni boshlab bo‘lmaydi.'), 'teacher: no media server here → says so honestly, no dead «Majlisni boshlash»');
+  // This suite has no LiveKit: the meeting then runs through the website (relay, docs/LIVE.md «0») — the host
+  // gets a real «Majlisni boshlash» (it opens 30 minutes before the start), never the old «sozlanmagan» dead end.
+  check(
+    (await seen(tm, 'Majlisni boshlash')) && (await tm.getByText('Jonli efir serveri sozlanmagan', { exact: false }).filter({ visible: true }).count()) === 0,
+    'teacher: without LiveKit the meeting still has «Majlisni boshlash» (through the website), no «server sozlanmagan»',
+  );
   const invite = (await call(parent.token, 'GET', '/api/notifications')).items?.find((n) => n.kind === 'meeting.invite');
   check(
     Boolean(invite) && /9-B/.test(`${invite?.title} ${invite?.body}`) && /18:30/.test(invite?.body ?? '') && /2-chorak natijalari/.test(invite?.body ?? ''),
@@ -630,15 +741,21 @@ try {
   check(cancelled.status === 'cancelled' && Boolean(cancelNote), 'the server: cancelled, and the parent is told', JSON.stringify({ st: cancelled.status, note: Boolean(cancelNote) }));
   await done(tm);
 
-  // ======================================================== «Jonli efir» in the app (this suite has no media server)
+  // ======================================================== «Jonli efir» in the app (no LiveKit here: through the website)
   const lv = await phone({ token: teacher.token });
   await go(lv, '/more');
   await lv.getByText('Jonli efir', { exact: true }).filter({ visible: true }).first().click();
   check(await seen(lv, 'Rejalashtirilgan jonli efir yo‘q'), 'teacher (app): «Jonli efir» in the menu opens the live lessons (none planned)');
-  check(await seen(lv, 'Jonli efir serveri hali sozlanmagan'), 'teacher (app): without a media server it says so, no dead buttons');
+  check(
+    (await lv.getByText('Jonli efir serveri hali sozlanmagan', { exact: false }).filter({ visible: true }).count()) === 0,
+    'teacher (app): without LiveKit live still works (through the website) — no «server sozlanmagan» warning',
+  );
   await shot(lv, 'm-live-section');
-  // The teacher plans a stream in the app: class, name, topic, the school's date and time.
-  await lv.getByRole('button', { name: 'Jonli efir rejalashtirish' }).filter({ visible: true }).first().click();
+  // The teacher plans a stream in the app: class, name, topic, the school's date and time. The screen opens on
+  // «Hozir boshlash» (one press); planning is the second choice.
+  await lv.getByRole('button', { name: 'Jonli efir: hozir yoki rejalashtirish' }).filter({ visible: true }).first().click();
+  check(await seen(lv, 'Hozir jonli efirni boshlash'), 'teacher (app): the screen opens on «Hozir boshlash»');
+  await lv.getByRole('tab', { name: 'Rejalashtirish' }).filter({ visible: true }).first().click();
   check(await seen(lv, 'Efirni faqat 9-B · Kimyo o‘quvchilari ko‘radi.'), 'teacher (app): the stream is for the chosen class only');
   await lv.getByLabel('Dars nomi', { exact: true }).fill('Elektr toki — jonli dars');
   await lv.getByLabel('Mavzu (ixtiyoriy)', { exact: true }).fill('Om qonuni');
@@ -684,12 +801,9 @@ try {
   check(await seen(sl, 'Rahimova Nilufar joylashuvingizni ko‘rishni so‘radi'), 'student (app): tapping it opens the «Joylashuv» screen with the request');
   check(await seen(sl, 'Ota-onam joylashuvimni ko‘rishiga ruxsat berish'), 'student: the request reads «Ota-onam joylashuvimni ko‘rishiga ruxsat berish»');
   await sl.getByRole('button', { name: 'Roziman' }).filter({ visible: true }).first().click();
-  check(await seen(sl, 'Rozilik berildi'), 'student: consent given');
+  check(await seen(sl, 'Rozilik berildi — joylashuv ota-onangizga ulashiladi'), 'student: consent given — the sharing starts by itself');
   check((await seen(sl, 'Telefon ruxsati:')) && (await seen(sl, 'GPS:')) && (await seen(sl, 'Internet: bor')), 'student: phone permission, GPS and internet status are shown');
-  await sl.getByRole('button', { name: '15 daq.' }).click();
-  await sl.getByRole('button', { name: 'Ulashishni boshlash' }).filter({ visible: true }).first().click();
-  check(await seen(sl, 'Ulashish boshlandi'), 'student: a 15-minute sharing session starts');
-  check(await seen(sl, 'Joylashuvingiz ulashilmoqda —'), 'student: the red strip says it is being shared (on every screen)');
+  check(await seen(sl, 'Joylashuvingiz ota-onangizga ulashilmoqda — doimiy, faqat ota-onangiz to‘xtatadi'), 'student: the red strip says it is shared and who stops it (every screen)');
   let livePos = null;
   for (let i = 0; i < 40 && !livePos?.live; i++) {
     livePos = (await call(parent.token, 'GET', `/api/parent/children/${s.user.id}/location`)).position;
@@ -699,22 +813,37 @@ try {
   check((await seen(sl, 'Oxirgi yuborilgan:')) && !(await seen(sl, 'Hozircha joylashuv yuborilmagan', 1500)), 'student: the screen shows the point just sent (no stale «yuborilmagan»)');
   await shot(sl, 'm-location-sharing');
   await go(sl, '/home');
-  check(await seen(sl, 'Joylashuvingiz ulashilmoqda —'), 'student: the strip stays on other screens too');
+  check(await seen(sl, 'Joylashuvingiz ota-onangizga ulashilmoqda'), 'student: the strip stays on other screens too');
   await go(pl, `/child/${s.user.id}`);
   await pl.getByRole('tab', { name: 'Joylashuv' }).click();
   check((await seen(pl, 'jonli')) && (await seen(pl, '41.29950')) && (await seen(pl, 'Oxirgi yangilanish: hozirgina')), 'parent (app): the child’s live point with the time of the last update');
+  // This browser reports no real battery (a desktop stand-in): the parent is told so — never a guessed number.
+  check(await seen(pl, 'Batareya holati mavjud emas'), 'parent (app): «Batareya holati mavjud emas» when the device gives no reading');
   await shot(pl, 'm-location-parent');
   check((await statusOf(teacher.token, 'GET', `/api/parent/children/${s.user.id}/location`)) === 403, 'teacher: cannot see a child’s location');
   await go(sl, '/location');
-  await sl.getByRole('button', { name: 'To‘xtatish', exact: true }).filter({ visible: true }).first().click();
-  check(await seen(sl, 'Ulashish to‘xtatildi'), 'student: «To‘xtatish» ends the session');
+  check(await seen(sl, 'Rozilik shartiga ko‘ra ulashishni faqat ota-onangiz to‘xtatadi'), 'student (app): only a parent stops it — said on the screen');
+  check((await sl.getByRole('button', { name: 'To‘xtatish', exact: true }).filter({ visible: true }).count()) === 0, 'student (app): no «To‘xtatish» button');
+  check((await statusOf(student.token, 'DELETE', '/api/me/location/share')) === 403, 'the server: the child cannot stop it (403)');
+  await go(pl, `/child/${s.user.id}`);
+  await pl.getByRole('tab', { name: 'Joylashuv' }).click();
+  await pl.getByRole('button', { name: 'Ulashishni to‘xtatish' }).filter({ visible: true }).first().click();
+  check(await seen(pl, 'Ulashish to‘xtatildi — farzandingizga xabar berildi'), 'parent (app): «Ulashishni to‘xtatish» pauses it');
   const afterStop = (await call(parent.token, 'GET', `/api/parent/children/${s.user.id}/location`)).position;
-  check(afterStop === null || afterStop.live === false, 'the server: after stopping, nothing is shown as live', JSON.stringify(afterStop));
-  check((await statusOf(student.token, 'POST', '/api/me/location', { lat: 41.3, lng: 69.2, accuracy: 10, source: 'app' })) === 409, 'the server: points outside a session are refused');
-  await sl.getByRole('button', { name: 'Hammasini to‘xtatish va o‘chirish' }).filter({ visible: true }).first().click();
-  check(await seen(sl, 'Hammasi to‘xtatildi, joylashuv o‘chirildi'), 'student: withdraws the consent at any time — the point is deleted');
-  const revoked = await call(parent.token, 'GET', `/api/parent/children/${s.user.id}/location`);
-  check(revoked.position === null && revoked.consent?.status === 'revoked', 'the server: consent revoked, no point kept', JSON.stringify({ c: revoked.consent?.status, p: revoked.position }));
+  check(afterStop === null, 'the server: after the pause, no point is kept', JSON.stringify(afterStop));
+  check((await statusOf(student.token, 'POST', '/api/me/location', { lat: 41.3, lng: 69.2, accuracy: 10, source: 'app' })) === 409, 'the server: points while paused are refused');
+  await pl.getByRole('button', { name: 'Kuzatishni butunlay bekor qilish' }).filter({ visible: true }).first().click();
+  // The tap sends the request; the server is asked once it has answered (no toast here to wait for) — up to 6 s.
+  let revoked = await call(parent.token, 'GET', `/api/parent/children/${s.user.id}/location`);
+  for (let i = 0; i < 40 && revoked.consent?.status !== 'revoked'; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    revoked = await call(parent.token, 'GET', `/api/parent/children/${s.user.id}/location`);
+  }
+  check(
+    revoked.position === null && revoked.consent?.status === 'revoked',
+    'the server: the parent withdrew the consent, no point kept',
+    JSON.stringify({ c: revoked.consent?.status, p: revoked.position }),
+  );
   await done(sl);
   await done(pl);
 

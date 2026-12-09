@@ -45,7 +45,10 @@ export default defineConfig({
         // Keep the heavy 3D library out of the main bundle; it is only loaded on the home page.
         manualChunks(id) {
           // On Windows module ids may contain backslashes.
-          if (id.replace(/\\/g, '/').includes('/node_modules/three/')) return 'three';
+          const path = id.replace(/\\/g, '/');
+          if (path.includes('/node_modules/three/')) return 'three';
+          // Live video (LiveKit): one chunk shared by the room and the connection check, loaded only there.
+          if (path.includes('/node_modules/livekit-client/')) return 'livekit';
           return undefined;
         },
       },

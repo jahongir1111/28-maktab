@@ -70,7 +70,7 @@ export default function Premium() {
                       <Crown size={22} />
                     </span>
                     <div>
-                      <span className="premium-eyebrow">28-MAKTAB Premium</span>
+                      <span className="premium-eyebrow">28-Global maktab Premium</span>
                       <h2>Nima ochiladi</h2>
                     </div>
                   </div>

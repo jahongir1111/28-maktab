@@ -32,7 +32,7 @@ export default function AdminPayments() {
           { value: 'payments', label: 'To‘lovlar' },
           { value: 'subscriptions', label: 'Obunalar' },
           { value: 'plans', label: 'Tariflar' },
-          { value: 'integrations', label: 'Botlar va SMS' },
+          { value: 'integrations', label: 'Botlar' },
         ]}
       />
       <div className="enter stack" key={tab}>
@@ -430,7 +430,7 @@ const BOT_STATE = {
 };
 
 /** The state comes from the bot process itself (its heartbeat); a token in .env alone is not "ishlayapti". */
-function BotCard({ title, bot, purpose, envName }) {
+function BotCard({ title, bot, purpose, envName, expected }) {
   const [label, tone] = BOT_STATE[bot?.state] ?? BOT_STATE.unknown;
   return (
     <section className="card integration">
@@ -443,7 +443,7 @@ function BotCard({ title, bot, purpose, envName }) {
       <dl>
         <div>
           <dt>Bot</dt>
-          <dd>{bot?.username ? `@${bot.username}` : '—'}</dd>
+          <dd>{bot?.username ? `@${bot.username}` : expected ? <span className="muted">— (kutilmoqda: {expected})</span> : '—'}</dd>
         </div>
         <div>
           <dt>Vazifasi</dt>
@@ -456,7 +456,7 @@ function BotCard({ title, bot, purpose, envName }) {
       </dl>
       {(!bot || bot.state === 'unknown') && (
         <p className="tiny muted" style={{ margin: 0 }}>
-          server/.env da <code>{envName}</code> kiritilib, bot jarayoni (<code>npm run start:bot</code> yoki <code>npm run dev</code>) ishga tushirilgach holati shu yerda chiqadi.
+          <code>.env</code> dagi <code>{envName}</code> qatoriga {expected ?? 'bot'} tokenini yozing (@BotFather → /mybots → API Token). Bot qayta ishga tushgach holati shu yerda chiqadi.
         </p>
       )}
     </section>
@@ -476,42 +476,52 @@ function IntegrationsTab() {
             envName="TELEGRAM_ADMIN_BOT_TOKEN"
             bot={s.bots?.premium}
             purpose="Faqat Premium: tarif, buyurtma, karta ma’lumoti, chek va administrator tasdig‘i. Tasdiqlash kodi bermaydi."
+            expected="@super_adminuz_bot"
           />
-          <BotCard title="Tasdiqlash boti" envName="TELEGRAM_BOT_TOKEN" bot={s.bots?.account} purpose="Faqat akkauntni Telegram orqali tasdiqlash va bog‘lash. To‘lov qabul qilmaydi." />
+          <BotCard
+            title="Tasdiqlash boti"
+            envName="TELEGRAM_BOT_TOKEN"
+            bot={s.bots?.account}
+            purpose="Akkauntni tasdiqlash: «Start» → login yoki telefon → 6 xonali kod. To‘lov qabul qilmaydi."
+            expected="@user28_cod_bot"
+          />
 
-          <section className="card integration">
-            <div className="card-head" style={{ marginBottom: 0 }}>
-              <h2 className="icon-text">
-                <MessageSquareText size={18} aria-hidden /> SMS (Eskiz.uz)
-              </h2>
-              <StateBadge s={s.sms} />
-            </div>
-            <dl>
-              <div>
-                <dt>Jo‘natuvchi nomi</dt>
-                <dd>{s.sms.from}</dd>
+          {/* SMS only where the server really has an SMS service set up (ESKIZ_*): otherwise accounts are verified through the bot alone. */}
+          {s.sms.configured && (
+            <section className="card integration">
+              <div className="card-head" style={{ marginBottom: 0 }}>
+                <h2 className="icon-text">
+                  <MessageSquareText size={18} aria-hidden /> SMS (Eskiz.uz)
+                </h2>
+                <StateBadge s={s.sms} />
               </div>
-              {typeof s.sms.info?.balance === 'number' && (
+              <dl>
                 <div>
-                  <dt>Balans (oxirgi tekshiruv)</dt>
-                  <dd className="num">{s.sms.info.balance}</dd>
+                  <dt>Jo‘natuvchi nomi</dt>
+                  <dd>{s.sms.from}</dd>
                 </div>
+                {typeof s.sms.info?.balance === 'number' && (
+                  <div>
+                    <dt>Balans (oxirgi tekshiruv)</dt>
+                    <dd className="num">{s.sms.info.balance}</dd>
+                  </div>
+                )}
+                <LastEvents s={s.sms} />
+              </dl>
+              {check.data && (
+                <div className={`alert ${check.data.ok ? 'alert-success' : 'alert-error'} small`}>{check.data.ok ? `Ulanish ishlayapti. Balans: ${check.data.balance ?? '—'}` : check.data.error}</div>
               )}
-              <LastEvents s={s.sms} />
-            </dl>
-            {check.data && (
-              <div className={`alert ${check.data.ok ? 'alert-success' : 'alert-error'} small`}>{check.data.ok ? `Ulanish ishlayapti. Balans: ${check.data.balance ?? '—'}` : check.data.error}</div>
-            )}
-            {check.error && <div className="alert alert-error small">{errorText(check.error)}</div>}
-            <div className="stack" style={{ gap: 6 }}>
-              <div>
-                <Button size="sm" variant="primary" loading={check.isPending} disabled={!s.sms.configured} onClick={() => check.mutate()}>
-                  Ulanishni tekshirish
-                </Button>
+              {check.error && <div className="alert alert-error small">{errorText(check.error)}</div>}
+              <div className="stack" style={{ gap: 6 }}>
+                <div>
+                  <Button size="sm" variant="primary" loading={check.isPending} disabled={!s.sms.configured} onClick={() => check.mutate()}>
+                    Ulanishni tekshirish
+                  </Button>
+                </div>
+                <span className="tiny muted">Faqat telefon raqamini tasdiqlash uchun. Premium bilan bog‘liq emas. Eskiz’ga kirish va balans tekshiriladi — SMS yuborilmaydi.</span>
               </div>
-              <span className="tiny muted">Faqat telefon raqamini tasdiqlash uchun. Premium bilan bog‘liq emas. Eskiz’ga kirish va balans tekshiriladi — SMS yuborilmaydi.</span>
-            </div>
-          </section>
+            </section>
+          )}
         </div>
       )}
     </Async>

@@ -2,25 +2,16 @@
  * PDF → lines for the test reader, from the text layer (PDF.js through `unpdf`, no native parts).
  * Page numbers and lines repeated on most pages (headers, footers) are dropped. A PDF without a text
  * layer (a scan) is reported as such — reading it needs AI (see index.ts), never guessing.
+ *
+ * `unpdf` ≥ 1.8 bundles PDF.js 6, which has no `eval`/`new Function` font path at all, so the old
+ * `isEvalSupported: false` option is gone (package.json keeps `unpdf` at ^1.8.1 — never an older,
+ * eval-capable PDF.js). PDF.js 6 also dropped `PDFDocumentProxy.destroy()`: the document is freed
+ * through its loading task, which works on every PDF.js version.
  */
 import { badRequest } from '../../lib/errors.js';
 import type { SourceLine } from './types.js';
 
 export const MAX_PDF_PAGES = 80;
-
-// PDF.js uses Promise.withResolvers (Node ≥ 22); the project also runs on Node 20.
-const P = Promise as unknown as { withResolvers?: () => unknown };
-if (typeof P.withResolvers !== 'function') {
-  P.withResolvers = () => {
-    let resolve!: (v: unknown) => void;
-    let reject!: (e: unknown) => void;
-    const promise = new Promise((res, rej) => {
-      resolve = res;
-      reject = rej;
-    });
-    return { promise, resolve, reject };
-  };
-}
 
 export type PdfText = { lines: SourceLine[]; pages: number; chars: number };
 
@@ -28,7 +19,7 @@ export async function readPdf(buf: Buffer): Promise<PdfText> {
   const { getDocumentProxy, extractText } = await import('unpdf');
   let doc: Awaited<ReturnType<typeof getDocumentProxy>>;
   try {
-    doc = await getDocumentProxy(new Uint8Array(buf), { isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 });
+    doc = await getDocumentProxy(new Uint8Array(buf), { disableFontFace: true, useSystemFonts: false, verbosity: 0 });
   } catch (err) {
     const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
     if (name === 'PasswordException') throw badRequest('PDF parol bilan himoyalangan — parolsiz nusxasini yuklang.', 'file_protected');
@@ -63,6 +54,7 @@ export async function readPdf(buf: Buffer): Promise<PdfText> {
     }
     return { lines, pages: pageLines.length, chars };
   } finally {
-    await doc.destroy().catch(() => undefined);
+    // Frees the worker-side document; a failure here must not hide the result or the real error.
+    await doc.loadingTask.destroy().catch(() => undefined);
   }
 }

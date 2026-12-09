@@ -10,7 +10,7 @@ import { YouTubePlayer } from '../../../components/YouTubePlayer';
 import { BookOpen, FileText, Radio, StopCircle, Video, XCircle } from '../../../components/icons';
 import { Async, Badge, Button, Card, SectionTitle, Skeleton, Txt } from '../../../components/ui';
 import { api, errorText } from '../../../lib/api';
-import { API_URL } from '../../../lib/config';
+import { apiUrl } from '../../../lib/config';
 import { useAuth } from '../../../lib/auth';
 import { useLesson, useLessonRecordings, useLiveStatus } from '../../../lib/queries';
 import { useAppTheme } from '../../../lib/theme';
@@ -52,7 +52,7 @@ function LessonBody({ l }: { l: LessonDetail }) {
     // The phone's viewer cannot send the app's token: a 2-minute link for this file.
     mutationFn: async (materialId: string) => {
       const t = await api.post<{ path: string }>(`/api/lessons/${l.id}/materials/${materialId}/ticket`);
-      await Linking.openURL(`${API_URL}${t.path}`);
+      await Linking.openURL(`${apiUrl()}${t.path}`);
     },
     onError: (e) => toast(errorText(e), 'error'),
   });
@@ -266,7 +266,7 @@ function VideoStage({ l }: { l: LessonDetail }) {
     let live = true;
     api
       .post<{ path: string }>(`/api/lessons/${l.id}/video-ticket`)
-      .then((t) => live && setUri(`${API_URL}${t.path}`))
+      .then((t) => live && setUri(`${apiUrl()}${t.path}`))
       .catch((e) => live && setFailed(errorText(e)));
     return () => {
       live = false;

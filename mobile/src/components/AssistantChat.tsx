@@ -1,21 +1,6 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  Animated,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  TextInput,
-  View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { AlertTriangle, ArrowUp, ChevronRight, Copy, History, MessageSquarePlus, RotateCcw, ShieldCheck, Sparkles, Square, Trash2 } from './icons';
@@ -28,8 +13,10 @@ import { T, useAppTheme } from '../lib/theme';
 import type { AiConversation, AiMessage, AiStatus, SchoolRole } from '../lib/types';
 import { Mascot } from './Brand';
 import { Sheet, useToast } from './Feedback';
+import { KeyboardRoom, useKeyboardShown } from './KeyboardRoom';
 import { Markdown } from './Markdown';
 import { Badge, Button, EmptyState, ErrorView, IconButton, Skeleton, Txt, useReduceMotion } from './ui';
+import { useTr } from '../lib/language';
 
 type Suggestion = { text: string; useMyData?: boolean };
 
@@ -88,12 +75,30 @@ export function AssistantChat({ inTab = false, ask }: { inTab?: boolean; ask?: A
         <View style={{ padding: 20 }}>
           <ErrorView error={status.error} onRetry={() => void status.refetch()} />
         </View>
+      ) : status.data.enabled && status.data.access && !status.data.access.ok ? (
+        <NoAccess message={status.data.access.message} refreshing={status.isRefetching} onRefresh={() => void status.refetch()} />
       ) : status.data.enabled ? (
         <Chat status={status.data} inTab={inTab} ask={ask} />
       ) : (
         <Disabled refreshing={status.isRefetching} onRefresh={() => void status.refetch()} />
       )}
     </View>
+  );
+}
+
+/** The school's AI rules do not open it for this person now (role, trial, Premium) — said plainly; no payment here. */
+function NoAccess({ message, refreshing, onRefresh }: { message: string; refreshing: boolean; onRefresh: () => void }) {
+  const { c } = useAppTheme();
+  return (
+    <ScrollView contentContainerStyle={styles.disabled} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} colors={[c.primary]} />}>
+      <Mascot size={120} float />
+      <Txt variant="titleMd" align="center" accessibilityRole="header">
+        AI yordamchi hozircha yopiq
+      </Txt>
+      <Txt variant="body" color={c.ink3} align="center" style={{ maxWidth: 360 }}>
+        {message}
+      </Txt>
+    </ScrollView>
   );
 }
 
@@ -116,12 +121,13 @@ function Disabled({ refreshing, onRefresh }: { refreshing: boolean; onRefresh: (
 }
 
 function Chat({ status, inTab, ask }: { status: AiStatus; inTab: boolean; ask?: AssistantAsk }) {
+  const tr = useTr();
   const { user } = useAuth();
   const { c } = useAppTheme();
   const qc = useQueryClient();
   const toast = useToast();
   const insets = useSafeAreaInsets();
-  const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const keyboardShown = useKeyboardShown();
   const reduce = useReduceMotion();
 
   const [convId, setConvId] = useState<string | null>(null);
@@ -314,7 +320,8 @@ function Chat({ status, inTab, ask }: { status: AiStatus; inTab: boolean; ask?: 
   const showLive = Boolean(live && !(live.doneMessageId && messages.some((m) => m.id === live.doneMessageId)));
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}>
+    // The question box stays right above the keyboard on Android too (components/KeyboardRoom.tsx).
+    <KeyboardRoom>
       {/* Toolbar */}
       <View style={[styles.toolbar, { borderColor: c.line }]}>
         <IconButton icon={History} label="Suhbatlar tarixi" onPress={() => setHistoryOpen(true)} />
@@ -342,13 +349,17 @@ function Chat({ status, inTab, ask }: { status: AiStatus; inTab: boolean; ask?: 
         onContentSizeChange={() => {
           if (nearBottom.current && !empty) scrollRef.current?.scrollToEnd({ animated: !reduce });
         }}
+        // The keyboard opened or closed: the conversation stays at its newest reply if it was there.
+        onLayout={() => {
+          if (nearBottom.current && !empty) scrollRef.current?.scrollToEnd({ animated: false });
+        }}
         accessibilityLabel="Xabarlar"
       >
         {empty ? (
           <View style={styles.empty}>
             <Mascot size={104} float />
             <Txt variant="titleMd" align="center" accessibilityRole="header">
-              Salom! Men Ziyo — 28-MAKTAB AI yordamchisiman.
+              Salom! Men Ziyo — 28-Global maktab AI yordamchisiman.
             </Txt>
             <Txt variant="bodySm" color={c.ink3} align="center" style={{ maxWidth: 360 }}>
               Mavzuni tushuntirish, reja tuzish yoki matn yozishda yordam beraman. Quyidagilardan birini tanlang yoki o‘z savolingizni yozing.
@@ -413,12 +424,12 @@ function Chat({ status, inTab, ask }: { status: AiStatus; inTab: boolean; ask?: 
       </ScrollView>
 
       {/* Composer */}
-      <View style={[styles.composer, { borderColor: c.line, backgroundColor: c.surface, paddingBottom: inTab ? 10 : Math.max(insets.bottom, 10) }]}>
+      <View style={[styles.composer, { borderColor: c.line, backgroundColor: c.surface, paddingBottom: inTab || keyboardShown ? 10 : Math.max(insets.bottom, 10) }]}>
         <View style={[styles.inputWrap, { backgroundColor: c.bg, borderColor: c.lineInput }]}>
           <TextInput
             value={draft}
             onChangeText={setDraft}
-            placeholder="Savolingizni yozing…"
+            placeholder={tr('Savolingizni yozing…')}
             placeholderTextColor={c.ink3}
             multiline
             maxLength={4000}
@@ -543,7 +554,7 @@ function Chat({ status, inTab, ask }: { status: AiStatus; inTab: boolean; ask?: 
           </>
         )}
       </Sheet>
-    </KeyboardAvoidingView>
+    </KeyboardRoom>
   );
 }
 

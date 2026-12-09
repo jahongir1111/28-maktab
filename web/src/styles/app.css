@@ -396,6 +396,128 @@
 .bell {
   position: relative;
 }
+/* A person's name that opens their card (a teacher → «Sinf rahbari»). */
+.name-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 750;
+  color: var(--primary-text);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--primary-text) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.name-link:hover {
+  text-decoration-color: currentColor;
+}
+.name-link:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--primary) 40%, transparent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* «Hozir onlayn» (components/OnlineNow.jsx): a live dot and the number; the word hides on narrow phones. */
+.online-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 11px 4px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, var(--line));
+  background: color-mix(in srgb, var(--success-soft) 70%, var(--surface));
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+  line-height: 1;
+}
+button.online-pill {
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-standard),
+    transform var(--dur-1) var(--ease-standard);
+}
+button.online-pill:hover {
+  border-color: var(--success);
+}
+button.online-pill:active {
+  transform: scale(0.97);
+}
+button.online-pill:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--success) 45%, transparent);
+  outline-offset: 2px;
+}
+.online-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 55%, transparent);
+  animation: online-pulse 2.4s ease-out infinite;
+}
+.online-dot-lg {
+  width: 11px;
+  height: 11px;
+}
+@keyframes online-pulse {
+  70% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--success) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .online-dot {
+    animation: none;
+  }
+}
+@media (max-width: 520px) {
+  .online-word {
+    display: none;
+  }
+  .online-pill {
+    padding: 4px 9px;
+  }
+}
+.online-total {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.online-total strong {
+  font-family: var(--font-display);
+  font-size: clamp(34px, 6vw, 46px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.online-roles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
+}
+.online-roles li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.online-roles strong {
+  font-size: 20px;
+}
+.online-pill-public {
+  font-size: 13.5px;
+}
 .bell-dot {
   position: absolute;
   top: 6px;
@@ -992,5 +1114,266 @@ a.lesson:hover {
   .mascot .mascot-eyes,
   .mascot-float {
     animation: none !important;
+  }
+}
+
+/*
+ * LanguageNotice (lib/i18n.jsx): the page's language is not fully translated. A floating card at the bottom, so it
+ * never covers the menu or shifts the page; closed with ×.
+ */
+.lang-notice {
+  position: fixed;
+  z-index: 70;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  padding-inline: 14px 8px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--text);
+  background: color-mix(in srgb, var(--gold-bright, #ffc94d) 24%, var(--surface, #fff));
+  border: 1px solid color-mix(in srgb, var(--gold-bright, #ffc94d) 55%, transparent);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(8, 20, 45, 0.18);
+}
+.lang-notice .btn {
+  flex: none;
+}
+@media (max-width: 1023px) {
+  /* Above Ziyo's round button on phones and tablets. */
+  .lang-notice {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* «Tillar» and «Tarjimalar» (components/Languages.jsx, pages/platform/Translations.jsx). */
+.lang-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.lang-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.lang-name {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.tr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.tr-row {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.tr-source {
+  display: grid;
+  gap: 2px;
+  font-weight: 600;
+}
+@media (min-width: 900px) {
+  .tr-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: start;
+  }
+}
+
+/* Two-step sign-in (components/TwoFactor.jsx). */
+.tf-setup {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tf-qr {
+  background: #fff;
+  border-radius: 12px;
+  padding: 6px;
+  width: 200px;
+  height: 200px;
+}
+.tf-secret {
+  font-size: 0.85rem;
+  word-break: break-all;
+  user-select: all;
+}
+.tf-steps {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 4px;
+}
+.tf-codes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  font-size: 0.95rem;
+}
+.tf-codes li {
+  padding: 6px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  text-align: center;
+}
+
+/* «Sayt yaratuvchisi» at the bottom of the public pages */
+.site-credit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.site-credit a {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 32px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* «Xato yoki kamchilik? Dasturchiga yozing» under the signed-in sidebar */
+.sidebar-report {
+  display: block;
+  padding: 8px 12px 0;
+  color: var(--muted, inherit);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/*
+ * A school's own colour (lib/brand.jsx BrandSync sets --school-color and [data-school-color] on <html>, only
+ * inside the cabinet). The offered colours all keep white text readable on buttons; in dark mode text and soft
+ * backgrounds use lighter / deeper mixes of the same colour so they stay readable on the dark surface.
+ */
+:root[data-school-color] {
+  --primary: var(--school-color);
+  --primary-hover: color-mix(in srgb, var(--school-color) 84%, #000);
+  --primary-soft: color-mix(in srgb, var(--school-color) 12%, var(--surface));
+  --primary-text: var(--school-color);
+  --focus: var(--school-color);
+}
+:root[data-theme="dark"][data-school-color] {
+  --primary-hover: color-mix(in srgb, var(--school-color) 82%, #fff);
+  --primary-soft: color-mix(in srgb, var(--school-color) 30%, var(--surface));
+  --primary-text: color-mix(in srgb, var(--school-color) 50%, #fff);
+  --focus: color-mix(in srgb, var(--school-color) 45%, #fff);
+}
+
+/* The sidebar's active item in the school's colour (the sidebar stays dark in both themes). */
+:root[data-school-color] .nav a.active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--school-color) 48%, transparent), color-mix(in srgb, var(--school-color) 14%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--school-color) 50%, transparent);
+}
+:root[data-school-color] .nav a.active svg {
+  color: color-mix(in srgb, var(--school-color) 40%, #fff);
+}
+:root[data-school-color] .nav a.active::before {
+  background: color-mix(in srgb, var(--school-color) 55%, #fff);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--school-color) 70%, transparent);
+}
+
+/* «Maktab rangi» picker (components/SiteBrand.jsx). */
+.color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.color-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+.color-swatch:hover:not(:disabled) {
+  border-color: var(--sw);
+  transform: translateY(-1px);
+}
+.color-swatch:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.color-swatch[aria-checked="true"] {
+  border-color: var(--sw);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sw) 35%, transparent);
+}
+.color-swatch:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+.color-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--sw);
+  color: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .color-swatch {
+    transition: none;
+  }
+  .color-swatch:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Two-step confirmation (components/ui.jsx ConfirmButton). */
+.confirm-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  animation: confirm-in 0.18s var(--ease-out, ease-out);
+}
+@keyframes confirm-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confirm-inline {
+    animation: none;
   }
 }

@@ -8,11 +8,13 @@ import { useAuth } from '../lib/auth';
 import { fmtDate } from '../lib/format';
 
 const LiveRoom = lazy(() => import('../components/LiveRoom'));
+// Without a LiveKit server live video goes through the website itself (components/RelayRoom.jsx).
+const RelayRoom = lazy(() => import('../components/RelayRoom'));
 
-/** Tells the app's web view to close (the app listens); in a browser, goes to the lesson's or meeting's page. */
+/** Tells the app's web view to close (the app listens); in a browser, goes to the lesson's, meeting's or broadcast's page. */
 function closeView(navigate, kind, id) {
   if (window.ReactNativeWebView?.postMessage) window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'close' }));
-  else navigate(kind === 'meeting' ? `/app/meetings/${id}` : `/app/lessons/${id}`);
+  else navigate(kind === 'meeting' ? `/app/meetings/${id}` : kind === 'broadcast' ? `/app/broadcasts/${id}` : `/app/lessons/${id}`);
 }
 
 function Message({ title, text, children }) {
@@ -58,7 +60,7 @@ export default function LivePage() {
       .catch((e) => setError(errorText(e)));
   }, [ticket, kind, id, qc]);
 
-  if (kind !== 'lesson' && kind !== 'meeting') return <Message title="Havola noto‘g‘ri" />;
+  if (kind !== 'lesson' && kind !== 'meeting' && kind !== 'broadcast') return <Message title="Havola noto‘g‘ri" />;
   if (error) return <Message title="Kirib bo‘lmadi" text={`${error} Ilovada efirni qayta oching.`} />;
   if (!ready || loading) return <Message title="Jonli efir ochilmoqda…" />;
   if (!user)
@@ -69,14 +71,19 @@ export default function LivePage() {
         </Link>
       </Message>
     );
-  return kind === 'lesson' ? <LessonLive id={id} onClose={() => closeView(navigate, kind, id)} /> : <MeetingLive id={id} onClose={() => closeView(navigate, kind, id)} />;
+  const onClose = () => closeView(navigate, kind, id);
+  if (kind === 'broadcast') return <BroadcastLive id={id} onClose={onClose} />;
+  return kind === 'lesson' ? <LessonLive id={id} onClose={onClose} /> : <MeetingLive id={id} onClose={onClose} />;
 }
 
 function Room(props) {
+  const status = useQuery({ queryKey: ['live-status'], queryFn: () => api.get('/api/live/status'), staleTime: 5 * 60_000 });
+  if (status.isPending) return <Message title="Jonli efir ochilmoqda…" />;
+  const Comp = status.data?.mode === 'relay' ? RelayRoom : LiveRoom;
   return (
     <main className="live-page">
       <Suspense fallback={<Message title="Jonli efir ochilmoqda…" />}>
-        <LiveRoom {...props} />
+        <Comp {...props} />
       </Suspense>
     </main>
   );
@@ -106,6 +113,7 @@ function LessonLive({ id, onClose }) {
   return (
     <Room
       kind="lesson"
+      relayBase={`/api/live/relay/lesson/${id}`}
       title={l.title}
       subtitle={`${l.subjectName} · ${l.className} · ${l.teacherName}`}
       join={join}
@@ -119,14 +127,17 @@ function LessonLive({ id, onClose }) {
 
 function MeetingLive({ id, onClose }) {
   const q = useQuery({ queryKey: ['meeting', id], queryFn: () => api.get(`/api/meetings/${id}`), refetchInterval: 20_000 });
+  const status = useQuery({ queryKey: ['live-status'], queryFn: () => api.get('/api/live/status'), staleTime: 5 * 60_000 });
   const consent = useRef(null);
   const [asked, setAsked] = useState(false);
   const join = useCallback(() => api.post(`/api/meetings/${id}/join`, { consentRecording: Boolean(consent.current) }), [id]);
   const presence = useCallback(() => api.post(`/api/meetings/${id}/presence`), [id]);
   const end = useCallback(() => api.post(`/api/meetings/${id}/end`), [id]);
-  if (q.isPending) return <Message title="Yuklanmoqda…" />;
+  if (q.isPending || status.isPending) return <Message title="Yuklanmoqda…" />;
   if (q.isError) return <Message title="Majlis ochilmadi" text={errorText(q.error)} />;
   const m = q.data;
+  // In relay mode parents only watch and listen (one-way video), so there is no "may I speak" consent to ask.
+  const relay = status.data?.mode === 'relay';
   if (m.status !== 'live')
     return (
       <Message
@@ -137,7 +148,7 @@ function MeetingLive({ id, onClose }) {
       </Message>
     );
   const host = m.role === 'host';
-  if (!host && m.recordingPlanned && !m.consentGiven && consent.current === null && !asked)
+  if (!host && !relay && m.recordingPlanned && !m.consentGiven && consent.current === null && !asked)
     return (
       <main className="live-page">
         <Modal
@@ -169,10 +180,11 @@ function MeetingLive({ id, onClose }) {
         </Modal>
       </main>
     );
-  if (consent.current === null) consent.current = Boolean(m.consentGiven);
+  if (consent.current === null) consent.current = relay ? false : Boolean(m.consentGiven);
   return (
     <Room
       kind="meeting"
+      relayBase={`/api/live/relay/meeting/${id}`}
       title={`${m.className} — ${m.topic}`}
       subtitle="Ota-onalar majlisi"
       join={join}
@@ -181,6 +193,38 @@ function MeetingLive({ id, onClose }) {
       onEnd={host ? end : undefined}
       recordUrl={host && m.recordingPlanned ? `/api/meetings/${id}/recordings` : undefined}
       recordNotice={m.notice}
+    />
+  );
+}
+
+/** The administration's broadcast (services/broadcasts.ts): the host sends from this device, the audience watches. */
+function BroadcastLive({ id, onClose }) {
+  const q = useQuery({ queryKey: ['broadcast', id], queryFn: () => api.get(`/api/broadcasts/${id}`), refetchInterval: 20_000 });
+  const join = useCallback(() => api.post(`/api/broadcasts/${id}/join`), [id]);
+  const presence = useCallback(() => api.post(`/api/broadcasts/${id}/presence`), [id]);
+  const end = useCallback(() => api.post(`/api/broadcasts/${id}/end`), [id]);
+  if (q.isPending) return <Message title="Yuklanmoqda…" />;
+  if (q.isError) return <Message title="Efir ochilmadi" text={errorText(q.error)} />;
+  const b = q.data;
+  if (!b.onAir)
+    return (
+      <Message title="Efir tugagan" text={b.recordings?.length ? 'Yozuvi efir sahifasida.' : undefined}>
+        <Button onClick={onClose}>Yopish</Button>
+      </Message>
+    );
+  const host = b.role === 'host';
+  return (
+    <Room
+      kind="broadcast"
+      relayBase={`/api/live/relay/broadcast/${id}`}
+      title={b.title}
+      subtitle={`Maktab efiri · ${b.audience}`}
+      join={join}
+      presence={presence}
+      onLeave={onClose}
+      onEnd={host || b.manage ? end : undefined}
+      recordUrl={host && b.record ? `/api/broadcasts/${id}/recordings` : undefined}
+      recordNotice={b.record ? 'Efir yozib olinadi — yozuv shu efir tomoshabinlariga ochiq bo‘ladi.' : undefined}
     />
   );
 }

@@ -17,6 +17,12 @@
   border-radius: 24%;
   box-shadow: 0 6px 16px -8px rgba(17, 92, 235, 0.7);
 }
+/* The school's own logo: shown whole (any shape), without the crest tile's shadow. */
+.app-icon-custom {
+  object-fit: contain;
+  border-radius: 18%;
+  box-shadow: none;
+}
 .logo-text {
   display: grid;
   line-height: 1.05;
@@ -359,6 +365,15 @@
   gap: 8px;
   color: #9db1d0;
   font-size: 13.5px;
+}
+.hero-online {
+  justify-self: start;
+  color: #dbe6f7;
+  background: rgba(61, 220, 151, 0.09);
+  border-color: rgba(61, 220, 151, 0.38);
+}
+.hero-online .online-dot {
+  background: #3ddc97;
 }
 .hero-visual {
   position: relative;
@@ -1664,4 +1679,20 @@
     opacity: 1;
     transform: none;
   }
+}
+
+/* «Sayt nomi va logotip» (admin) */
+.site-brand {
+  display: grid;
+  gap: 14px;
+}
+.site-brand-preview {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.site-brand-preview strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
 }

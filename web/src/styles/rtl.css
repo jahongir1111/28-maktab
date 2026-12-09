@@ -1,0 +1,122 @@
+/*
+ * Right-to-left languages (Arabic, Persian, Urdu, Hebrew, Uzbek in Arabic script…): <html dir="rtl"> (lib/locale.js).
+ * Flex and grid rows, text and inline content already flow right to left; these rules mirror what the styles place
+ * by physical side — the sidebar and its active marker, inputs with an icon, lists, tables and floating buttons.
+ */
+[dir="rtl"] .sidebar {
+  inset: 0 0 0 auto;
+  border-right: 0;
+  border-left: 1px solid rgba(53, 213, 255, 0.12);
+  transform: translateX(100%);
+}
+[dir="rtl"] .sidebar[data-open="true"] {
+  transform: none;
+}
+[dir="rtl"] .sidebar::after {
+  right: auto;
+  left: -1px;
+}
+[dir="rtl"] .nav a.active::before {
+  left: auto;
+  right: -14px;
+}
+[dir="rtl"] .nav-ai,
+[dir="rtl"] .nav-count,
+[dir="rtl"] .vplayer-full,
+[dir="rtl"] .share-banner .btn,
+[dir="rtl"] .mk-phone-top svg {
+  margin-left: 0;
+  margin-right: auto;
+}
+[dir="rtl"] .topbar-user {
+  margin-left: 0;
+  margin-right: 6px;
+}
+[dir="rtl"] .bell-dot {
+  right: auto;
+  left: 6px;
+}
+[dir="rtl"] .ai-fab {
+  right: auto;
+  left: clamp(14px, 3vw, 28px);
+}
+[dir="rtl"] .toasts {
+  right: auto;
+  left: 16px;
+}
+[dir="rtl"] .skip-link {
+  left: auto;
+  right: 12px;
+}
+[dir="rtl"] .password-wrap .input {
+  padding-right: 14px;
+  padding-left: 52px;
+}
+[dir="rtl"] .password-wrap button {
+  right: auto;
+  left: 4px;
+}
+[dir="rtl"] .search-input svg,
+[dir="rtl"] .input-icon > svg {
+  left: auto;
+  right: 12px;
+}
+[dir="rtl"] .search-input .input,
+[dir="rtl"] .input-icon > .input {
+  padding-left: 14px;
+  padding-right: 36px;
+}
+[dir="rtl"] .table th,
+[dir="rtl"] .table-responsive td::before,
+[dir="rtl"] .table-responsive td.cell-long,
+[dir="rtl"] .plan,
+[dir="rtl"] .pm-result,
+[dir="rtl"] button.hw-card,
+[dir="rtl"] .roster-row,
+[dir="rtl"] .kind,
+[dir="rtl"] .group-tab,
+[dir="rtl"] .slot-lesson,
+[dir="rtl"] .invite-table td,
+[dir="rtl"] .as-conv,
+[dir="rtl"] .as-suggestions button,
+[dir="rtl"] .md td {
+  text-align: right;
+}
+[dir="rtl"] .table-responsive td {
+  text-align: left;
+}
+[dir="rtl"] .import-help ul,
+[dir="rtl"] .install-steps ol,
+[dir="rtl"] .md ol,
+[dir="rtl"] .kept-list,
+[dir="rtl"] .ziyo-test {
+  padding-left: 0;
+  padding-right: 20px;
+}
+[dir="rtl"] .feedback,
+[dir="rtl"] .md blockquote,
+[dir="rtl"] .pm-history li {
+  border-left: 0;
+  border-right: 3px solid var(--accent);
+}
+[dir="rtl"] .question-view[data-result] {
+  padding-left: 0;
+  padding-right: 12px;
+}
+[dir="rtl"] .live-thumbs {
+  right: auto;
+  left: 10px;
+}
+/* Arrows that point «forward» or «back» turn round. */
+[dir="rtl"] .rtl-flip {
+  transform: scaleX(-1);
+}
+@media (min-width: 1024px) {
+  [dir="rtl"] .sidebar {
+    transform: none;
+  }
+  [dir="rtl"] .main {
+    margin-left: 0;
+    margin-right: var(--sidebar-w);
+  }
+}

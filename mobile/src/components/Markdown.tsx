@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { T, useAppTheme } from '../lib/theme';
 import { Txt } from './ui';
+import { Exact } from '../lib/language';
 
 /**
  * Minimal, safe Markdown renderer for assistant replies (React Native port of
@@ -117,7 +118,7 @@ export function Markdown({ text, color }: { text: string; color?: string }) {
       } else if (tok.startsWith('`')) {
         out.push(
           <Text key={key++} style={[styles.inlineCode, { backgroundColor: c.surface3, color: ink }]}>
-            {tok.slice(1, -1)}
+            <Exact>{tok.slice(1, -1)}</Exact>
           </Text>,
         );
       } else if (tok.startsWith('[')) {

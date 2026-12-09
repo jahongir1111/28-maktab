@@ -1,15 +1,18 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { api } from './api';
-import { API_URL } from './config';
+import { readBattery } from './battery';
+import { apiUrl } from './config';
 import { getBackgroundItem, removeBackgroundItem, setBackgroundItem } from './storage';
 
 /**
- * Sharing the location while the app is closed — only when the child turns it on for a sharing session
- * they started («Ilova yopiq bo‘lsa ham yuborish»). While it runs the phone itself always shows it: a
- * «Joylashuv ulashilmoqda» notification on Android (foreground service), the location sign on iOS. It stops
- * by itself at the session's end, when the server says sharing is off (stopped, consent withdrawn, signed
- * out), on «To‘xtatish», and on signing out. Only the last point is kept on the server (no history).
+ * Sharing the location while the app is closed («Ilova yopiq bo‘lsa ham yuborish»): under the 2026-12
+ * consent it is part of the sharing (only a parent stops it); under an earlier one the child turns it on for a
+ * session they started. While it runs the phone itself always shows it: a «Joylashuv ulashilmoqda»
+ * notification on Android (foreground service), the location sign on iOS. It stops by itself at the session's
+ * end, when the server says sharing is off (a parent paused it, consent withdrawn, signed out), on
+ * «To‘xtatish» (earlier consents), and on signing out. Only the last point and the phone's last battery
+ * reading are kept on the server (no history).
  *
  * The web build uses backgroundLocation.web.ts (nothing runs in the background there).
  */
@@ -23,6 +26,8 @@ const UNTIL_KEY = 'm28.share.until';
  * task uses it instead of the account's sign-in, so nothing that opens the account is read on a locked phone.
  */
 const PUSH_KEY = 'm28.share.push';
+/** The server this sharing belongs to (the task may wake with the phone locked, before the app read its settings). */
+const SERVER_KEY = 'm28.share.server';
 export const backgroundSupported = true;
 
 const clock = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
@@ -35,18 +40,26 @@ TaskManager.defineTask<{ locations?: Location.LocationObject[] }>(BG_TASK, async
   if (!last) return;
   const until = Number((await getBackgroundItem(UNTIL_KEY)) ?? 0);
   const token = await getBackgroundItem(PUSH_KEY);
+  const server = (await getBackgroundItem(SERVER_KEY)) || apiUrl();
   if (!token || !until || Date.now() > until) {
     await stopBackgroundSharing({ revoke: false });
     return;
   }
   try {
-    const res = await fetch(`${API_URL}/api/location/push`, {
+    const battery = await readBattery();
+    const res = await fetch(`${server}/api/location/push`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-m28-share-token': token, 'x-m28-csrf': '1' },
-      body: JSON.stringify({ lat: last.coords.latitude, lng: last.coords.longitude, accuracy: last.coords.accuracy ?? null }),
+      body: JSON.stringify({ lat: last.coords.latitude, lng: last.coords.longitude, accuracy: last.coords.accuracy ?? null, battery }),
     });
     // The server ended the sharing (stopped, new session, consent withdrawn, session over): stop at once.
     if (res.status === 401 || res.status === 403 || res.status === 409) await stopBackgroundSharing({ revoke: false });
+    // «O‘zim to‘xtatmagunimcha»: the server moves the session's end ahead — the phone follows it.
+    else if (res.ok) {
+      const body = (await res.json().catch(() => null)) as { until?: string } | null;
+      const next = body?.until ? new Date(body.until).getTime() : Number.NaN;
+      if (Number.isFinite(next) && next > until) await setBackgroundItem(UNTIL_KEY, String(next));
+    }
   } catch {
     // No internet: nothing is sent; the next fix tries again and the parent sees the time of the last point.
   }
@@ -54,15 +67,20 @@ TaskManager.defineTask<{ locations?: Location.LocationObject[] }>(BG_TASK, async
 
 /**
  * Starts sending in the background until `untilIso` (the session's end). Asks the phone for «always»
- * location first; refused → 'denied' (the session goes on while the app is open).
+ * location first (`ask: false` — only when already given: nothing is prompted); refused → 'denied' (the
+ * session goes on while the app is open). `controlled`: only a parent stops it — the notification says so.
  */
-export async function startBackgroundSharing(untilIso: string): Promise<'started' | 'denied' | 'unavailable'> {
+export async function startBackgroundSharing(
+  untilIso: string,
+  persistent = false,
+  { controlled = false, ask = true }: { controlled?: boolean; ask?: boolean } = {},
+): Promise<'started' | 'denied' | 'unavailable'> {
   const until = new Date(untilIso).getTime();
   if (!Number.isFinite(until) || until <= Date.now()) return 'unavailable';
   if (!(await TaskManager.isAvailableAsync())) return 'unavailable';
-  const fg = await Location.requestForegroundPermissionsAsync();
+  const fg = ask ? await Location.requestForegroundPermissionsAsync() : await Location.getForegroundPermissionsAsync();
   if (fg.status !== 'granted') return 'denied';
-  const bg = await Location.requestBackgroundPermissionsAsync();
+  const bg = ask ? await Location.requestBackgroundPermissionsAsync() : await Location.getBackgroundPermissionsAsync();
   if (bg.status !== 'granted') return 'denied';
   // The session's own token (only positions, only this session) — the server refuses without an app session.
   let push: { token: string };
@@ -71,7 +89,7 @@ export async function startBackgroundSharing(untilIso: string): Promise<'started
   } catch {
     return 'unavailable';
   }
-  if (!(await setBackgroundItem(PUSH_KEY, push.token)) || !(await setBackgroundItem(UNTIL_KEY, String(until)))) {
+  if (!(await setBackgroundItem(PUSH_KEY, push.token)) || !(await setBackgroundItem(UNTIL_KEY, String(until))) || !(await setBackgroundItem(SERVER_KEY, apiUrl()))) {
     await stopBackgroundSharing();
     return 'unavailable';
   }
@@ -85,7 +103,11 @@ export async function startBackgroundSharing(untilIso: string): Promise<'started
     activityType: Location.ActivityType.Other,
     foregroundService: {
       notificationTitle: 'Joylashuv ulashilmoqda',
-      notificationBody: `Ota-onangiz ${clock(until)} gacha ko‘radi. To‘xtatish: 28-MAKTAB → «Joylashuv».`,
+      notificationBody: controlled
+        ? 'Joylashuvingiz va telefon zaryadi ota-onangizga ko‘rinadi. Uni faqat ota-onangiz to‘xtatadi.'
+        : persistent
+          ? 'Ota-onangiz siz to‘xtatmaguningizcha ko‘radi. To‘xtatish: 28-Global maktab → «Joylashuv».'
+          : `Ota-onangiz ${clock(until)} gacha ko‘radi. To‘xtatish: 28-Global maktab → «Joylashuv».`,
       notificationColor: '#C62828',
       killServiceOnDestroy: false,
     },
@@ -101,6 +123,7 @@ export async function stopBackgroundSharing({ revoke = true }: { revoke?: boolea
   const had = await getBackgroundItem(PUSH_KEY);
   await removeBackgroundItem(PUSH_KEY);
   await removeBackgroundItem(UNTIL_KEY);
+  await removeBackgroundItem(SERVER_KEY);
   try {
     if (await Location.hasStartedLocationUpdatesAsync(BG_TASK)) await Location.stopLocationUpdatesAsync(BG_TASK);
   } catch {

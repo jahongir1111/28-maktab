@@ -196,7 +196,7 @@ async function checkAi(name: AiProviderName, env: Record<string, string>, from: 
     }
     out(`   ${OK} haqiqiy javob keldi (${seconds(Date.now() - started)}): «${reply.trim().slice(0, 60)}»`);
     // A free Gemini key whose chosen model has used up its free limit: its spare free model answered.
-    if (answeredBy !== model) out(`   ${WARN} javob zaxira bepul modeldan keldi (${answeredBy}): ${model} ning bepul limiti hozircha tugagan`);
+    if (answeredBy !== model) out(`   ${WARN} javob zaxira bepul modeldan keldi (${answeredBy}): ${model} hozircha javob bermadi (bepul limiti tugagan yoki model band)`);
     return true;
   } catch (err) {
     const e = err instanceof AiProviderError ? err : AiProviderError.of('unknown', undefined, err instanceof Error ? err.message : String(err));
@@ -362,11 +362,11 @@ async function checkBackups() {
 // ---------------------------------------------------------------- main
 
 async function main() {
-  out(paint(1, '\n28-MAKTAB — tekshiruv (haqiqiy so‘rovlar bilan)'));
+  out(paint(1, '\n28-Global maktab — tekshiruv (haqiqiy so‘rovlar bilan)'));
 
   head(1, 'Kompyuter');
   const [major, minor] = process.versions.node.split('.').map(Number) as [number, number];
-  if (major < 20 || (major === 20 && minor < 12)) bad(`Node.js ${process.versions.node} — kamida 20.12 kerak`);
+  if (major < 22 || (major === 22 && minor < 12)) bad(`Node.js ${process.versions.node} — kamida 22.12 kerak (tavsiya — 22 yoki 24 LTS)`);
   else out(`   ${OK} Node.js ${process.versions.node} (${process.arch})`);
   // «Zone Allocation failed / out of memory»: usually the computer, not one program — say what we see.
   const health = computerHealth();

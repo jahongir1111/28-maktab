@@ -13,6 +13,7 @@ import { eq } from 'drizzle-orm';
 import { asPlatform, db, setTenant } from '@m28/core/db/index.js';
 import { isSchoolRole, schools, users } from '@m28/core/db/schema.js';
 import { unauthorized } from '@m28/core/lib/errors.js';
+import { languageChoice } from '@m28/core/services/languages.js';
 import type { SchoolUser } from '../auth/session.js';
 
 export const TICKET_TTL_MS = 2 * 60_000;
@@ -66,6 +67,8 @@ export async function userFromFileTicket(ticket: string, kind: Ticket['kind'], r
     verified: Boolean(user.phoneVerifiedAt || user.telegramVerifiedAt),
     schoolId: user.schoolId,
     schoolName: u.schoolName,
+    schoolLogoUrl: null,
+    ...(await languageChoice(user.language, user.schoolId)),
   };
 }
 

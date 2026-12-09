@@ -21,7 +21,7 @@ import * as tar from 'tar';
 import { env } from '../config.js';
 import { asPlatform, pool } from '../db/index.js';
 import { UPLOAD_ROOT } from '../lib/storage.js';
-import { backupAndVerify, backupRoot, findPgTool, listBackupFiles, readManifest, restoreTest } from '../services/backup.js';
+import { backupAndVerify, backupRoot, findPgTool, listBackupFiles, PLATFORM_PGOPTIONS, readManifest, restoreTest } from '../services/backup.js';
 
 const { values, positionals } = parseArgs({
   options: {
@@ -85,7 +85,8 @@ async function restoreInto(stamp: string, into: string, filesInto: string | unde
 
   const check = new URL(env.DATABASE_URL);
   check.pathname = `/${into}`;
-  const client = new pg.Client({ connectionString: check.toString() });
+  // The restored tables are FORCEd (row level security binds the owner too): count every school's rows.
+  const client = new pg.Client({ connectionString: check.toString(), options: PLATFORM_PGOPTIONS });
   await client.connect();
   const bad: string[] = [];
   try {

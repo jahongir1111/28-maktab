@@ -1,0 +1,221 @@
+/* The platform owner's pages: «Maktab qo‘shish», «Kirishlar», «AI yordamchi». */
+
+.card-muted {
+  background: var(--surface-2);
+  box-shadow: none;
+}
+fieldset.card {
+  min-width: 0;
+}
+fieldset.card legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+
+.input.input-sm {
+  min-height: 40px;
+  padding-block: 6px;
+  width: auto;
+  max-width: 100%;
+}
+
+/* ---------- «Kirishlar» ---------- */
+.signin-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-3);
+  align-items: center;
+}
+.search-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.search-field svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.search-field .input {
+  width: 100%;
+  padding-inline-start: 36px;
+}
+.table tr[data-result="failed"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+/* ---------- «AI yordamchi» ---------- */
+.findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+.finding {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s-3);
+  align-items: start;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.finding-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.finding-title {
+  overflow-wrap: anywhere;
+}
+.finding-danger {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  background: color-mix(in srgb, var(--danger-soft) 55%, var(--surface));
+}
+.finding-danger .finding-icon {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.finding-warning .finding-icon {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.finding-info .finding-icon {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+.finding-ok .finding-icon {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.ai-words {
+  display: grid;
+  gap: var(--s-2);
+  line-height: 1.6;
+}
+.ai-words h3 {
+  font-size: 15px;
+  margin: var(--s-2) 0 0;
+}
+.ai-words p,
+.ai-words ul {
+  margin: 0;
+}
+.ai-words ul {
+  padding-inline-start: 1.2em;
+  display: grid;
+  gap: 4px;
+}
+
+.ai-columns {
+  display: grid;
+  gap: var(--s-4);
+  margin-top: var(--s-4);
+}
+@media (min-width: 960px) {
+  .ai-columns {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+.ai-turns {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+.ai-turns li {
+  display: grid;
+  gap: var(--s-2);
+  padding-bottom: var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+.ai-q {
+  margin: 0;
+  justify-self: end;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: var(--primary-soft);
+  font-weight: 650;
+}
+.chip.ai-suggest {
+  min-height: 36px;
+  cursor: pointer;
+  white-space: normal;
+  text-align: start;
+}
+.chip.ai-suggest:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.chip.ai-suggest:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.reply-draft {
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+/* ---------- Names and logos (school / platform) ---------- */
+.brand-tile {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  flex: none;
+  border-radius: 22%;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.brand-tile-new {
+  border: 2px dashed var(--primary);
+}
+.brand-tile img {
+  width: 96px;
+  height: 96px;
+}
+.brand-preview-name {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+/* «Maktablar»: a school's name, place and contact as one block (stacked on a phone). */
+.school-cell {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.strong-link {
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+.strong-link:hover,
+.strong-link:focus-visible {
+  color: var(--primary-text);
+  text-decoration: underline;
+}
+.link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--primary-text);
+  text-decoration: underline;
+  cursor: pointer;
+}

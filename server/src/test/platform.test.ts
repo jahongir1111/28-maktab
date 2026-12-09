@@ -58,7 +58,8 @@ describe('public website API', () => {
     // The AI feature flag follows whether an AI provider is really available (no keys → off).
     setAiProviderForTests(null);
     const info = json(await anon.get('/api/public/info'));
-    expect(info.school.name).toBe('28-MAKTAB');
+    expect(info.school.name).toBe('28-Global Maktab');
+    expect(info.platform).toEqual({ name: '28-Global Maktab', logoUrl: null });
     expect(info.school.phone).toBeNull();
     expect(info.school.address).toBeNull();
     expect(info.features).toEqual({ ai: false });

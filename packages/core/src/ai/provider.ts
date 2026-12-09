@@ -5,7 +5,7 @@
  * Tests swap in a clearly labelled test provider through `setAiProviderForTests`.
  */
 import { aiConfiguredProviders, aiKey, env } from '../config.js';
-import type { AiProviderName } from '../lib/env-files.js';
+import { AI_KEY_PAGE, type AiProviderName } from '../lib/env-files.js';
 import { AnthropicProvider } from './anthropic.js';
 import { AiProviderError, worthFallback } from './errors.js';
 import { GeminiProvider } from './gemini.js';
@@ -95,10 +95,14 @@ const defaultChain = async (): Promise<AiChainEntry[]> => aiConfiguredProviders(
  * one; once text has reached the user the answer cannot switch providers, so the error is final.
  */
 class FallbackRouter implements AiProvider {
-  readonly name = 'router';
+  constructor(
+    readonly name = 'router',
+    /** Only these providers of the chain (null: all of them). */
+    private readonly only: ((name: AiProviderName) => boolean) | null = null,
+  ) {}
 
   async *stream(request: AiStreamRequest): AsyncIterable<AiStreamEvent> {
-    const chain = await (hooks?.chain ?? defaultChain)();
+    const chain = (await (hooks?.chain ?? defaultChain)()).filter((e) => !this.only || this.only(e.name));
     if (chain.length === 0) throw new AiProviderError('misconfigured', 'AI yordamchi hali yoqilmagan.', undefined, 'auth', 'kalit yoki yoqilgan provayder yo‘q');
     const meta: AiRequestMeta = request.meta ?? { channel: 'web' };
     let last: AiProviderError | null = null;
@@ -135,6 +139,19 @@ class FallbackRouter implements AiProvider {
 }
 
 const router = new FallbackRouter();
+/** A provider with a free tier (Gemini, Groq): never bills a key. */
+const isFree = (name: AiProviderName) => AI_KEY_PAGE[name].free !== null;
+const freeRouter = new FallbackRouter('free-router', isFree);
+
+/**
+ * The same chain, but only its free providers — for the platform owner's assistant, which must never spend
+ * money on its own (a paid Claude or ChatGPT key in the chain is skipped). Null when no free one is set up.
+ */
+export async function getFreeAiProvider(): Promise<AiProvider | null> {
+  if (testOverride !== undefined) return testOverride;
+  if (!aiEnabled()) return null;
+  return (await aiChain()).some((e) => isFree(e.name)) ? freeRouter : null;
+}
 
 /** The provider order the admin panel set (or the default one), for other AI work such as import reading. */
 export const aiChain = (): Promise<AiChainEntry[]> => (hooks?.chain ?? defaultChain)();

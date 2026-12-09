@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -17,12 +17,16 @@ import { Manrope_600SemiBold } from '@expo-google-fonts/manrope/600SemiBold';
 import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
 import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { ToastProvider } from '../components/Feedback';
+import { Intro, INTRO_SUPPORTED } from '../components/Intro';
 // Defines the closed-app location task when the app starts (the phone may wake it): lib/backgroundLocation.ts.
 import '../lib/backgroundLocation';
 import { ApiError } from '../lib/api';
 import { AuthProvider, useAuth } from '../lib/auth';
+import { LanguageLoader } from '../lib/language';
 import { setupQueryEnvironment } from '../lib/net';
 import { installErrorReporting, reportError } from '../lib/report';
+import { loadSavedServer } from '../lib/server';
+import { UpdatePrompt } from '../components/UpdatePrompt';
 import { AppThemeProvider, T, useAppTheme } from '../lib/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -74,16 +78,24 @@ export default function RootLayout() {
     Manrope_800ExtraBold,
   });
   useEffect(() => setupQueryEnvironment(), []);
+  // The server chosen on this phone (lib/server.ts) is read before the session is restored against it.
+  const [serverLoaded, setServerLoaded] = useState(false);
+  useEffect(() => {
+    void loadSavedServer().finally(() => setServerLoaded(true));
+  }, []);
 
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <AppThemeProvider>
-          <AuthProvider>
-            <ToastProvider>
-              <Root ready={fontsLoaded || Boolean(fontError)} />
-            </ToastProvider>
-          </AuthProvider>
+          {serverLoaded ? (
+            <AuthProvider>
+              <LanguageLoader />
+              <ToastProvider>
+                <Root ready={fontsLoaded || Boolean(fontError)} />
+              </ToastProvider>
+            </AuthProvider>
+          ) : null}
         </AppThemeProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
@@ -94,10 +106,12 @@ function Root({ ready }: { ready: boolean }) {
   const { status } = useAuth();
   const { scheme, c } = useAppTheme();
   const appReady = ready && status !== 'loading';
+  // The opening animation (components/Intro.tsx) plays over the first screen; the splash waits for its first frame.
+  const [intro, setIntro] = useState<'loading' | 'playing' | 'done'>(INTRO_SUPPORTED ? 'loading' : 'done');
 
   useEffect(() => {
-    if (appReady) void SplashScreen.hideAsync();
-  }, [appReady]);
+    if (appReady && intro !== 'loading') void SplashScreen.hideAsync();
+  }, [appReady, intro]);
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(c.bg);
   }, [c.bg]);
@@ -126,6 +140,8 @@ function Root({ ready }: { ready: boolean }) {
         <Stack.Screen name="change-password" options={{ animation: 'fade' }} />
         <Stack.Screen name="(app)" options={{ animation: 'fade' }} />
       </Stack>
+      {intro === 'done' ? <UpdatePrompt /> : null}
+      {intro !== 'done' ? <Intro onReady={() => setIntro((s) => (s === 'loading' ? 'playing' : s))} onDone={() => setIntro('done')} /> : null}
     </ThemeProvider>
   );
 }

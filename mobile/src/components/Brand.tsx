@@ -8,17 +8,22 @@ import { fmtDate, givenName, greeting, schoolWeekday, todayIso, WEEKDAYS } from 
 import { useOnline } from '../lib/net';
 import { T, useAppTheme } from '../lib/theme';
 import { Txt, useReduceMotion } from './ui';
+import { useBrand } from '../lib/brand';
+import { useTitleFont } from '../lib/language';
 
 const ICON = require('../../assets/icon.png');
 
+/** The logo and name: signed in — the person's own school (set by its administration); signed out — the main site's («28-Global Maktab», set only by the platform owner). */
 export function Logo({ size = 36, light = false }: { size?: number; light?: boolean }) {
   const { c } = useAppTheme();
+  const { name, logoUri } = useBrand();
+  const titleFont = useTitleFont(700);
   return (
-    <View style={styles.logo} accessible accessibilityLabel="28-MAKTAB">
-      <Image source={ICON} style={{ width: size, height: size, borderRadius: size * 0.24 }} />
-      <View>
-        <Txt variant="titleSm" style={{ fontFamily: T.fonts.display[700], lineHeight: 20 }} color={light ? '#FFFFFF' : c.ink}>
-          28-MAKTAB
+    <View style={styles.logo} accessible accessibilityLabel={name}>
+      <Image source={logoUri ? { uri: logoUri } : ICON} defaultSource={ICON} resizeMode="contain" style={{ width: size, height: size, borderRadius: logoUri ? size * 0.18 : size * 0.24 }} />
+      <View style={{ flexShrink: 1 }}>
+        <Txt raw variant="titleSm" numberOfLines={1} style={{ fontFamily: titleFont, lineHeight: 20 }} color={light ? '#FFFFFF' : c.ink}>
+          {name}
         </Txt>
         <Txt variant="overline" color={light ? '#FFC94D' : c.gold} style={{ fontSize: 9.5, lineHeight: 12 }}>
           Raqamli maktab
@@ -124,7 +129,8 @@ export function OfflineBanner() {
 }
 
 const styles = StyleSheet.create({
-  logo: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // Shrinks (the name gets «…») when the top bar also holds «Hozir onlayn» and the bell on a narrow phone.
+  logo: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1, minWidth: 0 },
   welcome: { borderRadius: T.radius.xl, padding: 20, gap: 8, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(53,213,255,0.18)' },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },

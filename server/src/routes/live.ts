@@ -1,12 +1,15 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { withSchool } from '@m28/core/db/index.js';
-import { AppError, forbidden } from '@m28/core/lib/errors.js';
+import { requireSchoolId, withSchool } from '@m28/core/db/index.js';
+import { AppError, badRequest, forbidden } from '@m28/core/lib/errors.js';
 import { idParam, isoDate, parse, uuid } from '@m28/core/lib/validate.js';
 import { env } from '../config.js';
 import * as recs from '@m28/core/services/live-recordings.js';
-import { handleLiveWebhook, LIVE_OFF_MESSAGE, liveConfigured, type LiveKind } from '@m28/core/services/live.js';
+import * as manage from '@m28/core/services/recording-manage.js';
+import { checkToken, handleLiveWebhook, liveMode, type LiveKind } from '@m28/core/services/live.js';
+import * as relay from '@m28/core/services/live-relay.js';
 import * as meetings from '@m28/core/services/meetings.js';
+import * as broadcasts from '@m28/core/services/broadcasts.js';
 import * as lessons from '@m28/core/services/online-lessons.js';
 import { recordingAccess, type Quality } from '@m28/core/services/recording-access.js';
 import type { Actor } from '@m28/core/services/access.js';
@@ -17,7 +20,7 @@ import { sendRanged } from '../http/send-ranged.js';
 /** The app's web view stays signed in for a live room this long (a lesson or a meeting and more). */
 const LIVE_VIEW_SESSION_MS = 6 * 3_600_000;
 
-const kindParam = z.enum(['lesson', 'meeting']);
+const kindParam = z.enum(['lesson', 'meeting', 'broadcast']);
 const mimeBody = z.object({ mime: z.string().trim().min(5).max(100) });
 const meetingBody = z.object({
   date: isoDate,
@@ -28,12 +31,21 @@ const meetingBody = z.object({
   recordingPlanned: z.boolean().optional(),
 });
 
+const instantBody = z.object({
+  assignmentId: uuid,
+  title: z.string().max(200).nullable().optional(),
+  durationMin: z.number().int().min(10).max(240).optional(),
+  extraAssignmentIds: z.array(uuid).max(8).optional(),
+});
+
 /** A lesson's or meeting's recordings with what this person may do with each (not-ready ones only for its hosts). */
 async function withAccess(me: Actor, list: recs.Recording[]) {
   const items = [];
+  const sizes = await recs.recordingSizes(list);
   for (const r of list) {
+    // Not allowed (e.g. narrowed to another group): left out of the list.
     const access = await recordingAccess(me, r).catch(() => null);
-    if (access) items.push({ ...recs.presentRecording(r), access });
+    if (access) items.push({ ...recs.presentRecording(r, sizes.get(r.id)), access });
   }
   return items;
 }
@@ -62,15 +74,101 @@ export async function liveRoutes(app: FastifyInstance) {
 
   app.get('/api/live/status', async (request) => {
     requireUser(request);
+    // Live video always runs: LiveKit when it is set up, otherwise through this website (live-relay.ts).
     return {
-      configured: liveConfigured(),
-      message: liveConfigured() ? null : LIVE_OFF_MESSAGE,
+      configured: true,
+      mode: liveMode(),
+      message: null,
       recording: { maxMb: env.RECORDING_MAX_MB, converts: await recs.ffmpegAvailable() },
     };
   });
 
+  // ---------------------------------------------------------------- live video through the website (no LiveKit)
+  // The host uploads its camera in ~2-second pieces; viewers read the state and the pieces in order
+  // (packages/core/src/services/live-relay.ts). Every request checks the same rights as entering the room.
+  // Shared hosting counts requests being served at once, so nothing waits long here: a viewer asks for the
+  // next piece about when it is due (the answer says how old the newest one is) and is told «not yet» at once.
+  const relayParams = z.object({ kind: kindParam, id: uuid });
+  const relayPieceParams = relayParams.extend({ seq: z.coerce.number().int().min(0).max(10_000_000) });
+  const relayHost = async (me: Actor, kind: LiveKind, id: string) => {
+    if (liveMode() !== 'relay') throw new AppError(409, 'livekit_mode', 'Efir LiveKit orqali ishlayapti');
+    if (kind === 'lesson') await lessons.assertCanRecordLesson(me, id);
+    else if (kind === 'meeting') await meetings.assertMeetingHostOnAir(me, id);
+    else await broadcasts.assertBroadcastHostOnAir(me, id);
+  };
+  // A viewer asks every second or two: a «yes» (may watch, on air) is reused for a few seconds.
+  const relayViewer = (me: Actor, kind: LiveKind, id: string): Promise<boolean> =>
+    relay.relayMayWatch(me.id, kind, id, () => (kind === 'lesson' ? lessons.canWatchLiveLesson(me, id) : kind === 'meeting' ? meetings.canWatchMeeting(me, id) : broadcasts.canWatchBroadcast(me, id)));
+  const relayHints = (reply: FastifyReply, st: relay.RelayState | null, seq: number) => {
+    reply.header('x-relay-latest', String(st?.seq ?? -1));
+    // Which stream the pieces now belong to (a new one when the host reopened the page or moved to another device).
+    if (st?.sid) reply.header('x-relay-sid', st.sid);
+    // How long ago the newest piece arrived (the server's clock only): the next one is due ~2 s after it.
+    reply.header('x-relay-age', String(st && st.seq === seq ? Math.max(0, Date.now() - st.at) : 99_999));
+  };
+
+  app.post('/api/live/relay/:kind/:id/:seq', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (request) => {
+    const me = requireUser(request);
+    const { kind, id, seq } = parse(relayPieceParams, request.params);
+    await relayHost(me, kind, id);
+    if (!Buffer.isBuffer(request.body)) throw badRequest('Video bo‘lagi kelmadi');
+    const q = request.query as { mime?: string; cam?: string; paused?: string; rec?: string; sid?: string };
+    const state = await relay.relayPut(requireSchoolId(), kind, id, {
+      seq,
+      mime: String(q.mime ?? ''),
+      cam: q.cam !== '0',
+      paused: q.paused === '1',
+      rec: q.rec === '1',
+      sid: q.sid ? String(q.sid) : null,
+      bytes: request.body,
+    });
+    return { ok: true, seq: state.seq };
+  });
+
+  app.get('/api/live/relay/:kind/:id/state', async (request, reply) => {
+    const me = requireUser(request);
+    const { kind, id } = parse(relayParams, request.params);
+    const onAir = await relayViewer(me, kind, id);
+    const st = onAir ? await relay.relayState(requireSchoolId(), kind, id) : null;
+    reply.header('cache-control', 'no-store');
+    const state = st ? { seq: st.seq, mime: st.mime, cam: st.cam, paused: st.paused, rec: Boolean(st.rec), sid: st.sid ?? null, at: st.at, startedAt: st.startedAt } : null;
+    return { onAir, state, stale: st ? Date.now() - st.at > relay.RELAY_STALE_MS : false, keep: relay.RELAY_KEEP, age: st ? Math.max(0, Date.now() - st.at) : null };
+  });
+
+  // One piece. Not there yet: «204» at once (a short wait only for the very next one, which is due any moment).
+  app.get('/api/live/relay/:kind/:id/:seq', async (request, reply) => {
+    const me = requireUser(request);
+    const { kind, id, seq } = parse(relayPieceParams, request.params);
+    if (!(await relayViewer(me, kind, id))) throw new AppError(409, 'live_ended', 'Efir tugagan');
+    const schoolId = requireSchoolId();
+    let piece = await relay.relayPiece(schoolId, kind, id, seq);
+    let st = await relay.relayState(schoolId, kind, id);
+    for (let i = 0; !piece && st && seq === st.seq + 1 && i < 4; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      piece = await relay.relayPiece(schoolId, kind, id, seq);
+      if (!piece) st = await relay.relayState(schoolId, kind, id);
+    }
+    reply.header('cache-control', 'no-store');
+    if (!piece) {
+      relayHints(reply, st, seq);
+      return reply.code(204).send();
+    }
+    if (seq !== st?.seq) st = await relay.relayState(schoolId, kind, id);
+    relayHints(reply, st, seq);
+    reply.type('application/octet-stream');
+    return piece;
+  });
+
   // ---------------------------------------------------------------- live lessons
 
+  /** «Hozir jonli efir»: a lesson starting now on the server's clock, on air at once (or the one already on air). */
+  app.post('/api/lessons/live-now', { config: { rateLimit: { max: 10, timeWindow: '5 minutes' } } }, async (request, reply) => {
+    const me = requireRole(request, 'teacher');
+    const body = parse(instantBody, request.body);
+    const res = await lessons.startInstantLiveLesson(me, body);
+    reply.code(res.resumed ? 200 : 201);
+    return res;
+  });
   app.post('/api/lessons/:id/live/start', { config: { rateLimit: { max: 20, timeWindow: '5 minutes' } } }, async (request) => {
     const me = requireRole(request, 'teacher', 'admin');
     const { id } = parse(idParam, request.params);
@@ -190,6 +288,64 @@ export async function liveRoutes(app: FastifyInstance) {
     return { id: r.id, nextSeq: r.chunks, chunkMaxBytes: recs.CHUNK_MAX_BYTES, maxMb: env.RECORDING_MAX_MB, notice };
   });
 
+  // ---------------------------------------------------------------- the administration's broadcasts
+
+  const broadcastBody = z.object({
+    title: z.string().trim().min(3, 'Mavzu kamida 3 belgi').max(200),
+    scope: z.enum(['school', 'classes']),
+    classIds: z.array(uuid).max(200).optional(),
+    students: z.boolean(),
+    teachers: z.boolean(),
+    parents: z.boolean(),
+    record: z.boolean().optional(),
+  });
+  app.get('/api/broadcasts', async (request) => broadcasts.listBroadcasts(requireUser(request)));
+  app.post('/api/broadcasts', { config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } }, async (request) => {
+    const me = requireRole(request, 'admin');
+    return broadcasts.startBroadcast(me, parse(broadcastBody, request.body));
+  });
+  app.get('/api/broadcasts/:id', async (request) => {
+    const me = requireUser(request);
+    const { id } = parse(idParam, request.params);
+    const b = await broadcasts.getBroadcast(me, id);
+    return {
+      ...b,
+      recordings: await withAccess(
+        me,
+        (await recs.recordingsOf('broadcast', id)).filter((r) => b.manage || r.status === 'ready'),
+      ),
+    };
+  });
+  app.post('/api/broadcasts/:id/join', { config: { rateLimit: { max: 30, timeWindow: '5 minutes' } } }, async (request) => {
+    const me = requireUser(request);
+    const { id } = parse(idParam, request.params);
+    return broadcasts.joinBroadcast(me, id);
+  });
+  app.post('/api/broadcasts/:id/presence', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (request) => {
+    const me = requireUser(request);
+    const { id } = parse(idParam, request.params);
+    return broadcasts.broadcastPresence(me, id);
+  });
+  app.post('/api/broadcasts/:id/end', async (request) => {
+    const me = requireRole(request, 'admin');
+    const { id } = parse(idParam, request.params);
+    await broadcasts.endBroadcast(me, id);
+    return { ok: true };
+  });
+  app.get('/api/broadcasts/:id/attendance', async (request) => {
+    const me = requireRole(request, 'admin');
+    const { id } = parse(idParam, request.params);
+    return { items: await broadcasts.broadcastAttendance(me, id) };
+  });
+  app.post('/api/broadcasts/:id/recordings', async (request) => {
+    const me = requireRole(request, 'admin');
+    const { id } = parse(idParam, request.params);
+    const { mime } = parse(mimeBody, request.body);
+    await broadcasts.assertCanRecordBroadcast(me, id);
+    const r = await recs.startRecording(me.id, 'broadcast', id, mime, null);
+    return { id: r.id, nextSeq: r.chunks, chunkMaxBytes: recs.CHUNK_MAX_BYTES, maxMb: env.RECORDING_MAX_MB };
+  });
+
   // ---------------------------------------------------------------- recordings
 
   // One piece of the host's recording (about 5 s), in order; a retried piece is acknowledged again.
@@ -202,7 +358,15 @@ export async function liveRoutes(app: FastifyInstance) {
   app.post('/api/recordings/:id/finish', async (request) => {
     const me = requireRole(request, 'teacher', 'admin');
     const { id } = parse(idParam, request.params);
-    const body = parse(z.object({ keep: z.boolean(), durationSec: z.number().min(0).max(86_400).nullable().optional() }), request.body);
+    const body = parse(
+      z.object({
+        keep: z.boolean(),
+        durationSec: z.number().min(0).max(86_400).nullable().optional(),
+        width: z.number().int().min(16).max(8192).nullable().optional(),
+        height: z.number().int().min(16).max(8192).nullable().optional(),
+      }),
+      request.body,
+    );
     const r = await recs.finishRecording(me.id, id, body);
     // Made playable now in the background (the job picks it up after a restart).
     if (r.status === 'processing' && me.schoolId) {
@@ -216,7 +380,29 @@ export async function liveRoutes(app: FastifyInstance) {
     const { id } = parse(idParam, request.params);
     const r = await recs.getRecording(id);
     const access = await recordingAccess(me, r);
-    return { recording: recs.presentRecording(r), kind: r.kind, refId: r.refId, notice: r.notice, access };
+    const sizes = await recs.recordingSizes([r]);
+    return { recording: recs.presentRecording(r, sizes.get(r.id)), kind: r.kind, refId: r.refId, notice: r.notice, access };
+  });
+  // The teacher's tools: a name, «Asosiy material», narrowing to some of the lesson's classes or groups.
+  app.patch('/api/recordings/:id', async (request) => {
+    const me = requireRole(request, 'teacher', 'admin');
+    const { id } = parse(idParam, request.params);
+    const body = parse(
+      z.object({
+        title: z.string().max(200).nullable().optional(),
+        essential: z.boolean().optional(),
+        assignmentIds: z.array(uuid).max(50).optional(),
+      }),
+      request.body,
+    );
+    const r = await manage.updateRecording(me, id, body);
+    const sizes = await recs.recordingSizes([r]);
+    return { recording: recs.presentRecording(r, sizes.get(r.id)), audience: await manage.recordingAudienceIds(r.id) };
+  });
+  app.get('/api/recordings/:id/audience', async (request) => {
+    const me = requireRole(request, 'teacher', 'admin');
+    const { id } = parse(idParam, request.params);
+    return manage.recordingAudience(me, id);
   });
   app.get('/api/recordings/:id/file', async (request, reply) => {
     const { id } = parse(idParam, request.params);
@@ -281,6 +467,15 @@ export async function liveRoutes(app: FastifyInstance) {
     if (!access.manage) throw forbidden();
     await recs.deleteRecording(me.id, id);
     return { ok: true };
+  });
+
+  // ---------------------------------------------------------------- «Ulanishni tekshirish»
+
+  // A private test room for this person (services/live.ts checkToken): the browser runs LiveKit's connection
+  // test there. The microphone and the camera are tested only for those who speak somewhere (not students).
+  app.post('/api/live/check', { config: { rateLimit: { max: 6, timeWindow: '1 hour' } } }, async (request) => {
+    const me = requireUser(request);
+    return checkToken(me, me.role === 'teacher' || me.role === 'admin' || me.role === 'parent');
   });
 
   // ---------------------------------------------------------------- the app's way into a room

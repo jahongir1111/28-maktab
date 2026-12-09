@@ -64,12 +64,12 @@ export default function OnlineLessonsScreen() {
         label="Onlayn darslar bo‘limlari"
         items={[{ value: 'upcoming', label: 'Yaqin darslar' }, ...(canLive ? [{ value: 'live' as const, label: 'Jonli efir' }] : []), { value: 'library', label: 'Video kutubxona' }]}
       />
-      {tab === 'live' && user?.role === 'teacher' ? <Button title="Jonli efir rejalashtirish" icon={Radio} full onPress={() => router.push('/new-live-lesson')} /> : null}
+      {tab === 'live' && user?.role === 'teacher' ? <Button title="Jonli efir: hozir yoki rejalashtirish" icon={Radio} full onPress={() => router.push('/new-live-lesson')} /> : null}
       {tab === 'live' ? (
         <Card>
           <Txt variant="bodySm" color={c.ink2}>
             {staff
-              ? 'Platformadagi jonli darslar: vaqti kelganda dars sahifasida «Efirni boshlash». Efirni faqat tanlangan sinf (guruh) o‘quvchilari ko‘radi.'
+              ? 'Platformadagi jonli darslar: «Hozir boshlash» — darhol efir (telefonning old kamerasi), rejalashtirilgan dars vaqti kelganda — dars sahifasida «Efirni boshlash». Efirni faqat tanlangan sinf (guruh) o‘quvchilari ko‘radi.'
               : 'Sinfingiz jonli darslari. O‘qituvchi efirni boshlaganda xabar keladi va dars sahifasidan qo‘shilasiz.'}
           </Txt>
           {live.data && !live.data.configured ? (

@@ -12,7 +12,7 @@ const ICON = require('../../assets/icon.png');
 
 type Slide = { key: string; title: string; text: string; art: 'logo' | 'roles' | 'ai' };
 const SLIDES: Slide[] = [
-  { key: 'welcome', title: '28-MAKTAB’ga xush kelibsiz', text: 'Darslar, vazifalar, baholar va maktab bilan aloqa — bitta zamonaviy ilovada.', art: 'logo' },
+  { key: 'welcome', title: '28-Global maktabga xush kelibsiz', text: 'Darslar, vazifalar, baholar va maktab bilan aloqa — bitta zamonaviy ilovada.', art: 'logo' },
   { key: 'roles', title: 'Har bir rol uchun o‘z kabineti', text: 'O‘quvchi, ota-ona, o‘qituvchi va ma’muriyat faqat o‘ziga ruxsat berilgan ma’lumotni ko‘radi.', art: 'roles' },
   { key: 'ai', title: 'Ziyo — AI yordamchi', text: 'Mavzuni tushuntiradi va reja tuzishga yordam beradi. Kabinet ma’lumotlari faqat sizning roziligingiz bilan ishlatiladi.', art: 'ai' },
 ];

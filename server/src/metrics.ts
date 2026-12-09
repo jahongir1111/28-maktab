@@ -49,6 +49,16 @@ export class RequestMetrics {
       list.push(s.ms);
       byRoute.set(s.route, list);
     }
+    // Routes answering 5xx (in the same window): a «button that does not work» shows up here.
+    const errorsByRoute = new Map<string, number>();
+    for (const s of all) if (s.status >= 500) errorsByRoute.set(s.route, (errorsByRoute.get(s.route) ?? 0) + 1);
+    const failing = [...errorsByRoute.entries()]
+      .map(([route, errors]) => {
+        const n = byRoute.get(route)?.length ?? errors;
+        return { route, count: n, errors, rate: Math.round((errors / n) * 1000) / 1000 };
+      })
+      .sort((a, b) => b.errors - a.errors)
+      .slice(0, 10);
     const slowest = [...byRoute.entries()]
       .filter(([, list]) => list.length >= 3)
       .map(([route, list]) => {
@@ -66,8 +76,57 @@ export class RequestMetrics {
       max: percentile(times, 100),
       perMinute: Math.round((recent / minutes) * 10) / 10,
       slowest,
+      failing,
     };
   }
 }
 
 export const requestMetrics = new RequestMetrics();
+
+/**
+ * How fast pages open in people's browsers (the website reports it after loading, lib/vitals.js): the page's
+ * path pattern (ids replaced), the largest contentful paint, the full load and the server's first byte — no
+ * person, no address. The last 1 500 reports of this process; at most 200 different paths are kept.
+ */
+type PageSample = { path: string; lcp: number; load: number; ttfb: number; at: number };
+const PAGE_SIZE = 1500;
+const MAX_PATHS = 200;
+
+export class PageMetrics {
+  private buf: PageSample[] = [];
+  private next = 0;
+  private paths = new Set<string>();
+
+  record(path: string, lcp: number, load: number, ttfb: number, at = Date.now()): boolean {
+    if (!this.paths.has(path)) {
+      if (this.paths.size >= MAX_PATHS) return false;
+      this.paths.add(path);
+    }
+    const s: PageSample = { path, lcp, load, ttfb, at };
+    if (this.buf.length < PAGE_SIZE) this.buf.push(s);
+    else this.buf[this.next] = s;
+    this.next = (this.next + 1) % PAGE_SIZE;
+    return true;
+  }
+
+  snapshot() {
+    const byPath = new Map<string, PageSample[]>();
+    for (const s of this.buf) {
+      const list = byPath.get(s.path) ?? [];
+      list.push(s);
+      byPath.set(s.path, list);
+    }
+    const p75 = (list: number[]) =>
+      percentile(
+        [...list].sort((a, b) => a - b),
+        75,
+      );
+    const slowest = [...byPath.entries()]
+      .map(([path, list]) => ({ path, count: list.length, lcp75: p75(list.map((x) => x.lcp)), load75: p75(list.map((x) => x.load)), ttfb75: p75(list.map((x) => x.ttfb)) }))
+      .sort((a, b) => b.lcp75 - a.lcp75)
+      .slice(0, 10);
+    return { sample: this.buf.length, slowest };
+  }
+}
+
+export const pageMetrics = new PageMetrics();

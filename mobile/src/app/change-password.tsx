@@ -22,6 +22,12 @@ export default function ChangePassword() {
             Parol boshqa qurilmalardagi sessiyalarni ham yopadi.
           </Txt>
         </View>
+        <Txt variant="bodySm" color={c.ink2} style={{ marginBottom: 14 }} testID="own-login">
+          Loginingiz:{' '}
+          <Txt raw variant="bodySm" weight={700}>
+            {user.login}
+          </Txt>
+        </Txt>
         <PasswordForm currentLabel="Vaqtinchalik parol" onDone={() => router.replace('/home')} />
       </Card>
       <Button

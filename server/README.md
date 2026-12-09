@@ -25,7 +25,7 @@ Hammaga: bildirishnomalar, Profil (parol, Telegramni ulash, faoliyat tarixi), ku
 
 ### Eng oson: `npm install` va `npm run dev`
 
-Faqat **Node.js ≥ 20.12** kerak (tavsiya — 22 yoki 24 LTS) — PostgreSQL’ni o‘rnatish shart emas. Loyiha papkasida
+Faqat **Node.js ≥ 22.12** kerak (tavsiya — 22 yoki 24 LTS) — PostgreSQL’ni o‘rnatish shart emas. Loyiha papkasida
 istalgan terminalda (Git Bash, PowerShell, cmd):
 
 ```bash
@@ -89,7 +89,7 @@ kompyuterda haqiqiy so‘rov bilan tekshiradi.
 
 ### Windows — Git Bash’da bitta buyruq (o‘rnatilgan PostgreSQL bilan)
 
-Talablar: **Node.js ≥ 20.12** (tavsiya — 22 yoki 24 LTS), **PostgreSQL ≥ 14**.
+Talablar: **Node.js ≥ 22.12** (tavsiya — 22 yoki 24 LTS), **PostgreSQL ≥ 14**.
 
 Bir marta o‘rnating:
 
@@ -109,7 +109,7 @@ Skript hammasini tartib bilan o‘zi qiladi, faqat kerakli narsani so‘raydi:
 
 | Qadam | Nima bo‘ladi |
 |---|---|
-| Node.js | versiya tekshiriladi (kamida 20.12) |
+| Node.js | versiya tekshiriladi (kamida 22.12) |
 | Kutubxonalar | `npm ci` — birinchi marta 1–3 daqiqa, internet kerak |
 | Sozlamalar | PostgreSQL foydalanuvchisi (`postgres`), **paroli** (yozganda ko‘rinmaydi), manzil, port, baza nomi, sayt porti → `server/.env` |
 | Baza | baza yo‘q bo‘lsa yaratiladi, jadvallar tayyorlanadi; parol xato bo‘lsa — sababi yoziladi va qayta so‘raladi |

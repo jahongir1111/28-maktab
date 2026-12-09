@@ -6,11 +6,13 @@ import { Glow } from '../components/Brand';
 import { Txt, useReduceMotion } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { getItem, KEYS } from '../lib/storage';
+import { useBrand } from '../lib/brand';
 
 const ICON = require('../../assets/icon.png');
 
 /** Branded intro (after the native splash) that decides where the user goes next. */
 export default function Index() {
+  const brand = useBrand();
   const { status, user } = useAuth();
   const reduce = useReduceMotion();
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
@@ -52,9 +54,9 @@ export default function Index() {
     <LinearGradient colors={['#0A2045', '#06152E', '#040D1F']} style={styles.root}>
       <Glow size={420} opacity={0.4} />
       <Animated.View style={{ alignItems: 'center', gap: 18, opacity: fade, transform: [{ scale }] }}>
-        <Image source={ICON} style={styles.icon} accessibilityIgnoresInvertColors />
-        <Txt variant="displayMd" color="#FFFFFF" accessibilityRole="header">
-          28-MAKTAB
+        <Image source={brand.logoUri ? { uri: brand.logoUri } : ICON} resizeMode="contain" style={styles.icon} accessibilityIgnoresInvertColors />
+        <Txt raw variant="displayMd" color="#FFFFFF" accessibilityRole="header" align="center">
+          {brand.name}
         </Txt>
         <Txt variant="bodySm" color="#9DB1D0" align="center">
           Ta’lim, texnologiya va kelajak birgalikda

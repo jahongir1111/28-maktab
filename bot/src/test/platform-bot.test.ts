@@ -114,7 +114,7 @@ describe('platform bot (SUPER_ADMIN)', () => {
     await p.say(OUTSIDER, '📊 Holat');
     expect(p.out(OUTSIDER).length).toBeGreaterThan(0);
     for (const text of p.out(OUTSIDER)) {
-      expect(text).toContain('Telegram akkauntingizni 28-MAKTAB akkauntingizga');
+      expect(text).toContain('Telegram akkauntingizni 28-Global maktab akkauntingizga');
       expect(text).not.toContain('Platforma holati');
     }
 

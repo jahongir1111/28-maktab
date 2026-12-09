@@ -11,6 +11,7 @@ import { db, pool } from '@m28/core/db/index.js';
 import { auditLogs, backupRuns, files, users } from '@m28/core/db/schema.js';
 import { storagePath, UPLOAD_ROOT } from '@m28/core/lib/storage.js';
 import { applyRetention, backupAndVerify, backupRoot, createBackup, listBackupFiles, readManifest, restoreTest } from '@m28/core/services/backup.js';
+import { RELAY_DIR } from '@m28/core/services/live-relay.js';
 import { json, makeApp, resetData, userClient } from './helpers.js';
 
 /**
@@ -90,6 +91,9 @@ describe('backups', () => {
     };
     const video = await stored('lesson_video', 'dars.mp4');
     const book = await stored('library', 'kitob.pdf');
+    // A live stream's passing pieces (services/live-relay.ts) are never backed up.
+    mkdirSync(join(UPLOAD_ROOT, RELAY_DIR, 'room'), { recursive: true });
+    writeFileSync(join(UPLOAD_ROOT, RELAY_DIR, 'room', '0.bin'), 'TEST-ONLY live piece');
     const entries = async (archive: string) => {
       const names: string[] = [];
       await tar.t({ file: join(backupRoot(), archive), onReadEntry: (e) => void names.push(e.path.replace(/^\.\//, '')) });
@@ -103,6 +107,7 @@ describe('backups', () => {
     const a = await entries(without.manifest.files!.file);
     expect(a).toContain(book);
     expect(a).not.toContain(video);
+    expect(a.some((n) => n.startsWith(RELAY_DIR))).toBe(false);
     expect((await restoreTest(without.stamp, 'manual')).ok).toBe(true);
 
     env.BACKUP_VIDEOS = 'true';

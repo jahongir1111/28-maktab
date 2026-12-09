@@ -6,12 +6,15 @@
 # Qanday ishga tushiriladi:
 #   • GitHub → Actions → «Ilova — yig‘ish» → Run workflow (format, iOS, sayt manzilini tanlaysiz);
 #   • yoki teg: git tag ilova-v1.0.0 && git push origin ilova-v1.0.0 → APK (+ kalit bo‘lsa AAB) va GitHub Release;
-#   • main/master’ga mobile/ o‘zgarishlari push qilinganda APK avtomatik yig‘iladi (Actions → ish → Artifacts).
+#   • main/master’ga mobile/ o‘zgarishlari push qilinganda APK avtomatik yig‘iladi (Actions → ish → Artifacts);
+#   • claude/** shoxobchasiga push (sayt ochilmaydigan ish muhitidan) — APK yig‘iladi va «ilova-apk» shoxobchasiga ham
+#     qo‘yiladi (45 MB bo‘laklar: cat *.apk.part* > ilova.apk; SHA256SUMS.txt bilan tekshiring).
 #   Pull request’larda faqat tez tekshiruv (TypeScript + JS to‘plami) ishlaydi.
 #
 # Sozlamalar (repository → Settings → Secrets and variables → Actions):
 #   Variables:
-#     EXPO_PUBLIC_API_URL       sayt manzili, masalan https://28maktab.uz (bo‘sh bo‘lsa shu manzil olinadi)
+#     EXPO_PUBLIC_API_URL       sayt manzili (bo‘sh — https://28-globalmaktab.uz; Wi-Fi’dagi kompyuter bilan sinash uchun
+#                               «wifi» deb yozing — ilova serverni Wi-Fi’dan o‘zi topadi)
 #     EAS_PROJECT_ID            faqat iOS uchun (mobile/ papkasida bir marta: npx eas-cli init)
 #   Secrets:
 #     ANDROID_KEYSTORE_BASE64   imzo kaliti (.keystore) base64 ko‘rinishida — Google Play uchun shart;
@@ -36,15 +39,19 @@ on:
         type: boolean
         default: false
       api_url:
-        description: 'Sayt manzili (bo‘sh — EXPO_PUBLIC_API_URL o‘zgaruvchisi yoki https://28maktab.uz)'
+        description: 'Sayt manzili, masalan https://28maktab.uz (bo‘sh — EXPO_PUBLIC_API_URL o‘zgaruvchisi; u ham bo‘lmasa ilova Wi-Fi’dagi kompyuterni o‘zi topadi)'
         type: string
         required: false
+      draft_release:
+        description: 'Fayllarni yopiq qoralama (draft) GitHub Release «ilova-qoralama»ga ham yuklash (faqat egasiga ko‘rinadi; oldingi qoralama almashtiriladi)'
+        type: boolean
+        default: false
   push:
     tags: ['ilova-v*']
-    branches: [main, master]
-    paths: ['mobile/**', 'packages/tokens/**', '.github/workflows/ilova-build.yml']
+    branches: [main, master, 'claude/**']
+    paths: ['mobile/**', 'packages/tokens/**', 'packages/core/src/i18n/**', '.github/workflows/ilova-build.yml']
   pull_request:
-    paths: ['mobile/**', 'packages/tokens/**', '.github/workflows/ilova-build.yml']
+    paths: ['mobile/**', 'packages/tokens/**', 'packages/core/src/i18n/**', '.github/workflows/ilova-build.yml']
 
 permissions:
   contents: read
@@ -57,7 +64,9 @@ env:
   EXPO_NO_TELEMETRY: '1'
   NODE_VERSION: '22'
   # The website the app talks to — baked into the app at build time.
-  EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.EXPO_PUBLIC_API_URL || 'https://28maktab.uz' }}
+  # The live site by default; «wifi» — no built-in address: the app finds the computer in the Wi-Fi by itself (testing).
+  # («wifi» is turned into an empty address in the first step of each build job.)
+  EXPO_PUBLIC_API_URL: ${{ inputs.api_url || vars.EXPO_PUBLIC_API_URL || 'https://28-globalmaktab.uz' }}
 
 jobs:
   check:
@@ -96,6 +105,8 @@ jobs:
     env:
       # Run workflow → the chosen format; ilova-v* tag → APK + AAB (AAB only with a signing key); push to main → APK.
       FORMAT: ${{ inputs.android || (github.ref_type == 'tag' && 'ikkalasi') || 'apk' }}
+      # app.config.ts: APK builds update themselves (REQUEST_INSTALL_PACKAGES); a Play-only build (aab) does not.
+      M28_ANDROID_FORMAT: ${{ inputs.android || (github.ref_type == 'tag' && 'ikkalasi') || 'apk' }}
       # Grows with every run: a phone installs a newer APK over the old one only when this number is larger.
       M28_VERSION_CODE: ${{ github.run_number }}
     steps:
@@ -118,7 +129,8 @@ jobs:
             if [[ ! "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::Teg ilova-vX.Y.Z ko‘rinishida bo‘lsin (masalan ilova-v1.0.0)"; exit 1; fi
             echo "M28_APP_VERSION=$v" >> "$GITHUB_ENV"
           fi
-          echo "Sayt manzili: $EXPO_PUBLIC_API_URL · versionCode: $M28_VERSION_CODE"
+          if [ "$EXPO_PUBLIC_API_URL" = wifi ]; then echo "EXPO_PUBLIC_API_URL=" >> "$GITHUB_ENV"; EXPO_PUBLIC_API_URL=; fi
+          echo "Sayt manzili: ${EXPO_PUBLIC_API_URL:-yo‘q — ilova Wi-Fi’dagi kompyuterni o‘zi topadi} · versionCode: $M28_VERSION_CODE"
 
       - name: Imzo kaliti
         env:
@@ -188,6 +200,45 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # From a place without the GitHub website (a development session): the APK also goes into the «ilova-apk»
+      # branch — one commit, replaced every time, in 45 MB parts (GitHub refuses files over 100 MB). This token cannot
+      # start other workflows, so the push builds nothing again.
+      - name: APK — «ilova-apk» shoxobchasiga (claude/** push)
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/claude/') }}
+        env:
+          OUT: ${{ steps.out.outputs.dir }}
+          GH_PUSH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ilova-apk"
+          mkdir -p "$work"
+          cd "$work"
+          git init -q -b ilova-apk
+          for f in "$OUT"/*.apk; do split -b 45m -d -a 2 "$f" "$(basename "$f").part"; done
+          cp "$OUT/SHA256SUMS.txt" .
+          printf 'Shoxobcha: %s\nCommit: %s\nIsh: %s/%s/actions/runs/%s\nSayt: %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "${EXPO_PUBLIC_API_URL:-wifi}" > MANBA.txt
+          ls -la
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898299+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "APK ${M28_VERSION_CODE} (${GITHUB_SHA::7})"
+          git push -q -f "https://x-access-token:${GH_PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ilova-apk
+
+      # A private draft release keeps only the latest files: a way to download them where Artifacts cannot be
+      # opened. Drafts are seen only by the repository's owners; it is never published by itself.
+      - name: Qoralama reliz (draft) — so‘ralganda
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="ilova-qoralama"
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          files=("${{ steps.out.outputs.dir }}"/*)
+          gh release create "$tag" "${files[@]}" --draft --target "$GITHUB_SHA" \
+            --title "28-Global maktab ilova — qoralama (versionCode ${M28_VERSION_CODE})" \
+            --notes "Yopiq qoralama (faqat repozitoriy egasiga ko‘rinadi). APK — telefonga o‘rnatish uchun. Imzo: $([ "$SIGNED" = 1 ] && echo 'o‘z kalitingiz' || echo 'sinov (debug) kaliti'). Commit: ${GITHUB_SHA}."
+
       - name: GitHub Release (ilova-v* teg)
         if: ${{ startsWith(github.ref, 'refs/tags/ilova-v') }}
         env:
@@ -198,7 +249,7 @@ jobs:
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --clobber
           else
-            gh release create "$tag" "${files[@]}" --title "28-MAKTAB ilova ${tag#ilova-v}" \
+            gh release create "$tag" "${files[@]}" --title "28-Global maktab ilova ${tag#ilova-v}" \
               --notes "Android ilova. APK — telefonga o‘rnatish (Sozlamalar → «Noma’lum manbalardan o‘rnatish»ga ruxsat). AAB — Google Play uchun. Sayt manzili: $EXPO_PUBLIC_API_URL"
           fi
 

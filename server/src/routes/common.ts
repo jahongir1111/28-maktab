@@ -19,6 +19,7 @@ import { childrenOf, issueTelegramCode, redeemParentCodeThrottled, telegramStatu
 import { listNotifications, markRead } from '@m28/core/services/notifications.js';
 import { cancelTelegramVerification, confirmTelegramVerification, startTelegramVerification, telegramIdentityStatus, unlinkTelegramIdentity } from '@m28/core/services/telegram-identity.js';
 import { myActivity } from '@m28/core/services/audit.js';
+import { setUserLanguage } from '@m28/core/services/languages.js';
 import { FREE_HISTORY_DAYS, HISTORY_PERIODS, PREMIUM_HISTORY_MONTHS, resolveHistory, type HistoryPeriod } from '@m28/core/services/subscriptions.js';
 import * as records from '@m28/core/services/records.js';
 import { botUsernames } from '@m28/core/services/bots.js';
@@ -164,6 +165,13 @@ export async function commonRoutes(app: FastifyInstance) {
     const me = requireUser(request);
     return telegramIdentityStatus(me.id);
   });
+  /** Own interface language, from those the school offers. The answer is the language now in use. */
+  app.put('/api/me/language', async (request) => {
+    const me = requireAnyUser(request);
+    const body = parse(z.object({ language: z.string().max(16) }), request.body);
+    return { language: await setUserLanguage(me, body.language) };
+  });
+
   app.post('/api/me/telegram-identity/start', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request) => {
     const me = requireUser(request);
     const body = parse(password, request.body ?? {});

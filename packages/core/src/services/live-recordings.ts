@@ -127,7 +127,7 @@ export function appendChunk(actorId: string, id: string, seq: number, body: Buff
  * The host stops: keep → the recording is made playable in the background; discard → deleted now.
  * Returns the recording (status 'processing' or 'deleted').
  */
-export function finishRecording(actorId: string, id: string, input: { keep: boolean; durationSec?: number | null }): Promise<Recording> {
+export function finishRecording(actorId: string, id: string, input: { keep: boolean; durationSec?: number | null; width?: number | null; height?: number | null }): Promise<Recording> {
   return serial(id, async () => {
     const r = await ownOpen(actorId, id);
     if (r.status !== 'recording') return r;
@@ -138,8 +138,17 @@ export function finishRecording(actorId: string, id: string, input: { keep: bool
       await audit(db, actorId, 'recording.discard', r.kind, r.refId, { recordingId: id });
       return d!;
     }
-    const duration = input.durationSec && Number.isFinite(input.durationSec) ? Math.max(0, Math.min(Math.round(input.durationSec), 24 * 3600)) : null;
-    const [d] = await db.update(liveRecordings).set({ status: 'processing', endedAt: now, durationSec: duration, updatedAt: now }).where(eq(liveRecordings.id, id)).returning();
+    // The length the browser measured; without it (a part closed by the server when the host came back on
+    // another page) the time from the start to the last piece received. Replaced by ffprobe's where ffmpeg runs.
+    const told = input.durationSec && Number.isFinite(input.durationSec) ? input.durationSec : (r.updatedAt.getTime() - r.startedAt.getTime()) / 1000;
+    const duration = told > 0 ? Math.max(1, Math.min(Math.round(told), 24 * 3600)) : null;
+    // The picture's size as recorded (shown as the quality where the server cannot probe the file).
+    const dim = (x: number | null | undefined) => (x && Number.isFinite(x) && x >= 16 && x <= 8192 ? Math.round(x) : null);
+    const [d] = await db
+      .update(liveRecordings)
+      .set({ status: 'processing', endedAt: now, durationSec: duration, width: dim(input.width), height: dim(input.height), updatedAt: now })
+      .where(eq(liveRecordings.id, id))
+      .returning();
     await audit(db, actorId, 'recording.save', r.kind, r.refId, { recordingId: id, bytes: r.bytes });
     return d!;
   });
@@ -147,7 +156,8 @@ export function finishRecording(actorId: string, id: string, input: { keep: bool
 
 // ---------------------------------------------------------------- making it playable
 
-let ffmpegChecked: Promise<boolean> | null = null;
+/** Whether ffmpeg and ffprobe run — checked once per program path (FFMPEG_PATH, or the one on PATH). */
+const ffmpegChecked = new Map<string, Promise<boolean>>();
 const ffmpegBin = () => env.FFMPEG_PATH || 'ffmpeg';
 const ffprobeBin = () => (env.FFMPEG_PATH ? env.FFMPEG_PATH.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1') : 'ffprobe');
 
@@ -182,8 +192,13 @@ function run(bin: string, args: string[], timeoutMs: number): Promise<{ code: nu
 
 /** Whether ffmpeg (and ffprobe) can be run here — checked once. */
 export function ffmpegAvailable(): Promise<boolean> {
-  ffmpegChecked ??= Promise.all([run(ffmpegBin(), ['-version'], 10_000), run(ffprobeBin(), ['-version'], 10_000)]).then(([a, b]) => a.code === 0 && b.code === 0);
-  return ffmpegChecked;
+  const bin = ffmpegBin();
+  let checked = ffmpegChecked.get(bin);
+  if (!checked) {
+    checked = Promise.all([run(bin, ['-version'], 10_000), run(ffprobeBin(), ['-version'], 10_000)]).then(([a, b]) => a.code === 0 && b.code === 0);
+    ffmpegChecked.set(bin, checked);
+  }
+  return checked;
 }
 
 type Probe = { durationSec: number | null; width: number | null; height: number | null; vcodec: string | null; acodec: string | null };
@@ -253,7 +268,8 @@ async function makePlayable(src: string, id: string): Promise<{ hq: string; hqMi
 
 async function retentionDays(kind: LiveKind): Promise<number> {
   const s = await db.query.schoolSettings.findFirst({ columns: { lessonRecordingDays: true, meetingRecordingDays: true } });
-  return kind === 'lesson' ? (s?.lessonRecordingDays ?? 90) : (s?.meetingRecordingDays ?? 60);
+  // A broadcast of the administration is kept like a lesson's recording.
+  return kind === 'meeting' ? (s?.meetingRecordingDays ?? 60) : (s?.lessonRecordingDays ?? 90);
 }
 
 type ReadyHook = (r: Recording) => Promise<void>;
@@ -299,7 +315,7 @@ async function processNow(id: string): Promise<Recording | null> {
     }
     const stored = await adoptFile(hqPath);
     const storedSd = sdPath ? await adoptFile(sdPath) : null;
-    const name = (q: string) => `${r.kind === 'lesson' ? 'dars' : 'majlis'}-yozuvi${q}.${hqMime === 'video/mp4' ? 'mp4' : 'webm'}`;
+    const name = (q: string) => `${r.kind === 'lesson' ? 'dars' : r.kind === 'meeting' ? 'majlis' : 'efir'}-yozuvi${q}.${hqMime === 'video/mp4' ? 'mp4' : 'webm'}`;
     const days = await retentionDays(r.kind);
     const endedAt = r.endedAt ?? new Date();
     const done = await db.transaction(async (tx) => {
@@ -322,8 +338,8 @@ async function processNow(id: string): Promise<Recording | null> {
           fileId: hqFile!.id,
           sdFileId: sdFile?.id ?? null,
           durationSec: info.durationSec ?? r.durationSec,
-          width: info.width,
-          height: info.height,
+          width: info.width ?? r.width,
+          height: info.height ?? r.height,
           retainUntil: new Date(endedAt.getTime() + days * 86_400_000),
           error: null,
           updatedAt: new Date(),
@@ -416,10 +432,15 @@ export async function recordingsOf(kind: LiveKind, refId: string): Promise<Recor
 }
 
 /** What the pages show about a recording (no storage details). */
-export function presentRecording(r: Recording) {
+export function presentRecording(r: Recording, sizes?: { hq: number | null; sd: number | null }) {
   return {
     id: r.id,
+    title: r.title,
+    essential: r.essential,
     status: r.status,
+    /** Bytes of the playable files (high quality, the 360p copy) once ready; while recording, what was uploaded. */
+    sizeBytes: sizes?.hq ?? (r.status === 'recording' || r.status === 'processing' ? r.bytes : null),
+    sdSizeBytes: sizes?.sd ?? null,
     durationSec: r.durationSec,
     width: r.width,
     height: r.height,
@@ -429,6 +450,14 @@ export function presentRecording(r: Recording) {
     retainUntil: r.retainUntil,
     error: r.status === 'failed' ? r.error : null,
   };
+}
+
+/** Sizes of the recordings' playable files, in one query. */
+export async function recordingSizes(list: Recording[]): Promise<Map<string, { hq: number | null; sd: number | null }>> {
+  const ids = [...new Set(list.flatMap((r) => [r.fileId, r.sdFileId]).filter((x): x is string => Boolean(x)))];
+  const rows = ids.length ? await db.select({ id: files.id, size: files.sizeBytes }).from(files).where(inArray(files.id, ids)) : [];
+  const size = new Map(rows.map((f) => [f.id, Number(f.size)]));
+  return new Map(list.map((r) => [r.id, { hq: r.fileId ? (size.get(r.fileId) ?? null) : null, sd: r.sdFileId ? (size.get(r.sdFileId) ?? null) : null }]));
 }
 
 /** The file of one quality ('sd' falls back to nothing when there is no standard copy). */

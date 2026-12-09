@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AnthropicProvider } from '../ai/anthropic.js';
-import { AiProviderError, adminMessage, classifyHttp, hintFor, parseDuration, worthFallback } from '../ai/errors.js';
+import { AiProviderError, adminMessage, classifyHttp, hintFor, parseDuration, streamErrorStatus, worthFallback } from '../ai/errors.js';
 import { GeminiProvider } from '../ai/gemini.js';
 import { GroqProvider, groqOversize, shrinkForLimit } from '../ai/groq.js';
 import { OpenAiProvider } from '../ai/openai.js';
@@ -17,6 +17,7 @@ afterAll(() => fake.close());
 beforeEach(() => {
   fake.mode = { anthropic: 'ok', openai: 'ok', gemini: 'ok', groq: 'ok' };
   fake.freeLimit = {};
+  fake.busy = {};
   fake.groqTpm = null;
   fake.requests = [];
 });
@@ -161,6 +162,27 @@ describe('ChatGPT (OpenAI Responses API)', () => {
     expect((await failure(gpt())).kind).toBe('server');
   });
 
+  it('an error inside a stream keeps its meaning (streamErrorStatus)', () => {
+    expect([
+      streamErrorStatus({ type: 'insufficient_quota', code: 'credit_balance_exhausted' }),
+      streamErrorStatus({ code: 'rate_limit_exceeded', type: 'tokens' }),
+      streamErrorStatus({ code: 'invalid_api_key' }),
+      streamErrorStatus({ code: 'model_not_found' }),
+      streamErrorStatus({ code: 'invalid_prompt' }),
+      streamErrorStatus({ code: 'server_error' }),
+      streamErrorStatus(null),
+    ]).toEqual([429, 429, 401, 404, 400, 500, 500]);
+  });
+
+  it('«no credits» sent inside the stream (after 200 OK) is no money — not «a server fault (5xx)»', async () => {
+    fake.mode.openai = 'stream-quota';
+    const e = await failure(gpt());
+    expect(e).toMatchObject({ kind: 'quota', status: 429, code: 'misconfigured' });
+    expect(e.detail).toMatch(/^429 credit_balance_exhausted: You have no credits remaining/);
+    expect(adminMessage(e)).toMatch(/^Hisobda mablag‘ yoki oylik limit tugagan/);
+    expect(worthFallback(e)).toBe(true);
+  });
+
   it('timeout and unreachable server are told apart', async () => {
     fake.mode.openai = 'hang';
     expect((await failure(gpt({ timeoutMs: 300 }))).kind).toBe('timeout');
@@ -270,6 +292,25 @@ describe('Gemini free tier (Google AI Studio key)', () => {
     fake.freeLimit['gemini-3.1-pro-preview'] = 'zero';
     const r = await run(gem({ model: 'gemini-3.1-pro-preview', spare: 'gemini-3.5-flash-lite' }));
     expect(r.done?.model).toBe('gemini-3.5-flash-lite');
+  });
+
+  it('the chosen model overloaded right now («high demand», 503): the spare model answers — once', async () => {
+    fake.busy['gemini-3.8-flash'] = true;
+    const r = await run(gem({ spare: 'gemini-3.5-flash-lite' }));
+    expect(r.text).toBe('Ishlayapman (Gemini)');
+    expect(r.done).toMatchObject({ provider: 'gemini', model: 'gemini-3.5-flash-lite' });
+    expect(fake.requests.map((q) => q.body.model)).toEqual(['gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+    // The spare overloaded too: one honest error after two requests (no loop).
+    fake.requests = [];
+    fake.busy['gemini-3.5-flash-lite'] = true;
+    const e = await failure(gem({ spare: 'gemini-3.5-flash-lite' }));
+    expect(e).toMatchObject({ kind: 'server', status: 503 });
+    expect(e.detail).toMatch(/^503: This model is currently experiencing high demand/);
+    expect(fake.requests).toHaveLength(2);
+    // Without a spare model the overload is told at once (the next provider answers instead).
+    fake.requests = [];
+    expect((await failure(gem())).kind).toBe('server');
+    expect(fake.requests).toHaveLength(1);
   });
 
   it('both used up: one honest error after two requests (no loop)', async () => {

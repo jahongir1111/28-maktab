@@ -19,12 +19,16 @@ pool.on('error', (err) => {
 });
 
 /**
- * How schools are kept apart (docs/MULTI_SCHOOL.md):
- *  - 'rls' — the database enforces it: school code runs as role m28_app under row level security;
- *  - 'single-school' — the role cannot be used here (older database, no right to create roles): every row
- *    still carries its school, but only one school may be active.
+ * How schools are kept apart (docs/MULTI_SCHOOL.md). Every school table has row level security with a policy
+ * `school_id = app.school_id`, is FORCEd (the policies bind the tables' owner too) and lets platform mode in
+ * through its own policy (`app.platform = 'on'`, migration 0044):
+ *  - 'rls' — school code also switches to the role m28_app (a role without the owner's rights);
+ *  - 'forced' — the role cannot be used (shared hosting: no right to create roles), so school code runs as the
+ *    owner — and the FORCEd policies still show and accept only that school's rows;
+ *  - 'single-school' — neither (an older database whose tables are not yet FORCEd, or a user that bypasses row
+ *    level security): every row still carries its school, but only one school may be active.
  */
-export type TenantIsolation = 'rls' | 'single-school';
+export type TenantIsolation = 'rls' | 'forced' | 'single-school';
 let isolation: Promise<TenantIsolation> | null = null;
 const prepared = new WeakMap<pg.PoolClient, string>();
 
@@ -32,11 +36,22 @@ async function detectIsolation(client: pg.PoolClient): Promise<TenantIsolation> 
   // The real test: can this connection switch to the role (exists, granted, allowed to SET)?
   try {
     await client.query(`select set_config('role', 'm28_app', false)`);
+    await client.query(`select set_config('role', 'none', false)`);
+    return 'rls';
   } catch {
-    return 'single-school';
+    // no role here: are the policies binding on this user anyway?
   }
-  await client.query(`select set_config('role', 'none', false)`);
-  return 'rls';
+  const { rows } = await client.query<{ bypass: boolean | null; tables: string; unforced: string; open: string }>(
+    `select (select rolsuper or rolbypassrls from pg_roles where rolname = current_user) as bypass,
+            count(*) filter (where c.relrowsecurity) as tables,
+            count(*) filter (where c.relrowsecurity and not c.relforcerowsecurity) as unforced,
+            count(*) filter (where c.relrowsecurity and not exists (
+              select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname and p.policyname = c.relname || '_platform')) as open
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'r'`,
+  );
+  const r = rows[0];
+  return r && r.bypass === false && Number(r.tables) > 0 && Number(r.unforced) === 0 && Number(r.open) === 0 ? 'forced' : 'single-school';
 }
 
 /** Prepares a connection for the given context — only when it differs from what the connection has. */
@@ -49,9 +64,11 @@ async function prepare(client: pg.PoolClient, ctx: TenantContext): Promise<void>
   const want = ctx.platform ? 'platform' : `${mode}:${ctx.schoolId}`;
   if (prepared.get(client) === want) return;
   prepared.delete(client);
-  if (ctx.platform) await client.query(`select set_config('role', 'none', false), set_config('app.school_id', '', false)`);
-  else if (mode === 'rls') await client.query(`select set_config('app.school_id', $1, false), set_config('role', 'm28_app', false)`, [ctx.schoolId]);
-  else await client.query(`select set_config('role', 'none', false), set_config('app.school_id', $1, false)`, [ctx.schoolId]);
+  // The role first (back to the owner), then the school, then the platform switch the policies read.
+  if (ctx.platform) await client.query(`select set_config('role', 'none', false), set_config('app.school_id', '', false), set_config('app.platform', 'on', false)`);
+  else if (mode === 'rls')
+    await client.query(`select set_config('role', 'none', false), set_config('app.platform', '', false), set_config('app.school_id', $1, false), set_config('role', 'm28_app', false)`, [ctx.schoolId]);
+  else await client.query(`select set_config('role', 'none', false), set_config('app.platform', '', false), set_config('app.school_id', $1, false)`, [ctx.schoolId]);
   prepared.set(client, want);
 }
 
@@ -89,6 +106,11 @@ export async function tenantIsolation(): Promise<TenantIsolation> {
     client.release();
   }
   return (await isolation) ?? 'single-school';
+}
+
+/** True when the database keeps schools apart ('rls' or 'forced'): more than one school may be active. */
+export async function schoolsIsolated(): Promise<boolean> {
+  return (await tenantIsolation()) !== 'single-school';
 }
 
 /** After migrations (the role may have just been created): detect again on the next connection. */

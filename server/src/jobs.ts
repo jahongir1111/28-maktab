@@ -3,7 +3,7 @@ import { expireImports } from '@m28/core/services/imports.js';
 import { every, sendDeadlineReminders } from '@m28/core/services/reminders.js';
 import { pruneAiRequests } from '@m28/core/services/ai-monitor.js';
 import { expireStaleOrders, sendSubscriptionReminders } from '@m28/core/services/subscriptions.js';
-import { purgeStalePositions } from '@m28/core/services/location.js';
+import { notifySilentShares, notifyUnansweredZoneExits, purgeStalePositions } from '@m28/core/services/location.js';
 import { pruneErrors } from '@m28/core/services/monitoring.js';
 import { runScheduledBackup } from '@m28/core/services/backup.js';
 import { announceOverdueLessons, sendLiveLessonsStartingSoon } from '@m28/core/services/online-lessons.js';
@@ -13,6 +13,8 @@ import { asPlatform } from '@m28/core/db/index.js';
 import { forEachSchool } from '@m28/core/services/schools.js';
 import { runRecordingJobs } from '@m28/core/services/live-recordings.js';
 import { runMeetingJobs, sendMeetingsStartingSoon } from '@m28/core/services/meetings.js';
+import { closeForgottenBroadcasts } from '@m28/core/services/broadcasts.js';
+import { relaySweep } from '@m28/core/services/live-relay.js';
 
 /** Jobs that write a school's records run once per active school, in that school (docs/MULTI_SCHOOL.md). */
 const perSchool = (fn: () => Promise<unknown>) => () => forEachSchool(fn);
@@ -42,6 +44,16 @@ export function startJobs(): () => void {
       },
       { now: true },
     ),
+    // Live location: the homeroom teacher did not answer an exit in 20 minutes — the parents are told the plain
+    // fact; a session from which nothing has come for 30 minutes — the parents are told (no fake «live»).
+    every(
+      'location-alerts',
+      2 * 60_000,
+      perSchool(async () => {
+        await notifyUnansweredZoneExits();
+        await notifySilentShares();
+      }),
+    ),
     // Online lessons whose teacher's video upload never finished are announced to the class anyway.
     every(
       'lessons',
@@ -54,7 +66,11 @@ export function startJobs(): () => void {
     every(
       'meetings',
       5 * 60_000,
-      perSchool(() => runMeetingJobs()),
+      perSchool(async () => {
+        await runMeetingJobs();
+        // The administration's broadcasts left open for hours (a closed browser) close themselves.
+        await closeForgottenBroadcasts();
+      }),
     ),
     // «Majlis 15 daqiqadan keyin» and «Jonli dars 10 daqiqadan keyin»: one reminder each, before the start.
     every(
@@ -90,6 +106,8 @@ export function startJobs(): () => void {
       3_600_000,
       async () => {
         await purgeExpiredSessions();
+        // Live pieces of rooms nobody has sent to for hours (services/live-relay.ts).
+        await relaySweep();
         await platformWide(() => expireImports())();
         await platformWide(() => pruneAiRequests())();
         await pruneErrors();

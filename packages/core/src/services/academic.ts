@@ -7,6 +7,7 @@ import { tidyText } from '../lib/text.js';
 import { schoolToday, WEEKDAYS_UZ } from '../lib/time.js';
 import { audit } from './audit.js';
 import { createNotifications, dispatchNotifications } from './notifications.js';
+import { assertHomeroomTeacher, homeroomNotices } from './homeroom.js';
 import { assignmentRoster, assignmentVisibleTo, slotEntries } from './groups.js';
 import { clashReason, daySlots, timeMap } from './timetable.js';
 
@@ -31,23 +32,29 @@ export async function listClasses() {
     .orderBy(asc(classes.gradeLevel), asc(classes.name));
 }
 
+/** A subject's teacher (teaching assignments): a teacher account of this school. */
 async function assertTeacher(id: string | null | undefined) {
   if (!id) return;
   const t = await db.query.users.findFirst({ where: eq(users.id, id), columns: { role: true } });
-  if (!t || t.role !== 'teacher') throw badRequest('Sinf rahbari o‘qituvchi bo‘lishi kerak');
+  if (!t || t.role !== 'teacher') throw badRequest('Fan o‘qituvchisi o‘qituvchi hisobi bo‘lishi kerak');
 }
 
 export async function createClass(actorId: string, input: { name: string; gradeLevel: number; room?: string | null; homeroomTeacherId?: string | null; shift?: 1 | 2 }) {
-  await assertTeacher(input.homeroomTeacherId);
+  let notices: string[] = [];
   try {
-    return await db.transaction(async (tx) => {
+    const row = await db.transaction(async (tx) => {
+      // The homeroom teacher («sinf rahbari»): an active teacher of this school (services/homeroom.ts).
+      if (input.homeroomTeacherId) await assertHomeroomTeacher(tx, input.homeroomTeacherId);
       const [row] = await tx
         .insert(classes)
         .values({ name: input.name.trim().toUpperCase(), gradeLevel: input.gradeLevel, room: input.room?.trim() || null, homeroomTeacherId: input.homeroomTeacherId ?? null, shift: input.shift ?? 1 })
         .returning();
       await audit(tx, actorId, 'class.create', 'class', row!.id, { name: row!.name });
+      notices = await homeroomNotices(tx, row!, row!.homeroomTeacherId, null);
       return row!;
     });
+    dispatchNotifications(notices);
+    return row;
   } catch (err) {
     if (isUniqueViolation(err)) throw conflict('Bu nomdagi sinf mavjud');
     throw err;
@@ -55,9 +62,11 @@ export async function createClass(actorId: string, input: { name: string; gradeL
 }
 
 export async function updateClass(actorId: string, id: string, patch: { name?: string; gradeLevel?: number; room?: string | null; homeroomTeacherId?: string | null; shift?: 1 | 2 }) {
-  await assertTeacher(patch.homeroomTeacherId);
+  let notices: string[] = [];
   try {
-    return await db.transaction(async (tx) => {
+    const row = await db.transaction(async (tx) => {
+      const [before] = await tx.select({ homeroomTeacherId: classes.homeroomTeacherId }).from(classes).where(eq(classes.id, id)).for('update');
+      if (!before) throw notFound('Sinf topilmadi');
       const set: Partial<typeof classes.$inferInsert> = {};
       if (patch.name !== undefined) set.name = patch.name.trim().toUpperCase();
       if (patch.gradeLevel !== undefined) set.gradeLevel = patch.gradeLevel;
@@ -65,11 +74,20 @@ export async function updateClass(actorId: string, id: string, patch: { name?: s
       if (patch.homeroomTeacherId !== undefined) set.homeroomTeacherId = patch.homeroomTeacherId;
       if (patch.shift !== undefined) set.shift = patch.shift;
       if (Object.keys(set).length === 0) throw badRequest('O‘zgartirish yo‘q');
+      // Only a new homeroom teacher is checked: saving the form with the same (now switched-off) one is fine.
+      const homeroomChanged = patch.homeroomTeacherId !== undefined && patch.homeroomTeacherId !== before.homeroomTeacherId;
+      if (homeroomChanged && patch.homeroomTeacherId) await assertHomeroomTeacher(tx, patch.homeroomTeacherId);
       const [row] = await tx.update(classes).set(set).where(eq(classes.id, id)).returning();
       if (!row) throw notFound('Sinf topilmadi');
       await audit(tx, actorId, 'class.update', 'class', id, { fields: Object.keys(set) });
+      if (homeroomChanged) {
+        await audit(tx, actorId, 'class.homeroom', 'class', id, { className: row.name, teacherId: row.homeroomTeacherId, previousTeacherId: before.homeroomTeacherId });
+        notices = await homeroomNotices(tx, row, row.homeroomTeacherId, before.homeroomTeacherId);
+      }
       return row;
     });
+    dispatchNotifications(notices);
+    return row;
   } catch (err) {
     if (isUniqueViolation(err)) throw conflict('Bu nomdagi sinf mavjud');
     throw err;

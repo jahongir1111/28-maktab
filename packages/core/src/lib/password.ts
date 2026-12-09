@@ -31,7 +31,6 @@ export async function verifyPassword(password: string, stored: string): Promise<
 /** A precomputed hash used to keep login timing uniform when the user does not exist. */
 export const DUMMY_HASH_PROMISE = hashPassword(randomBytes(16).toString('hex'));
 
-export const PASSWORD_RULES = 'Parol kamida 8 belgidan iborat bo‘lib, harf va raqam qatnashishi kerak';
-export function isStrongEnough(password: string): boolean {
-  return password.length >= 8 && password.length <= 128 && /[A-Za-zЀ-ӿ]/.test(password) && /\d/.test(password);
-}
+// The rules a new password must meet live in one pure file shared with the website and the mobile app,
+// so their forms check while the person types, with the server's own rule and words.
+export { checkPassword, isStrongEnough, PASSWORD_RULES, passwordProblem } from '../shared/password-rules.js';

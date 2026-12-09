@@ -26,7 +26,8 @@ import { dropPremiumWait, registerPremiumAdmin, sendAudit, sendCard, sendManageM
 import { tidyMarkup } from './ui.js';
 import { premiumFlow } from './premium-bot.js';
 import { flushOutbox } from './outbox.js';
-import { saveBotProfile } from '@m28/core/services/telegram-identity.js';
+import { botUsername, saveBotProfile } from '@m28/core/services/telegram-identity.js';
+import { knowLabels, languageTransformer, sourceLabel } from './language.js';
 
 export const PLATFORM_WEBHOOK_PATH = '/api/telegram/webhook/platform';
 /** The owner's menu (Super Admin panel). */
@@ -88,10 +89,19 @@ const fmtTime = (d: Date | string | null | undefined) =>
   d ? new Date(d).toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 const mark = (s: string) => (s === 'ok' ? '🟢' : s === 'degraded' || s === 'unknown' ? '🟡' : s === 'not_configured' || s === 'off' ? '⚪️' : '🔴');
 
+knowLabels(Object.values(T));
+
 export function buildPlatformBot(token: string, opts: { apiRoot?: string } = {}): Bot<Ctx> {
   const bot = new Bot<Ctx>(token, { client: { apiRoot: opts.apiRoot ?? env.TELEGRAM_API_ROOT, timeoutSeconds: 75 } });
   // Keyboards without empty rows (Telegram rejects them), as in the school bots.
   bot.api.config.use((prev, method, payload, signal) => prev(method, tidyMarkup(payload), signal));
+  // The person's language (language.ts): what is sent, and Cyrillic button presses back to their labels.
+  bot.api.config.use(languageTransformer);
+  bot.use(async (ctx, next) => {
+    const pressed = ctx.message?.text ? await sourceLabel(ctx.message.text) : undefined;
+    if (pressed && ctx.message) ctx.message.text = pressed;
+    await next();
+  });
 
   // 0) Premium: people buy it here (private chats), administrators decide here (premium-bot.ts).
   bot.use(premiumFlow({ token, apiRoot: opts.apiRoot ?? env.TELEGRAM_API_ROOT, ownerChat: allowedChat }));
@@ -399,6 +409,12 @@ export async function startPlatformBot(http: FastifyInstance): Promise<void> {
         bot.botInfo = me;
         state.username = me.username;
         void saveBotProfile('premium', me.username).catch(() => undefined);
+        // The account bot's name pointing at this very bot (TELEGRAM_BOT_TOKEN once held this bot's token too)
+        // would send people's «Telegram akkauntini bog‘lash» links here, where nothing answers them: forget it,
+        // so the site says the account bot is not running until a real one reports itself.
+        void botUsername('account')
+          .then((account) => (account === me.username ? saveBotProfile('account', null) : undefined))
+          .catch(() => undefined);
         if (env.TELEGRAM_MODE === 'webhook') {
           await bot.api.setWebhook(`${env.TELEGRAM_WEBHOOK_BASE_URL}${PLATFORM_WEBHOOK_PATH}`, { secret_token: env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ['message', 'callback_query'] });
           state.state = 'running';

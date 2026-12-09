@@ -129,7 +129,7 @@ try {
   await home.goto(`${WEB}/`);
   await sleep(3000);
   const homeText = await home.locator('body').innerText();
-  check(homeText.includes('28-MAKTAB') && !/Kutilmagan xatolik yuz berdi|Something went wrong/.test(homeText), 'the public home page still renders');
+  check(/28-Global maktab/i.test(homeText) && !/Kutilmagan xatolik yuz berdi|Something went wrong/.test(homeText), 'the public home page still renders');
 
   console.log('\nThe API comes back');
   const uploads = mkdtempSync(join(tmpdir(), 'm28-resilience-uploads-'));

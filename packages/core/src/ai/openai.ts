@@ -1,10 +1,12 @@
 /**
  * OpenAI (ChatGPT) provider — Responses API with streaming (POST /v1/responses, stream: true).
  * Events used: response.output_text.delta {delta} · response.completed {response.usage} ·
- * response.incomplete {response.incomplete_details.reason} · response.failed {response.error} · error.
+ * response.incomplete {response.incomplete_details.reason} · response.failed {response.error} ·
+ * error {error: {type, code, message}}. An account without credits is refused this way too: «200 OK», then
+ * `error` {type: insufficient_quota, code: credit_balance_exhausted} — it is classified by its code.
  * `store: false`: answers are not kept on OpenAI's side. Plain fetch, no SDK.
  */
-import { AiProviderError, classifyFetchFailure, classifyHttp } from './errors.js';
+import { AiProviderError, classifyFetchFailure, classifyHttp, streamErrorStatus } from './errors.js';
 import { parseJson, readSse } from './sse.js';
 import { type AiProvider, type AiStreamEvent, type AiStreamRequest, withTimeout } from './types.js';
 
@@ -15,15 +17,19 @@ export type OpenAiOptions = {
   timeoutMs?: number;
 };
 
+type StreamError = { code?: string | null; type?: string | null; message?: string | null };
+
 type ResponsesEvent = {
   type?: string;
   delta?: string;
+  /** An `error` event: the details are nested here; older answers put `code` and `message` at the top. */
+  error?: StreamError | null;
   code?: string;
   message?: string;
   response?: {
     usage?: { input_tokens?: number; output_tokens?: number } | null;
     incomplete_details?: { reason?: string } | null;
-    error?: { code?: string; message?: string } | null;
+    error?: StreamError | null;
   };
 };
 
@@ -96,11 +102,10 @@ export class OpenAiProvider implements AiProvider {
             const reason = ev.response?.incomplete_details?.reason ?? 'incomplete';
             if (reason === 'content_filter' && !gotText) throw AiProviderError.of('blocked', 200, 'content_filter');
             stopReason = reason === 'max_output_tokens' ? 'max_tokens' : reason;
-          } else if (type === 'response.failed') {
-            const e = ev.response?.error;
-            throw classifyHttp(500, JSON.stringify({ error: { code: e?.code, message: e?.message } }));
-          } else if (type === 'error') {
-            throw classifyHttp(ev.code === 'rate_limit_exceeded' ? 429 : 500, JSON.stringify({ error: { code: ev.code, message: ev.message } }));
+          } else if (type === 'response.failed' || type === 'error') {
+            // A failure after «200 OK»: no credits, a limit, a server fault — told apart by its code.
+            const e: StreamError = (type === 'error' ? (ev.error ?? { code: ev.code, message: ev.message }) : ev.response?.error) ?? {};
+            throw classifyHttp(streamErrorStatus(e), JSON.stringify({ error: { code: e.code ?? undefined, type: e.type ?? undefined, message: e.message ?? undefined } }));
           }
         }
       } catch (err) {

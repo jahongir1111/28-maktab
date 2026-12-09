@@ -60,6 +60,21 @@ const bot = (role: 'admin' | 'teacher' | 'student' | 'parent', configured: boole
   error: state === 'error' ? 'test failure' : null,
 });
 
+describe('security headers', () => {
+  it('every answer: CSP (no framing, no inline scripts), nosniff, only the origin as referrer, powerful features only for the site', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/health' });
+    const csp = String(res.headers['content-security-policy']);
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-(inline|eval)'/);
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    // Other sites get the site's origin only — never a path (OpenStreetMap refuses map tiles without a Referer).
+    expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+    expect(res.headers['permissions-policy']).toBe('camera=(self), microphone=(self), geolocation=(self), display-capture=(self), fullscreen=(self), payment=()');
+  });
+});
+
 describe('health check', () => {
   it('answers on /health and /api/health with coarse states, no-store, and never a setting’s value', async () => {
     const a = await health('/health');

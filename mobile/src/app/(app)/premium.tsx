@@ -113,7 +113,7 @@ function Benefits() {
         </View>
         <View style={{ flex: 1 }}>
           <Txt variant="caption" color="#FFC94D" weight={800}>
-            28-MAKTAB PREMIUM
+            28-Global maktab PREMIUM
           </Txt>
           <Txt variant="titleMd" color="#FFFFFF" accessibilityRole="header">
             Nima ochiladi

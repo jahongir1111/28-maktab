@@ -13,7 +13,7 @@
  * so the oldest turns of a long conversation are left out and it is asked again (at most twice).
  * A limit that resets within a few seconds («Please try again in 1.2s») is waited out once.
  */
-import { AiProviderError, classifyFetchFailure, classifyHttp } from './errors.js';
+import { AiProviderError, classifyFetchFailure, classifyHttp, streamErrorStatus } from './errors.js';
 import { parseJson, readSse } from './sse.js';
 import { type AiChatMessage, type AiProvider, type AiStreamEvent, type AiStreamRequest, sleep, withTimeout } from './types.js';
 
@@ -147,7 +147,7 @@ export class GroqProvider implements AiProvider {
           if (msg.data.trim() === '[DONE]') break;
           const chunk = parseJson<ChatChunk>(msg.data);
           if (!chunk) continue;
-          if (chunk.error) throw classifyHttp(chunk.error.code === 'rate_limit_exceeded' ? 429 : 500, JSON.stringify({ error: chunk.error }));
+          if (chunk.error) throw classifyHttp(streamErrorStatus(chunk.error), JSON.stringify({ error: chunk.error }));
           if (chunk.x_groq?.error) throw classifyHttp(500, JSON.stringify({ error: { message: chunk.x_groq.error } }));
           const choice = chunk.choices?.[0];
           const text = choice?.delta?.content;

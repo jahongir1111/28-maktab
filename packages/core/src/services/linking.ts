@@ -190,7 +190,16 @@ export async function unlinkTelegram(userId: string, bot: UserRole) {
   });
 }
 
-export type TelegramUser<B extends UserRole> = { id: string; role: B; fullName: string; isActive: boolean; schoolId: string | null; schoolStatus: SchoolStatus | null };
+export type TelegramUser<B extends UserRole> = {
+  id: string;
+  role: B;
+  fullName: string;
+  isActive: boolean;
+  schoolId: string | null;
+  schoolStatus: SchoolStatus | null;
+  /** The interface language the person chose (lib/languages.ts); null — O‘zbekcha (lotin). */
+  language: string | null;
+};
 
 /**
  * Resolve the user behind a Telegram sender for a given bot — across all schools (platform mode), with
@@ -199,7 +208,7 @@ export type TelegramUser<B extends UserRole> = { id: string; role: B; fullName: 
 export async function userForTelegram<B extends UserRole>(bot: B, telegramUserId: number): Promise<TelegramUser<B> | null> {
   const rows = await asPlatform(() =>
     db
-      .select({ id: users.id, role: users.role, fullName: users.fullName, isActive: users.isActive, schoolId: users.schoolId, schoolStatus: schools.status })
+      .select({ id: users.id, role: users.role, fullName: users.fullName, isActive: users.isActive, schoolId: users.schoolId, schoolStatus: schools.status, language: users.language })
       .from(telegramAccounts)
       .innerJoin(users, eq(users.id, telegramAccounts.userId))
       .leftJoin(schools, eq(schools.id, users.schoolId))

@@ -285,7 +285,7 @@ async function verifyTelegram(token: string, loginName: string, tgId: number, op
   assert(start.status === 200, `telegram-identity/start → ${start.status} ${JSON.stringify(start.body)}`);
   const link = String(start.body.deepLink ?? '');
   assert(link.startsWith(`https://t.me/${NAMES.cod}?start=v_`), `the deep link opens @user28_cod_bot: ${link}`);
-  await say('cod', tgId, `/start ${link.split('start=')[1]}`, '28-MAKTAB akkauntini tasdiqlash');
+  await say('cod', tgId, `/start ${link.split('start=')[1]}`, '28-Global maktab akkauntini tasdiqlash');
   const msg = await say('cod', tgId, loginName, 'Tasdiqlash kodingiz');
   const code = /<code>(\d{6})<\/code>/.exec(msg)?.[1];
   assert(code, `a 6-digit code in Telegram: ${msg}`);
@@ -303,7 +303,7 @@ async function main() {
     if (!existsSync(join(ROOT, f))) throw new Error(`Build first (npm run build): ${f} is missing`);
   const uploadDir = mkdtempSync(join(tmpdir(), 'm28-allbots-e2e-'));
   await tg.start();
-  for (const k of Object.keys(TOKENS) as BotKey[]) tg.registerBot(TOKENS[k], { id: Number(TOKENS[k].split(':')[0]), username: NAMES[k], first_name: `28-MAKTAB ${k}` });
+  for (const k of Object.keys(TOKENS) as BotKey[]) tg.registerBot(TOKENS[k], { id: Number(TOKENS[k].split(':')[0]), username: NAMES[k], first_name: `28-Global maktab ${k}` });
   await resetDatabase();
   const port = await freePort();
   const botPort = await freePort();
@@ -337,7 +337,7 @@ async function main() {
       tg.push(TOKENS[k], tg.textUpdate(STRANGER, '/start'));
       const c = await tg.waitFor((x) => x.token === TOKENS[k] && Number(x.payload.chat_id) === STRANGER && !x.error && SENDS.includes(x.method), { from, timeoutMs: 15_000 });
       latencies.push(c.at - sent);
-      if (k === 'super') assert(out(c).includes('Telegram akkauntingizni 28-MAKTAB akkauntingizga'), `the Super Admin bot tells an unlinked person how to link: ${out(c)}`);
+      if (k === 'super') assert(out(c).includes('Telegram akkauntingizni 28-Global maktab akkauntingizga'), `the Super Admin bot tells an unlinked person how to link: ${out(c)}`);
     }
     console.log(`      (/start → javob: ${latencies.map((ms) => `${ms} ms`).join(', ')})`);
   });
@@ -433,7 +433,7 @@ async function main() {
       `Ichki ID: <code>${parentId}</code>`,
       `Telegram ID: <code>${PARENT_TG}</code>`,
       'Rol: Ota-ona',
-      'Maktab: 28-MAKTAB',
+      'Maktab: 28-Global maktab',
       'Akkaunt: 🟢 Faol',
       'Premium: ❌ yo‘q',
     ])

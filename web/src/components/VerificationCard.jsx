@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, MessageSquareText, ShieldAlert, Smartphone } from 'lucide-react';
+import { BadgeCheck, MessageSquareText, Smartphone } from 'lucide-react';
 import { Async, Button, Field, errorText } from './ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -20,8 +20,9 @@ function useCountdown(at) {
 }
 
 /**
- * Account verification by SMS code. The code goes to the number in the school's records (or, when
- * there is none, to the number the person gives). Only a real code verifies the account.
+ * Account verification. The way is the account bot (@user28_cod_bot, in the Telegram card below): Start,
+ * the login or phone, the bot's 6-digit code typed back here. SMS appears only where the server really has
+ * an SMS service set up (ESKIZ_*) — without it nothing about SMS is shown. Only a real code verifies.
  */
 export function VerificationCard() {
   const q = useQuery({ queryKey: ['verification'], queryFn: () => api.get('/api/me/verification') });
@@ -84,14 +85,19 @@ function VerificationBody({ s }) {
   return (
     <div className="stack">
       <p className="small" style={{ margin: 0 }}>
-        Premium obuna, jonli lokatsiya va farzandni ulash uchun akkaunt tasdiqlangan bo‘lishi kerak. Eng osoni — pastdagi «Telegram akkauntini bog‘lash». Yoki SMS: telefoningizga 6 xonali kod keladi,
-        u 5 daqiqa amal qiladi.
+        Premium obuna, jonli lokatsiya va farzandni ulash uchun akkaunt tasdiqlangan bo‘lishi kerak.
+        {s.smsAvailable ? ' Eng osoni — pastdagi «Telegram akkauntini bog‘lash». Yoki SMS: telefoningizga 6 xonali kod keladi, u 5 daqiqa amal qiladi.' : ''}
       </p>
       {!s.smsAvailable && (
-        <div className="alert alert-gold" role="status">
-          <ShieldAlert size={18} aria-hidden style={{ flexShrink: 0 }} />
-          <span>SMS orqali tasdiqlash o‘chiq. Akkauntni pastdagi «Telegram akkauntini bog‘lash» orqali tasdiqlang.</span>
-        </div>
+        <ol className="small stack" style={{ margin: 0, paddingLeft: 20, gap: 4 }} aria-label="Telegram orqali tasdiqlash">
+          <li>
+            Pastdagi <strong>«Telegram akkauntini bog‘lash»</strong> tugmasini bosing — <strong>@user28_cod_bot</strong> ochiladi.
+          </li>
+          <li>
+            Botda <strong>«Start»</strong> ni bosing va 28-Global maktab loginingizni yoki telefon raqamingizni yuboring (parol so‘ralmaydi).
+          </li>
+          <li>Bot bergan 6 xonali kodni shu sahifaga kiriting — akkaunt tasdiqlanadi.</li>
+        </ol>
       )}
       {s.smsAvailable && !pending && (
         <form

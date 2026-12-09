@@ -1,0 +1,950 @@
+{
+  "locale": "ar",
+  "messages": {
+    "16w6f95fw4k": {
+      "source": "AI sozlamalari",
+      "text": "إعدادات الذكاء الاصطناعي",
+      "status": "auto"
+    },
+    "28t5rkjp9a2": {
+      "source": "AI yordamchi",
+      "text": "المساعد الذكي",
+      "status": "auto"
+    },
+    "x3l6wc5cby": {
+      "source": "Arizalar",
+      "text": "الطلبات",
+      "status": "auto"
+    },
+    "hf4kjqgxhq": {
+      "source": "Asosiy mazmunga o‘tish",
+      "text": "الانتقال إلى المحتوى الرئيسي",
+      "status": "auto"
+    },
+    "xn8kum2n13": {
+      "source": "Asosiy menyu",
+      "text": "القائمة الرئيسية",
+      "status": "auto"
+    },
+    "okgz1xrbir": {
+      "source": "Asosiy menyu:",
+      "text": "القائمة الرئيسية:",
+      "status": "auto"
+    },
+    "1xntjqfye5o": {
+      "source": "Audit jurnali",
+      "text": "سجل التدقيق",
+      "status": "auto"
+    },
+    "13rj87x9h0s": {
+      "source": "Baholar",
+      "text": "الدرجات",
+      "status": "auto"
+    },
+    "257mtfj2dcf": {
+      "source": "Barcha bo‘limlar",
+      "text": "كل الأقسام",
+      "status": "auto"
+    },
+    "1dygghurb0s": {
+      "source": "Baribir yoqish",
+      "text": "تفعيل على أي حال",
+      "status": "auto"
+    },
+    "ab7muwsfi8": {
+      "source": "Bekor qilingan",
+      "text": "ملغى",
+      "status": "auto"
+    },
+    "305o2j4xle": {
+      "source": "Bekor qilish",
+      "text": "إلغاء",
+      "status": "auto"
+    },
+    "1cweon085rm": {
+      "source": "Bildirishnomalar",
+      "text": "الإشعارات",
+      "status": "auto"
+    },
+    "ffhijd4ir3": {
+      "source": "Bildirishnomalar yo‘q",
+      "text": "لا توجد إشعارات",
+      "status": "auto"
+    },
+    "1nkk4g218k3": {
+      "source": "Bog‘lash arizalari",
+      "text": "طلبات الربط",
+      "status": "auto"
+    },
+    "1sqtz7pohlt": {
+      "source": "Bosh panel",
+      "text": "لوحة التحكم",
+      "status": "auto"
+    },
+    "1qikml60xat": {
+      "source": "Bosh sahifa",
+      "text": "الرئيسية",
+      "status": "auto"
+    },
+    "1w7q2t8n0hr": {
+      "source": "Botni ochish",
+      "text": "فتح البوت",
+      "status": "auto"
+    },
+    "uassp45zqh": {
+      "source": "Bu tilga tarjima to‘liq emas ({0} %). Tarjima qilinmagan matnlar o‘zbek tilida (lotin) ko‘rsatiladi.",
+      "text": "الترجمة إلى هذه اللغة غير مكتملة ({0} %). تُعرض النصوص غير المترجمة بالأوزبكية (اللاتينية).",
+      "status": "auto"
+    },
+    "1r1ekj80zcu": {
+      "source": "Bugun",
+      "text": "اليوم",
+      "status": "auto"
+    },
+    "1fko2e0mxt9": {
+      "source": "Bunday til katalogda topilmadi.",
+      "text": "لا توجد هذه اللغة في الفهرس.",
+      "status": "auto"
+    },
+    "2cojxkpd8l9": {
+      "source": "Chat",
+      "text": "الدردشة",
+      "status": "auto"
+    },
+    "19d9hl28bb6": {
+      "source": "Chiqish",
+      "text": "تسجيل الخروج",
+      "status": "auto"
+    },
+    "22a9ufaioov": {
+      "source": "Chorshanba",
+      "text": "الأربعاء",
+      "status": "auto"
+    },
+    "21ka1pmdcyg": {
+      "source": "Dars jadvali",
+      "text": "الجدول الدراسي",
+      "status": "auto"
+    },
+    "1d0oftpxv4t": {
+      "source": "Darslar",
+      "text": "الدروس",
+      "status": "auto"
+    },
+    "wit5kl6bqm": {
+      "source": "Davomat",
+      "text": "الحضور",
+      "status": "auto"
+    },
+    "1coqqcpshnu": {
+      "source": "Dushanba",
+      "text": "الاثنين",
+      "status": "auto"
+    },
+    "3szau6hezw": {
+      "source": "Erta ketdi",
+      "text": "غادر مبكرًا",
+      "status": "auto"
+    },
+    "jzhbdnufq3": {
+      "source": "Ertaga",
+      "text": "غدًا",
+      "status": "auto"
+    },
+    "21mzvd9ypv7": {
+      "source": "E’lonlar",
+      "text": "الإعلانات",
+      "status": "auto"
+    },
+    "keaflaaosh": {
+      "source": "Fanlar va biriktiruv",
+      "text": "المواد والتكليفات",
+      "status": "auto"
+    },
+    "pqgvs0git9": {
+      "source": "Faollik tarixi",
+      "text": "سجل النشاط",
+      "status": "auto"
+    },
+    "1ew1vyss0uc": {
+      "source": "Farzandlarim",
+      "text": "أبنائي",
+      "status": "auto"
+    },
+    "21z8spb0psy": {
+      "source": "Fayl juda katta.",
+      "text": "الملف كبير جدًا.",
+      "status": "auto"
+    },
+    "2dembjt6974": {
+      "source": "Foydalanuvchilar",
+      "text": "المستخدمون",
+      "status": "auto"
+    },
+    "1et8r7qttdm": {
+      "source": "Hali suhbat yo‘q",
+      "text": "لا توجد محادثات بعد",
+      "status": "auto"
+    },
+    "1burl2mrwmu": {
+      "source": "Hammasini o‘qildi deb belgilash",
+      "text": "تعليم الكل كمقروء",
+      "status": "auto"
+    },
+    "22axlor44pa": {
+      "source": "Hisobotlar",
+      "text": "التقارير",
+      "status": "auto"
+    },
+    "1jmo638mo24": {
+      "source": "Holatni yangilash",
+      "text": "تحديث الحالة",
+      "status": "auto"
+    },
+    "12pkt0z0xgr": {
+      "source": "Import",
+      "text": "استيراد",
+      "status": "auto"
+    },
+    "4g1lrzxebf": {
+      "source": "Import (Excel/CSV)",
+      "text": "استيراد (Excel/CSV)",
+      "status": "auto"
+    },
+    "2667itdowoc": {
+      "source": "Imtihon va testlar",
+      "text": "الامتحانات والاختبارات",
+      "status": "auto"
+    },
+    "1ncna1p9cg3": {
+      "source": "Ism bo‘yicha qidirish",
+      "text": "البحث بالاسم",
+      "status": "auto"
+    },
+    "2g0mxfz9ydz": {
+      "source": "Jonli efir",
+      "text": "بث مباشر",
+      "status": "auto"
+    },
+    "52sqkiz3i3": {
+      "source": "Joriy parol",
+      "text": "كلمة المرور الحالية",
+      "status": "auto"
+    },
+    "2utitr5jcf": {
+      "source": "Juma",
+      "text": "الجمعة",
+      "status": "auto"
+    },
+    "1y10evl3ptt": {
+      "source": "Kabinetga kirish",
+      "text": "الدخول إلى الحساب",
+      "status": "auto"
+    },
+    "1doqb63bszh": {
+      "source": "Kamida {0} belgi, harf va raqam; loginingizga o‘xshamasin",
+      "text": "{0} أحرف على الأقل، حروف وأرقام؛ ولا تشبه اسم المستخدم",
+      "status": "auto"
+    },
+    "14alfhtleyz": {
+      "source": "Karta o‘tkazmasi",
+      "text": "تحويل بالبطاقة",
+      "status": "auto"
+    },
+    "26h0dx3dp41": {
+      "source": "Karta to‘lovlari",
+      "text": "مدفوعات البطاقة",
+      "status": "auto"
+    },
+    "2e7fukvclbn": {
+      "source": "Kecha",
+      "text": "أمس",
+      "status": "auto"
+    },
+    "vm6bto3po5": {
+      "source": "Kechikdi",
+      "text": "متأخر",
+      "status": "auto"
+    },
+    "j1kzjrrml8": {
+      "source": "Keldi",
+      "text": "حاضر",
+      "status": "auto"
+    },
+    "271o3mba0bx": {
+      "source": "Kelmadi",
+      "text": "غائب",
+      "status": "auto"
+    },
+    "jdbgqyh1ve": {
+      "source": "Kirish",
+      "text": "دخول",
+      "status": "auto"
+    },
+    "1w1xvuk1dhw": {
+      "source": "Ko‘pi bilan {0} belgi",
+      "text": "{0} حرفًا كحد أقصى",
+      "status": "auto"
+    },
+    "24t469qzu3b": {
+      "source": "Ko‘rinish",
+      "text": "المظهر",
+      "status": "auto"
+    },
+    "2266nxodia3": {
+      "source": "Kunduzgi",
+      "text": "فاتح",
+      "status": "auto"
+    },
+    "dbwt80mifh": {
+      "source": "Kunduzgi rejim",
+      "text": "الوضع الفاتح",
+      "status": "auto"
+    },
+    "1542nyftnoz": {
+      "source": "Kutilmagan xatolik yuz berdi",
+      "text": "حدث خطأ غير متوقع",
+      "status": "auto"
+    },
+    "1qyo8s9qtjm": {
+      "source": "Kutubxona",
+      "text": "المكتبة",
+      "status": "auto"
+    },
+    "1xdu51m3ikr": {
+      "source": "Login",
+      "text": "اسم الدخول",
+      "status": "auto"
+    },
+    "emhch0v9lx": {
+      "source": "Loginingiz:",
+      "text": "اسم المستخدم:",
+      "status": "auto"
+    },
+    "ennhq63w5g": {
+      "source": "Maktab bergan login va parolingizni kiriting.",
+      "text": "أدخل اسم الدخول وكلمة المرور التي أعطتك إياها المدرسة.",
+      "status": "auto"
+    },
+    "jfo7u2ydnf": {
+      "source": "Maktab va sozlamalar",
+      "text": "المدرسة والإعدادات",
+      "status": "auto"
+    },
+    "1rw1owc802o": {
+      "source": "Maktablar",
+      "text": "المدارس",
+      "status": "auto"
+    },
+    "129p63c6w2k": {
+      "source": "Materiallar",
+      "text": "المواد",
+      "status": "auto"
+    },
+    "pqgq9i67lw": {
+      "source": "Mavzular",
+      "text": "المواضيع",
+      "status": "auto"
+    },
+    "13y4w2gn8gn": {
+      "source": "Ma’muriyat",
+      "text": "الإدارة",
+      "status": "auto"
+    },
+    "2ahr81eb1po": {
+      "source": "Menyu",
+      "text": "القائمة",
+      "status": "auto"
+    },
+    "88g9561m0u": {
+      "source": "Menyuni ochish",
+      "text": "فتح القائمة",
+      "status": "auto"
+    },
+    "24w4ym5ya4a": {
+      "source": "Menyuni yopish",
+      "text": "إغلاق القائمة",
+      "status": "auto"
+    },
+    "1y6br5hkwpn": {
+      "source": "Monitoring",
+      "text": "المراقبة",
+      "status": "auto"
+    },
+    "27y11jj9zx1": {
+      "source": "Muddati o‘tgan",
+      "text": "متأخر عن الموعد",
+      "status": "auto"
+    },
+    "17hox90j7eu": {
+      "source": "Obuna va to‘lovlar",
+      "text": "الاشتراك والمدفوعات",
+      "status": "auto"
+    },
+    "n6aknr9dd9": {
+      "source": "Ochish",
+      "text": "فتح",
+      "status": "auto"
+    },
+    "25obiy3p4vy": {
+      "source": "Oldingi xabarlar",
+      "text": "الرسائل السابقة",
+      "status": "auto"
+    },
+    "1zcoiy7wqf3": {
+      "source": "Onlayn darslar",
+      "text": "الدروس عبر الإنترنت",
+      "status": "auto"
+    },
+    "2a46kdq4kwn": {
+      "source": "Orqaga",
+      "text": "رجوع",
+      "status": "auto"
+    },
+    "1xh10i2894q": {
+      "source": "Ota-ona",
+      "text": "وليّ الأمر",
+      "status": "auto"
+    },
+    "t0nlkuvhrh": {
+      "source": "Ota-onalar majlisi",
+      "text": "اجتماعات أولياء الأمور",
+      "status": "auto"
+    },
+    "1ggppjkomgt": {
+      "source": "Ovozsiz",
+      "text": "مكتوم",
+      "status": "auto"
+    },
+    "gtjq0u11eh": {
+      "source": "Ovozsiz qilish",
+      "text": "كتم",
+      "status": "auto"
+    },
+    "44dpeuoomj": {
+      "source": "O‘chirilgan foydalanuvchi",
+      "text": "مستخدم محذوف",
+      "status": "auto"
+    },
+    "g10vvuto5d": {
+      "source": "O‘chirish",
+      "text": "حذف",
+      "status": "auto"
+    },
+    "3teeygc6tp": {
+      "source": "O‘qildi",
+      "text": "مقروءة",
+      "status": "auto"
+    },
+    "1orwsxwe0a1": {
+      "source": "O‘qituvchi",
+      "text": "المعلّم",
+      "status": "auto"
+    },
+    "n4w3x3vtht": {
+      "source": "O‘quvchi",
+      "text": "الطالب",
+      "status": "auto"
+    },
+    "s9gfie0nnh": {
+      "source": "Parol",
+      "text": "كلمة المرور",
+      "status": "auto"
+    },
+    "p7mf0anz9q": {
+      "source": "Parol yangilandi",
+      "text": "تم تحديث كلمة المرور",
+      "status": "auto"
+    },
+    "2coxr9p4cwp": {
+      "source": "Parollar mos emas",
+      "text": "كلمتا المرور غير متطابقتين",
+      "status": "auto"
+    },
+    "15wectdjitd": {
+      "source": "Parolni almashtirish",
+      "text": "تغيير كلمة المرور",
+      "status": "auto"
+    },
+    "245oj4618b3": {
+      "source": "Parolni ko‘rsatish",
+      "text": "إظهار كلمة المرور",
+      "status": "auto"
+    },
+    "17vokscblk3": {
+      "source": "Parolni saqlash",
+      "text": "حفظ كلمة المرور",
+      "status": "auto"
+    },
+    "5zuk0jrxrx": {
+      "source": "Parolni yashirish",
+      "text": "إخفاء كلمة المرور",
+      "status": "auto"
+    },
+    "1xvv6rvyw87": {
+      "source": "Payshanba",
+      "text": "الخميس",
+      "status": "auto"
+    },
+    "l9unw86gvf": {
+      "source": "Platforma egasi",
+      "text": "مالك المنصّة",
+      "status": "auto"
+    },
+    "28nrfiz4idc": {
+      "source": "Platforma holati",
+      "text": "حالة المنصّة",
+      "status": "auto"
+    },
+    "151kkwmrq4i": {
+      "source": "Premium boshqaruvi",
+      "text": "إدارة Premium",
+      "status": "auto"
+    },
+    "oi5hibw5b2": {
+      "source": "Profil",
+      "text": "الملف الشخصي",
+      "status": "auto"
+    },
+    "kz4p8v5pd5": {
+      "source": "Profil va Telegram",
+      "text": "الملف الشخصي وTelegram",
+      "status": "auto"
+    },
+    "2av87tv7we9": {
+      "source": "Qayta urinish",
+      "text": "إعادة المحاولة",
+      "status": "auto"
+    },
+    "pkjy4g8dox": {
+      "source": "Qaytarildi",
+      "text": "أُعيد",
+      "status": "auto"
+    },
+    "aoeptiwnz8": {
+      "source": "Qaytarilgan",
+      "text": "مسترد",
+      "status": "auto"
+    },
+    "jif12pc107": {
+      "source": "Qidirish",
+      "text": "بحث",
+      "status": "auto"
+    },
+    "1pzkxrr0c3b": {
+      "source": "Rad etilgan",
+      "text": "مرفوض",
+      "status": "auto"
+    },
+    "1uxsnksoarj": {
+      "source": "Raqamli maktab",
+      "text": "المدرسة الرقمية",
+      "status": "auto"
+    },
+    "2797ycv7zl0": {
+      "source": "Ro‘yxatdan o‘tish",
+      "text": "التسجيل",
+      "status": "auto"
+    },
+    "f1ed4967k1": {
+      "source": "Sabab (ixtiyoriy)",
+      "text": "السبب (اختياري)",
+      "status": "auto"
+    },
+    "1tbrkdm3zlh": {
+      "source": "Sababli",
+      "text": "بعذر",
+      "status": "auto"
+    },
+    "1kdscrsnnp8": {
+      "source": "Saqlash",
+      "text": "حفظ",
+      "status": "auto"
+    },
+    "xbdrcz2i8r": {
+      "source": "Sertifikatlar",
+      "text": "الشهادات",
+      "status": "auto"
+    },
+    "yr9fmdnwq8": {
+      "source": "Sertifikatlarim",
+      "text": "شهاداتي",
+      "status": "auto"
+    },
+    "6jixzy3rq2": {
+      "source": "Server bilan aloqa yo‘q",
+      "text": "لا يوجد اتصال بالخادم",
+      "status": "auto"
+    },
+    "1occx3zgfkt": {
+      "source": "Seshanba",
+      "text": "الثلاثاء",
+      "status": "auto"
+    },
+    "294t22fatfj": {
+      "source": "Shanba",
+      "text": "السبت",
+      "status": "auto"
+    },
+    "1rapiykio35": {
+      "source": "Shaxsiy",
+      "text": "شخصي",
+      "status": "auto"
+    },
+    "l5defxj2be": {
+      "source": "Shikoyat qilish",
+      "text": "إبلاغ",
+      "status": "auto"
+    },
+    "1qdnvdbk4f2": {
+      "source": "Shikoyat yuborish",
+      "text": "إرسال البلاغ",
+      "status": "auto"
+    },
+    "xg59nru2ty": {
+      "source": "Sinf jurnali",
+      "text": "سجلّ الصف",
+      "status": "auto"
+    },
+    "23ytm6tyjv0": {
+      "source": "Sinflar",
+      "text": "الصفوف",
+      "status": "auto"
+    },
+    "242al0bih8b": {
+      "source": "Siz:",
+      "text": "أنت:",
+      "status": "auto"
+    },
+    "2c462fxzjpi": {
+      "source": "Sozlamalar",
+      "text": "الإعدادات",
+      "status": "auto"
+    },
+    "1p5552uygff": {
+      "source": "Suhbat",
+      "text": "محادثة",
+      "status": "auto"
+    },
+    "v3pz7f6x6g": {
+      "source": "Suhbatlar",
+      "text": "المحادثات",
+      "status": "auto"
+    },
+    "2754fzndv9w": {
+      "source": "Suhbatni tanlang",
+      "text": "اختر محادثة",
+      "status": "auto"
+    },
+    "1r2tg3dlkyp": {
+      "source": "Tahrirlash",
+      "text": "تعديل",
+      "status": "auto"
+    },
+    "39qs0lgtvh": {
+      "source": "Tarjima to‘liq emas",
+      "text": "الترجمة غير مكتملة",
+      "status": "auto"
+    },
+    "1pxup0aw392": {
+      "source": "Tarjimalar",
+      "text": "الترجمات",
+      "status": "auto"
+    },
+    "1foazq1d2s8": {
+      "source": "Tarjimalar yuklanmadi — sahifa o‘zbek tilida (lotin) ko‘rsatilmoqda. Internetni tekshirib, sahifani qayta oching.",
+      "text": "لم يتم تحميل الترجمات — تُعرض الصفحة بالأوزبكية (اللاتينية). تحقّق من الإنترنت وأعد فتح الصفحة.",
+      "status": "auto"
+    },
+    "aomp1u1of2": {
+      "source": "Tasdiq kutilmoqda",
+      "text": "بانتظار الموافقة",
+      "status": "auto"
+    },
+    "1zf2nvjmbku": {
+      "source": "Tasdiqlangan",
+      "text": "معتمد",
+      "status": "auto"
+    },
+    "28aufcd3z1t": {
+      "source": "Tekshirildi",
+      "text": "تمت المراجعة",
+      "status": "auto"
+    },
+    "1u0e2a880by": {
+      "source": "Tekshirilmoqda",
+      "text": "قيد المراجعة",
+      "status": "auto"
+    },
+    "mbr7l56g9p": {
+      "source": "Tekshiruvda",
+      "text": "قيد المراجعة",
+      "status": "auto"
+    },
+    "17gxxizfzzb": {
+      "source": "Telegram bot",
+      "text": "بوت Telegram",
+      "status": "auto"
+    },
+    "idbj6ww5lz": {
+      "source": "Telegramni ulash",
+      "text": "ربط Telegram",
+      "status": "auto"
+    },
+    "pv2gkjk6mg": {
+      "source": "Tez orada qo‘shiladi",
+      "text": "قريبًا",
+      "status": "auto"
+    },
+    "vtbszcd6ko": {
+      "source": "Til",
+      "text": "اللغة",
+      "status": "auto"
+    },
+    "20vdwyvt6md": {
+      "source": "Til nomi yoki kodi: English, ruscha, العربية, kaa…",
+      "text": "اسم اللغة أو رمزها: English, ruscha, العربية, kaa…",
+      "status": "auto"
+    },
+    "4p6kfjyv77": {
+      "source": "Til qo‘shish",
+      "text": "إضافة لغة",
+      "status": "auto"
+    },
+    "1cib8lvaghc": {
+      "source": "Til: {0}",
+      "text": "اللغة: {0}",
+      "status": "auto"
+    },
+    "1jtpsci6tr1": {
+      "source": "Tillar",
+      "text": "اللغات",
+      "status": "auto"
+    },
+    "65ftxks5tz": {
+      "source": "Tillar saqlandi",
+      "text": "تم حفظ اللغات",
+      "status": "auto"
+    },
+    "7ycck67ir7": {
+      "source": "Tizim monitoringi",
+      "text": "مراقبة النظام",
+      "status": "auto"
+    },
+    "2euox2091rr": {
+      "source": "Topilmadi",
+      "text": "لم يُعثر عليه",
+      "status": "auto"
+    },
+    "k5t8u2on5u": {
+      "source": "Topshiriqlar",
+      "text": "المهام",
+      "status": "auto"
+    },
+    "1nqe8ziopjj": {
+      "source": "To‘langan",
+      "text": "مدفوع",
+      "status": "auto"
+    },
+    "4b7kjnerdg": {
+      "source": "To‘lanmagan",
+      "text": "غير مدفوع",
+      "status": "auto"
+    },
+    "21wr1lqtof7": {
+      "source": "Tungi",
+      "text": "داكن",
+      "status": "auto"
+    },
+    "1ztq9v4d21i": {
+      "source": "Tungi rejim",
+      "text": "الوضع الداكن",
+      "status": "auto"
+    },
+    "1t9m6r8ml5r": {
+      "source": "Uy vazifalari",
+      "text": "الواجبات المنزلية",
+      "status": "auto"
+    },
+    "44zmkhs3u2": {
+      "source": "Uzish",
+      "text": "فصل",
+      "status": "auto"
+    },
+    "g4ae0d7kez": {
+      "source": "Vaqtinchalik parol noto‘g‘ri — tizimga kirishda yozgan parolingizni kiriting",
+      "text": "كلمة المرور المؤقتة غير صحيحة — أدخل كلمة المرور التي سجّلت الدخول بها",
+      "status": "auto"
+    },
+    "5qftdrcz3z": {
+      "source": "Xabar matni",
+      "text": "نص الرسالة",
+      "status": "auto"
+    },
+    "25c471zuea7": {
+      "source": "Xabar o‘chirildi",
+      "text": "تم حذف الرسالة",
+      "status": "auto"
+    },
+    "1p4t4usqqi1": {
+      "source": "Xabar yozing…",
+      "text": "اكتب رسالة…",
+      "status": "auto"
+    },
+    "1z4xdqma7vi": {
+      "source": "Xabarlar",
+      "text": "الرسائل",
+      "status": "auto"
+    },
+    "1liuxgska53": {
+      "source": "Xabarni o‘chirasizmi?",
+      "text": "حذف الرسالة؟",
+      "status": "auto"
+    },
+    "15sawxg5xq3": {
+      "source": "Xabarni o‘chirish",
+      "text": "حذف الرسالة",
+      "status": "auto"
+    },
+    "1zk2rflj71w": {
+      "source": "Xavfsizlik",
+      "text": "الأمان",
+      "status": "auto"
+    },
+    "28sjr2ymwkw": {
+      "source": "Xayrli kech",
+      "text": "مساء الخير",
+      "status": "auto"
+    },
+    "284f9ixcb20": {
+      "source": "Xayrli kun",
+      "text": "نهارك سعيد",
+      "status": "auto"
+    },
+    "15cjqr5pxtc": {
+      "source": "Xayrli tong",
+      "text": "صباح الخير",
+      "status": "auto"
+    },
+    "1rwfnhrmyf1": {
+      "source": "Xayrli tun",
+      "text": "تصبح على خير",
+      "status": "auto"
+    },
+    "22ucdgxzcin": {
+      "source": "Xush kelibsiz",
+      "text": "مرحبًا بك",
+      "status": "auto"
+    },
+    "1id57y33f94": {
+      "source": "Yakshanba",
+      "text": "الأحد",
+      "status": "auto"
+    },
+    "1o73crgh00l": {
+      "source": "Yangi",
+      "text": "جديد",
+      "status": "auto"
+    },
+    "1pl21mk4b3e": {
+      "source": "Yangi parol",
+      "text": "كلمة مرور جديدة",
+      "status": "auto"
+    },
+    "253voxukzwt": {
+      "source": "Yangi suhbat",
+      "text": "محادثة جديدة",
+      "status": "auto"
+    },
+    "24clclr2me8": {
+      "source": "Yangi xabar",
+      "text": "رسالة جديدة",
+      "status": "auto"
+    },
+    "13x0412amc3": {
+      "source": "Yillik",
+      "text": "سنوي",
+      "status": "auto"
+    },
+    "29vfv9pactk": {
+      "source": "Yopish",
+      "text": "إغلاق",
+      "status": "auto"
+    },
+    "1algnp0o9uu": {
+      "source": "Yoqish",
+      "text": "تفعيل",
+      "status": "auto"
+    },
+    "ovo0v61xei": {
+      "source": "Yuborildi",
+      "text": "أُرسلت",
+      "status": "auto"
+    },
+    "1ubxncw4avy": {
+      "source": "Yuborilmoqda",
+      "text": "جارٍ الإرسال",
+      "status": "auto"
+    },
+    "28a65aphf0c": {
+      "source": "Yuborish",
+      "text": "إرسال",
+      "status": "auto"
+    },
+    "of5gnqsgu0": {
+      "source": "Yuklanmoqda",
+      "text": "جارٍ التحميل",
+      "status": "auto"
+    },
+    "1nfsb0hnevp": {
+      "source": "Yuklanmoqda…",
+      "text": "جارٍ التحميل…",
+      "status": "auto"
+    },
+    "p5j9yuhphl": {
+      "source": "avtomatik",
+      "text": "تلقائي",
+      "status": "auto"
+    },
+    "akgeuaxkii": {
+      "source": "doim yoqilgan",
+      "text": "مفعّل دائمًا",
+      "status": "auto"
+    },
+    "23vis7rlfvb": {
+      "source": "manba til",
+      "text": "اللغة المصدر",
+      "status": "auto"
+    },
+    "246wnd98t2u": {
+      "source": "o‘qilmagan",
+      "text": "غير مقروءة",
+      "status": "auto"
+    },
+    "vgtdujcalh": {
+      "source": "tekshirilgan",
+      "text": "تمت مراجعته",
+      "status": "auto"
+    },
+    "2an4bt3urwb": {
+      "source": "to‘liq emas",
+      "text": "غير مكتمل",
+      "status": "auto"
+    },
+    "1rrsmhab0dm": {
+      "source": "yoqilgan",
+      "text": "مفعّل",
+      "status": "auto"
+    },
+    "1xizy5b6kai": {
+      "source": "{0}-Global maktab",
+      "text": "مدرسة {0} العالمية",
+      "status": "auto"
+    },
+    "1n4w9pc6q7w": {
+      "source": "⚠️ Bu tilga tarjima to‘liq emas ({0} %) — tarjima qilinmagan matnlar o‘zbekcha (lotin) ko‘rsatiladi.",
+      "text": "⚠️ الترجمة إلى هذه اللغة غير مكتملة ({0} %) — تُعرض النصوص غير المترجمة بالأوزبكية (اللاتينية).",
+      "status": "auto"
+    }
+  }
+}

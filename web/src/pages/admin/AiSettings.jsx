@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, CheckCircle2, CircleAlert, KeyRound, PlugZap, Save, Sparkles, XCircle } from 'lucide-react';
+import { ArrowDown, ArrowUp, CheckCircle2, CircleAlert, KeyRound, PlugZap, Save, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { Async, Button, Field, PageHeader, Skeleton, errorText } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import { useToast } from '../../lib/toast';
+import AiPolicy from './AiPolicy';
 
 const CHANNEL = { web: 'sayt', mobile: 'ilova', bot: 'Telegram', check: 'tekshiruv', import: 'import' };
 const fmtInt = (n) => (n ?? 0).toLocaleString('uz-UZ');
@@ -18,7 +19,13 @@ export default function AiSettings() {
   const q = useQuery({ queryKey: ['admin-ai'], queryFn: () => api.get('/api/admin/ai'), refetchInterval: 30_000 });
   return (
     <>
-      <PageHeader eyebrow="Ma’muriyat" title="AI sozlamalari" subtitle="«Ziyo» javoblarini qaysi xizmat beradi: asosiy va zaxira tartibi, modellar, haqiqiy holat va sarf." />
+      <PageHeader
+        eyebrow="Ma’muriyat"
+        title="AI sozlamalari"
+        subtitle="Kim va qancha foydalanadi, 1 oylik sinov va undan keyingi qaror; javoblarni qaysi xizmat beradi — tartib, kalitlar, holat va sarf."
+      />
+      <AiPolicy />
+      <h2 style={{ margin: '28px 0 12px' }}>AI xizmatlari (provayderlar)</h2>
       <Async
         q={q}
         skeleton={
@@ -47,7 +54,17 @@ function Settings({ data }) {
   const dirty = JSON.stringify(list) !== serverForm;
 
   const save = useMutation({
-    mutationFn: () => api.put('/api/admin/ai/settings', { providers: list.map(({ name, enabled, model }) => ({ name, enabled, model: model.trim() || null })) }),
+    mutationFn: (paidConfirmed) =>
+      api.put('/api/admin/ai/settings', {
+        providers: list.map(({ name, enabled, model, priceIn, priceOut }) => ({
+          name,
+          enabled,
+          model: model.trim() || null,
+          priceIn: priceIn === '' ? null : Number(priceIn),
+          priceOut: priceOut === '' ? null : Number(priceOut),
+        })),
+        paidConfirmed,
+      }),
     onSuccess: (d) => {
       qc.setQueryData(['admin-ai'], d);
       toast('AI sozlamalari saqlandi');
@@ -74,8 +91,16 @@ function Settings({ data }) {
   const patch = (i, values) => setList((prev) => prev.map((p, k) => (k === i ? { ...p, ...values } : p)));
 
   const byName = Object.fromEntries(data.providers.map((p) => [p.name, p]));
+  // A paid service is switched on only after the administrator's explicit «yes» (the server asks for it too).
+  const saveWithConsent = () => {
+    const paid = list.filter((p) => p.enabled && byName[p.name]?.paid && !byName[p.name]?.enabled);
+    if (!paid.length) return save.mutate(false);
+    const names = paid.map((p) => byName[p.name].label).join(', ');
+    if (confirm(`${names} — pullik xizmat: har bir javob uchun API hisobingizdan pul yechiladi.\n\nYoqishga ruxsat berasizmi?`)) save.mutate(true);
+  };
   const active = list.filter((p) => p.enabled && byName[p.name]?.configured);
   const anyKey = data.providers.some((p) => p.configured);
+  const answering = data.providers.some((p) => p.role === 'primary');
 
   return (
     <div className="stack-lg">
@@ -84,21 +109,17 @@ function Settings({ data }) {
           <CircleAlert size={20} aria-hidden /> AI serverda o‘chirib qo‘yilgan (<code>AI_ENABLED=off</code>).
         </div>
       )}
-      {!anyKey && (
+      {data.canManage && !answering && <FreeQuickStart providers={data.providers} />}
+      {!anyKey && !data.canManage && (
         <div className="alert alert-info" role="status">
           <KeyRound size={20} aria-hidden style={{ flexShrink: 0 }} />
-          <div>
-            Hali hech bir AI kaliti kiritilmagan. Kalitlar faqat serverda saqlanadi: <code>server/.env</code> (yoki loyiha ildizidagi <code>.env</code>) fayliga yozing va saytni qayta ishga tushiring:
-            <pre className="tiny" style={{ margin: '8px 0 0' }}>
-              ANTHROPIC_API_KEY=…{'\n'}OPENAI_API_KEY=…{'\n'}GEMINI_API_KEY=…
-            </pre>
-          </div>
+          <div>Hali hech bir AI kaliti kiritilmagan — kalitni platforma ma’muriyati kiritadi.</div>
         </div>
       )}
 
       {!data.canManage && (
         <div className="alert alert-info" role="status" data-testid="ai-shared">
-          <CircleAlert size={20} aria-hidden /> AI xizmatlari butun platforma uchun umumiy: ularni platforma (28-MAKTAB ma’muriyati) sozlaydi. Bu yerda holat va maktabingiz sarfi ko‘rinadi.
+          <CircleAlert size={20} aria-hidden /> AI xizmatlari butun platforma uchun umumiy: ularni platforma (28-Global maktab ma’muriyati) sozlaydi. Bu yerda holat va maktabingiz sarfi ko‘rinadi.
         </div>
       )}
       <fieldset className="card" disabled={!data.canManage} style={{ border: 0, margin: 0, minInlineSize: 0 }}>
@@ -106,7 +127,7 @@ function Settings({ data }) {
           <h2>Tartib</h2>
           <span className="tiny muted">yuqoridagi — asosiy; ishlamasa keyingisi javob beradi</span>
         </div>
-        <p className="small" style={{ marginTop: 0 }}>
+        <p className="small" style={{ marginTop: 0 }} data-testid="ai-order">
           {active.length
             ? active.map((p, i) => `${i === 0 ? 'Asosiy' : `Zaxira ${i}`}: ${byName[p.name].label}`).join(' → ')
             : 'Hozir hech bir xizmat javob bermaydi: kalit kiritilgan xizmatni yoqing.'}
@@ -125,6 +146,8 @@ function Settings({ data }) {
               onMove={(dir) => move(i, dir)}
               onPatch={(values) => patch(i, values)}
               onCheck={() => check.mutate(p.name)}
+              keyInfo={data.keys?.[p.name]}
+              canManage={data.canManage}
             />
           ))}
         </div>
@@ -139,7 +162,7 @@ function Settings({ data }) {
           </div>
         )}
         <div className="row" style={{ marginTop: 16 }}>
-          <Button variant="primary" icon={<Save size={16} aria-hidden />} loading={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>
+          <Button variant="primary" icon={<Save size={16} aria-hidden />} loading={save.isPending} disabled={!dirty} onClick={() => saveWithConsent()}>
             Saqlash
           </Button>
           <Button icon={<PlugZap size={16} aria-hidden />} loading={check.isPending && check.variables === undefined} disabled={!anyKey || check.isPending} onClick={() => check.mutate(undefined)}>
@@ -159,11 +182,218 @@ function Settings({ data }) {
   );
 }
 
-function toForm(providers) {
-  return providers.map((p) => ({ name: p.name, enabled: p.enabled, model: p.modelOverridden ? p.model : '' }));
+/** The free tiers, the one with no age rule recorded first (Google's terms keep the Gemini API from services for under-18s). */
+const FREE_STEPS = {
+  groq: { name: 'Groq', signIn: 'Groq sahifasini oching va kiring (yoki ro‘yxatdan o‘ting).', shape: /^gsk_[A-Za-z0-9]{20,250}$/, example: 'gsk_…' },
+  gemini: {
+    name: 'Google Gemini',
+    signIn: 'Google AI Studio sahifasini oching va Google akkauntingiz bilan kiring.',
+    shape: /^(AIza[A-Za-z0-9_-]{30,60}|AQ\.[A-Za-z0-9_.-]{20,250})$/,
+    example: 'AIza… yoki AQ.…',
+  },
+};
+
+/**
+ * «Ziyo’ni bepul ulash»: a free key in three steps — open the provider's key page, create and copy a key,
+ * paste it here. The server seals it (never sent back) and asks the provider one tiny real question:
+ * «Ulandi» appears only for a real answer; a key the provider refuses is not kept. A free service that
+ * was switched off is switched on (a paid one never is — that needs the administrator's own «yes»).
+ */
+function FreeQuickStart({ providers }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const free = ['groq', 'gemini'].map((n) => providers.find((p) => p.name === n)).filter((p) => p && !p.paid);
+  const [pick, setPick] = useState(free[0]?.name ?? null);
+  const [key, setKey] = useState('');
+  const [result, setResult] = useState(null);
+  const info = free.find((p) => p.name === pick);
+  // The same shape the server checks (services/ai-keys.ts): a pasted name or sentence is caught here, not sent.
+  const shape = FREE_STEPS[pick]?.shape;
+  const typed = key.trim();
+  const shapeOk = !shape || shape.test(typed);
+  const connect = useMutation({
+    mutationFn: async () => {
+      const d = await api.put(`/api/admin/ai/keys/${pick}`, { key: key.trim() });
+      const me = d.providers?.find((p) => p.name === pick);
+      // The key works but this free service was switched off earlier: switch it on (free — no money involved).
+      if (d.saved && d.check?.ok && me && !me.enabled && !me.paid) {
+        const next = await api.put('/api/admin/ai/settings', {
+          providers: d.providers.map((p) => ({ name: p.name, enabled: p.name === pick ? true : p.enabled, model: p.modelOverridden ? p.model : null, priceIn: p.priceIn, priceOut: p.priceOut })),
+          paidConfirmed: false,
+        });
+        return { ...next, saved: d.saved, check: d.check, keys: d.keys };
+      }
+      return d;
+    },
+    onSuccess: (d) => {
+      setKey('');
+      setResult(d);
+      qc.setQueryData(['admin-ai'], (old) => ({ ...old, ...d }));
+      void qc.invalidateQueries({ queryKey: ['admin-ai'] });
+      void qc.invalidateQueries({ queryKey: ['ai-status'] });
+      toast(
+        d.saved && d.check?.ok ? 'Ziyo ulandi — haqiqiy javob keldi' : d.saved ? 'Kalit saqlandi, lekin tekshiruv o‘tmadi — sababi kartada' : 'Provayder bu kalitni qabul qilmadi — saqlanmadi',
+        d.saved && d.check?.ok ? undefined : 'error',
+      );
+    },
+  });
+  if (!free.length) return null;
+  return (
+    <section className="card stack" aria-labelledby="ai-free-title" data-testid="ai-free-start">
+      <div className="card-head">
+        <h2 id="ai-free-title" className="icon-text-wrap">
+          <Sparkles size={20} aria-hidden /> Ziyo’ni bepul ulash — 3 qadam
+        </h2>
+        <span className="tiny muted">bepul tarif · kalit faqat serverda shifrlanib saqlanadi</span>
+      </div>
+      <div className="row" role="radiogroup" aria-label="Bepul AI xizmati" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {free.map((p) => (
+          <Button key={p.name} size="sm" variant={pick === p.name ? 'primary' : undefined} aria-pressed={pick === p.name} onClick={() => setPick(p.name)}>
+            {FREE_STEPS[p.name]?.name ?? p.label}
+            {p.configured ? ' · kalit bor' : ''}
+          </Button>
+        ))}
+      </div>
+      {info && (
+        <>
+          {info.freeTier && (
+            <p className="small muted" style={{ margin: 0 }}>
+              {info.freeTier}
+            </p>
+          )}
+          <ol className="stack" style={{ margin: 0, paddingInlineStart: 20, gap: 10 }}>
+            <li>
+              {FREE_STEPS[info.name]?.signIn}{' '}
+              <a className="btn btn-sm" href={info.keyPage} target="_blank" rel="noreferrer noopener">
+                {info.keyPage.replace(/^https:\/\//, '').replace(/\/$/, '')} ↗
+              </a>
+            </li>
+            <li>«Create API key» (kalit yaratish) tugmasini bosing va kalitni nusxalang — u faqat bir marta to‘liq ko‘rsatiladi. Pullik tarif yoki karta talab qilinsa, davom ettirmang.</li>
+            <li>
+              <span>Kalitni shu yerga qo‘ying va «Ulash va tekshirish»ni bosing — server bitta kichik savol yuborib haqiqiy javobni tekshiradi.</span>
+              <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                <input
+                  className="input"
+                  style={{ flex: '1 1 260px' }}
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label={`${info.label} kaliti`}
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  placeholder="Kalitni shu yerga qo‘ying"
+                />
+                <Button variant="primary" icon={<PlugZap size={16} aria-hidden />} loading={connect.isPending} disabled={typed.length < 10 || !shapeOk} onClick={() => connect.mutate()}>
+                  Ulash va tekshirish
+                </Button>
+              </div>
+              {typed.length >= 4 && !shapeOk && (
+                <span className="small field-error" role="alert" style={{ display: 'block', marginTop: 6 }}>
+                  Bu {FREE_STEPS[pick]?.name} kalitiga o‘xshamaydi — «{FREE_STEPS[pick]?.example}» ko‘rinishida bo‘ladi. Kalitni to‘liq nusxalang.
+                </span>
+              )}
+            </li>
+          </ol>
+          {connect.error && (
+            <div className="alert alert-error" role="alert">
+              {errorText(connect.error)}
+            </div>
+          )}
+          {result?.check && (
+            <div className={`alert ${result.saved && result.check.ok ? 'alert-success' : 'alert-error'}`} role={result.check.ok ? 'status' : 'alert'}>
+              {result.saved && result.check.ok ? <CheckCircle2 size={18} aria-hidden style={{ flexShrink: 0 }} /> : <XCircle size={18} aria-hidden style={{ flexShrink: 0 }} />}
+              <span>
+                {result.check.message}
+                {result.check.reply ? ` — «${result.check.reply}»` : ''}
+              </span>
+            </div>
+          )}
+          {info.terms && (
+            <p className="tiny muted" role="note" style={{ margin: 0 }}>
+              {info.terms}
+            </p>
+          )}
+        </>
+      )}
+      <p className="tiny muted" style={{ margin: 0 }}>
+        Kalit brauzerga, ilovaga, botga va jurnallarga chiqmaydi — faqat «…ab12» ko‘rinishida belgisi qoladi. Serverdagi <code>.env</code> orqali kiritish ham ishlaydi (<code>GROQ_API_KEY</code>,{' '}
+        <code>GEMINI_API_KEY</code>). Pullik xizmat (Claude, OpenAI) faqat sizning alohida «ha» javobingiz bilan yoqiladi.
+      </p>
+    </section>
+  );
 }
 
-function ProviderCard({ item, info, index, total, rank, check, checking, onMove, onPatch, onCheck }) {
+function toForm(providers) {
+  return providers.map((p) => ({
+    name: p.name,
+    enabled: p.enabled,
+    model: p.modelOverridden ? p.model : '',
+    priceIn: p.priceIn === null || p.priceIn === undefined ? '' : String(p.priceIn),
+    priceOut: p.priceOut === null || p.priceOut === undefined ? '' : String(p.priceOut),
+  }));
+}
+
+/**
+ * A key entered here is sealed on the server (AES-256-GCM, the server's own key) and tried at once with one tiny
+ * question; it is never shown again — only «…ab12». A key in the server's .env keeps working without one here.
+ */
+function KeyForm({ info, keyInfo }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [key, setKey] = useState('');
+  const [result, setResult] = useState(null);
+  const id = `ai-key-${info.name}`;
+  const save = useMutation({
+    mutationFn: () => api.put(`/api/admin/ai/keys/${info.name}`, { key }),
+    onSuccess: (d) => {
+      setKey('');
+      setResult(d);
+      qc.setQueryData(['admin-ai'], d);
+      toast(d.saved ? 'Kalit saqlandi va tekshirildi' : 'Provayder bu kalitni qabul qilmadi — saqlanmadi', d.saved ? undefined : 'error');
+    },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.del(`/api/admin/ai/keys/${info.name}`),
+    onSuccess: (d) => {
+      setResult(null);
+      qc.setQueryData(['admin-ai'], d);
+      toast('Paneldagi kalit o‘chirildi');
+    },
+  });
+  const source = keyInfo?.source;
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="tiny muted" data-testid={`key-source-${info.name}`}>
+        {source === 'panel'
+          ? `Kalit panelda (shifrlangan, ${keyInfo.hint}) — ishlatilmoqda`
+          : source === 'env'
+            ? 'Kalit serverdagi .env faylida — panelda kiritsangiz, paneldagisi ishlatiladi'
+            : 'Kalit yo‘q'}
+      </div>
+      <Field label="Yangi kalit" htmlFor={id} hint="Saqlangach qayta ko‘rsatilmaydi; darhol bitta kichik savol bilan tekshiriladi.">
+        <input id={id} className="input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Kalitni shu yerga qo‘ying" />
+      </Field>
+      <div className="row" style={{ gap: 6 }}>
+        <Button size="sm" icon={<KeyRound size={14} aria-hidden />} loading={save.isPending} disabled={key.trim().length < 10} onClick={() => save.mutate()}>
+          Saqlash va tekshirish
+        </Button>
+        {source === 'panel' && (
+          <Button size="sm" variant="ghost" icon={<Trash2 size={14} aria-hidden />} loading={remove.isPending} onClick={() => confirm('Paneldagi kalit o‘chirilsinmi?') && remove.mutate()}>
+            O‘chirish
+          </Button>
+        )}
+      </div>
+      {save.error && (
+        <span className="tiny field-error" role="alert">
+          {errorText(save.error)}
+        </span>
+      )}
+      {result?.check && <span className={`tiny ${result.check.ok ? 'tone-ok' : 'field-error'}`}>{result.check.message}</span>}
+    </div>
+  );
+}
+
+function ProviderCard({ item, info, index, total, rank, check, checking, onMove, onPatch, onCheck, keyInfo, canManage }) {
   const s = info.status;
   const role = !info.configured ? 'kalit yo‘q' : !item.enabled ? 'o‘chiq' : rank === 0 ? 'Asosiy' : rank > 0 ? `Zaxira ${rank}` : 'o‘chiq';
   const roleClass = rank === 0 ? 'badge-gold' : rank > 0 ? 'badge-blue' : '';
@@ -177,6 +407,7 @@ function ProviderCard({ item, info, index, total, rank, check, checking, onMove,
             {info.label}
           </h3>
           <span className={`badge ${roleClass}`}>{role}</span>
+          {info.paid ? <span className="badge badge-red">Pullik</span> : <span className="badge">Bepul tarif bor</span>}
         </div>
         <div className="row" style={{ gap: 6 }}>
           <Button size="sm" variant="ghost" icon={<ArrowUp size={16} aria-hidden />} disabled={index === 0} onClick={() => onMove(-1)} aria-label={`${info.label} — yuqoriga`} />
@@ -219,6 +450,36 @@ function ProviderCard({ item, info, index, total, rank, check, checking, onMove,
           <Field label="Model" htmlFor={id} hint={`Bo‘sh qolsa: ${info.defaultModel}`}>
             <input id={id} className="input" value={item.model} placeholder={info.defaultModel} maxLength={100} onChange={(e) => onPatch({ model: e.target.value })} spellCheck={false} />
           </Field>
+          <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+            <Field label="Narx: kiruvchi ($/1M token)" htmlFor={`${id}-pin`}>
+              <input
+                id={`${id}-pin`}
+                className="input"
+                type="number"
+                min={0}
+                max={1000}
+                step="0.01"
+                value={item.priceIn}
+                onChange={(e) => onPatch({ priceIn: e.target.value })}
+                placeholder={info.paid ? '—' : '0'}
+              />
+            </Field>
+            <Field label="chiquvchi ($/1M token)" htmlFor={`${id}-pout`}>
+              <input
+                id={`${id}-pout`}
+                className="input"
+                type="number"
+                min={0}
+                max={1000}
+                step="0.01"
+                value={item.priceOut}
+                onChange={(e) => onPatch({ priceOut: e.target.value })}
+                placeholder={info.paid ? '—' : '0'}
+              />
+            </Field>
+          </div>
+          <span className="tiny muted">Narxlar faqat hisobotdagi taxminiy xarajat uchun (provayder sahifasidagi narxni yozing; bepul tarifda — 0).</span>
+          {canManage && <KeyForm info={info} keyInfo={keyInfo} />}
         </div>
         <div className="stack" style={{ gap: 8 }}>
           <StatusLine check={check} s={s} />

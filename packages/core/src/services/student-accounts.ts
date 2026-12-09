@@ -13,7 +13,7 @@ import { env } from '../config.js';
 import { asPlatform, db, requireSchoolId } from '../db/index.js';
 import { schoolSettings, sessions, users } from '../db/schema.js';
 import { badRequest, conflict, isUniqueViolation } from '../lib/errors.js';
-import { hashPassword, isStrongEnough, PASSWORD_RULES, verifyPassword } from '../lib/password.js';
+import { hashPassword, passwordProblem, verifyPassword } from '../lib/password.js';
 import { isLoginStyle, loginFromName, type LoginStyle } from '../lib/text.js';
 import { audit } from './audit.js';
 import { getStudentPasswordHash } from './school.js';
@@ -78,7 +78,8 @@ export async function setLoginStyle(actorId: string, style: LoginStyle): Promise
  * have not signed in yet). Stored as a hash; the audit records only that it was set.
  */
 export async function setStudentPassword(actorId: string, password: string): Promise<StudentAccountSettings> {
-  if (!isStrongEnough(password)) throw badRequest(PASSWORD_RULES, 'weak_password');
+  const weak = passwordProblem(password);
+  if (weak) throw badRequest(weak, 'weak_password');
   const schoolId = requireSchoolId();
   const hash = await hashPassword(password);
   await db.transaction(async (tx) => {

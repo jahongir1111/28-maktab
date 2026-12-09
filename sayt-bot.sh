@@ -8,7 +8,7 @@
 #   ./sayt-bot.sh --help      shu yordam
 #
 # PostgreSQL o‘rnatish shart emas: sozlamalarda haqiqiy DATABASE_URL bo‘lmasa, loyiha ichidagi bazadan
-# foydalanadi (data/postgres). Kerak faqat Node.js 22 yoki 24 LTS (kamida 20.12). Birinchi marta
+# foydalanadi (data/postgres). Kerak faqat Node.js 22 yoki 24 LTS (kamida 22.12). Birinchi marta
 # kutubxonalarni o‘zi o‘rnatadi (internet kerak). Bot tokenlari va AI kalitlari: ./kalit.sh
 # To‘xtatish: Ctrl+C — hammasi to‘xtaydi. Mobil ilova bilan birga: ./hammasi.sh
 

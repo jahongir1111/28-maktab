@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # 28-MAKTAB — serverga (VPS) bitta buyruq bilan o‘rnatish: sayt + API (mobil ilova ham shunga ulanadi),
-# Telegram botlar, PostgreSQL 18 va avtomatik HTTPS (Caddy). Ubuntu 22.04/24.04, root:
+# Telegram botlar, PostgreSQL 18, avtomatik HTTPS (Caddy) va jonli efir serveri (LiveKit — darslar va ota-onalar
+# majlisi sayt va ilova ichida, Zoom’siz). Ubuntu 22.04/24.04, root:
 #
 #   unzip 28-maktab-hammasi.zip && cd 28-maktab && bash deploy/ornatish.sh
 #
-# Qayta ishga tushirsa bo‘ladi: mavjud .env saqlanadi, faqat yangi versiya yig‘iladi va ishga tushadi.
-# Parollar, tokenlar va kalitlar hech qachon ekranga chiqarilmaydi. Batafsil: docs/VPS.md.
+# Qayta ishga tushirsa bo‘ladi: mavjud .env saqlanadi (faqat yetishmagan qiymatlar qo‘shiladi), yangi versiya
+# yig‘iladi va ishga tushadi. Parollar, tokenlar va kalitlar hech qachon ekranga chiqarilmaydi. Jonli efirsiz:
+# M28_LIVE=0 bash deploy/ornatish.sh. Batafsil: docs/VPS.md, docs/LIVE.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -33,6 +35,22 @@ if [ "$mem_mb" -lt 3500 ] && [ "$swap_mb" -lt 1024 ] && [ ! -e /swapfile ]; then
   swapon /swapfile
   grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
   ok "2 GB swap qo‘shildi (/swapfile)"
+fi
+
+# Xavfsizlik: Ubuntu xavfsizlik yangilanishlari o‘zi o‘rnatiladi (unattended-upgrades) va SSH’ga parol terib
+# buzishga urinayotgan manzillar vaqtincha bloklanadi (fail2ban: 10 daqiqada 5 xato → 1 soat). SSH sozlamasiga
+# (kalit/parol bilan kirish) tegilmaydi. O‘tkazib yuborish: M28_HARDEN=0 bash deploy/ornatish.sh
+if [ "${M28_HARDEN:-1}" != "0" ] && command -v apt-get >/dev/null 2>&1; then
+  if apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unattended-upgrades fail2ban >/dev/null 2>&1; then
+    printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades
+    if [ ! -f /etc/fail2ban/jail.d/m28-sshd.local ]; then
+      printf '[sshd]\nenabled = true\nmaxretry = 5\nfindtime = 10m\nbantime = 1h\n' >/etc/fail2ban/jail.d/m28-sshd.local
+    fi
+    systemctl enable --now fail2ban >/dev/null 2>&1 && systemctl restart fail2ban >/dev/null 2>&1 || true
+    ok "xavfsizlik yangilanishlari avtomatik; SSH buzishga urinishlar bloklanadi (fail2ban)"
+  else
+    warn "unattended-upgrades / fail2ban o‘rnatilmadi (apt) — keyinroq: apt-get install unattended-upgrades fail2ban"
+  fi
 fi
 
 # ---------------------------------------------------------------- 2) Docker
@@ -99,6 +117,31 @@ domain=$(current DOMAIN)
 [ -n "$domain" ] || die ".env da DOMAIN yo‘q."
 [ -n "$(current POSTGRES_PASSWORD)" ] || set_env POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 [ -n "$(current TELEGRAM_WEBHOOK_SECRET)" ] || set_env TELEGRAM_WEBHOOK_SECRET "$(openssl rand -hex 32)"
+# Bazadagi sirlarni (ikki bosqichli himoya kalitlari, paneldan kiritilgan AI kalitlari) shifrlash kaliti — bazadan
+# tashqarida (lib/secret-box.ts). Faqat yo‘q bo‘lsa yaratiladi: mavjudi almashtirilsa, o‘sha sirlar o‘qilmay qoladi.
+[ -n "$(current SECRETS_KEY)" ] || { set_env SECRETS_KEY "$(openssl rand -hex 32)" && ok "bazadagi sirlar uchun shifrlash kaliti yaratildi (.env, SECRETS_KEY)"; }
+
+# Jonli efir (docs/LIVE.md): LiveKit shu serverda, o‘z kaliti va siri bilan; docker compose uni .env dagi
+# COMPOSE_PROFILES=live orqali har safar o‘zi ishga tushiradi. Faqat yetishmagan qiymatlar qo‘shiladi: maktab
+# boshqa LiveKit’ni (masalan LiveKit Cloud) yozgan bo‘lsa yoki COMPOSE_PROFILES ni o‘zi yozgan bo‘lsa — tegilmaydi.
+case ${M28_LIVE:-} in
+  0 | off | no | false) warn "jonli efir serveri o‘rnatilmadi (M28_LIVE=0)" ;;
+  *)
+    [ -n "$(current LIVE_DOMAIN)" ] || set_env LIVE_DOMAIN "live.$domain"
+    [ -n "$(current LIVEKIT_URL)" ] || set_env LIVEKIT_URL "wss://$(current LIVE_DOMAIN)"
+    if [ "$(current LIVEKIT_URL)" = "wss://$(current LIVE_DOMAIN)" ]; then
+      made=
+      [ -n "$(current LIVEKIT_API_KEY)" ] || { set_env LIVEKIT_API_KEY "m28$(openssl rand -hex 8)" && made=1; }
+      [ -n "$(current LIVEKIT_API_SECRET)" ] || { set_env LIVEKIT_API_SECRET "$(openssl rand -hex 32)" && made=1; }
+      [ -z "$made" ] || ok "jonli efir: LiveKit kaliti va siri tasodifiy yaratildi (.env)"
+      grep -q '^COMPOSE_PROFILES=' .env || set_env COMPOSE_PROFILES live
+    else
+      ok "jonli efir: .env dagi boshqa LiveKit server ishlatiladi ($(current LIVEKIT_URL | sed -e 's#^wss\?://##' -e 's#/.*$##'))"
+    fi
+    ;;
+esac
+live_here=
+current COMPOSE_PROFILES | tr ',' '\n' | grep -qx live && live_here=1
 chmod 600 .env
 
 # ---------------------------------------------------------------- 4) Domen va portlar
@@ -113,10 +156,52 @@ if [ "$domain" != localhost ]; then
     warn "Domen panelida A yozuvini shu IP’ga o‘zgartiring. HTTPS sertifikati DNS to‘g‘ri bo‘lgach o‘zi olinadi."
   fi
 fi
+if [ -n "$live_here" ] && [ "$domain" != localhost ]; then
+  live_domain=$(current LIVE_DOMAIN)
+  live_ip=$(getent ahostsv4 "$live_domain" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)
+  if [ -n "$public_ip" ] && [ "$live_ip" = "$public_ip" ]; then
+    ok "$live_domain → $public_ip (jonli efir)"
+  else
+    warn "$live_domain (jonli efir) hozir ${live_ip:-hech qayerga} yo‘naltirilgan: domen panelida unga ham shu IP bilan A yozuvi qo‘shing."
+  fi
+fi
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then
   ufw allow 80/tcp >/dev/null && ufw allow 443/tcp >/dev/null && ufw allow 443/udp >/dev/null
   ok "ufw: 80 va 443 portlar ochildi"
+  if [ -n "$live_here" ]; then
+    ufw allow 7881/tcp >/dev/null && ufw allow 7882/udp >/dev/null && ufw allow 3478/udp >/dev/null
+    ok "ufw: jonli efir portlari ochildi (7882/udp video, 7881/tcp va 3478/udp — UDP yopiq tarmoqlar uchun)"
+  fi
 fi
+# Oracle Cloud’ning Ubuntu image’larida o‘z iptables qoidalari bor (/etc/iptables/rules.v4): SSH’dan boshqa hammasini
+# rad etadi, ufw esa u yerda o‘chiq. Bizning portlar o‘sha REJECT qatoridan oldinga qo‘yiladi — hozir ham, saqlangan
+# qoidalarda ham. Faylga faqat shu qatorlar yoziladi: Docker’ning o‘z qoidalari faylga hech qachon tushmaydi.
+if command -v iptables >/dev/null 2>&1 && [ -f /etc/iptables/rules.v4 ] && grep -q '^-A INPUT -j REJECT' /etc/iptables/rules.v4; then
+  iptables_open() { # protokol port
+    local rule n
+    rule="-p $1 -m state --state NEW -m $1 --dport $2 -j ACCEPT"
+    # shellcheck disable=SC2086 # qoida bir necha so‘zdan iborat — ataylab bo‘linadi
+    if ! iptables -C INPUT $rule 2>/dev/null; then
+      n=$(iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" { print $1; exit }')
+      # shellcheck disable=SC2086
+      if [ -n "$n" ]; then iptables -I INPUT "$n" $rule; else iptables -A INPUT $rule; fi
+    fi
+    grep -qxF -- "-A INPUT $rule" /etc/iptables/rules.v4 ||
+      sed -i "0,/^-A INPUT -j REJECT/s//-A INPUT $rule\n&/" /etc/iptables/rules.v4
+  }
+  iptables_open tcp 80
+  iptables_open tcp 443
+  iptables_open udp 443
+  if [ -n "$live_here" ]; then
+    iptables_open tcp 7881
+    iptables_open udp 7882
+    iptables_open udp 3478
+  fi
+  ok "Oracle Cloud firewall (iptables): 80, 443${live_here:+, 7881, 7882, 3478} ochildi (saqlangan qoidalarda ham)"
+  warn "Oracle Cloud: konsolda VCN → Security List ga ham shu portlar uchun Ingress qoidalari qo‘shilgan bo‘lsin (docs/ORACLE.md)"
+fi
+[ -z "$live_here" ] || warn "hosting panelida ham firewall bo‘lsa, u yerda 80, 443, 7881/tcp, 7882/udp va 3478/udp ni oching"
+
 
 # ---------------------------------------------------------------- 5) Yig‘ish va ishga tushirish
 say "5/6 Yig‘ish va ishga tushirish (birinchi marta 5–15 daqiqa)"
@@ -129,6 +214,17 @@ for i in $(seq 1 60); do
   sleep 5
 done
 ok "sayt va API ishlayapti"
+if [ -n "$live_here" ]; then
+  live_ok=
+  for i in $(seq 1 24); do
+    if docker compose exec -T site wget -qO- http://livekit:7880/ 2>/dev/null | grep -q OK; then
+      live_ok=1
+      break
+    fi
+    sleep 5
+  done
+  if [ -n "$live_ok" ]; then ok "jonli efir serveri (LiveKit) ishlayapti"; else warn "jonli efir serveri javob bermadi. Sabab: docker compose logs livekit"; fi
+fi
 docker compose ps --format '  {{.Service}}: {{.State}}' 2>/dev/null || docker compose ps
 
 echo
@@ -139,4 +235,8 @@ if [ -n "$code" ]; then
   echo "  • Yangi baza bilan boshlasangiz: https://$domain/setup — $code"
 fi
 echo "  • Telegram botlar endi shu serverda ishlaydi: kompyuterdagi npm run dev ni to‘xtating."
+if [ -n "$live_here" ]; then
+  echo "  • Jonli efir: darslar va ota-onalar majlisi sayt va ilova ichida (Zoom kerak emas) — $(current LIVEKIT_URL)"
+  echo "    Tekshirish: «Maktab va sozlamalar» → «Jonli efir va yozuvlar» → «Jonli efir serveri: ishlayapti»"
+fi
 echo "  • Holat: docker compose ps   Loglar: docker compose logs -f site   Yangilash: bash deploy/ornatish.sh"

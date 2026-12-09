@@ -6,24 +6,24 @@ const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software|basic render/i
 /** Set for the rest of the browser session once the 3D crest proved too slow on this device. */
 const SLOW_KEY = 'm28-crest-static';
 
-function rememberedSlow() {
+export function rememberedSlow(key = SLOW_KEY) {
   try {
-    return sessionStorage.getItem(SLOW_KEY) === '1';
+    return sessionStorage.getItem(key) === '1';
   } catch {
     return false;
   }
 }
 
-function rememberSlow() {
+export function rememberSlow(key = SLOW_KEY) {
   try {
-    sessionStorage.setItem(SLOW_KEY, '1');
+    sessionStorage.setItem(key, '1');
   } catch {
     // storage unavailable (private mode, blocked): the frame budget simply runs again next time
   }
 }
 
 /** A hardware-accelerated WebGL context is available (software renderers do not count). */
-function webglCapable() {
+export function webglCapable() {
   try {
     const c = document.createElement('canvas');
     const attrs = { failIfMajorPerformanceCaveat: true };
@@ -92,7 +92,7 @@ export function HeroCrest() {
       <div className="hero-crest-static" aria-hidden={mode === '3d'}>
         <Crest size={210} />
       </div>
-      <canvas ref={canvasRef} className="hero-crest-canvas" aria-label="28-MAKTAB gerbining interaktiv 3D modeli" role="img" />
+      <canvas ref={canvasRef} className="hero-crest-canvas" aria-label="28-Global maktab gerbining interaktiv 3D modeli" role="img" />
     </div>
   );
 }

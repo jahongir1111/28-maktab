@@ -42,6 +42,8 @@ for (const kind of ['desktop', 'mobile']) {
     await page.fill('#rep', NEWPW);
     await page.click('form button[type=submit]');
     await page.waitForURL(/\/app$/);
+    // The app finishes loading before the next page is opened (see harness.mjs login()).
+    await h.settle(page);
   }
   await page.goto(`${h.BASE}/app/profile`);
   await waitForQuiet(page);
@@ -70,7 +72,7 @@ for (const kind of ['desktop', 'mobile']) {
   const token = href.split('start=v_')[1];
   const claim = await core.claimTelegramVerification(token, { id: 7_201_001, chatId: 7_201_001, username: 'test_only_parent' });
   h.check(claim.ok, 'bot claims the attempt', JSON.stringify(claim));
-  await page.waitForFunction(() => document.body.innerText.includes('Botga 28-MAKTAB loginingizni'), null, { timeout: 8000 });
+  await page.waitForFunction(() => document.body.innerText.includes('Botga 28-Global maktab loginingizni'), null, { timeout: 8000 });
   h.check(true, 'page follows the bot: asks for the login step');
   const r = await core.identifyForVerification(7_201_001, { kind: 'login', value: 'qa.parent' });
   h.check(r.ok, 'bot identifies the account and makes a code');

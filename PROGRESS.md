@@ -3,6 +3,631 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-12-09, 22-bosqich: ko‘p maktab umumiy hostingda (FORCE RLS, `m28_app` rolisiz) — VERIFIED (shu muhit; saytga qo‘yish — keyingi qadam)
+
+- So‘rov (egasi, `28-globalmaktab.uz/app/schools`dan): «Baza maktablarni ajrata olmaydi (m28_app roli yo‘q) — faqat bitta
+  maktab ishlaydi… shu ishlashi kerak hamma maktablar uchun… ariza qoldirganlarning hammasini qo‘shishim kerak».
+- Sabab (tekshirildi): Eskiz cPanel PostgreSQL foydalanuvchisi rol yarata olmaydi → `m28_app` yo‘q → `single-school`:
+  ikkinchi maktabni faollashtirish, direktor taklifi va maktab nusxasi rad etiladi.
+- Qilindi (CHANGELOG «2026-12-09», `docs/MULTI_SCHOOL.md` 2- va 6-band, «Production»):
+  - migratsiya `0044_forced_rls`: RLS yoqilgan har bir jadvalga `<jadval>_platform` siyosati (`app.platform = 'on'`) va
+    `FORCE ROW LEVEL SECURITY`; egasi bo‘lmagan jadval o‘tkazib yuboriladi (sayt to‘xtamaydi, bitta maktab rejimida qoladi);
+  - `db/index.ts`: uch rejim — `rls` / `forced` / `single-school`, avtomatik aniqlash; platforma ulanishi
+    `app.platform = 'on'`, maktab ulanishi uni o‘chiradi; `schoolsIsolated()`;
+  - `schools.ts`, `school-invites.ts`, `school-template.ts` — `schoolsIsolated()`; `platform.ts`, `system-doctor.ts` (FORCE va
+    platforma siyosatini tekshirish va tuzatish), `backup.ts` + `scripts/backup.ts` (`--enable-row-security`,
+    `PGOPTIONS`), `testing/global-setup.ts`; `routes/platform.ts` (izoh); web `Platform.jsx` (`isolated()`,
+    `data-isolation`), `ControlCenter.jsx`;
+  - testlar: `forced-isolation.test.ts` (yangi), `rls-coverage`, `control-center`, `multi-school` (rejimga qarab);
+    `e2e/control-center.mts` (tekshiruv ulanishi platforma rejimida), `e2e/modules.mjs` (xato bo‘lsa sabab yoziladi);
+  - hujjatlar: README, `docs/MULTI_SCHOOL.md`, KNOWN_ISSUES KI-71, KI-72, FEATURE_STATUS, TEST_REPORT 39.
+- Holat jadvali:
+  - **WORKING**: oddiy baza egasi bilan (superuser emas, `CREATEROLE`’siz) ko‘p maktab — API va baza darajasida ajratilgan;
+    ariza → tasdiq → taklif/vaqtinchalik parol → faollashtirish; maktab nusxasi; zaxira va tiklash sinovi; Doctor tekshiruvi
+    va «Jadvalga RLS» tuzatishi; `rls` rejimi avvalgidek.
+  - **PARTIAL**: superuser yoki `BYPASSRLS` foydalanuvchida himoya ishlamaydi → sayt `single-school`da qoladi (atayin);
+    qo‘lda psql/phpPgAdmin — jadvallar bo‘sh ko‘rinadi, `set app.platform = 'on'` kerak (KI-71).
+  - **NOT_IMPLEMENTED**: — (bu bosqich doirasida yo‘q).
+- Changed files: `packages/core/drizzle/0044_forced_rls.sql` (+ `meta/0044_snapshot.json`, `_journal.json`),
+  `packages/core/src/{db/index.ts,services/{schools,school-invites,school-template,platform,system-doctor,backup}.ts,
+  scripts/backup.ts,testing/global-setup.ts}`, `server/src/routes/platform.ts`, `web/src/pages/platform/{Platform,
+  ControlCenter}.jsx`; testlar `server/src/test/{forced-isolation (yangi),rls-coverage,control-center,multi-school}.test.ts`,
+  `e2e/{control-center.mts,modules.mjs}`; hujjatlar.
+- Tests passed — TEST_REPORT 39-bo‘lim: server `rls` **301/301**, `forced` **300 + 1 o‘tkazildi**; core · bot ikkala
+  rejimda **177 · 68**; e2e `control-center.mts` `forced` **77/77** va `rls` **77/77**; smoke **106/0**; modules **229/1**
+  (KI-72 — 21-bosqich kodida ham bir xil, A/B bilan tasdiqlandi); typecheck, lint (613 fayl), production build.
+- Not run: saytga qo‘yish; haqiqiy telefonlar; mobile to‘plami (mobil kod o‘zgarmadi).
+- *Next exact task*: 19–22-bosqichlarni 28-globalmaktab.uz’ga qo‘yish — 77 fayl (`/home/claude/tools/files19-22.txt`,
+  paket `m28-yangilanish-22.zip`): oldin baza nusxasi (`pg_dump`) va fayllar zaxirasi, keyin `~/m28-deploy12.sh`
+  (yig‘ish → qayta ishga tushirish; migratsiyalar `0042`–`0044` server ishga tushganda o‘zi bajariladi), keyin
+  `/app/schools`da `data-isolation="forced"`, bosh sahifada «28-Global Maktab», ariza qoldirgan maktablarni egasi bilan
+  faollashtirish. Orqaga qaytarish: fayllar zaxirasi + `ALTER TABLE … NO FORCE ROW LEVEL SECURITY`.
+
+## CHECKPOINT — 2026-12-08 (tun), 21-bosqich: Global Super Admin markazi, AI System Doctor, ko‘p maktabli arizalar va takliflar — VERIFIED (shu muhit; saytga hali qo‘yilmagan)
+
+- So‘rov: «GLOBAL SUPER ADMIN PANEL — AI CONTROL CENTER» + ilova «GLOBAL SUPER ADMIN PANEL VA KO‘P MAKTABLI
+  BOSHQARUV TIZIMI»: yagona SUPER_ADMIN paneli (barcha maktablar, arizalar, tasdiqlash/rad etish, alohida tenant va
+  direktor hisobi, foydalanuvchi/obuna/faollik/tizim holati, ma’lumotlar ajratilishi); AI System Doctor (frontend,
+  backend, API, PostgreSQL, server, kirish/ro‘yxatdan o‘tish, Telegram bot, tenant ajratilishi, sekin sahifa/API,
+  ishlamayotgan funksiya, sozlama xatolari — sabab va tuzatish rejasi; aniqlash → tahlil → reja → xavfsizlik → test
+  muhiti → egasi tasdig‘i → qo‘llash → qayta tekshirish → audit; zaxirasiz xavfli o‘zgarish yo‘q); AI Control Center
+  bo‘limlari va AI bilan chat (haqiqiy log va monitoringdan); ultra-premium dizayn (Liquid Glass, 3D, animatsiya,
+  kunduzgi/tungi, mobil); faqat bazadagi statistika; maktab kartasi va amallari; arizalar markazi (5 holat, sabab
+  majburiy); direktorga bir martalik taklif; maktab nomi, logotipi va ranglari; xavfsizlik; «hech qanday soxta AI,
+  statistika yoki demo yo‘q»; PARTIAL / NOT_IMPLEMENTED belgilansin.
+- Avvalgi holat (audit): 19–20-bosqichda «Maktablar», «Arizalar» (3 holat), «Kirishlar», «AI yordamchi» (2 amal),
+  «Platforma brendi» bor edi; maktab kodi, direktor bog‘lanishi, taklif, maktab tariflari, arxiv, umumiy boshqaruv
+  sahifasi, diagnostika, sahifa tezligi o‘lchovi, maktab rangi yo‘q edi; arizachi holatni ko‘ra olmasdi.
+- Qilindi (CHANGELOG «2026-12-08 (tun)», `docs/MULTI_SCHOOL.md` «Boshqaruv markazi va AI Control Center»):
+  - baza: migratsiya `0043_control_center` — `schools.code/country/school_number/director_user_id/archived_at`,
+    `archived` holati, `school_code_seq` (eski maktablarga kod: asosiy `MK0028`, qolganlari `MK1001…`), direktorlarni
+    to‘ldirish, arizaga yangi maydonlar va `needs_info`, `school_invites` (RLS, siyosatsiz — faqat platforma),
+    `school_subscriptions` (RLS, maktab siyosati), `doctor_fixes`, `school_settings.brand_color`, `m28_app` huquqlari;
+  - core: `platform-insights.ts` (markaz ko‘rsatkichlari, 14 kunlik qatorlar, qidiruv), `school-invites.ts`,
+    `school-subscriptions.ts`, `system-doctor.ts` (10 soha tekshiruvlari, ball, 7 tuzatish katalogi, chat),
+    `platform.ts` (kuzatish tokeni, savol/javob, yangi maydonlar), `schools.ts` (karta, tahrirlash, direktor, arxiv),
+    `users.ts` (direktori yo‘q maktabning birinchi ADMIN’i — direktor), `branding.ts` (maktab rangi), `reminders.ts`
+    (`runJobNow`), audit yorliqlari;
+  - server: markaz, qidiruv, doctor (tekshiruv, savol, izoh, xatolar tarixi, tuzatishlar: taklif/sinov/qo‘llash/qayta
+    tekshirish/rad), maktab kartasi, takliflar, tariflar, ochiq kuzatish va taklif yo‘llari (`no-store`),
+    `POST /api/client-metrics` + `PageMetrics`, so‘rov metrikasida «ishlamayotgan yo‘llar», maktab rangi;
+  - web: `ControlCenter.jsx` (ko‘rsatkichlar, SVG grafiklar, Three.js tizim yadrosi + CSS zaxira), `PlatformAi.jsx`
+    («AI Control Center»), `SchoolDetail.jsx`, `CommandPalette.jsx` (Ctrl/⌘ K, bildirishnomalar markazi),
+    `charts.jsx`, `styles/control.css`; ochiq `/ariza/:token` va `/taklif/:token` sahifalari, kengaytirilgan ariza
+    shakli; `lib/vitals.js`; «Maktab rangi»; ikki bosqichli tasdiq tugmasi (`ConfirmButton`) brauzer `confirm()`
+    o‘rniga; egasining sahifalari alohida yuklanadi (asosiy to‘plam 657 → 611 kB).
+- Holat jadvali:
+  - **WORKING**: SUPER_ADMIN markazi (haqiqiy sonlar, grafiklar, qidiruv, bildirishnomalar); arizalar 5 holat,
+    savol-javob, kuzatish sahifasi; tasdiqlash → maktab + kod → taklif yoki vaqtinchalik parol → faollashish; maktab
+    kartasi (tahrirlash, direktor, to‘xtatish/qayta yoqish, arxiv/qaytarish, tarix); maktab tariflari (qo‘lda qayd,
+    RLS); AI System Doctor (tekshiruvlar, ball, katalog tuzatishlari sinov → tasdiq → qo‘llash → qayta tekshirish →
+    audit; xavfsizlik tuzatishi faqat yangi zaxiradan keyin); chat (bepul AI yoki qoidalar, shaxsiy ma’lumotsiz);
+    sahifa tezligi o‘lchovi; maktab rangi (sayt kabineti); kunduzgi/tungi, telefon/planshet/kompyuter.
+  - **PARTIAL**: «ishlamayotgan tugma»ni Doctor faqat brauzer xatosi yoki 4xx/5xx orqali biladi (KI-68); maktab rangi
+    mobil ilova va PDF’da yo‘q (KI-70); SUPER_ADMIN 2FA bor, lekin majburiy emas — Doctor ogohlantiradi.
+  - **NOT_IMPLEMENTED**: taklifni SMS/email bilan avtomatik yuborish (havola — nusxa, Telegram/SMS ilovasi yoki
+    kuzatish sahifasi); maktab tariflari uchun onlayn to‘lov; maktabni butunlay o‘chirish (atayin — arxiv); AI’ning
+    dastur kodini o‘zi o‘zgartirishi (atayin — faqat katalog tuzatishlari) (KI-69).
+- Changed files: `packages/core/src/{db/schema.ts,services/{platform,platform-insights,school-invites,
+  school-subscriptions,system-doctor,schools,school,users,branding,access,audit,director,live-relay,reminders,
+  school-template,platform-assistant}.ts,testing/db.ts}`, `packages/core/drizzle/0043_control_center.sql` (+journal,
+  snapshot); `server/src/{metrics.ts,auth/session.ts,routes/{platform,admin,auth,monitoring,seo}.ts}`; `web/src/{App.jsx,
+  main.jsx,components/{AppShell,CommandPalette,SystemCore,charts,SiteBrand,ui,HeroCrest}.jsx,three/systemCore.js,
+  lib/{vitals,format}.js,lib/{brand,i18n}.jsx,i18n/uz-Cyrl.json,pages/Public.jsx,pages/platform/{ControlCenter,
+  PlatformAi,SchoolDetail,Platform}.jsx,styles/{control,app,modules,platform}.css}`; testlar
+  `server/src/test/{control-center (yangi),branding,rls-coverage,route-security}.test.ts`, `e2e/{control-center.mts
+  (yangi),owner-branding.mts,modules.mjs}`, `package.json` (`e2e:owner`, `e2e:control-center`); hujjatlar.
+- Tests passed — TEST_REPORT 38-bo‘lim: core · server · bot **177 · 296 · 68**; e2e `control-center.mts` **77/77**,
+  `owner-branding.mts` **62/62**, smoke **106/0**, modules **230/0 (bir yurishda «onlayn 3/4» — mobil to‘plam yig‘ilayotgan paytda; tinch qayta yurishda o‘tdi)**, mobile **223/0**; typecheck, lint (612 fayl),
+  production build.
+- Not run: haqiqiy telefonlar; **saytga qo‘yish** — egasining aniq ruxsatini kutyapti (19–21-bosqichlar, 68 fayl,
+  deploy paketi tayyor: `/home/claude/tools/hunks.json`, ro‘yxat `/home/claude/tools/files19-21.txt`).
+- *Next exact task*: egasi ruxsat bersa — 19–21-bosqichni 28-globalmaktab.uz’ga qo‘yish (hunks → Fileman, SHA tekshiruv,
+  `~/m28-deploy11.sh`; migratsiya `0042`, `0043` server ishga tushganda o‘zi bajariladi), keyin jonli tekshiruv:
+  `/app` boshqaruv markazi, `/api/platform/doctor` 401 begonaga, ariza → kuzatish havolasi.
+
+## CHECKPOINT — 2026-12-08 (kech), 20-bosqich: platforma nomi va maktab nomi/logotipi ajratildi — VERIFIED (shu muhit; saytga hali qo‘yilmagan)
+
+- So‘rov: «28-MAKTAB — MAKTAB NOMI VA LOGOTIPINI BOSHQARISH»: bosh sahifa (28-globalmaktab.uz) doimo «28-Global
+  Maktab», uni faqat SUPER_ADMIN o‘zgartiradi (direktor, ADMIN, o‘qituvchi, o‘quvchi, ota-ona — yo‘q); direktor o‘z
+  maktabining nomi va logotipini o‘zgartiradi — shu maktabning barcha profillari, ichki panel, mobil ilova,
+  bildirishnoma va hujjatlarida; boshqa maktabga ta’sir yo‘q; PNG/JPEG/WebP, oldindan ko‘rish, almashtirish,
+  standartga qaytarish, saqlash, 512×512 shakli buzilmasdan; `school_id` bo‘yicha bazada; ruxsat serverda; qayta
+  yuklamasdan yangilanish; kesh; mavjud funksiyalar buzilmasin.
+- Avvalgi holat (tekshirildi): «sayt nomi» = joriy maktabning `school_settings.name` — mehmon uchun asosiy maktabniki,
+  shuning uchun 28-maktab direktori nomni o‘zgartirsa **bosh sahifa ham o‘zgarardi**; logotip manzili hamma maktabga
+  bir xil (`/api/public/logo`) — ilova va kesh maktablarni aralashtirishi mumkin edi; kirgandan keyin bir daqiqagacha
+  platforma nomi ko‘rinardi (kirish javobida maktab yo‘q edi).
+- Qilindi (CHANGELOG, `docs/MULTI_SCHOOL.md` «Nom va logotip»):
+  - `platform_branding` jadvali (migratsiya `0042`, `m28_app` huquqi), `services/branding.ts` qayta yozildi:
+    `platformBrand/setPlatformName/setPlatformLogo/clearPlatformLogo`, `schoolBrand/currentBrand`, maktab logotipi
+    `/api/public/schools/:id/logo?v=…`, platformaniki `/api/public/platform-logo?v=…`;
+  - `routes/platform.ts`: `GET/PUT /api/platform/branding`, `POST/DELETE /api/platform/branding/logo` (super_admin);
+  - `routes/public.ts`: `/api/public/info` → `platform` + tomoshabinga qarab `school` (eski APK ham to‘g‘ri), kirganlarga
+    `private, no-store`, mehmonga `public, no-cache` + ETag, `Vary`; eski `/api/public/logo` saqlandi;
+  - sessiya va kirish javobi: `schoolName`, `schoolLogoUrl`; `services/school.ts`: nom — `schools.name`, `checkedName`,
+    o‘zgarishda jonli hodisa; `events.ts`/`realtime.ts`: `{s: schoolId|'*'}` — maktab (yoki butun platforma) sahifalariga;
+  - PDF (`pdf.ts`): sarlavhada maktab nomi va logotipi (PNG/JPEG), muallif — maktab; kirish kartochkalari ham;
+  - umumiy bot salomi — platforma nomi; `index.html` va bosh sahifa sarlavhasi — «28-Global Maktab»;
+  - web: `lib/brand.jsx` (`usePlatformBrand`, maktabga qarab `useBrand`, tab ikonkasi sahifaga qarab), `Logo platform`
+    bosh/ochiq/kirish sahifalarida, kabinet sarlavhasi va tab nomi — maktab; `SiteBrand.jsx` → «Maktab nomi va
+    logotipi» (oldindan ko‘rish → saqlash/bekor qilish, almashtirish, standartga qaytarish, og‘ir rasm → WebP) va
+    egasining «Platforma brendi» sahifasi; `lib/live.js` — `brand` hodisasi; mobil `lib/live.ts` (keyingi APK);
+  - asosiy maktab nomi: «28-Global maktab»/«28-MAKTAB» qolgan bo‘lsa — «28-Maktab» (direktor o‘zgartiradi).
+- Changed files: `packages/core/src/services/{branding,school,events,pdf,access,ai-jobs,audit}.ts`, `db/schema.ts`,
+  `drizzle/0042_platform_branding.sql` (+journal, snapshot), `testing/db.ts`; `server/src/{auth/session.ts,
+  http/file-tickets.ts,realtime.ts,routes/{auth,platform,public}.ts}`; `bot/src/general.ts`; `web/index.html`,
+  `web/src/{App.jsx,components/{AppShell,Crest,SiteBrand}.jsx,lib/{brand.jsx,live.js,i18n.jsx},i18n/uz-Cyrl.json,
+  pages/{Home,Login,Public}.jsx,pages/platform/Platform.jsx,styles/platform.css}`; `mobile/src/{lib/{brand,live}.ts,
+  components/Brand.tsx}`; testlar `server/src/test/{branding,platform,route-security,live}.test.ts`,
+  `e2e/{owner-branding.mts (yangi),modules.mjs,mobile-web.mjs,resilience.mjs}`; hujjatlar.
+- Tests passed — TEST_REPORT 37-bo‘lim: core · server · bot **177 · 284 · 68**; e2e `owner-branding.mts` **62/62**,
+  smoke **106/0**, modules **230/0**, mobile **223/0**; typecheck, lint.
+- Not run: haqiqiy telefonlar; **saytga qo‘yish** — Chrome yon paneli javob bermadi (deploy paketi tayyor:
+  `/home/claude/tools/hunks.json`, v11 asosiga nisbatan 41 fayl).
+- Halol cheklovlar (KI-66): ilova ikonkasi APK bilan; ilovada darhol yangilanish — keyingi APK; server rasmni qayta
+  kodlamaydi (brauzer 512×512 qiladi); PDF’ga faqat PNG/JPEG; maktab ichida alohida «direktor» roli yo‘q (maktab
+  ADMIN’lari); bot nomlari platformaniki.
+- *Next exact task*: 19 + 20-bosqichni saytga qo‘yish (hunks → Fileman, `~/m28-deploy11.sh`), keyin jonli tekshiruv:
+  bosh sahifa «28-Global Maktab», `/api/public/info` → `platform`, `/api/platform/branding` → 401/403 begonaga.
+
+## CHECKPOINT — 2026-12-08 (kech), 19-bosqich: katta admin panel — «Maktab qo‘shish», «Kirishlar», «AI yordamchi» — VERIFIED (shu muhit; saytga hali qo‘yilmagan)
+
+- So‘rov (egasining qo‘shimchasi): arizalar keladigan katta admin panel, hamma maktabga moslanadigan — shu maktab
+  nusxasini boshqa maktab uchun qilish, «Maktab qo‘shish», kim kirgani va kim onlayn, va tekin sun’iy intellekt:
+  boshqaradigan, xavflarni aytadigan, xatolarni tuzatadigan, egasi o‘rniga javob bera oladigan.
+- Qilindi: `services/school-template.ts` (nusxa: fanlar, qo‘ng‘iroqlar, sozlamalar, AI qoidalari, ixtiyoriy sinflar —
+  odamlar/karta/logotip yo‘q; faqat qo‘shadi; RLS’siz yopiq), `POST /api/platform/schools`, `…/:id/prepare`;
+  `services/platform-activity.ts` (kirishlar jurnali audit’dan, IP yashirilgan, bugungi jami), `hub.people()` +
+  `GET /api/platform/online`; `services/platform-assistant.ts` (faktlar → qoidalar → bepul AI so‘zlari; ikki xavfsiz
+  amal; AI’ga login/ism/IP yo‘q), `ai/provider.ts` `getFreeAiProvider` (zanjirdan faqat Groq/Gemini); web: «Maktab
+  qo‘shish» oynasi, faollashtirishda nusxa tanlovi, arizani tasdiqlagach darhol tayyorlash, `SignIns.jsx`,
+  `PlatformAi.jsx`, ariza uchun javob qoralamasi (nusxa, Telegram, SMS, email — egasi o‘zi yuboradi).
+- Halol: AI server kodini o‘zgartirmaydi va xatoni o‘zi tuzatmaydi — topadi, tushuntiradi, xavfsiz amalni taklif
+  qiladi; hech narsani o‘zi yubormaydi (KI-67). Testlar — 20-bosqich bilan birga (yuqorida).
+
+## CHECKPOINT — 2026-12-08, 18-bosqich: jonli efir LiveKit kalitlarisiz, maktab efiri, yozuvlar hostingda — VERIFIED (shu muhit + 28-globalmaktab.uz’ga qo‘yildi; haqiqiy telefonlarda — egasi)
+
+- So‘rov: «28-MAKTAB — O‘QITUVCHI, ADMIN VA OTA-ONALAR UCHUN TO‘LIQ JONLI EFIR TIZIMI»: o‘qituvchi profilidan jonli
+  dars (telefon old/orqa kamerasi, noutbuk/kompyuter veb-kamerasi, kamera/mikrofon yoqish-o‘chirish va almashtirish,
+  boshlash / vaqtincha to‘xtatish / tugatish, tanlangan sinfga, o‘quvchi o‘z profilidan kiradi); ADMIN efiri (butun
+  maktab yoki tanlangan sinflar, yozib olish); ota-onalar majlisi (sinf, xabar, telefon/kompyuter kamerasi, to‘liq
+  yozuv, kelmaganlar keyin ko‘radi, kim ko‘rgani); yozuvlar (xavfsiz saqlash, davomiylik va sifat, ruxsat serverda);
+  **LiveKit yoki pullik kalitsiz**; «Bajarilmagan funksiyani ishlaydi deb ko‘rsatma».
+- Arxitektura qarori: Eskiz cPanel (CloudLinux, faqat 80/443, Passenger, EP cheklovi) — WebRTC media server (LiveKit,
+  mediasoup) ham, TURN ham (UDP/TCP portlar, doimiy jarayon) bu hostingda ishga tushmaydi. Bepul tashqi kalitsiz
+  ishonchli yo‘l — **relay**: efir o‘tkazuvchi qurilma kamerani ~2 s lik mustaqil bo‘laklarda (MediaRecorder) HTTPS
+  orqali yuboradi, server bo‘laklarni diskda qisqa saqlaydi (oxirgi 30 ta), tomoshabinlar MediaSource bilan bitta video
+  qilib ko‘radi. LIVEKIT_* to‘ldirilsa — avvalgidek LiveKit (WebRTC); bo‘sh bo‘lsa — relay, «sozlanmagan» xatosi yo‘q.
+- Qilindi (CHANGELOG 2026-12-08, `docs/LIVE.md` «0» va «0.1»):
+  - `services/live-relay.ts` (yangi): xona bo‘yicha navbat, oqim raqami (`sid`) — boshqa oyna/qurilma efirni oladi,
+    eskisi `409 relay_replaced` bilan to‘xtaydi va yozuvini saqlaydi; kechikkan bo‘lak holatni buzmaydi; huquq javobi
+    5 s keshlanadi; eski xonalar soatlik tozalanadi; bo‘laklar zaxiraga kirmaydi (`backup.ts`).
+  - `routes/live.ts`: `POST /api/live/relay/:kind/:id/:seq`, `GET …/state`, `GET …/:seq` (204 — hali yo‘q, faqat keyingi
+    bo‘lak uchun ≤ 800 ms kutiladi, uzoq ushlanmaydi — EP); dars, majlis va maktab efiri uchun bir xil.
+  - `components/RelayRoom.jsx` (yangi): efir o‘tkazuvchi — old/orqa kamera, veb-kamera, kamera/mikrofon, **Pauza**,
+    tugatish; kamera almashganda bo‘lak rasm va ovoz bilan birga yopiladi; efir boshlangach yozuv o‘zi boshlanadi.
+    Tomoshabin — kechikishga qarab tezlik, MediaSource/ManagedMediaSource yoki bo‘lakma-bo‘lak ijro, «qotib qolish»
+    kuzatuvchisi, yangi oqimda pleyer qayta ochiladi, «Yozib olinmoqda» belgisi.
+  - Majlis relay’da: «gapira olaman» roziligi so‘ralmaydi (ota-ona ko‘radi/eshitadi); `liveConfigured` doim `true`.
+  - **Maktab efiri** (yangi `services/broadcasts.ts`, `pages/Broadcasts.jsx`, migratsiya `0041_school_broadcasts`):
+    butun maktab yoki sinflar × o‘quvchilar/o‘qituvchilar/ota-onalar; faqat ular xabar, banner, efir va yozuvni oladi;
+    bir vaqtda bitta efir; 6 soatdan keyin o‘zi yopiladi; «Efirni ko‘rganlar»; menyuda «Maktab efiri».
+  - Yozuvlar ffmpeg’siz: davomiylik va 720p ko‘rsatiladi, 360p nusxa bo‘lmasa bepul kunlarda asl fayl o‘ynaydi
+    (avval 402 berardi); relay yozuv bitreyti 1,2 Mbit/s.
+- Changed files: `packages/core/src/services/{live-relay,broadcasts}.ts` (yangi), `live.ts`, `live-recordings.ts`,
+  `recording-access.ts`, `meetings.ts`, `online-lessons.ts`, `backup.ts`, `db/schema.ts`, `drizzle/0041_*` (+snapshot,
+  journal); `server/src/routes/live.ts`, `server/src/jobs.ts`, testlar `live.test.ts`, `backup.test.ts`,
+  `broadcasts.test.ts` (yangi); `web/src/components/{RelayRoom.jsx (yangi),AppShell.jsx}`, `web/src/pages/{Broadcasts.jsx
+  (yangi),LivePage.jsx,Lessons.jsx,Meetings.jsx,admin/School.jsx}`, `web/src/lib/{recorder,live,i18n}.js(x)`,
+  `web/src/i18n/uz-Cyrl.json`, `web/src/styles/live.css`; `server/src/app.ts` (HTTPS yo‘naltirish), `bot/src/config.ts`
+  (faqat format); `e2e/live-relay.mts` (yangi), `e2e/mobile-web.mjs` (eski «sozlanmagan» tekshiruvlari relay holatiga),
+  `e2e/stack-suites.mts`; `docs/LIVE.md`, `CHANGELOG.md`,
+  `KNOWN_ISSUES.md` (KI-65), `TEST_REPORT.md` (36-bo‘lim). Mobil ilova kodi — o‘zgarmadi.
+- Tests passed — TEST_REPORT 36-bo‘lim: `npm test` core · server · bot **177 · 277 · 68**; `e2e/live-relay.mts`
+  **63/63** (haqiqiy Chromium, soxta kamera/mikrofon, LiveKit ham ffmpeg ham yo‘q: o‘qituvchi kompyuterda va telefonda,
+  old→orqa kamera, kamera/mikrofon o‘chirish, pauza, boshqa qurilma efirni olishi, 2 o‘quvchi, majlis + ota-ona + yozuv +
+  «ko‘rganlar», admin telefondan butun maktabga efir, auditoriyadan tashqaridagi 403/404); ilova e2e (stack, Expo web)
+  **221/0**; build, typecheck, lint (590 fayl).
+- Yo‘lda topilgan regressiya (2026-12-02 dan): production’da HTTP doim https’ga yo‘naltirilardi — `./sayt.sh` bilan
+  o‘rnatilgan maktab kompyuteri (http) ochilmasdi, stack e2e ham yiqilardi. `server/src/app.ts`: faqat `PUBLIC_ORIGIN`
+  https bo‘lsa (28-globalmaktab.uz — 301 avvalgidek, tekshirildi). Saytga keyingi deploy bilan qo‘yiladi.
+- Serverga qo‘yildi (28-globalmaktab.uz, cPanel Terminal, `~/m28-deploy11.sh`): core/server/web build 0, sayt 200,
+  bot 200, `/api/live/status` → `relay`, `/api/broadcasts` → 200 (migratsiya 0041 qo‘llandi). Fileman o‘qish API’si
+  `<header` bor fayllarga `<meta charset>` qo‘shib qaytarar ekan — tekshiruv `update_html_document_encoding=0` bilan;
+  31 fayl diskda SHA-256 bo‘yicha tasdiqlandi.
+- Not run: haqiqiy telefonlar (Android Chrome, iOS Safari, ilova WebView’i), 30+ tomoshabin yuklamasi hostingda; jonli
+  saytda haqiqiy efir boshlanmadi (egasining kamerasi va xabarlar — egasining roziligisiz yoqilmaydi).
+- Halol cheklovlar (KI-65): 3–5 s kechikish; bir tomonlama (tomoshabin gapira olmaydi); har tomoshabin ~0,9 Mbit/s —
+  30 kishi ≈ 27 Mbit/s; silliq ijro iOS 17.1+ (eski iOS’da sakrab); eski telefonda ikki kodlovchi; ffmpeg yo‘q — 360p
+  nusxa yo‘q. **TURN relay’da kerak emas** (hammasi HTTPS 443); TURN/coturn faqat LiveKit rejimi uchun VPS’da.
+- Mobil ilova: dars va majlis efiri ilovada WebView orqali sayt sahifasini ochadi (`/api/live/ticket` → relay xona),
+  APK qayta yig‘ish shart emas; «Maktab efiri» ekrani ilovada yo‘q — sayt/PWA orqali.
+- *Next exact task*: super-admin (platforma egasi) paneli — «Maktab qo‘shish» (arizadan yoki to‘g‘ridan-to‘g‘ri, shu
+  maktab sozlamalari nusxasi bilan), kirishlar jurnali va «hozir onlayn» ro‘yxati, bepul AI yordamchi (tahdidlar
+  xulosasi, xavfsiz amallar, arizalarga javob qoralamasi). Egasi: telefonda va kompyuterda efirni sinab ko‘radi.
+
+## CHECKPOINT — 2026-12-01, 17-bosqich: cPanel uchun build — VERIFIED (shu muhit; haqiqiy cPanel’da — yo‘q)
+
+- So‘rov: «`28-maktab` loyihasini to‘liq tekshir va cPanel hostingda build bo‘lishiga tayyorla» — `pdf.ts`
+  (`isEvalSupported`, `destroy()`), `backup.ts` (`ReadEntry.resume()`); `npm run build:site` haqiqatan o‘tsin.
+- Completed: sabab — versiya siljishi (unpdf ≥ 1.8 = PDF.js 6, tar 8), CHANGELOG (2026-12-01, tun), KI-63. `pdf.ts` PDF.js
+  6 ga; `@m28/core` → `unpdf ^1.8.1` (lock: bitta nusxa 1.9.1); tar 7 da qoldi (kod o‘zgarmadi — tar 8 ga moslash xatoni
+  yashirardi); Node ≥ 22.12 hamma tekshiruvda; `tsc --singleThreaded`; `docs/CPANEL.md`.
+- Changed files: `packages/core/src/import/test-file/pdf.ts`, `packages/core/package.json`, `server/package.json`,
+  `bot/package.json`, `package.json`, `package-lock.json`, `scripts/dev.mjs`, `scripts/launcher.sh`, `scripts/doctor.ts`,
+  `sayt.sh`, `sayt-bot.sh`, `hammasi.sh`, `README.md`, `server/README.md`, `bot/README.md`, `KNOWN_ISSUES.md`,
+  `TEST_REPORT.md`, `CHANGELOG.md`; yangi — `docs/CPANEL.md`. Baza, migratsiyalar, foydalanuvchilar — tegilmadi.
+- Tests passed — TEST_REPORT 35-bo‘lim: `build:site` (lock bilan `npm ci`; lock’siz `npm install`; Node 22.12 / 22.23 /
+  24.23; 1 GB, 768 MB, 512 MB+`GOMEMLIMIT` chegarada), `npm run build`, `typecheck`, `lint` (584 fayl), `npm test`
+  174 / 273 / 67; production server (toza baza, migratsiyalar, `/`, `/api/health`, `require()` orqali ishga tushish).
+- Tests failed: yo‘q. Not run: e2e to‘plamlari (UI o‘zgarmadi), haqiqiy cPanel/Passenger (KI-64).
+- *Next exact task*: egasi Eskiz cPanel’da `docs/CPANEL.md` bo‘yicha — Node 22.x/24.x ilova, PostgreSQL baza, terminaldan
+  `npm ci` va `npm run build:site`; natija (yoki xato matni) bilan keyingi chat — ishga tushirish (`.env`, domen, Passenger).
+
+## CHECKPOINT — 2026-12-01, 16-bosqich: Android’da klaviatura yozish maydonini yopmaydi — FIXED (kod, to‘plam, e2e; telefonda — egasi)
+
+- So‘rov (2 ta skrinshot): chat → «Xabar yozing…» bosilganda klaviatura ochiladi, yozish maydoni yo‘qoladi; «hamma xato va
+  kamchiliklarni to‘g‘rila, hamma funksiya zo‘r ishlasin, bag bo‘lmasin».
+- Sabab va tuzatish — CHANGELOG (2026-12-01, kech), KI-62: `components/KeyboardRoom.tsx` (padding + sarlavha balandligi,
+  ikkala platforma) — chat, Ziyo, barcha `Screen` (endi doim), kirish, pastki oynalar; klaviatura ochiq paytda yozish
+  maydoni ostidagi tizim panel bo‘shlig‘i olib tashlanadi; chat oxirgi xabarni ko‘rsatib turadi.
+- Tekshiruvlar — TEST_REPORT 34-bo‘lim: mobil tsc, Android va veb to‘plami, lint; e2e mobile 221, chat 40, premium 133,
+  security 44, i18n 28, web 119, live 99 — 0 muammo; CI APK run #64.
+- *Next exact task*: egasi APK 64 ni o‘rnatib chatda yozib ko‘radi (maydon klaviatura ustida), shakllar (e’lon, vazifa,
+  test javobi) va Ziyo’da ham. Keyin — kutubxona page-flip reader.
+
+## CHECKPOINT — 2026-12-01, 15-bosqich: sinf rahbari o‘qituvchi kartasidan, «Hozir onlayn» — VERIFIED (shu muhit; telefonda — yo‘q)
+
+- So‘rov (handoff PDF bilan): «admin panelda sinf rahbarini sinflariga biriktirsa bo‘ladigan qilish kerak — bitta
+  o‘qituvchining ustiga bossa, keyin sinfga bog‘lab qo‘ysa, sinf rahbari bo‘ladi; saytga va ilovasiga (APK); saytdan
+  nechta odam foydalanayotganini ko‘rsatib turishi kerak va har doim kirib turishi kerak».
+- Talqin: «har doim» — son doim ko‘rinib turadi (har sahifaning yuqori paneli) va o‘zi yangilanib turadi (jonli
+  hodisa); «nechta odam» — hozir sayt yoki ilovani ochib turgan, kirgan odamlar (taxminsiz, KI-61).
+- Qilindi: `services/homeroom.ts` (faqat faol o‘qituvchi, sinf qatori qulfi, `409 homeroom_taken` + `replace`, xabarlar,
+  audit `class.homeroom`), `GET|POST /api/admin/teachers/:id/homeroom`, `DELETE …/homeroom/:classId`; «Sinflar» formasi ham
+  shu qoidada; `GET /api/admin/users` → `homeroomClasses`. Sayt: `HomeroomModal.jsx` («Foydalanuvchilar» → o‘qituvchi ismi
+  / «Sinf rahbari»), «Sinflar» kartasida «tayinlash». Ilova: «Hisoblar» → o‘qituvchi → «Sinf rahbari qilish» → sinf.
+  «Hozir onlayn»: `server/src/realtime.ts` (oqimda rol, maktab, sayt/ilova; `GET /api/presence`, `GET /api/public/online`;
+  `presence` hodisasi 2 s da ko‘pi bilan bir marta), sayt `OnlineNow.jsx` (yuqori panel, ma’muriyat va egasi paneli,
+  bosh sahifa va ochiq sahifalar pastida), ilova `OnlineNow.tsx` (bosh ekran paneli, ma’muriyat/egasi kartasi).
+  Sahifa yoki ilova oqimi ochilganda («ready») son qayta so‘raladi — sahifa almashganda ham o‘zi sanaladi. Migratsiya yo‘q.
+- Kutubxona page-flip reader (oldingi urinish: migratsiya 0041 sxemasi) shu bosqich uchun chetga olindi — ZIP’da yo‘q;
+  keyingi bosqich.
+- Tekshiruvlar — TEST_REPORT 33-bo‘lim: build, typecheck, lint, mobil tsc + expo export, `npm test` 174 / 273 / 67, e2e
+  modules 228, mobile 221, smoke 106, crawl 654, groups 114 — 0 muammo; CI APK run #63.
+- *Next exact task*: kutubxona page-flip reader (reading_progress, bookmark, sevimlilar; qo‘shuvchi migratsiya 0041);
+  egasi — APK’ni GitHub Actions’da `claude/homeroom-online` shoxobchasidan yig‘ib, telefonda «Hisoblar» → o‘qituvchi →
+  «Sinf rahbari qilish» va «Hozir onlayn»ni ko‘radi.
+
+## CHECKPOINT — 2026-12-01, 14-bosqich: joylashuvni faqat ota-ona to‘xtatadi, sinf rahbari HA / YO‘Q, haqiqiy batareya — VERIFIED (shu muhit; telefonda — yo‘q)
+
+- So‘rov (Ultimate PDF bilan): «APK’ni tashlab ber; o‘quvchi jonli lokatsiyani o‘zi to‘xtatolmasin, faqat bog‘langan ota-ona
+  to‘xtatsin; maktab hududidan chiqsa sinf rahbariga «dars tugadimi» deb HA / YO‘Q — YO‘Q bosilsa ota-onaga ogohlantirish, HA
+  bosilsa «uyga qaytayapti»; telefon zaryadi foizi, yolg‘on ma’lumotsiz; PDF’dagi hamma funksiya, 1-o‘rinda shular; yangi
+  chatda esga tushadigan PDF yoz».
+- Qilindi (PDF §18–21): rozilik `2026-12` — qabul qilinishi bilan doimiy ulashish, o‘quvchi to‘xtata olmaydi (sayt, ilova,
+  Telegram, server 403), ota-ona pauza / qayta yoqish / butunlay bekor qilish; pauza nuqta, batareya va Telegram nuqtalarini
+  ham to‘xtatadi; oldingi roziliklar o‘z va’dasida. Ishonchli chiqish: aniqlik, chet, 50 m/s sakrash, ketma-ket 2 nuqta
+  (`uncertain`). Sinf rahbari: «Hududdan chiqishlar» (sayt + ilova), Telegram HA/YO‘Q tugmalari, chiqish nuqtasi xaritasi;
+  ota-onaga PDF matnlari; qaror auditda; sinf rahbari yo‘q / 20 daqiqa javobsiz — oddiy fakt. Batareya: `expo-battery` va
+  brauzer Battery API, «mavjud emas» / «Oxirgi ma’lum qiymat»; 30 daqiqa jim telefon xabari; hudud o‘zgarishlari tarixi;
+  APK uchun «draft_release». Migratsiya `0040_parent_controls_teacher_alert` (qo‘shuvchi). i18n katalogi yangilandi
+  (`source.json`: +228 / −32).
+- Yangi fayllar: `web/src/pages/teacher/ZoneExits.jsx`, `mobile/src/app/(app)/zone-exits.tsx`, `mobile/src/lib/battery.ts`,
+  `battery.web.ts`, `packages/core/drizzle/0040_*.sql` (+snapshot), `docs/HANDOFF.pdf` (yangi chat uchun, sirsiz).
+- Tekshiruvlar — TEST_REPORT 32-bo‘lim: build, typecheck, lint, mobil `tsc` + `expo export` (android, web), `npm test`
+  174 / 269 / 67, e2e (smoke 106, modules 205, live 99, mobile 208, premium 133, security 44, web 119, i18n 28, groups 114,
+  import 37, phase4 26, exam-files 61, telegram 13, chat 40, resilience 18, bots 31/31, all-bots 16, ai 22/22,
+  live-media 54, crawl 654) — 0 muammo; e2e mobile birinchi yurishda 13-bosqichdan qolgan eskirgan qadamni topdi
+  («Jonli efir rejalashtirish» tugmasi nomi o‘zgargan edi) — e2e yangilandi, qayta: 208/0. CI: APK run #61 PASS
+  (`28-maktab-0.1.0-61-sinov.apk`, expo-battery moduli ichida), PR tekshiruvlari.
+- *Next exact task*: egasi APK 61 ni ikki telefonga o‘rnatib `docs/LIVE.md` 10-bo‘lim 12–14-qatorlarini sinaydi (sinfga
+  sinf rahbari biriktirilgan bo‘lsin). Keyin Ultimate PDF bo‘shliqlari: kutubxona page-flip reader (reading_progress,
+  bookmark, sevimlilar), sinf/guruh/maktab chatlari + fayl, push (Firebase kaliti), mamlakat sozlamalari, hudud poligoni
+  (FEATURE_STATUS.md oxiridagi jadval).
+
+## CHECKPOINT — 2026-11-26, 13-bosqich: jonli efir bitta tugmada, bepul AI kaliti, maktab hududi — VERIFIED (shu muhit; telefonda — yo‘q)
+
+- So‘rov: «APK’ni tayyorla; hamma funksiya zo‘r ishlasin; serverga qo‘yganimda avtomatik olsin; sun’iy intellekt uchun bepul
+  API kalitini qo‘yish mumkin bo‘lsin; jonli efir telefonda old kamerada, noutbuk/kompyuterda kamerasi orqali, juda oson;
+  joylashuvga ilovada va saytda ruxsat so‘rasin; maktab radiusi — undan chiqsa ota-onadan ruxsat, ruxsatdan keyin o‘chmasin».
+- Qilindi: «Hozir jonli efir» (sayt + ilova, `POST /api/lessons/live-now`, server soati, takror bosish o‘sha efirga);
+  ilovada Wi-Fi (http) serverda kamera — `mobile/modules/m28-local-proxy` (localhost yo‘naltirgich, KI-45 qisman);
+  «Ziyo’ni bepul ulash — 3 qadam» (Groq/Gemini, kalit ko‘rinishi kartada, haqiqiy tekshiruv); maktab hududi (migratsiya
+  `0039_school_zone`, `services/school-zone.ts`, administrator kartasi, ota-ona javobi sayt/ilova/Telegram, xodimlar va
+  audit jurnaliga hech narsa); «O‘zim to‘xtatmagunimcha» (oxiri suriladi, ilova fon yuborishni o‘zi qayta yoqadi, to‘xtatilsa
+  ota-onaga xabar); rozilikdan keyin joylashuv ruxsati darhol so‘raladi (ilova va sayt).
+- Tekshiruvlar: `npm test` 174/265/67, build, typecheck, lint, mobil tsc, `expo export`, barcha e2e (0 muammo; birinchi
+  yurishda topilgan 390 px tugma va AI kartasidagi 400 tuzatildi), CI 4/4 + APK run #57 — TEST_REPORT 31-bo‘lim.
+- Server avtomatik: hozir APK Wi-Fi’dagi kompyuterni o‘zi topadi; https domenli server bo‘lganda GitHub’da
+  `EXPO_PUBLIC_API_URL` o‘zgaruvchisi bilan yig‘ilgan APK o‘sha serverga o‘zi ulanadi, o‘rnatilgan ilovalar esa serverga
+  qo‘yilgan yangi APK’ni o‘zi taklif qiladi (`docs/ILOVA.md`).
+- *Next exact task*: egasi APK’ni (Actions → «28-maktab-android-57») telefonga o‘rnatib, `docs/LIVE.md` 10–12-qatorlarini
+  sinaydi; administrator «Maktab va sozlamalar» → «Maktab hududi»ni joylaydi; AI — «AI sozlamalari» → «Ziyo’ni bepul ulash».
+
+## CHECKPOINT — 2026-11-26, 12-bosqich: penetratsion sinov, zaifliklar yopildi — VERIFIED (shu muhit)
+
+- So‘rov: «hamma funksiyalari ishlashi kerak, xatosi bo‘lmasin; kiber hujum qil, zaifligini top va o‘sha zaiflikni yop».
+- Hujum o‘z nusxamizga: kod ko‘rigi + `inject` va production build’ga HTTP so‘rovlar. 9 topilma (`AUDIT.md` 12-bo‘lim):
+  P-1 soxta token bilan cheklovlarni chetlab o‘tish (yuqori), P-2 `X-Forwarded-For` (KI-01), P-3 anonim xato xabarlari
+  bilan egaga ogohlantirish oqimi, P-4 CSV injection, P-5 qulfni xotira bilan ochish, P-6 hisobni qulflash (DoS),
+  P-7 APK ZIP bomba — **yopildi**; P-8 APK ochiq sinov kaliti — ogohlantirish qo‘shildi, to‘liq yechim egasida (KI-54);
+  P-9 Wi-Fi rejimi — BY DESIGN (KI-55).
+- Yangi fayllar: `server/src/auth/device.ts`, `packages/core/src/lib/csv.ts`, `server/src/test/pentest.test.ts`,
+  `packages/core/src/test/throttle.test.ts`. Sozlama: `TRUST_PROXY` (standart 0, Docker’da 1). Migratsiya yo‘q.
+- Tekshiruvlar: build, typecheck, lint, `npm test` 174/259/66, barcha e2e (jumladan bots 31/31, crawl 646, security 44)
+  va yuklama sinovi — 0 muammo (TEST_REPORT 30-bo‘lim). Oldingi bosqichdan qolgan xato topildi va tuzatildi
+  (bots/load sinov parollari «login + raqam» edi).
+- *Next exact task*: egasi `mobile/README.md` bo‘yicha o‘z Android imzo kalitini GitHub Secrets’ga qo‘shadi (KI-54),
+  o‘quvchilar uchun https domenli server (`docs/ORACLE.md`).
+
+## CHECKPOINT — 2026-11-26, 11-bosqich: parol almashtirishdagi «Parolda login bo‘lmasin» xatosi — VERIFIED (shu muhit)
+
+- So‘rov (skrinshot bilan): «to‘g‘ri login bilan parol kiritsam ham shunaqa chiqaryapti — to‘g‘irlab ber». Sabab: 5-bosqichda
+  qo‘shilgan qoida loginning istalgan 4+ harfli qismi parol ichida bo‘lsa rad etardi; sayt/ilova formasi bu qoidani bilmasdi,
+  xato faqat «Saqlash»dan keyin chiqardi va joriy parol tekshirilishidan oldin edi.
+- Qilindi: qoida `packages/core/src/shared/password-rules.ts` da (importsiz, server + sayt + ilova bitta fayl). Faqat
+  logindan yasalgan parol rad etiladi (login qismi + raqam/belgi, ≤3 harfli qo‘shimcha, oson so‘z yoki klaviatura qatori);
+  login yonida o‘z so‘zi bo‘lsa — qabul. Formalar yozish paytida aytadi va «Saqlash»ni o‘chirib turadi; majburiy sahifada
+  login ko‘rsatiladi; server avval joriy parolni tekshiradi («Vaqtinchalik parol noto‘g‘ri — …»). «Profil»da «Joriy parol».
+  Setup sahifasi va `create-admin` ham login bilan. Metro `watchFolders` ga `packages/core/src/shared`. i18n: `source.json`
+  yangilandi (extract), 5 ta yangi matnga en/ru/ar tarjima (`seed.tsv`).
+- Tekshiruvlar: `units.test.ts` (+2), `api.test.ts` (+1: joriy parol avval, ««jahongir»», «Jahongir-Quyosh-77» qabul);
+  `npm test` 171/250/66, build, typecheck, lint, mobil `tsc`, `expo export` (Android) — PASS; e2e smoke 106 (yangi: login
+  ko‘rinadi, logindan yasalgan parol yozish paytida rad, «Saqlash» o‘chiq — 3 rol), modules 205, live 96, mobile 205,
+  web 119, security 41, i18n 28, crawl 646 — 0 muammo (TEST_REPORT 29-bo‘lim).
+- *Next exact task*: foydalanuvchi yangilangan ZIP’dan ishga tushiradi (`npm run dev`); APK keyingi yig‘ilishda ilova
+  formasi ham shu qoidani ko‘rsatadi.
+
+## CHECKPOINT — 2026-11-25, 10-bosqich: «Sayt yaratuvchisi» — VERIFIED (shu muhit)
+
+- So‘rov: saytda yaratuvchini (Telegram/Instagram/telefon bilan) ko‘rsatish. Platforma egasi «Platforma holati»da ism va
+  ixtiyoriy aloqalarni kiritadi; har bir ochiq sahifa pastida «Sayt yaratuvchisi: …» (maktab ma’muriyati o‘zgartira olmaydi).
+  Migratsiya `0038_site_credit` (bitta qator, platformaniki). `GET /api/public/info` → `credit`, `GET/PUT /api/platform/credit`.
+- Tekshiruvlar: `site-credit.test.ts` — PASS; build, typecheck, lint, e2e smoke — PASS.
+- Egasi bergan ma’lumot standart qilib qo‘yildi: Jahongir Rustamov, @Jahongir_master_developer, +998334508681 (panelda
+  o‘zgartiriladi). «Xato yoki kamchilik — yozing» havolasi: sayt pastida, ichki menyuda, xato sahifasida, mobil «Yana»da,
+  botlar /help’ida. Testlar: site-credit, bot 66 — PASS.
+- *Next exact task*: yangi APK (mobil «Yana» bo‘limidagi havola uchun) va serverga yangilash.
+
+## CHECKPOINT — 2026-11-25, 9-bosqich: ilova serverni Wi-Fi’da o‘zi topadi va o‘zini yangilaydi — VERIFIED (shu muhit; telefonda — yo‘q)
+
+- So‘rov: «APK’ni ishga tushirib ber, o‘zini avtomatik yangilasin, serverni to‘g‘ridan-to‘g‘ri olsin»; foydalanuvchi: «serverim
+  hali yo‘q» (kompyuterda ishlatadi).
+- Qo‘shildi: ilova kirish sahifasida Wi-Fi’dagi kompyuterni o‘zi topadi (telefon IP’sining /24 tarmog‘i, 4000–4002 portlar,
+  `/api/health`), manzil o‘zgarsa qayta topadi; o‘z-o‘zini yangilash: ma’muriyat «Maktab va sozlamalar»da APK qo‘yadi
+  (versiya fayl ichidagi AndroidManifest’dan o‘qiladi; faqat `uz.maktab28.app`, faqat yangiroq), ilova ochilganda taklif
+  qiladi → yuklaydi (hajmi va MD5) → Android o‘rnatish oynasi (bitta bosish). CI: standart ichki manzil endi bo‘sh;
+  `REQUEST_INSTALL_PACKAGES` faqat APK’da. `docs/ILOVA.md`.
+- Tekshiruvlar: `app-release.test.ts` 2 + route-security — PASS (haqiqiy APK manifesti ham lokal tekshirildi);
+  mobil `tsc` va `expo export` (Android JS) — PASS; build, typecheck, lint — PASS; e2e smoke 97, mobile 205, crawl 646 — 0.
+- *Next exact task*: APK yig‘ilishi (CI), foydalanuvchi uni bir marta qo‘lda o‘rnatadi; keyingilari ilova ichidan.
+
+## CHECKPOINT — 2026-11-25, 8-bosqich: to‘liq tekshiruv va topilgan xatolar — VERIFIED (shu muhit; CI — push’dan keyin)
+
+- Hamma e2e to‘plamlari yangi build bilan: smoke 97, modules 205, live 96, mobile 205, web 119, groups 114, import 37,
+  phase4 26, exam-files 61, telegram 13, premium 97, chat 40, i18n 28, live-media 54, resilience 18, bots 31/31,
+  all-bots 16, ai 21/21, security 41, crawl 646 — 0 muammo; `npm test` 169/246/66; build, typecheck (+ mobil), lint — PASS.
+- Topilib tuzatildi: 5-bosqichdagi `cap_drop: ALL` CI’da `kochirish.sh` ni buzgan (chown) — root uchun faqat CHOWN, FOWNER,
+  DAC_OVERRIDE qaytarildi (ilova baribir `node` foydalanuvchisi, `no-new-privileges`); yangi parol qoidasi bilan zid
+  TEST-ONLY parollar (live, ai, multi-school); `SECRETS_KEY` sxemada; pullik provayder: `.env` dagi kalit ham ruxsat
+  (aks holda PDF importi to‘xtardi); docker-compose va `.env` namunalarida standart tartib endi bepul: gemini → groq;
+  botda ham paneldagi kalitlar o‘qiladi (PDF import).
+- *Next exact task*: foydalanuvchi serverda yangilaydi (migratsiyalar 0036–0037 o‘zi o‘tadi; `SECRETS_KEY` o‘rnatuvchi
+  yaratadi), «AI sozlamalari»da Gemini/Groq bepul kalitini kiritadi va sinovni boshlaydi; haqiqiy telefonda
+  «Ulanishni tekshirish» va `docs/LIVE.md` 10-bo‘lim ro‘yxati.
+
+## CHECKPOINT — 2026-11-25, 7-bosqich: AI — bepul provayderlar, paneldan kalit, 1 oylik sinov, hisobot va qaror — VERIFIED (shu muhit, lokal AI o‘rinbosari)
+
+- Bepul limitlar tekshirildi (2026-11): Gemini — loyiha bo‘yicha, kunlik limit Tinch okeani yarim tunida tiklanadi,
+  2025-12 da keskin kamaytirilgan; Groq — tashkilot va model bo‘yicha, kartasiz. Aniq raqamlar o‘zgaruvchan — sayt ularni
+  o‘ylab topmaydi, haqiqiy natijani yozadi (`docs/AI.md`).
+- Qo‘shildi: panelda kalit (AES-256-GCM, `SECRETS_KEY`; darhol bitta savol bilan tekshiriladi, provayder rad etsa
+  saqlanmaydi; faqat «…ab12» va manba); pullik provayder faqat tasdiq bilan; limit tugasa keyingi provayder + ma’muriyatga
+  kuniga bir xabar; maktab qoidalari (yoqish, rollar, kunlik limit) — sayt, ilova va Telegram uchun serverda; 1 oylik sinov
+  (ixtiyoriy qatnashchilar), hisobot (jurnaldan), 👍/👎, qaror A/B faqat sinovdan keyin va tasdiq bilan, B: Premium yoki
+  ma’muriyat bergan AI ruxsati (narxni ma’muriyat belgilaydi, avtomatik to‘lov yo‘q). Migratsiya `0037_ai_policy`
+  (4 ta yangi jadval, 3 tasida RLS). Mobil ilovada «AI yordamchi hozircha yopiq» sababi bilan.
+- Tuzatildi (oldingi bosqichdan qolgan): `SECRETS_KEY` sozlamalar sxemasida yo‘q edi (`env-docs` testi), `multi-school`
+  testining paroli yangi parol qoidasiga zid edi.
+- Tekshiruvlar: `ai-policy.test.ts` 5 — PASS; `npm test` — core 169, server 246, bot 66 — PASS (multi-school tuzatilgach
+  qayta yurgizildi); typecheck (+ mobil), lint, build — PASS.
+- *Next exact task*: barcha e2e to‘plamlari, hujjatlar, commit, ZIP, APK, yakuniy hisobot.
+
+## CHECKPOINT — 2026-11-25, 6-bosqich: jonli efir — qurilmalar, davomiylik, tik/yotiq, «Ulanishni tekshirish» — VERIFIED (shu muhit)
+
+- Sabab tahlili («efir nega ishlamaydi»): kod yo‘li (WebRTC/LiveKit, old kamera, ruxsatlar, qayta ulanish) haqiqiy LiveKit
+  bilan ishlaydi (e2e). Ishlamasligining haqiqiy sabablari muhitda: (1) `LIVEKIT_*` sozlanmagan; (2) telefon saytni
+  `http://<Wi-Fi IP>` orqali ochadi — brauzer kamerani faqat https sahifaga beradi (telefondan efir faqat serverda, domen
+  bilan); (3) `live.<domen>` DNS/sertifikat; (4) UDP 7882 / TCP 7881 / UDP 3478 yopiq (Oracle’da Security List ham);
+  (5) TURN/TLS yo‘q (LiveKit uni 443-portda talab qiladi, u yerda Caddy) — faqat 443 ochiq tarmoqlar. Bularni endi
+  foydalanuvchi o‘zi ko‘radi: **«Ulanishni tekshirish»** (LiveKit’ning haqiqiy sinovi shu serverga qarshi, alohida
+  tasodifiy xonada — `POST /api/live/check`, 10 daqiqa, soatiga 6), natija o‘zbekcha va «Texnik tafsilotlar».
+- Qo‘shildi: «Qurilmalar» (kamera, mikrofon, karnay ro‘yxati; kamera ko‘rinishi; mikrofon ovoz chizig‘i; efirda
+  almashtirish), efir davomiyligi (server vaqtidan), tik rasm uchun balandroq oyna, ko‘zgu faqat o‘z old kamerasida
+  (haqiqiy `facingMode` bo‘yicha), «Dars hali boshlanmadi», LiveKit alohida `livekit` chunk (faqat efir sahifasida yuklanadi).
+- Tekshiruvlar: typecheck, lint (546 fayl), build — PASS; `live.test.ts` yangi test — PASS; `e2e:live-media` **54/54**
+  (haqiqiy LiveKit 1.13.11 + Chromium soxta kamera: tekshiruv hukmi, signal, WebRTC, UDP/TCP o‘lchovi, mikrofon va kamera;
+  davomiylik o‘sadi; qurilmalar ro‘yxati, ko‘rinish, ovoz chizig‘i, efirda almashtirish). Haqiqiy telefon/noutbukda
+  sinalmagan — `docs/LIVE.md` 10-bo‘lim ro‘yxati bo‘yicha qo‘lda.
+- *Next exact task*: AI 1 oylik sinov, bepul provayderlar (Gemini/Groq), kalitlarni paneldan xavfsiz kiritish.
+
+## CHECKPOINT — 2026-11-25, 5-bosqich: xavfsizlik (ikki bosqichli himoya, hujumchi ko‘zi bilan e2e) — VERIFIED (shu muhit)
+
+- Foydalanuvchi: «saytni 0 dan tekshir, xatolarini tuzat, hakerlar buzib kirmasligi uchun qattiq himoya» + yangi talablar
+  (haqiqiy jonli efir, AI 1 oylik sinov, bepul API). Bu bosqich — xavfsizlik.
+- Tekshirildi (mavjud himoya joyida): helmet + qat’iy CSP, HSTS, permissions-policy, API javoblari keshlanmaydi, per-sessiya
+  /IP limitlar, login uchun IP+login va akkaunt bo‘yicha cheklov, scrypt, cookie HttpOnly/Secure/SameSite=Strict, har
+  /api yo‘lini aylanib chiqadigan ruxsat testi, yuklamalar mazmuni bo‘yicha tekshiriladi; `npm audit --omit=dev` — 0.
+- Qo‘shildi: **ikki bosqichli himoya (TOTP)** — «Profil»da QR kod bilan yoqish, kod bir marta ishlaydi, 10 ta zaxira kod
+  (faqat xeshi saqlanadi), kirishda parol to‘g‘ri bo‘lsa ham sessiya faqat koddan keyin (sayt va ilova), 5 xato kod —
+  qaytadan parol, ma’muriyat o‘z maktabidagi odamniki uchun o‘chira oladi (audit + xabar). Bazadagi sirlar shifrlanadi
+  (`lib/secret-box.ts`, AES-256-GCM, kalit `SECRETS_KEY` — bazadan tashqarida; o‘rnatuvchi yo‘q bo‘lsa yaratadi).
+  Migratsiya `0036_two_factor` (faqat ustun qo‘shadi). `e2e/security-e2e.mts` (`npm run e2e:security`).
+- Tekshiruvlar: `two-factor.test` 4 (RFC 6238 vektorlari bilan), `route-security` 5 — PASS; `e2e:security` **41/41**
+  (saqlangan XSS e’lon/chat/fan nomida — skript ishlamaydi; SQL injection; path traversal; boshqa bola ma’lumoti (IDOR);
+  CSRF; parol taxmini → 429; chiqqandan keyingi cookie; PNG niqobidagi HTML; katta so‘rov; sarlavhalar; brauzerda 2FA);
+  lint, typecheck (+ mobil), build — PASS.
+- *Next exact task*: jonli efir (kamera/mikrofon tanlash, ulanish sifati, davomiylik, tik/yotiq, o‘z-o‘zini tekshirish).
+
+## CHECKPOINT — 2026-11-25, 4-bosqich: saytni to‘liq tekshirish va tuzatishlar — VERIFIED (shu muhit; CI — pastda)
+
+- Qilindi: hamma 18 ta e2e to‘plami har biri o‘z bir martalik bazasida yurgizildi; buning uchun `e2e/stack-suites.mts`
+  (`npm run e2e:stack` — smoke, modules, live, mobile: server, SMS va LiveKit o‘rinbosarlari bilan) va yangi crawler
+  `e2e/crawl.mts` (`npm run e2e:crawl` — 5 rol × menyudagi har sahifa × kompyuter/telefon). Jonli efirga yangi tekshiruvlar:
+  kamera old kamera sifatida so‘raladi; brauzer kamerani rad etsa — aniq xabar, odam xonada qoladi. Tuzatildi: «Chat»da
+  sarlavha yo‘qligi; «E’lonlar» formasi har safar 403 olishi; «Maktab va sozlamalar» telefonda yon tomonga chiqishi; bitta
+  tilda til tanlagich ko‘rinishi; Windows CI’da ffmpeg o‘rnatilishi; e2e to‘plamlari yangi til siyosatiga moslandi.
+- Tekshiruvlar: typecheck, lint (536 fayl), build — PASS; `npm test` — core 168, server 231, bot 66; e2e — smoke 97, modules
+  205, mobile 205, live 96, live-media 43, web 119, groups 114, import 37, phase4 26, exam-files 61, telegram 13, premium 97,
+  resilience 18, bots 31, all-bots 16, ai 21, chat 40, i18n 28, crawl 646 — hammasi 0 muammo (TEST_REPORT §27).
+- CI (PR #6, `9e115a6`): Server Docker, Ilova yig‘ish, Jonli efir (Linux va Windows — haqiqiy LiveKit, video va ovoz),
+  iPhone (WebKit, 7 to‘plam) — **4/4 success**. APK: run `45578112563` → `28-maktab-android-37` (37,5 MB, `21f0148`).
+- *Next exact task*: foydalanuvchi serverda yangilaydi (migratsiyalar 0033–0035 o‘zi o‘tadi), APK’ni GitHub Actions’dan
+  yuklab o‘rnatadi; platforma egasi «Tarjimalar»da kerakli tillarni AI bilan to‘ldirib, inson tekshiradi.
+
+## CHECKPOINT — 2026-11-25, 3-bosqich: dunyo tillari (BCP 47 katalog, tarjima paketlari, RTL) — VERIFIED (shu muhit)
+
+- Qilindi: til katalogi `packages/core/src/i18n/locales.json` — 265 ta til (CLDR’dan `scripts/i18n/build-catalog.mjs`;
+  yozuv va mintaqa variantlari alohida: uz-Latn/uz-Cyrl/uz-Arab, kaa/kaa-Cyrl, pt-BR/pt-PT, zh-Hans/zh-Hant…; nomi,
+  avtonim, o‘zbekcha nomi, LTR/RTL — 29 ta RTL). Tarjima kalitlari — matnning normal shakli xeshi (`i18n/keys.ts`, sonlar
+  `{0}`); manba ro‘yxati `i18n/source.json` — 4212 ta matn (sayt, ilova, botlar, server; `scripts/i18n/extract.mjs`).
+  Paketlar `i18n/packs/{en,ru,ar}.json` (251/251/184 ta, «avtomatik»); holatlar: manba til / avtomatik / tekshirilgan /
+  to‘liq emas (foiz bilan, 100 % ga yaxlitlanmaydi). Migratsiya `0035_translations` (til tekshiruvlari BCP 47 shakliga
+  kengaydi — ma’lumot o‘zgarmaydi; `translations` jadvali). API: `/api/i18n/catalog`, `/api/i18n/messages/:tag` (ETag),
+  platforma egasi `/api/platform/translations/*` (tahrir, «tekshirildi», AI bilan to‘ldirish — «avtomatik», JSON eksport).
+  Sayt: har qanday katalog tilini maktab yoqadi (to‘liq emasini — ogohlantirib), tarjima sahifada ko‘rsatiladi, tarjimasiz
+  matn o‘zbekcha qoladi va pastda «to‘liq emas (x %)» kartasi; RTL (`styles/rtl.css`, menyu o‘ngda); sana/son/valyuta
+  Intl bilan; egasi uchun «Tarjimalar» sahifasi. Botlar — qatorma-qator tarjima, tarjima qilingan tugmalar ishlaydi, /til
+  to‘liq emasligini aytadi. Ilova — `Txt`/`useTr` tarjima bilan, paket telefonda saqlanadi, RTL keyingi ochilishda.
+  Qidiruv kirill ↔ lotin (`lib/search.ts`, KI-50 (2) yopildi). Topilgan xato tuzatildi: sessiya yuklanguncha ochiq sahifa
+  tillari (60 s keshlangan) hisobga olinib, til almashganda sahifa qayta-qayta yuklanardi — endi faqat mehmon uchun va
+  10 soniyada ko‘pi bilan 3 marta.
+- Tekshiruvlar: `npm test` — core 168, server 231, bot 66 PASS (i18n.test 7, languages.test 4, bot inglizcha menyu);
+  typecheck (hamma + mobil), biome, build — PASS; `e2e/i18n-e2e.mts` — 28/28 (inglizcha, arabcha RTL kompyuter va telefon,
+  ochiq sahifa, egasining «Tarjimalar»i), kutilmagan 4xx/5xx yo‘q.
+- Qolgan: paketlar to‘liq emas (en/ru ~6 %, ar ~4 %) — egasi «Tarjimalar»da AI bilan to‘ldirib, inson tekshiradi; ilova
+  RTL qayta ochilganda qo‘llanadi.
+- *Next exact task*: saytni to‘liq tekshirish (hamma e2e to‘plamlari, yo‘llar bo‘yicha crawler, xavfsizlik), hujjatlar,
+  ZIP va APK.
+
+## CHECKPOINT — 2026-11-25, 2-bosqich: jonli efir kamerasi, yozuvlar boshqaruvi, ilovada xarita — VERIFIED (shu muhit; `5b7dc50`)
+
+- Qilindi: jonli efirda telefon old kamerasi standart, kamerani almashtirish (`restartTrack`), ruxsat rad etilsa / kamera yo‘q
+  bo‘lsa aniq xabar va muqobil; boshlovchida mikrofon/kamera holati; yozuv — tasdiq oynasi, 3 soniyalik ogohlantirish va
+  doimiy «YOZIB OLINMOQDA». Yozuvlar: nomi, «Asosiy material» (auditoriyaga Premium’siz SD), guruhga biriktirish
+  (migratsiya `0034_recording_manage`, URL taxmin qilinsa 404), hajmi va holati. Joylashuv: o‘quvchi kim ko‘rayotganini
+  ko‘radi; ilovada ota-onaga OSM xaritasi.
+- Tekshiruvlar: server live.test 15/15, typecheck, biome, build — PASS.
+
+## CHECKPOINT — 2026-11-25, 1-bosqich: chat (ota-ona ↔ o‘qituvchi ↔ ma’muriyat) — VERIFIED (shu muhit)
+
+- Foydalanuvchi (25-noyabr): «PDF’dagi yangi talablarni qil (jonli efir kamera, rozilik bilan yozib olish, dunyo tillari,
+  ilovada jonli joylashuv), chat tizimi qolib ketgan — uni ham qil, saytni to‘liq tekshir, xatolarni tuzat».
+- Qilindi: migratsiya `0033_chat` (3 jadval, RLS + grant); `core/services/chat.ts` (kim kimga yoza oladi — har so‘rovda
+  serverda; o‘quvchi va platforma egasida chat yo‘q; 15 daqiqada o‘chirish; shikoyat — ma’muriyat faqat shu xabarni ko‘radi;
+  20 xabar/daqiqa; Telegram ogohlantirishi — har «jim» davrda bitta, o‘qiyotgan odamga yo‘q); API `/api/chat/*`; sayt
+  «Chat» sahifasi (ro‘yxat + suhbat, real vaqt, o‘qildi belgilari, nishon); ilova «Ko‘proq» → «Chat» (3 ekran);
+  botlar «💬 Chat», ogohlantirish ostida «✍️ Javob yozish»; Telegram toifasi «Chat xabarlari».
+- Tekshiruvlar: `server` chat.test 5/5, rls-coverage 1/1 (hamma `school_id` jadvallari RLS ostida); `bot` 65/65
+  (chat-bot 2 bilan); typecheck (core, server, bot, mobile), biome — PASS; `e2e/chat-e2e.mts` (haqiqiy brauzer, production
+  build, throwaway baza) — 40/40, konsol xatosi va kutilmagan 4xx/5xx yo‘q.
+- *Next exact task*: PDF bo‘limlari — jonli efir (kamera), yozuv roziligi, yozuvlarni boshqarish, ko‘p tilli arxitektura,
+  ilovadagi joylashuv; keyin saytni to‘liq tekshirish.
+
+## CHECKPOINT — 2026-11-24, «28-Global maktab» + sayt nomi va logotipi (admin) + qo‘llanma video — VERIFIED (shu muhit)
+
+- Qilindi: nom hamma joyda «28-Global maktab» (sayt, ilova, botlar, rasmlar; identifikatorlar o‘zgarmadi; SMS shabloni
+  Eskiz tasdig‘i uchun o‘zgarmadi); «Maktab va sozlamalar» → «Sayt nomi va logotip» (nom + logotip yuklash/qaytarish), sayt,
+  ilova va ochilish animatsiyasi shu nom/logotipni ko‘rsatadi; migratsiya 0032; qo‘llanma video 3:46.
+- Tekshiruvlar: TEST_REPORT §26.
+- *Next exact task*: foydalanuvchi serverda yangilaydi (migratsiya 0032 o‘zi o‘tadi), admin profilida logotipini yuklaydi;
+  APK’ni o‘rnatib ko‘radi; rus/ingliz tarjimasi — alohida bosqich.
+
+## CHECKPOINT — 2026-11-19 23:15, 3D logotip + 3D kirish animatsiyasi, xavfsizlik, tillar (uz-Latn, uz-Cyrl) — VERIFIED (shu muhit, CI); telefon va haqiqiy Telegram — sinalmagan
+
+- Foydalanuvchi: «hammasini va xavfsizligini tekshir; hamma tillar o‘quvchi, o‘qituvchi, ota-ona profilida ishlasin, admin
+  yoqsin; ZIP va APK tashla; botlar, ilova, sayt zo‘r ishlasin; logotip 3D; telefondagi ilova 3D logotip bilan zo‘r animatsiyada
+  kirsin; tekin serverga o‘zing ulab ber».
+- Qilindi: 3D logotip (`335ab90`); ilovaning 3D kirish animatsiyasi (`mobile/src/components/Intro.tsx`, 36 ta 3D render);
+  Permissions-Policy, zaif paketlar (prod audit 0), sarlavhalar testi (`c6e0eab`); tillar — ma’muriyat yoqadi, har kim
+  profilida tanlaydi, Ўзбекча (кирилл) sayt/ilova/botlarda, Ziyo ham (`0d03119` + tuzatishlar). Rus/ingliz — tarjima yo‘q,
+  yoqilmaydi (KI-50).
+- Tekshiruvlar: typecheck, lint, build — PASS; `npm test` — core 167, server 213, bot 63 PASS; e2e (alohida nusxa) — 15 to‘plam
+  PASS (TEST_REPORT §25); CI PR #6 — 4/4 success (`c6e0eab`, `0d03119`); APK — `28-maktab-android-24` (c6e0eab),
+  `28-maktab-android-25` (0d03119).
+- Server: Oracle hisobini (karta, shaxs tasdig‘i) foydalanuvchi o‘zi ochadi — `docs/ORACLE.md`; o‘rnatuvchi tayyor va sinalgan
+  (§24). Men bu yerdan uning kartasi bilan hisob ocha olmayman.
+- *Next exact task*: foydalanuvchi APK’ni telefonda sinaydi (animatsiya, kirill); Oracle serverni ochib `deploy/ornatish.sh`
+  ni ishga tushiradi; rus/ingliz tarjimasi — alohida bosqich (to‘liq lug‘at + ko‘rib chiqish).
+
+## CHECKPOINT — 2026-11-19 14:30, bepul server (Oracle Cloud Always Free, Arm) — o‘rnatuvchi VERIFIED (Arm runner, Oracle firewall, Docker’siz); haqiqiy Oracle — foydalanuvchi qiladi
+
+- Foydalanuvchi: «hammasi ishlaydimi? hozir serverga qo‘yish kerak, menga tekin server topib ber; limit tugashidan oldin
+  doim ZIP tashlab ber; hamma funksiya ishlashi kerak».
+- Tanlov (rasmiy manbalar bo‘yicha): **Oracle Cloud Always Free** — Ampere A1 (Arm) jami 2 OCPU / 12 GB (2026-yil 15-iyundan;
+  oldin 4/24), 200 GB disk, oyiga 10 TB trafik, muddatsiz. Boshqalar to‘g‘ri kelmaydi: Google Cloud bepul serveri 1 GB,
+  AWS (2025-yil iyulidan) va Azure — vaqtinchalik kredit.
+- Qilindi (branch `claude/live-video`, PR #6): `deploy/ornatish.sh` Oracle Ubuntu firewall’ida (`rules.v4`, `REJECT`)
+  portlarni o‘zi ochadi; `docs/ORACLE.md` — ro‘yxatdan o‘tishdan tekshirishgacha; `server-docker.yml` — Arm runner,
+  Oracle qoidalari, Docker’siz toza server, tashqi mijoz, xotira sarfi.
+- Tekshiruvlar: Arm (`aarch64`, 2 yadro) — o‘rnatuvchi Docker 29.10 ni o‘zi o‘rnatdi, Oracle qoidalari bilan butun stek,
+  tashqi mijozdan sayt / jonli efir signali / 7881 tcp / 3478 udp (STUN), zaxira + tiklash, ko‘chirish — **success**
+  (runlar `44493943628`, `44496012574`); x86 PR run ham. Tinch holatda stek ~0,27 GB, protsessor < 1% (Oracle «bo‘sh server»
+  qoidasi — KI-46). Ilova, sayt, server, bot kodi bu bosqichda o‘zgarmadi. `npm test` 435/435 (core 164, server 209,
+  bot 62), typecheck, lint (482), build. «Jonli efir» Windows bir marta konsol xabarlari bilan yiqildi (37/37 o‘tgan) —
+  tugatilgan xonaning qayta ulanish xabarlari; test aniqlashtirildi (KI-47), mahalliy 37/37. «iPhone» (WebKit) bir marta
+  premium 97/97 + 3 «page error» — sahifa qayta ochilganda WebKit bekor qilgan o‘z-manzil so‘rovlari (KI-48), tuzatildi;
+  mahalliy Chromium premium 97, web 119.
+- **Keyingi aniq vazifa:** foydalanuvchi `docs/ORACLE.md` bo‘yicha: Oracle hisobi (kartani o‘zi kiritadi) → A1 2 OCPU / 12 GB
+  Ubuntu 24.04 → Security List portlari → DNS (`@`, `www`, `live`) → `scp` ZIP (+ zaxira) → `sudo bash deploy/ornatish.sh`
+  → `kochirish.sh` → kompyuterdagi `npm run dev` ni to‘xtatish. Natijani (o‘rnatuvchi oxirgi qatorlari, xatosiz) kutish;
+  muammo bo‘lsa — log asosida tuzatish. PR #6 merge — foydalanuvchi so‘rasa.
+
+## CHECKPOINT — 2026-11-18 19:30, jonli efir sayt ichida — haqiqiy video va ovoz VERIFIED (shu muhit, Windows CI); telefonda — sinalmagan
+
+- Foydalanuvchi: «Zoom’ga o‘tib ketmasin, faqat saytimda ulanib qolsin». Platformaning o‘z jonli efiri (LiveKit) bor edi,
+  video-serveri esa hech qayerda ishga tushirilmagan va haqiqiy media sinalmagan edi (KI-29).
+- Qilindi (branch `claude/live-video`, PR #6 — #4 va #5 ni ham o‘z ichiga oladi):
+  - `scripts/lib/livekit.mjs` + `scripts/dev.mjs`: `npm run dev` / `telefon` / `hammasi` LiveKit 1.13.11 ni bir marta yuklaydi
+    (SHA-256 kodda), kesh papkasida saqlaydi, har safar yangi kalit, telefon rejimida Wi-Fi manzilida, imzolangan so‘rov bilan
+    tekshiradi; ilova xonasi uchun `web/dist` o‘zi yig‘iladi; Windows’dagi zararsiz «CPU monitoring» xatosi yashiriladi.
+  - `deploy/ornatish.sh`: kalit/sir, `COMPOSE_PROFILES=live`, ufw, `live.<domen>` DNS, LiveKit javobi — o‘zi.
+  - Xona: http (Wi-Fi) sahifada kamera/mikrofon yo‘qligini ochiq aytadi (KI-45), ilovada butun ekran; yangi darsda Zoom tanlovi yo‘q.
+- Tekshiruvlar: `e2e:live-media` **37/37** (shu muhitda — `E2E_PHONE_HOST`, muhit brauzeri o‘z tarmoq manziliga WebSocket
+  ocholmaydi); **Windows GitHub runner’ida 37/37 haqiqiy tarmoq manzilida** va `npm run telefon` (LiveKit for Windows
+  yuklab olindi, SHA-256, sahifa va CSP, sir konsolda yo‘q, `--stop`); Docker o‘rnatuvchi — LiveKit Caddy orqali, sayt kaliti
+  bilan tekshirdi; `npm test` 434/434 (+14 livekit-local), typecheck, lint, build; e2e smoke 97, modules 173, mobile 194,
+  live 96, web 119 — xatosiz. APK o‘zgarmadi (ilova xonani serverdan ochadi) — yangi APK shart emas.
+- **Keyingi aniq vazifa:** foydalanuvchi yangi `28-maktab-hammasi.zip` ni papkasiga ochadi (`data/`, `.env` saqlanadi),
+  `npm install`, `npm run telefon` → xulosada «Jonli efir: ✓»; kompyuterda o‘qituvchi efirni boshlaydi, telefonda (APK, «Server»)
+  o‘quvchi ko‘radi va eshitadi. Natijani kutish; so‘ng PR #6 merge (so‘rasa), VPS.
+
+## CHECKPOINT — 2026-11-18 13:00, foydalanuvchi kompyuterida `npm run telefon` — ishladi; manzil xatosi tuzatildi
+
+- Foydalanuvchi natijasi (Windows, Git Bash, loyiha OneDrive papkasida): baza migratsiyasi o‘tdi, sayt, **6 ta botning hammasi
+  haqiqiy Telegram’ga ulandi** (`ready (polling)`), API `0.0.0.0:4000`. Lekin «Telefon: http://192.168.56.1:4000» — VirtualBox
+  adapteri (KI-44). Foydalanuvchiga: `ipconfig` → Wi-Fi IPv4 → ilovada `http://<ip>:4000` (qayta ishga tushirish shart emas).
+- Tuzatildi: `scripts/lib/common.mjs` `pickLanIps()` (apparat manzili, Wi-Fi birinchi, .1 va 192.168.56/99 oxirida), xulosada
+  boshqa manzillar; test `lan-ip.test.ts` 5/5 (eski mantiq 192.168.56.1 ni tanlardi — tekshirildi); core 150/150, typecheck, lint.
+- Ogohlantirishlar (foydalanuvchi kompyuterida): bo‘sh xotira 0.2/3.8 GB; loyiha OneDrive’da (baza fayllari sinxronlanadi —
+  `C:\28-maktab` ga ko‘chirish tavsiya); AI kalitlari `server/.env.example` da (o‘qilmaydi — «Ziyo» o‘chiq; `./kalit.sh`).
+- **Keyingi aniq vazifa:** foydalanuvchi telefonda Wi-Fi manzili bilan kirishini tasdiqlashi; so‘ng AI kalitlarini `.env` ga
+  ko‘chirish, papkani OneDrive’dan chiqarish; PR #5 merge (so‘rasa); VPS.
+
+## CHECKPOINT — 2026-11-18 12:15, ilovada «Server» manzili va `npm run telefon` — VERIFIED (web eksport, CI), telefonda — sinalmagan
+
+- Foydalanuvchi: «hozircha APK ishlasin — to‘g‘ri login va parol bilan kirishda xato chiqmasin». Tushuntirildi: ilova to‘g‘ri,
+  `28maktab.uz` da hali maktab serveri yo‘q (boshqa sayt 404 qaytaradi) — server bo‘lmaguncha hech qanday ilova kira olmaydi.
+- Qilindi (branch `claude/server-address`, PR #5 — PR #4 ni ham o‘z ichiga oladi): kirish oynasida «Server» manzili
+  (`mobile/src/lib/server.ts`: internetda faqat https, http faqat shaxsiy tarmoqqa, faqat `/api/health` 28-MAKTAB serveri
+  deb javob bersa saqlanadi, «Standart»), boshqa sayt javob bersa tushunarli xabar (KI-43), fonda joylashuv o‘z serverini
+  saqlaydi, `plugins/lan-http.js`, `npm run telefon` (API Wi-Fi’ga ochiladi, manzil chiqadi; sayt paketida ham).
+- Tekshiruvlar: `e2e:mobile` 194/194 (+14), `npm test` 416/416, typecheck (+ mobil), lint 478; `npm run telefon` bir martalik
+  bazada — API tarmoq manzilida javob berdi; APK #8 **success** (`28-maktab-0.1.0-8-sinov.apk`), link foydalanuvchiga.
+  ZIP’lar yangilandi (tokenlar faqat `bot/.env` da — skaner).
+- Ma’lum: do‘kondagi Expo Go endi faqat SDK 58 (KI-42) — QR yo‘li vaqtincha ishlamaydi.
+- **Keyingi aniq vazifa:** foydalanuvchi yangi ZIP’ni papkasiga ko‘chiradi (avval papka nusxasi; `data/`, `.env` saqlanadi),
+  `npm install`, `npm run telefon` → telefonda APK #8: «Server» → chiqqan manzil → kirish. Natijani kutish; PR #5 merge
+  (so‘rasa); VPS «tayyor» bo‘lsa — docs/VPS.md.
+
+## CHECKPOINT — 2026-11-18 10:00, iPhone: sayt Safari motorida (WebKit) sinaldi — VERIFIED (GitHub runner); o‘zgarishlar main’da, yangi APK
+
+- Foydalanuvchi: «to‘liq ishlaydigan qilib ber, iPhone uchun ham». Tushuntirildi: telefondan kirish uchun VPS kerak (buni
+  faqat foydalanuvchi qila oladi), App Store ilovasi — Apple Developer akkaunti (yiliga 99 $). Foydalanuvchi iPhone uchun
+  **saytni ilova sifatida** (bepul, Safari → «Bosh ekranga qo‘shish») tanladi.
+- PR #2 va PR #3 foydalanuvchi so‘rovi bilan main’ga (`16ba44e`); APK #7 avtomatik — `28-maktab-0.1.0-7-sinov.apk`,
+  `BUILD SUCCESSFUL in 16m 1s`, link foydalanuvchiga yuborildi (2026-12-18 gacha). Docker sinovi #6 (main) — success.
+- iPhone sinovi (branch `claude/iphone-safari`, PR #4): `.github/workflows/iphone-safari.yml` — WebKit 26.6, sayt HTTPS
+  orqali (bir martalik test CA), telefon o‘lchamlari iPhone Safari user-agent bilan. Yo‘lda topilgan va tuzatilgan sinov
+  muammolari: DevTools faqat Chromium’da (→ Playwright hodisalari), http’da Safari production qoidalari (→ HTTPS front),
+  kirishdan keyin darhol o‘tish yarim yuklangan kodni to‘xtatardi (→ settle). Run #5 — **success**: exam-files 61,
+  premium 97, groups 114, telegram 13, web 119, import 37, phase4 26 — muammo 0. Mahalliy Chromium — o‘zgarmadi (7 to‘plam, 0).
+- Sinalmagan: haqiqiy iPhone (VPS kerak); iPhone’dagi saytda fonda joylashuv yo‘q (faqat sahifa ochiq turganda).
+- **Keyingi aniq vazifa:** foydalanuvchi PR #4 ni merge qilishni xohlasa — merge; VPS «tayyor» bo‘lsa — docs/VPS.md bo‘yicha
+  o‘rnatish, so‘ng Android APK va iPhone (Safari → «Bosh ekranga qo‘shish») bilan haqiqiy domenda kirib tekshirish.
+
 ## CHECKPOINT — 2026-11-18 07:52, hamma funksiyalar qayta tekshirildi; ikki poyga tuzatildi — VERIFIED (haqiqiy Telegram va VPS — sinalmagan)
 
 - Foydalanuvchi savoli: «hamma funksiyalari ishlayaptimi — Telegram bot va boshqa narsalar».

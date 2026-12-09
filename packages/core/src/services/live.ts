@@ -6,21 +6,30 @@
  * This module decides on the server who may enter which room and with which rights, and signs the
  * short-lived token the browser joins with; the key and the secret never leave the server. It also keeps
  * who was in a room (heartbeats from the open room and, when LiveKit's webhook is set up, its events).
- * Nothing here pretends to be on air: without a configured server the pages say live video is off.
+ * Without a LiveKit server (LIVEKIT_* empty) live video still works, through this website itself
+ * (live-relay.ts): the host's camera, a few seconds' delay, one-way — `liveMode()` says which one runs.
  */
+import { randomBytes } from 'node:crypto';
 import { AccessToken, RoomServiceClient, TrackSource, WebhookReceiver } from 'livekit-server-sdk';
 import { and, eq, sql } from 'drizzle-orm';
 import { env } from '../config.js';
 import { db, withSchool } from '../db/index.js';
 import { liveAttendance } from '../db/schema.js';
 import { AppError } from '../lib/errors.js';
+import { relayClear } from './live-relay.js';
 
-export type LiveKind = 'lesson' | 'meeting';
+export type LiveKind = 'lesson' | 'meeting' | 'broadcast';
 /** host — speaks, shows the camera or the screen, records; speaker — microphone and camera; viewer — watches and listens. */
 export type LiveRole = 'host' | 'speaker' | 'viewer';
 
 export function liveConfigured(): boolean {
   return Boolean(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET);
+}
+
+/** livekit — the LiveKit server (two-way, the room's own chat); relay — through this website (live-relay.ts). */
+export type LiveMode = 'livekit' | 'relay';
+export function liveMode(): LiveMode {
+  return liveConfigured() ? 'livekit' : 'relay';
 }
 
 export const LIVE_OFF_MESSAGE = 'Jonli efir serveri hali sozlanmagan (LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET). Maktab ma’muriyatiga xabar bering.';
@@ -34,7 +43,7 @@ export function roomName(schoolId: string, kind: LiveKind, refId: string): strin
   return `m28.${schoolId}.${kind}.${refId}`;
 }
 
-const ROOM_RE = /^m28\.([0-9a-f-]{36})\.(lesson|meeting)\.([0-9a-f-]{36})$/;
+const ROOM_RE = /^m28\.([0-9a-f-]{36})\.(lesson|meeting|broadcast)\.([0-9a-f-]{36})$/;
 export function parseRoomName(name: string): { schoolId: string; kind: LiveKind; refId: string } | null {
   const m = ROOM_RE.exec(name);
   return m ? { schoolId: m[1]!, kind: m[2] as LiveKind, refId: m[3]! } : null;
@@ -46,7 +55,7 @@ const SOURCES: Record<LiveRole, TrackSource[]> = {
   viewer: [],
 };
 
-export type JoinInfo = { url: string; token: string; room: string; identity: string; role: LiveRole; expiresInSeconds: number };
+export type JoinInfo = { mode: LiveMode; url: string | null; token: string | null; room: string; identity: string; role: LiveRole; expiresInSeconds: number };
 
 /**
  * The token one person joins one room with — only after the caller checked they may (services
@@ -61,9 +70,10 @@ export async function joinToken(input: {
   /** Meetings: the person agreed to the announced recording. */
   consent?: boolean;
 }): Promise<JoinInfo> {
-  assertConfigured();
   const room = roomName(input.schoolId, input.kind, input.refId);
   const ttl = 2 * 3600;
+  // Through the website (no LiveKit): nothing to sign — the relay routes check the same rights on every piece.
+  if (!liveConfigured()) return { mode: 'relay', url: null, token: null, room, identity: input.user.id, role: input.liveRole, expiresInSeconds: ttl };
   const at = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, {
     identity: input.user.id,
     name: input.user.fullName,
@@ -81,7 +91,33 @@ export async function joinToken(input: {
     canUpdateOwnMetadata: false,
     roomAdmin: input.liveRole === 'host',
   });
-  return { url: env.LIVEKIT_URL!, token: await at.toJwt(), room, identity: input.user.id, role: input.liveRole, expiresInSeconds: ttl };
+  return { mode: 'livekit', url: env.LIVEKIT_URL!, token: await at.toJwt(), room, identity: input.user.id, role: input.liveRole, expiresInSeconds: ttl };
+}
+
+export type CheckJoinInfo = { url: string; token: string; room: string; publishMedia: boolean; expiresInSeconds: number };
+
+/** How long a connection check may take (it runs about a minute). */
+export const CHECK_TTL_SECONDS = 10 * 60;
+
+/**
+ * «Ulanishni tekshirish» (docs/LIVE.md): a token for a room of this person alone — a random name that no
+ * lesson, meeting or webhook knows (`parseRoomName` → null; the identity is not a user id), so nobody else
+ * can enter it and nothing is recorded as attendance. LiveKit's own connection test runs in it from the
+ * browser: signalling, WebRTC, the TURN relay, UDP and TCP, reconnecting; for people who may speak
+ * somewhere (`publishMedia`) also sending the microphone and the camera. Ten minutes, then useless.
+ */
+export async function checkToken(user: { id: string; fullName: string }, publishMedia: boolean): Promise<CheckJoinInfo> {
+  assertConfigured();
+  const room = `m28check.${randomBytes(12).toString('hex')}`;
+  const at = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, {
+    identity: `check-${user.id}`,
+    name: user.fullName,
+    ttl: CHECK_TTL_SECONDS,
+    metadata: JSON.stringify({ liveRole: 'check' }),
+  });
+  // The UDP/TCP test sends a generated picture (no camera): publishing is needed even for those who only watch.
+  at.addGrant({ room, roomJoin: true, canSubscribe: true, canPublish: true, canPublishData: false, canUpdateOwnMetadata: false });
+  return { url: env.LIVEKIT_URL!, token: await at.toJwt(), room, publishMedia, expiresInSeconds: CHECK_TTL_SECONDS };
 }
 
 function apiUrl(): string {
@@ -93,6 +129,7 @@ const service = () => new RoomServiceClient(apiUrl(), env.LIVEKIT_API_KEY, env.L
 
 /** Ends a room for everyone in it (the lesson or the meeting ended). A room that is not open is fine. */
 export async function closeRoom(schoolId: string, kind: LiveKind, refId: string): Promise<void> {
+  await relayClear(schoolId, kind, refId).catch(() => undefined);
   if (!liveConfigured()) return;
   try {
     await service().deleteRoom(roomName(schoolId, kind, refId));
@@ -103,11 +140,11 @@ export async function closeRoom(schoolId: string, kind: LiveKind, refId: string)
 }
 
 /**
- * Monitoring: 'off' (not configured), 'ok' (LiveKit answered with the configured keys), 'error' — a real
- * call, never assumed.
+ * Monitoring: 'relay' (no LiveKit: live video goes through this website, nothing to check), 'ok' (LiveKit
+ * answered with the configured keys), 'error' — a real call, never assumed.
  */
-export async function liveHealth(timeoutMs = 5000): Promise<{ state: 'off' | 'ok' | 'error'; detail?: string }> {
-  if (!liveConfigured()) return { state: 'off' };
+export async function liveHealth(timeoutMs = 5000): Promise<{ state: 'relay' | 'ok' | 'error'; detail?: string }> {
+  if (!liveConfigured()) return { state: 'relay' };
   try {
     await Promise.race([service().listRooms(), new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs))]);
     return { state: 'ok' };

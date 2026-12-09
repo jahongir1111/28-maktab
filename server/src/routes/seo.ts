@@ -7,7 +7,7 @@ import { env } from '../config.js';
  * public routes of web/src/App.jsx. Signed-in areas, the API and first-run setup are not for indexing.
  */
 export const PUBLIC_PAGES = ['/', '/about', '/features', '/pricing', '/faq', '/contact', '/apply', '/register', '/privacy', '/terms', '/login'] as const;
-const NOT_INDEXED = ['/app/', '/api/', '/setup', '/change-password', '/verify/'];
+const NOT_INDEXED = ['/app/', '/api/', '/setup', '/change-password', '/verify/', '/ariza/', '/taklif/'];
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const origin = () => env.PUBLIC_ORIGIN.replace(/\/+$/, '');

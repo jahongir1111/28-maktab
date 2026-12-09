@@ -21,7 +21,8 @@ export type Flow =
   | { kind: 'import'; importKind: ImportKind | null; pending?: Incoming }
   | { kind: 'ziyo'; conversationId: string | null }
   | { kind: 'library' }
-  | { kind: 'payreq_reject'; requestId: string };
+  | { kind: 'payreq_reject'; requestId: string }
+  | { kind: 'chat'; conversationId: string };
 
 const TTL_MS = 20 * 60_000;
 const store = new Map<string, { flow: Flow; at: number }>();

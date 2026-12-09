@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AccessibilityInfo, Animated, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertTriangle, CheckCircle2, type LucideIcon } from './icons';
+import { KeyboardRoom } from './KeyboardRoom';
 import { T, useAppTheme } from '../lib/theme';
 import { Button, Txt, useReduceMotion } from './ui';
 
@@ -106,21 +107,24 @@ export function Sheet({ visible, onClose, children, center = false, title }: { v
   const reduce = useReduceMotion();
   return (
     <Modal visible={visible} transparent animationType={reduce ? 'none' : center ? 'fade' : 'slide'} onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <View style={[styles.backdrop, center ? styles.backdropCenter : styles.backdropBottom]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Yopish" />
-        <View
-          accessibilityViewIsModal
-          style={[center ? styles.dialog : styles.sheet, { backgroundColor: c.surface, borderColor: c.line, paddingBottom: center ? 20 : Math.max(insets.bottom, 12) + 12 }]}
-        >
-          {!center ? <View style={[styles.grabber, { backgroundColor: c.line }]} /> : null}
-          {title ? (
-            <Txt variant="titleMd" accessibilityRole="header">
-              {title}
-            </Txt>
-          ) : null}
-          {children}
+      {/* A field in the sheet (the server address) stays above the keyboard: the modal starts at the top of the screen. */}
+      <KeyboardRoom offset={0}>
+        <View style={[styles.backdrop, center ? styles.backdropCenter : styles.backdropBottom]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Yopish" />
+          <View
+            accessibilityViewIsModal
+            style={[center ? styles.dialog : styles.sheet, { backgroundColor: c.surface, borderColor: c.line, paddingBottom: center ? 20 : Math.max(insets.bottom, 12) + 12 }]}
+          >
+            {!center ? <View style={[styles.grabber, { backgroundColor: c.line }]} /> : null}
+            {title ? (
+              <Txt variant="titleMd" accessibilityRole="header">
+                {title}
+              </Txt>
+            ) : null}
+            {children}
+          </View>
         </View>
-      </View>
+      </KeyboardRoom>
     </Modal>
   );
 }
