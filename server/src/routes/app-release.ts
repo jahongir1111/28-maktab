@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { env } from '@m28/core/config.js';
 import { DEFAULT_SCHOOL_ID } from '@m28/core/db/schema.js';
 import { AppError, badRequest, forbidden } from '@m28/core/lib/errors.js';
-import { APK_MAX_BYTES, androidApkPath, androidRelease, iphoneProfile, publishAndroid, removeAndroid } from '@m28/core/services/app-release.js';
+import { APK_MAX_BYTES, androidApkPath, androidRelease, iphoneProfile, publicAndroidRelease, publishAndroid, removeAndroid } from '@m28/core/services/app-release.js';
 import { platformBrand } from '@m28/core/services/branding.js';
 import { requireRole } from '../auth/session.js';
 
@@ -28,11 +28,10 @@ async function iphoneIcon(): Promise<Buffer | null> {
  */
 export async function appReleaseRoutes(app: FastifyInstance) {
   app.get('/api/public/app/android', async () => {
-    const r = await androidRelease();
-    if (!r) throw new AppError(404, 'no_release', 'Serverda ilova yangilanishi yo‘q');
     // Who signed it is for the administration (its warning), not for the public answer.
-    const { signer: _signer, publicDebugKey: _debug, ...pub } = r;
-    return { ...pub, url: '/api/public/app/android.apk' };
+    const r = await publicAndroidRelease();
+    if (!r) throw new AppError(404, 'no_release', 'Serverda ilova yangilanishi yo‘q');
+    return r;
   });
 
   app.get('/api/public/app/android.apk', { config: { rateLimit: { max: 30, timeWindow: '1 hour' } } }, async (_request, reply) => {

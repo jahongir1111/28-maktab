@@ -4,6 +4,24 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-10 (kun) — saytga v24 qo‘yildi; SUPER_ADMIN uchun ochiq sahifalar, tarjima qilingan sahifa, bosh sahifa
+
+- **28-globalmaktab.uz’ga v24 (19–24-bosqichlar) qo‘yildi**: bosh sahifa «28-Global Maktab», «Maktablar» — «Ajratish baza
+  darajasida yoqilgan» (`forced`), «3-makatb»ni faollashtirish mumkin. Oldin baza zaxirasi (2 MB, 87 jadval, o‘qilishi
+  `pg_restore` bilan tekshirildi). Sabab topildi: serverdagi `.env` Windows qator oxirlari (CRLF) bilan — skript `\r`ni
+  kesadi va parolni `.env`dagi `PGPASSWORD`dan oladi (ilova kabi).
+- **Tuzatildi — `GET /api/public/plans` SUPER_ADMIN kirganida 500** (System Doctor topdi): platforma rejimida maktab
+  sozlamasi maktabsiz o‘qilardi. Endi tariflar va yangiliklar `inPublicSchool` ichida — mehmon va platforma egasiga
+  asosiy maktabniki (barcha maktablarniki emas), maktab foydalanuvchisiga o‘z maktabiniki; kirgan foydalanuvchi javobi
+  `private, no-store` + `Vary: Cookie`.
+- **Tuzatildi — tarjima qilingan sahifa yiqilishi** («Sahifada xatolik yuz berdi», `insertBefore`, /login): Chrome
+  «Tarjima» matn tugunlarini `<font>` bilan almashtiradi, «Kirish» bosilganda tugma aylanuvchi belgini olib tashlangan
+  matn oldiga qo‘yardi. `web/src/lib/dom-guard.js`: bunday chaqiruv brauzer baribir rad etadigan holatdagina to‘g‘rilanadi
+  (o‘ramdan oldin / oxiriga; o‘ralgan tugunni o‘ramidan olib tashlash).
+- **Bosh sahifa**: Android kartochkasi ma’lumotini `/api/public/info` → `apps.android` dan oladi — APK hali yo‘q paytda har
+  bir mehmonning konsolida `404 /api/public/app/android` chiqmaydi (ilovalar uchun bu manzil avvalgidek).
+- Test: `route-security` ro‘yxatiga iPhone profili manzili qo‘shildi (23-bosqichda unutilgan edi).
+
 ## 2026-12-10 — Google Play’ga tayyorgarlik
 
 - **Play versiyasi** (`M28_ANDROID_FORMAT=aab`, `mobile/src/lib/store.ts`): o‘zini yangilamaydi (`REQUEST_INSTALL_PACKAGES`

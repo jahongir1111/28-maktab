@@ -15,6 +15,7 @@ import { publicCertificate } from '@m28/core/services/certificates.js';
 import { qrSvg } from '@m28/core/lib/qr.js';
 import { env } from '../config.js';
 import { publicCredit } from '@m28/core/services/site-credit.js';
+import { publicAndroidRelease } from '@m28/core/services/app-release.js';
 
 /** Endpoints for the public website — no authentication, only data meant to be public. */
 export async function publicRoutes(app: FastifyInstance) {
@@ -28,9 +29,10 @@ export async function publicRoutes(app: FastifyInstance) {
     reply.header('cache-control', viewer ? 'private, no-store' : 'public, no-cache');
     reply.header('vary', 'Cookie, Authorization');
     // Signed in as the platform owner (platform mode): the platform's own school, whose site this is.
-    const [platform, { school, languages }] = await Promise.all([
+    const [platform, { school, languages }, android] = await Promise.all([
       platformBrand(),
       inPublicSchool(async () => ({ school: await getSchoolProfile(), languages: (await getLanguageSettings()).enabled })),
+      publicAndroidRelease(),
     ]);
     const body = {
       // Visitors (and the platform owner): the main site — the platform's name and logo («28-Global Maktab»,
@@ -44,6 +46,8 @@ export async function publicRoutes(app: FastifyInstance) {
       languages,
       // «Sayt yaratuvchisi» — set by the platform owner, shown on every school's public pages.
       credit: await publicCredit(),
+      // The home page's «Android» card: the APK on this server, or null — asked here, not by a request answering 404.
+      apps: { android },
     };
     if (viewer) return body;
     const etag = `"info-${createHash('sha1').update(JSON.stringify(body)).digest('base64url')}"`;
@@ -102,17 +106,30 @@ export async function publicRoutes(app: FastifyInstance) {
       .send(qrSvg(`${env.PUBLIC_ORIGIN.replace(/\/+$/, '')}/verify/${c}`));
   });
 
+  /**
+   * Public data of the site's school (inPublicSchool): visitors and the platform owner — whose requests run in
+   * platform mode, where school settings have no school and unfiltered reads would list every school's rows —
+   * get the platform's own school; a school's user gets their school. So the answer depends on the cookie:
+   * a shared cache may keep only the visitors' one.
+   */
+  function publicSchoolCache(request: FastifyRequest, reply: FastifyReply) {
+    reply.header('cache-control', request.user ? 'private, no-store' : 'public, max-age=60');
+    reply.header('vary', 'Cookie, Authorization');
+  }
+
   /** Premium tariffs for the public pricing page (prices are public; nothing about who paid). */
-  app.get('/api/public/plans', async (_request, reply) => {
-    reply.header('cache-control', 'public, max-age=60');
-    const card = await manualPaymentSettings();
-    // Bought only in the Premium bot by card transfer, approved by the school's administrator.
-    return { items: await listPlans(), purchase: { via: 'premium_bot', cardPaymentsOn: card.enabled } };
+  app.get('/api/public/plans', async (request, reply) => {
+    publicSchoolCache(request, reply);
+    return inPublicSchool(async () => {
+      const card = await manualPaymentSettings();
+      // Bought only in the Premium bot by card transfer, approved by the school's administrator.
+      return { items: await listPlans(), purchase: { via: 'premium_bot', cardPaymentsOn: card.enabled } };
+    });
   });
 
   app.get('/api/public/news', async (request, reply) => {
     const q = parse(z.object({ limit: z.coerce.number().int().min(1).max(24).default(6) }), request.query);
-    reply.header('cache-control', 'public, max-age=60');
-    return { items: await publicNews(q.limit) };
+    publicSchoolCache(request, reply);
+    return { items: await inPublicSchool(() => publicNews(q.limit)) };
   });
 }

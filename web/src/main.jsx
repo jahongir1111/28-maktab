@@ -18,7 +18,10 @@ import { registerServiceWorker } from './lib/pwa';
 import { prepareLanguage } from './lib/locale';
 import { installErrorReporting } from './lib/report';
 import { installVitals } from './lib/vitals';
+import { guardForeignDomChanges } from './lib/dom-guard';
 
+// Before React touches the page: a translated page (Chrome «Translate») must not break on the next update.
+guardForeignDomChanges();
 installErrorReporting();
 installVitals();
 

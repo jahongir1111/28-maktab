@@ -231,6 +231,47 @@ try {
     await p.context().close();
   }
 
+  // A translated page keeps working: Chrome «Translate» swaps each text node for <font><font>…</font></font>, and
+  // pressing «Kirish» used to break the page (the button's spinner goes before its replaced label → insertBefore
+  // throws → «Sahifada xatolik yuz berdi»). Own context: the wrong password's 401 is expected here.
+  {
+    const ctx = await browser.newContext({ ...VIEWPORTS.desktop, locale: 'uz-UZ' });
+    const p = await ctx.newPage();
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(e.message.slice(0, 160)));
+    await p.goto(`${BASE}/login`);
+    await p.fill('#login', 'qa-tarjima');
+    await p.fill('#password', 'NotThePassword-2026');
+    const swapped = await p.evaluate(() => {
+      const form = document.querySelector('form');
+      const walker = document.createTreeWalker(form, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.nodeValue.trim()) nodes.push(n);
+      for (const t of nodes) {
+        const outer = document.createElement('font');
+        const inner = document.createElement('font');
+        inner.textContent = `(tr) ${t.nodeValue}`;
+        outer.append(inner);
+        t.parentNode.replaceChild(outer, t);
+      }
+      return nodes.length;
+    });
+    await p.click('form button[type=submit]');
+    const alert = p.locator('form [role=alert]');
+    await alert.waitFor({ timeout: 10_000 }).catch(() => undefined);
+    const crashed = await p.getByText('Sahifada xatolik yuz berdi').isVisible();
+    const shown = await alert.isVisible();
+    const said = shown ? ((await alert.textContent()) ?? '').trim() : '';
+    check(
+      swapped >= 4 && !crashed && shown && (await p.isVisible('#login')) && errors.length === 0,
+      'translated login page: a wrong password shows the message and the page keeps working',
+      `swapped=${swapped} crashed=${crashed} alert=${said} errors=${errors.join(' | ')}`,
+    );
+    // …and the button works again for the next try (its label still there, enabled once both fields are filled).
+    check(await p.isEnabled('form button[type=submit]'), 'translated login page: «Kirish» is usable again after the refusal');
+    await ctx.close();
+  }
+
   // ---------- Admin sets up the school structure ----------
   const admin = await newPage('desktop', 'light');
   await login(admin, ADMIN_LOGIN, ADMIN_PASSWORD);

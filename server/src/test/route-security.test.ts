@@ -33,6 +33,8 @@ const PUBLIC = new Set([
   // The Android app's update check and download — before signing in; the same APK anyone may install.
   'GET /api/public/app/android',
   'GET /api/public/app/android.apk',
+  // The iPhone home-screen profile: only the site's address, name and icon — the same for everyone.
+  'GET /api/public/app/iphone.mobileconfig',
   'GET /api/health',
   'GET /api/auth/session',
   'POST /api/auth/login',

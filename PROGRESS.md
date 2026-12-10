@@ -3,6 +3,28 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-12-10 (kun), 25-bosqich: saytga v24; ochiq sahifalar SUPER_ADMIN uchun, tarjima qilingan sahifa — VERIFIED (shu muhit; v25 saytga — keyingi qadam)
+
+- So‘rov (egasi): «domen yozib kirgan odam uchun 28-Maktab bo‘lib turmasligi kerak, 28-Global Maktab bo‘lib turishi
+  kerak… (maktablar sahifasi) nima uchun bunaqa bo‘lib turibdi, shuni to‘g‘rilab ber».
+- Saytga qo‘yildi (v24, 80 fayl): `~/m28-deploy24.sh` — fayllar zaxirasi `~/m28-before24-20261210-080653.tgz`, baza
+  zaxirasi `.dump` (2 067 475 bayt, 87 jadval ma’lumoti, `pg_restore --list` va `pg_restore -f /dev/null` o‘tdi), core/
+  server/bot/web yig‘ish — 0/0/0/0, `SITE 200`, `BOT 200`, `IPHONE 200`, `PLATFORM_FIELD 1`, `INDEX == DIST`.
+  Jonli tekshiruv: sarlavha va H1 «28-Global Maktab…», `/api/platform/health` → `tenant.isolation = forced`,
+  «Maktablar»da «Ajratish baza darajasida yoqilgan», System Doctor 88 «Yaxshi», 28-Maktab ma’lumotlari joyida (1 367 /
+  73 / 755).
+- Doctor ko‘rsatgan va tuzatilgan (bu muhitda): `/api/public/plans` platforma rejimida 500; tarjima qilingan /login
+  yiqilishi; bosh sahifadagi 404 so‘rov; `route-security`dagi unutilgan manzil.
+- Holat:
+  - **WORKING**: barcha tekshiruvlar (TEST_REPORT 42); yangi `public-site.test.ts` tuzatishsiz yiqiladi (500), tuzatish
+    bilan o‘tadi.
+  - **PARTIAL**: v25 (6 fayl, `m28-yangilanish-25.zip`, `m28-deploy25.sh` — zaxira endi `app.platform=on` va
+    `--enable-row-security` bilan) — saytga hali qo‘yilmadi (brauzer ulanishi uzildi).
+  - **OPEN**: KI-72 (e2e «Hozir onlayn» 3/4) — avvalgidek.
+- Next exact task: cPanel’ga SSO → `m28-yangilanish-25.zip` va `m28-deploy25.sh`ni Fileman orqali yuklash →
+  `nohup bash ~/m28-deploy25.sh` → `m28-deploy25.log` (DB_BACKUP ok, 0/0/0/0, SITE/BOT 200, APPS_FIELD 1, PLANS 200) →
+  SUPER_ADMIN sessiyasida `/api/public/plans` 200 → Doctor’dagi 2 ochiq xatoni «Hal qilindi».
+
 ## CHECKPOINT — 2026-12-10, 24-bosqich: Google Play’ga tayyorgarlik — PARTIAL (AAB egasining imzo kalitini kutadi)
 
 - So‘rov (egasi): «endi qanday Play Market’ga qo‘yaman».

@@ -219,6 +219,20 @@ export async function androidRelease(): Promise<AndroidRelease | null> {
   }
 }
 
+/** Where phones and the website download the APK on this server. */
+export const ANDROID_APK_URL = '/api/public/app/android.apk';
+
+/**
+ * The release as the public sees it (installed apps, the home page): who signed it is left out — that is for the
+ * administration's warning. Null while there is none.
+ */
+export async function publicAndroidRelease() {
+  const r = await androidRelease();
+  if (!r) return null;
+  const { signer: _signer, publicDebugKey: _debug, ...pub } = r;
+  return { ...pub, url: ANDROID_APK_URL };
+}
+
 /**
  * Puts a new APK on this server for the installed apps: only this app (its package name), only a newer
  * version (Android refuses an older one anyway). Written beside and then renamed — a phone never downloads

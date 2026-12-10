@@ -598,9 +598,9 @@ function MobileSection() {
   const pwa = usePwaInstall();
   const toast = useToast();
   const [help, setHelp] = useState(false);
-  // The Android app the administration put on this server (docs/ILOVA.md); 404 — none yet.
-  const android = useQuery({ queryKey: ['public-app-android'], queryFn: () => api.get('/api/public/app/android'), retry: false, staleTime: 5 * 60_000 });
-  const apk = android.data;
+  // The Android app the administration put on this server (docs/ILOVA.md), from the public info; null — none yet.
+  const info = usePublicInfo();
+  const apk = info.data?.apps?.android ?? null;
   const install = async () => {
     if (pwa.canPrompt) {
       const r = await pwa.prompt();
@@ -624,7 +624,7 @@ function MobileSection() {
                 <span>
                   {apk
                     ? `Ilova (APK) · ${apk.versionName ?? apk.versionCode} · ${apkMb(apk.size)} MB. O‘zini o‘zi yangilaydi.`
-                    : android.isPending
+                    : info.isPending
                       ? 'Tekshirilmoqda…'
                       : 'Ilova fayli tez orada shu yerda bo‘ladi. Hozircha — Chrome orqali o‘rnating.'}
                 </span>

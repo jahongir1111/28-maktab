@@ -857,3 +857,20 @@ APK’da (`npx tsc` PASS).
 
 Yurgizilmagan: AAB yig‘ish (imzo kaliti yo‘q); Play versiyasini telefonda sinash; Play Console’ga yuklash.
 
+
+## 42. Saytga v24; ochiq sahifalar SUPER_ADMIN uchun, tarjima qilingan sahifa, bosh sahifa (2026-12-10, kun)
+
+| Tekshiruv | Natija |
+|---|---|
+| Saytga v24 (`~/m28-deploy24.sh`, 28-globalmaktab.uz) | baza zaxirasi 2 067 475 bayt, 87 jadval ma’lumoti, `pg_restore --list` + `pg_restore -f /dev/null` o‘tdi; yig‘ish core/server/bot/web 0/0/0/0; SITE 200, BOT 200, IPHONE 200, DOCTOR 401 (kirishsiz — to‘g‘ri), PLATFORM_FIELD 1, INDEX = DIST |
+| Jonli sayt (egasining brauzeri) | sarlavha «28-Global Maktab — raqamli maktab», H1 «28-Global Maktab — Ta’lim, texnologiya va kelajak birgalikda.», eski nom 0 marta; `/api/health` ok (db up); `/api/platform/health` → `tenant.isolation = forced`; «Maktablar» — «Ajratish baza darajasida yoqilgan»; Doctor 88 «Yaxshi», `tenant` — ok |
+| Jonli saytda topilgan | `GET /api/public/plans` SUPER_ADMIN sessiyasida **500** (mehmonga 200) — xatolar ro‘yxati: `requireSchoolId ← manualPaymentSettings`; Doctor: /login’da `insertBefore` (eski to‘plam, 3 kunda ×2) |
+| `public-site.test.ts` (yangi, 1) — tuzatishsiz | **yiqiladi**: `expected 500 to be 200` (platforma egasi, `/api/public/plans`) |
+| `public-site.test.ts` — tuzatish bilan, `rls` va `forced` | o‘tadi: mehmon va egasi — asosiy maktab yangiligi va 4 tarif, egasiga `private, no-store` + `Vary: Cookie`, mehmonga `public, max-age=60`; boshqa maktab foydalanuvchisi — o‘z yangiligi |
+| `npm run build` · `typecheck` · `lint` (618 fayl) | PASS · PASS · PASS |
+| `npm test` — core · server · bot | **177 · 304 · 68 — 0 xato** (server: 48 fayl; `app-release` — `/api/public/info` → `apps.android` null / reliz, imzo ma’lumoti yo‘q; `route-security` — iPhone profili ochiq ro‘yxatda) |
+| Server to‘plami — `forced` (`m28_forced`, `TEST_EXPECT_ISOLATION=forced`) | **303 + 1 o‘tkazildi** (o‘tkazilgani — `restore-grants`, `rls`ga xos) |
+| `e2e/stack-suites.mts smoke` | **PASS, 0 muammo** — yangi: «translated login page: a wrong password shows the message and the page keeps working» (forma matnlari `<font><font>` bilan almashtiriladi, «Kirish» → xabar ko‘rinadi, sahifa yiqilmaydi), «Kirish» qayta ishlatsa bo‘ladi; avvalgi yurishda bosh sahifadagi `404 /api/public/app/android` muammo sifatida yiqitardi — endi yo‘q |
+| `e2e/stack-suites.mts modules` | **229 / 1** — yiqilgani KI-72 («Hozir onlayn» 3/4), avvalgidek |
+
+Yurgizilmagan: v25ni saytga qo‘yish (brauzer ulanishi uzildi); haqiqiy Chrome «Tarjima» bilan qo‘lda sinov (e2e uning DOM o‘zgarishini takrorlaydi).

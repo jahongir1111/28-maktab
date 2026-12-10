@@ -158,6 +158,10 @@ describe('the Android app’s updates', () => {
     expect(pub.versionCode).toBe(50);
     expect(pub).not.toHaveProperty('publicDebugKey');
     expect(pub).not.toHaveProperty('signer');
+    const card = json(await new Client(app).get('/api/public/info')).apps.android;
+    expect(card.versionCode).toBe(50);
+    expect(card).not.toHaveProperty('publicDebugKey');
+    expect(card).not.toHaveProperty('signer');
     // The APK itself is unchanged by the check (Android verifies the real signature when it installs).
     const apk = await new Client(app).get('/api/public/app/android.apk');
     expect(createHash('sha256').update(apk.rawPayload).digest('hex')).toBe(json(up).release.sha256);
@@ -180,6 +184,8 @@ describe('the Android app’s updates', () => {
   it('publish → the apps see it before signing in and download exactly that file; only this app, only newer', async () => {
     const anon = new Client(app);
     expect(json(await anon.get('/api/public/app/android')).error.code).toBe('no_release');
+    // The home page's card asks the public info (no 404 in every visitor's console while there is none).
+    expect(json(await anon.get('/api/public/info')).apps).toEqual({ android: null });
     const { client: admin } = await userClient(app, 'admin', 'direktor');
     const { client: teacher } = await userClient(app, 'teacher', 'ustoz1');
     const apk = makeApk('uz.maktab28.app', 46, '1.0.46');
@@ -194,6 +200,7 @@ describe('the Android app’s updates', () => {
     expect(json(ok).release).toMatchObject({ versionCode: 46, versionName: '1.0.46', size: apk.length, sha256, md5, notes: 'Jonli efir tekshiruvi' });
     const pub = json(await anon.get('/api/public/app/android'));
     expect(pub).toMatchObject({ versionCode: 46, sha256, url: '/api/public/app/android.apk' });
+    expect(json(await anon.get('/api/public/info')).apps.android).toEqual(pub);
     const dl = await app.inject({ method: 'GET', url: '/api/public/app/android.apk' });
     expect(dl.statusCode).toBe(200);
     expect(dl.headers['content-type']).toBe('application/vnd.android.package-archive');
