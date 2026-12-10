@@ -1,0 +1,4 @@
+Shoxobcha: claude/ilova-22
+Commit: 7f8af92d2e12df38ed37d83ae4c115f8ab6a2da9
+Ish: https://github.com/jahongir1111/28-maktab/actions/runs/48447154391
+Sayt: https://28-globalmaktab.uz
