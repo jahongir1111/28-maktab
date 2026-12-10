@@ -21,6 +21,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { Ring } from '../../components/charts';
+import { SpeakButton } from '../../components/SpeakButton';
 import { Async, Button, Field, Modal, PageHeader, Skeleton, errorText } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
@@ -129,7 +130,10 @@ export function PlatformAi() {
                 <span className="tiny muted">{fmtDateTime(r.at)} holatiga</span>
               </div>
               {r.summary ? (
-                <Words text={r.summary} />
+                <div className="ai-voiced" data-speech-id="doctor-summary">
+                  <Words text={r.summary} />
+                  <SpeakButton id="doctor-summary" text={r.summary} ready={!report.isFetching} />
+                </div>
               ) : (
                 <div className="alert alert-gold small" data-testid="ai-rules-note">
                   {r.aiError ?? 'AI javob bermadi.'} Quyidagi topilmalar va diagnostika qat’iy qoidalar asosida — ular AI’siz ham to‘g‘ri. Bepul kalit: 28-Global maktab ma’muriyati → «AI sozlamalari»
@@ -348,10 +352,15 @@ function CheckItem({ c, onFix }) {
               </Link>
             )}
           </div>
-          {ai && (
-            <div className="ai-explain">
-              {ai.via === 'rules' && <span className="tiny muted">AI ulanmagan — qoidalar asosida</span>}
-              <Words text={ai.text} />
+          {(ai || explain.isPending) && (
+            <div className="ai-explain ai-voiced" data-speech-id={`doctor-explain-${c.id}`}>
+              {ai?.via === 'rules' && (
+                <span className="tiny muted" data-speech-skip>
+                  AI ulanmagan — qoidalar asosida
+                </span>
+              )}
+              {ai && !explain.isPending && <Words text={ai.text} />}
+              <SpeakButton id={`doctor-explain-${c.id}`} text={ai?.text ?? ''} ready={Boolean(ai) && !explain.isPending} />
             </div>
           )}
         </div>
@@ -675,7 +684,7 @@ function AskCard() {
         ]),
       }),
     onSuccess: (d, question) => {
-      setTurns((l) => [...l.slice(-5), { q: question, a: d.answer, via: d.via }]);
+      setTurns((l) => [...l.slice(-5), { id: `${Date.now()}-${l.length}`, q: question, a: d.answer, via: d.via }]);
       setText('');
     },
     onError: (e) => toast(errorText(e), 'error'),
@@ -690,15 +699,29 @@ function AskCard() {
         <Bot size={18} aria-hidden /> AI bilan suhbat
       </h2>
       <p className="tiny muted">Javoblar faqat hozirgi diagnostika va jurnallardan. Bepul AI ulanmagan bo‘lsa, qoidalar javob beradi (shunday deb yoziladi).</p>
-      {turns.length > 0 && (
+      {(turns.length > 0 || ask.isPending) && (
         <ol className="ai-turns" aria-live="polite">
-          {turns.map((t, i) => (
-            <li key={i}>
-              <p className="ai-q">{t.q}</p>
-              {t.via === 'rules' && <span className="tiny muted">Qoidalar asosida</span>}
+          {turns.map((t) => (
+            <li key={t.id} className="ai-voiced" data-speech-id={`doctor-ask-${t.id}`}>
+              <p className="ai-q" data-speech-skip>
+                {t.q}
+              </p>
+              {t.via === 'rules' && (
+                <span className="tiny muted" data-speech-skip>
+                  Qoidalar asosida
+                </span>
+              )}
               <Words text={t.a} />
+              <SpeakButton id={`doctor-ask-${t.id}`} text={t.a} />
             </li>
           ))}
+          {ask.isPending && (
+            <li className="ai-voiced" aria-busy="true">
+              <p className="ai-q">{ask.variables}</p>
+              <span className="tiny muted">Javob tayyorlanmoqda…</span>
+              <SpeakButton id="doctor-ask-pending" text="" ready={false} />
+            </li>
+          )}
         </ol>
       )}
       <div className="dr-chips">
@@ -763,6 +786,7 @@ function ReplyCard({ disabled }) {
         <>
           <textarea className="input" rows={6} value={reply} onChange={(e) => setReply(e.target.value)} aria-label="Javob (tahrirlash mumkin)" data-testid="ai-reply-text" />
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <SpeakButton id="doctor-reply" text={reply} ready={!draft.isPending} />
             <Button
               size="sm"
               icon={<Copy size={15} />}

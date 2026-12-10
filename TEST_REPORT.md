@@ -874,3 +874,17 @@ Yurgizilmagan: AAB yig‘ish (imzo kaliti yo‘q); Play versiyasini telefonda si
 | `e2e/stack-suites.mts modules` | **229 / 1** — yiqilgani KI-72 («Hozir onlayn» 3/4), avvalgidek |
 
 Yurgizilmagan: v25ni saytga qo‘yish (brauzer ulanishi uzildi); haqiqiy Chrome «Tarjima» bilan qo‘lda sinov (e2e uning DOM o‘zgarishini takrorlaydi).
+
+## 43. Ziyo AI ovozli o‘qish (2026-12-10, kech)
+
+| Tekshiruv | Natija |
+|---|---|
+| `npm run test -w web` — `speech-text.test.mjs` (yangi, 9) | **9/0**: Markdown belgilari, kod (o‘tkazish / qatorma-qator), «havola», emoji, jadval qatorlari va ularning kaliti, gaplarga bo‘lish (3.5 bo‘linmaydi, uzun gap vergulda), til (uz-Latn, uz-Cyrl, ru, en, raqamlar), kirill → lotin o‘qish, ovoz tanlash (o‘z tanlovi, eng tabiiysi, yo‘q — null) |
+| `e2e/voice-reader.mts` (yangi; ovoz dvigateli — yozib oluvchi o‘rinbosar, AI — mahalliy TEST-ONLY o‘rinbosar) | **37/0**: javob yozilayotganda tugma kulrang va bosilmaydi, tayyor javobda bitta tugma; bosish — o‘qiydi (`aria-pressed`, to‘lqinlar, birinchi gap sahifada ajratilgan), yana bosish — darhol to‘xtaydi (qolgani o‘qilmaydi, ajratish yo‘qoladi); butun javob 7 gapda, Markdown/kod/manzilsiz, «Microsoft Madina Online (Natural)» `uz-UZ`; tugagach o‘zi oddiy holatga, qayta bosish — birinchi gapdan; ikkinchi javob bosilsa birinchisi to‘xtaydi, ruscha — ruscha ovoz; yangi savol va boshqa sahifa — to‘xtatadi; «Ovoz sozlamalari»: Madina/Sardor ro‘yxati, tezlik 1.5×, balandlik 60%, «Sinab ko‘rish» shu ovoz bilan, saqlanadi, javoblar tanlangan ovozda; o‘zbekcha ovoz yo‘q — xabar va hech narsa o‘qilmaydi; TTS xatosi — xabar, qayta bosish mumkin; ovozsiz brauzer — tugma shuni ko‘rsatadi va bosilganda sababini aytadi; telefon — tugma ≥ 32 px, bosish/to‘xtatish, eniga sig‘adi |
+| `e2e/control-center.mts` | **78/0** (+1: «AI bilan suhbat» javobida bitta tayyor ovoz tugmasi) |
+| `npm run build` · `typecheck` · `lint` (625 fayl) | PASS · PASS · PASS |
+| `npm test` — core · server · bot · web | **177 · 304 · 68 · 9 — 0 xato** |
+| `e2e/stack-suites.mts smoke` | **PASS, 0 muammo** |
+| Skrinshotlar (`e2e/shots/voice/`) | o‘qish holati (kompyuter, yorug‘; telefon, tungi) va sozlamalar oynasi ko‘rib chiqildi; topilgan va tuzatilgan: sichqoncha tugma ustida turganda o‘qish paytida belgi ko‘k fonda ko‘rinmay qolardi (hover rangi) |
+
+Yurgizilmagan: haqiqiy ovoz bilan qo‘lda sinov (bu muhitda ovoz yo‘q); mobil ilova (hali qilinmagan).

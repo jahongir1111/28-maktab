@@ -4,12 +4,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowUp, Copy, History, MessageSquarePlus, RotateCcw, ShieldCheck, Square, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
 import '../styles/assistant.css';
 import { Mascot } from '../components/Mascot';
+import { SpeakButton, VoiceSettingsButton } from '../components/SpeakButton';
 import { Async, Button, Empty, Modal, Skeleton, errorText } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { streamAssistant } from '../lib/aiStream';
 import { useAuth } from '../lib/auth';
 import { fmtDateTime } from '../lib/format';
 import { Markdown } from '../lib/markdown';
+import { stopSpeech } from '../lib/speech';
 import { useToast } from '../lib/toast';
 
 const SUGGESTIONS = {
@@ -157,6 +159,8 @@ function Chat({ status }) {
   );
 
   async function run(url, body, opts) {
+    // A new answer is coming: the one being read aloud stops (two answers never mix).
+    stopSpeech();
     setError(null);
     setLive({ pendingUser: opts.pendingUser, userMessageId: null, doneMessageId: null, text: '', phase: 'waiting', replacing: opts.replacing });
     setAnnounce('Ziyo javob yozmoqda…');
@@ -363,6 +367,7 @@ function Chat({ status }) {
             <span className="tiny muted">{conv.data?.conversation.title ?? 'AI yordamchi'}</span>
           </div>
           <span className="topbar-spacer" />
+          <VoiceSettingsButton />
           <button type="button" className="btn btn-sm" onClick={newChat} disabled={busy || empty}>
             <MessageSquarePlus size={16} aria-hidden /> <span className="as-hide-sm">Yangi suhbat</span>
           </button>
@@ -425,6 +430,10 @@ function Chat({ status }) {
                         <span className="as-caret" aria-hidden />
                       </>
                     )}
+                    {/* The answer is still being written: its speaker waits, grey. */}
+                    <div className="as-actions" data-speech-skip>
+                      <SpeakButton id="ai-live" text="" ready={false} />
+                    </div>
                   </div>
                 </div>
               )}
@@ -559,11 +568,20 @@ function Bubble({ m, onCopy, onRetry }) {
   return (
     <div className="as-msg as-bot">
       <Mascot size={32} className="as-avatar" />
-      <div className="as-bubble">
+      <div className="as-bubble" data-speech-id={`ai-${m.id}`}>
         {m.content ? <Markdown text={m.content} /> : <p className="muted">Javob olinmadi.</p>}
-        {m.status === 'interrupted' && <span className="badge badge-orange">To‘xtatildi</span>}
-        {m.status === 'error' && <span className="badge badge-red">Xatolik</span>}
-        <div className="as-actions">
+        {m.status === 'interrupted' && (
+          <span className="badge badge-orange" data-speech-skip>
+            To‘xtatildi
+          </span>
+        )}
+        {m.status === 'error' && (
+          <span className="badge badge-red" data-speech-skip>
+            Xatolik
+          </span>
+        )}
+        <div className="as-actions" data-speech-skip>
+          <SpeakButton id={`ai-${m.id}`} text={m.content ?? ''} ready={Boolean(m.content)} />
           {m.content && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => onCopy(m.content)}>
               <Copy size={14} aria-hidden /> Nusxa

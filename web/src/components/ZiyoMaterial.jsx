@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { useMyAssignments } from '../lib/queries';
 import { useToast } from '../lib/toast';
 import { classLabel } from '../lib/format';
+import { SpeakButton } from './SpeakButton';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -138,7 +139,10 @@ export function ZiyoMaterialModal({ onClose, onUse }) {
         </form>
       ) : (
         <div className="stack">
-          <h3 style={{ margin: 0 }}>{d.title}</h3>
+          <div className="speak-title">
+            <h3 style={{ margin: 0 }}>{d.title}</h3>
+            <SpeakButton id="ziyo-material" text={text} ready={!gen.isPending && Boolean(text.trim())} />
+          </div>
           {d.kind === 'test' && (
             <>
               <ol className="ziyo-test">

@@ -531,6 +531,9 @@ try {
   await owner.getByTestId('ai-ask-input').fill('Qaysi maktabda muammo bor?');
   await owner.getByRole('button', { name: 'So‘rash' }).click();
   check(await visible(owner.getByTestId('ai-ask').locator('.ai-turns').getByText('BEPUL-AI').first(), 25_000), 'AI chat: answered (free provider)');
+  // Ziyo voice reader: the answer has its one speaker button, ready to read (e2e/voice-reader.mts tests the reading).
+  const askSpeakers = owner.getByTestId('ai-ask').locator('.ai-turns [data-testid=speak-btn]');
+  check((await askSpeakers.count()) === 1 && (await askSpeakers.first().getAttribute('data-state')) === 'idle', 'AI chat: the answer has one speaker button, ready', String(await askSpeakers.count()));
   const asked = fake.requests.slice(askedBefore);
   check(asked.length >= 1 && asked.every((r) => r.provider === 'groq'), 'AI chat: only the free provider was asked', asked.map((r) => r.provider).join(', '));
   const sent = JSON.stringify(asked.map((r) => r.body));

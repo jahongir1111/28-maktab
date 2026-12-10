@@ -4,6 +4,27 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-10 (kech) — Ziyo AI ovozli o‘qish (Smart Voice Reader)
+
+- **Har bir AI javobida bitta ovoz tugmasi** (`components/SpeakButton.jsx`): Ziyo chati (o‘quvchi, o‘qituvchi, ota-ona,
+  direktor), SUPER_ADMIN «AI Control Center» (AI tavsiyalari, «AI tushuntirsin», «AI bilan suhbat», javob qoralamasi) va
+  o‘qituvchining «Ziyo material» oynasi. Javob yozilayotganda tugma kulrang va bosilmaydi; bir bosish — o‘qiydi (tugma
+  yonadi, ovoz to‘lqinlari, o‘qilayotgan gap sahifada ajratiladi — CSS Custom Highlight API), yana bosish — darhol
+  to‘xtaydi; tugagach — oddiy holatga qaytadi, qayta bosilsa boshidan o‘qiydi.
+- **Bir vaqtda bitta ovoz** (`lib/speech.js`): boshqa javob bosilsa avvalgisi to‘xtaydi; yangi savol yuborilsa, javob
+  qayta yozilsa, boshqa sahifaga o‘tilsa yoki sahifa yopilsa — to‘xtaydi.
+- **Nima o‘qiladi** (`lib/speech-text.js`, `lib/markdown-parse.js` — chat ko‘rsatadigan bloklarning o‘zi): Markdown
+  belgilari, havola manzillari («havola»), emoji o‘qilmaydi; kod bloki — «Kod qismi o‘tkazib yuborildi» (sozlamada
+  yoqilsa — qatorma-qator); har gap alohida (uzun javob ham uzilmaydi).
+- **Til va ovoz**: javob tili aniqlanadi (o‘zbek lotin/kirill, rus, ingliz); o‘zbek kirill o‘zbekcha ovoz bilan lotinga
+  o‘girib o‘qiladi; eng tabiiy ovoz tanlanadi («Natural/Neural/Online»). Qurilmada shu tilga ovoz bo‘lmasa — aniq
+  xabar va nima qilish (boshqa ovoz tanlash; kompyuterda Microsoft Edge — o‘zbekcha Madina, Sardor). TTS xatosi va ovozli
+  o‘qishni bilmaydigan brauzer — aniq aytiladi, soxta o‘qish yo‘q.
+- **«Ovoz sozlamalari»** (chat sarlavhasida): o‘qish tili (avto yoki tanlangan), har til uchun ovoz, tezlik 0.5–2×, ovoz
+  balandligi, kod bloklarini o‘qish, «Sinab ko‘rish»; shu brauzerda saqlanadi.
+- Test: `web` paketida birinchi testlar (`speech-text.test.mjs`, 9; ildizdagi `npm test`ga qo‘shildi), yangi e2e
+  `e2e/voice-reader.mts` (37), `e2e/control-center.mts` (+1).
+
 ## 2026-12-10 (kun) — saytga v24 qo‘yildi; SUPER_ADMIN uchun ochiq sahifalar, tarjima qilingan sahifa, bosh sahifa
 
 - **28-globalmaktab.uz’ga v24 (19–24-bosqichlar) qo‘yildi**: bosh sahifa «28-Global Maktab», «Maktablar» — «Ajratish baza

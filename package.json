@@ -27,7 +27,7 @@
     "build:site": "npm run tokens:check && npm run build -w @m28/core && npm run build -w server && npm run build -w web",
     "build:bot": "npm run build -w @m28/core && npm run build -w bot",
     "typecheck": "npm run typecheck -w @m28/tokens && npm run typecheck -w @m28/core && npm run typecheck -w server && npm run typecheck -w bot",
-    "test": "npm run test -w @m28/core && npm run test -w server && npm run test -w bot",
+    "test": "npm run test -w @m28/core && npm run test -w server && npm run test -w bot && npm run test -w web",
     "lint": "biome check .",
     "format": "biome format --write .",
     "db:migrate": "npm run db:migrate -w server",

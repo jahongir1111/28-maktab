@@ -3,6 +3,31 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-12-10 (kech), 26-bosqich: Ziyo AI ovozli o‘qish — VERIFIED (shu muhit; saytga v26 — keyingi qadam)
+
+- So‘rov (egasi): «ZIYO AI — SMART VOICE READER… barcha AI javoblarida matnni ovoz chiqarib o‘qib beradigan maxsus
+  tugma… bitta bosish — ovoz boshlanadi, gapirayotganida yana bitta bosish — to‘xtaydi… bir vaqtda faqat bitta ovoz».
+  Shu xabarga yana 3 ta topshiriq biriktirilgan: Global Control Center, tillar va til arizalari, SUPER_ADMIN chati.
+- Qilindi (CHANGELOG «2026-12-10 (kech)»): `lib/markdown-parse.js` (chat parseri alohida, `markdown.jsx` undan
+  foydalanadi), `lib/speech-text.js` (nima o‘qiladi, til, ovoz), `lib/speech.js` (Web Speech API, bitta ovoz, gapma-gap,
+  ajratish, xatolar), `components/SpeakButton.jsx` (tugma va «Ovoz sozlamalari»), `styles/speech.css`; tugma —
+  `Assistant.jsx`, `PlatformAi.jsx` (4 joy), `ZiyoMaterial.jsx`.
+- Holat:
+  - **WORKING**: barcha tekshiruvlar (TEST_REPORT 43) — yangi e2e 37/0 (ovoz dvigateli yozib oluvchi o‘rinbosar bilan).
+  - **PARTIAL**: haqiqiy ovoz sifati va o‘zbekcha ovoz mavjudligi — foydalanuvchi qurilmasiga bog‘liq (KI-76).
+  - **NOT_IMPLEMENTED**: mobil ilovada (Expo, `expo-speech`) — keyingi APK.
+- Keyingi bosqichlar (tekshirildi — nima bor, nima yo‘q):
+  - 27: **Global SUPER_ADMIN chati / Support Center** — yo‘q (maktab ichidagi chat bor, `/api/chat`; real vaqt
+    `/api/events` bor).
+  - 28: **Til arizalari** — yo‘q («Yangi til taklif qilish», ariza raqami, holatlar, takrorlar, audit); tillar katalogi
+    (265), maktab tillari, profilda tanlash, egasining «Tarjimalar» bo‘limi — bor.
+  - 29: **Control Center qolgani** — maktablar reytingi (metodika bilan), maktab bo‘yicha jonli foydalanuvchilar
+    (bugun/7/30 kun), hisobotlar (CSV/XLSX/PDF), server CPU/RAM/disk; KPI, 14 kunlik grafiklar, faoliyat lentasi,
+    Doctor, katalog tuzatishlari, xatolar — bor.
+- Next exact task: brauzer ulanganda — cPanel SSO → `m28-yangilanish-26.zip` (v25 + v26) va `m28-deploy26.sh` →
+  `nohup bash ~/m28-deploy26.sh` → jonli tekshiruv (SUPER_ADMIN’da `/api/public/plans` 200, Ziyo javobida ovoz
+  tugmasi) → 27-bosqich.
+
 ## CHECKPOINT — 2026-12-10 (kun), 25-bosqich: saytga v24; ochiq sahifalar SUPER_ADMIN uchun, tarjima qilingan sahifa — VERIFIED (shu muhit; v25 saytga — keyingi qadam)
 
 - So‘rov (egasi): «domen yozib kirgan odam uchun 28-Maktab bo‘lib turmasligi kerak, 28-Global Maktab bo‘lib turishi
