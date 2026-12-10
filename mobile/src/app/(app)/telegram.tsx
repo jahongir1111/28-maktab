@@ -10,6 +10,7 @@ import { api, errorText } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { fmtDateTime, ROLE_LABEL } from '../../lib/format';
 import { T, useAppTheme } from '../../lib/theme';
+import { PLAY_STORE } from '../../lib/store';
 
 type Status = { linked: { bot: string; linkedAt: string }[]; botUsername: string | null };
 type LinkCode = { code: string; expiresInMinutes: number; deepLink: string | null; botUsername: string | null };
@@ -106,7 +107,7 @@ function IdentityBody({ s }: { s: Identity }) {
             </Txt>
           </View>
           <Txt variant="bodySm" color={c.ink2}>
-            {`${s.telegramUsername ? `@${s.telegramUsername}` : 'Telegram'} · ID ${s.telegramUserId} · ${fmtDateTime(s.verifiedAt!)}. Bildirishnomalar shu Telegram’ga keladi; Premium — @super_adminuz_bot orqali.`}
+            {`${s.telegramUsername ? `@${s.telegramUsername}` : 'Telegram'} · ID ${s.telegramUserId} · ${fmtDateTime(s.verifiedAt!)}. Bildirishnomalar shu Telegram’ga keladi${PLAY_STORE ? '' : '; Premium — @super_adminuz_bot orqali'}.`}
           </Txt>
           {s.botUsername ? <Button title="Botni ochish" icon={ExternalLink} variant="secondary" onPress={() => void Linking.openURL(`https://t.me/${s.botUsername}`)} /> : null}
           {action ? (
@@ -167,7 +168,9 @@ function IdentityBody({ s }: { s: Identity }) {
         {!p ? (
           <>
             <Txt variant="bodySm" color={c.ink2}>
-              Bildirishnomalar Telegram’ga keladi, akkauntingiz tasdiqlanadi va Premium’ni @super_adminuz_bot orqali sotib olasiz. Bot parolingizni hech qachon so‘ramaydi.
+              {PLAY_STORE
+                ? 'Bildirishnomalar Telegram’ga keladi va akkauntingiz tasdiqlanadi. Bot parolingizni hech qachon so‘ramaydi.'
+                : 'Bildirishnomalar Telegram’ga keladi, akkauntingiz tasdiqlanadi va Premium’ni @super_adminuz_bot orqali sotib olasiz. Bot parolingizni hech qachon so‘ramaydi.'}
             </Txt>
             <Button title="Telegram akkauntini bog‘lash" icon={Send} full disabled={!s.botUsername} loading={start.isPending} onPress={() => start.mutate(undefined)} />
           </>

@@ -35,6 +35,7 @@ import { APP_VERSION } from '../../../lib/config';
 import { initials, ROLE_LABEL } from '../../../lib/format';
 import { languageName, usePack } from '../../../lib/language';
 import { useAiStatus, useSubscription, useUnreadCount } from '../../../lib/queries';
+import { PLAY_STORE } from '../../../lib/store';
 import { T, useAppTheme, type ThemePref } from '../../../lib/theme';
 
 const THEMES: { value: ThemePref; label: string }[] = [
@@ -163,7 +164,7 @@ export default function More() {
               icon={Crown}
               iconTone="gold"
               title="Premium"
-              subtitle={sub.data?.premium.active ? `Faol · ${sub.data.premium.daysLeft} kun qoldi` : 'Tariflar, to‘lov va to‘lovlar tarixi'}
+              subtitle={sub.data?.premium.active ? `Faol · ${sub.data.premium.daysLeft} kun qoldi` : PLAY_STORE ? 'Imkoniyatlar va holat' : 'Tariflar, to‘lov va to‘lovlar tarixi'}
               right={sub.data?.premium.active ? <Badge text="faol" tone="gold" /> : undefined}
               onPress={() => router.push('/premium')}
             />

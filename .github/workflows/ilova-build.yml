@@ -171,14 +171,29 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g/' gradle.properties
-          tasks=()
-          if [ "$FORMAT" = apk ] || [ "$FORMAT" = ikkalasi ]; then tasks+=(assembleRelease); fi
-          if [ "$SIGNED" = 1 ] && { [ "$FORMAT" = aab ] || [ "$FORMAT" = ikkalasi ]; }; then tasks+=(bundleRelease); fi
+          gradle_build() {
+            sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g/' gradle.properties
+            chmod +x gradlew
+            # Phones only (no emulator x86 builds): a smaller APK and a faster build.
+            ./gradlew "$@" --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+          }
+          mkdir -p "$RUNNER_TEMP/built"
+          if [ "$FORMAT" = apk ] || [ "$FORMAT" = ikkalasi ]; then
+            gradle_build assembleRelease
+            cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/built/"
+          fi
+          if [ "$SIGNED" = 1 ] && { [ "$FORMAT" = aab ] || [ "$FORMAT" = ikkalasi ]; }; then
+            if [ "$FORMAT" = ikkalasi ]; then
+              # The Google Play bundle is its own build in Play mode (app.config.ts, docs/GOOGLE_PLAY.md): no
+              # self-update, no closed-app location, nothing that sends people to pay outside Google Play.
+              cd ..
+              M28_ANDROID_FORMAT=aab npx expo prebuild --platform android --no-install --clean
+              cd android
+            fi
+            gradle_build bundleRelease
+            cp app/build/outputs/bundle/release/*.aab "$RUNNER_TEMP/built/"
+          fi
           if [ "$SIGNED" = 0 ] && [ "$FORMAT" = ikkalasi ]; then echo "::warning::AAB yig‘ilmadi — imzo kaliti yo‘q (faqat APK)."; fi
-          chmod +x gradlew
-          # Phones only (no emulator x86 builds): a smaller APK and a faster build.
-          ./gradlew "${tasks[@]}" --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
 
       - name: Fayllar
         id: out
@@ -187,8 +202,8 @@ jobs:
           mkdir -p "$out"
           name="28-maktab-${M28_APP_VERSION:-0.1.0}-${M28_VERSION_CODE}"
           [ "$SIGNED" = 1 ] || name="$name-sinov"
-          for f in android/app/build/outputs/apk/release/*.apk; do if [ -e "$f" ]; then cp "$f" "$out/$name.apk"; fi; done
-          for f in android/app/build/outputs/bundle/release/*.aab; do if [ -e "$f" ]; then cp "$f" "$out/$name.aab"; fi; done
+          for f in "$RUNNER_TEMP"/built/*.apk; do if [ -e "$f" ]; then cp "$f" "$out/$name.apk"; fi; done
+          for f in "$RUNNER_TEMP"/built/*.aab; do if [ -e "$f" ]; then cp "$f" "$out/$name-play.aab"; fi; done
           (cd "$out" && sha256sum -- ./* > SHA256SUMS.txt)
           ls -la "$out"
           echo "dir=$out" >> "$GITHUB_OUTPUT"
@@ -214,7 +229,7 @@ jobs:
           mkdir -p "$work"
           cd "$work"
           git init -q -b ilova-apk
-          for f in "$OUT"/*.apk; do split -b 45m -d -a 2 "$f" "$(basename "$f").part"; done
+          for f in "$OUT"/*.apk "$OUT"/*.aab; do if [ -e "$f" ]; then split -b 45m -d -a 2 "$f" "$(basename "$f").part"; fi; done
           cp "$OUT/SHA256SUMS.txt" .
           printf 'Shoxobcha: %s\nCommit: %s\nIsh: %s/%s/actions/runs/%s\nSayt: %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" \
             "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "${EXPO_PUBLIC_API_URL:-wifi}" > MANBA.txt

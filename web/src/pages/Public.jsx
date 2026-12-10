@@ -329,6 +329,12 @@ export function PrivacyPage() {
         </p>
         <h2>Biometrik ma’lumot</h2>
         <p>Platforma yuz yoki barmoq izi kabi biometrik ma’lumot yig‘maydi.</p>
+        <h2 id="hisobni-ochirish">Hisobni va ma’lumotni o‘chirish</h2>
+        <p>
+          Hisobni maktab ochadi va o‘chiradi. O‘chirishni so‘rash uchun maktabingiz ma’muriyatiga murojaat qiling yoki <Link to="/contact">Aloqa</Link> sahifasi orqali yozing. Hech ishlatilmagan hisob
+          butunlay o‘chiriladi. Ishlatilgan hisob (baho, davomat, to‘lov yozuvlari bor) faolsizlantiriladi: kirish darhol yopiladi, ta’lim yozuvlari esa maktab tarixida qonunda belgilangan muddat
+          saqlanadi. Joylashuvni ulashish roziligini istalgan vaqtda bekor qilish mumkin; joylashuv nuqtalari bir kunda o‘chiriladi.
+        </p>
         <h2>Murojaat</h2>
         <p>
           Ma’lumotingizni ko‘rish, tuzatish yoki savollar bo‘yicha maktab ma’muriyatiga murojaat qiling (<Link to="/contact">Aloqa</Link>).

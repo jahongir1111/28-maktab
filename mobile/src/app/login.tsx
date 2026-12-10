@@ -310,7 +310,7 @@ function ServerSheet({ visible, current, onClose, onSaved }: { visible: boolean;
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
-          placeholder={displayServer(BUILT_IN_API_URL) || 'https://28maktab.uz'}
+          placeholder={displayServer(BUILT_IN_API_URL) || 'https://28-globalmaktab.uz'}
           returnKeyType="go"
           onSubmitEditing={() => void check()}
           error={problem}

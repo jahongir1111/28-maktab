@@ -208,3 +208,49 @@ describe('the Android app’s updates', () => {
     expect(json(await anon.get('/api/public/app/android')).error.code).toBe('no_release');
   });
 });
+
+describe('the iPhone profile (the site as an app on the home screen)', () => {
+  it('anyone gets a configuration profile with one full-screen web clip for this site, with the platform’s name and icon', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/public/app/iphone.mobileconfig' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^application\/x-apple-aspen-config/);
+    expect(res.headers['content-disposition']).toContain('.mobileconfig');
+    const body = res.body;
+    expect(body.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+    expect(body).toContain('<string>com.apple.webClip.managed</string>');
+    expect(body).toContain('<string>Configuration</string>');
+    expect(body).toMatch(/<key>FullScreen<\/key>\s*<true\/>/);
+    expect(body).toMatch(/<key>IsRemovable<\/key>\s*<true\/>/);
+    expect(body).toContain('<string>28-Global Maktab</string>');
+    const { env } = await import('@m28/core/config.js');
+    expect(body).toContain(`<string>${env.PUBLIC_ORIGIN.replace(/\/+$/, '')}/app</string>`);
+    // The icon is the site's own PNG (the same file as apple-touch-icon.png).
+    const icon = body.match(/<key>Icon<\/key>\s*<data>([A-Za-z0-9+/=]+)<\/data>/)?.[1];
+    expect(icon).toBeTruthy();
+    expect(
+      Buffer.from(icon ?? '', 'base64')
+        .subarray(0, 8)
+        .toString('hex'),
+    ).toBe('89504e470d0a1a0a');
+    // Two different identifiers, the same on every download (installing again replaces it, no second icon).
+    const uuids = [...body.matchAll(/<key>PayloadUUID<\/key>\s*<string>([0-9A-F-]{36})<\/string>/g)].map((m) => m[1]);
+    expect(uuids).toHaveLength(2);
+    expect(new Set(uuids).size).toBe(2);
+    for (const u of uuids) expect(u).toMatch(/^[0-9A-F]{8}-[0-9A-F]{4}-5[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/);
+    const again = await app.inject({ method: 'GET', url: '/api/public/app/iphone.mobileconfig' });
+    expect(again.body).toBe(body);
+    // Well-formed: every <dict>/<array> is closed, the text has no raw «<» or «&».
+    expect((body.match(/<dict>/g) ?? []).length).toBe((body.match(/<\/dict>/g) ?? []).length);
+    expect((body.match(/<array>/g) ?? []).length).toBe((body.match(/<\/array>/g) ?? []).length);
+    for (const s of body.matchAll(/<string>([^<]*)<\/string>/g)) expect(s[1]).not.toMatch(/&(?!amp;|lt;|gt;|quot;)/);
+  });
+
+  it('the platform owner’s name goes into the profile, escaped', async () => {
+    const { iphoneProfile } = await import('@m28/core/services/app-release.js');
+    const xml = iphoneProfile({ origin: 'https://misol.uz/', name: 'A & B <Maktab>', icon: null });
+    expect(xml).toContain('<string>A &amp; B &lt;Maktab&gt;</string>');
+    expect(xml).toContain('<string>https://misol.uz/app</string>');
+    expect(xml).toContain('<string>uz.misol.webclip</string>');
+    expect(xml).not.toContain('<key>Icon</key>');
+  });
+});

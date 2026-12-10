@@ -3,6 +3,51 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-12-10, 24-bosqich: Google Play’ga tayyorgarlik — PARTIAL (AAB egasining imzo kalitini kutadi)
+
+- So‘rov (egasi): «endi qanday Play Market’ga qo‘yaman».
+- Qilindi: Play versiyasi (`mobile/app.config.ts` `PLAY`, `mobile/src/lib/store.ts`, `mobile/plugins/play-store.js`,
+  `backgroundLocation.ts`, `premium.tsx`, `telegram.tsx`, `more.tsx`, `features.tsx`); hamma Android yig‘ishida
+  `SYSTEM_ALERT_WINDOW` bloklandi; workflow — `ikkalasi` AAB’ni Play rejimida alohida yig‘adi (`…-play.aab`);
+  `docs/GOOGLE_PLAY.md` (yo‘riqnoma, matnlar, Data safety); `mobile/store/play-assets.mjs` (belgi, banner,
+  8 skrinshot); saytda `/privacy#hisobni-ochirish`; ilovadagi eski domen satrlari.
+- Holat:
+  - **WORKING**: Play/APK rejimlari `expo config` bilan, Play manifesti `expo prebuild` bilan tekshirildi; mobil `tsc`,
+    mobil web e2e 223/0; store rasmlari yasaldi (o‘lchamlari Play talabiga mos).
+  - **PARTIAL**: AAB — egasi Play Console hisobini ochishi va imzo kalitini GitHub sirlariga qo‘shishi kerak; Play
+    versiyasining o‘zi (Android’dagi `PLAY_STORE` shartlari) telefonda sinalmagan.
+  - **NOT_IMPLEMENTED**: Google Play Billing (Play ichida Premium sotish); Play’da yopiq ilovadan joylashuv.
+- Next exact task: egasi sirlarni qo‘shgach — Actions → «Ilova — yig‘ish» → `aab` (shoxobcha `claude/ilova-22`) →
+  AAB’ni tekshirish (manifest: `REQUEST_INSTALL_PACKAGES`, fon joylashuvi yo‘q) → Play Console’da yopiq sinov.
+  Sayt hamon `m28-yangilanish`ni kutadi (endi v24).
+
+## CHECKPOINT — 2026-12-09 (kech), 23-bosqich: Android APK va iPhone o‘rnatish fayli — VERIFIED (shu muhit; sayt — egasining faylini kutadi)
+
+- So‘rov (egasi): «shuni serverda ishlaydigan qilish kerak va ilovasini faylini tashlab ber — Android uchun alohida va
+  iPhone uchun alohida bo‘lsin, hamma funksiyasi juda zo‘r ishlashi kerak».
+- Qilindi:
+  - GitHub `jahongir1111/28-maktab`: yangi shoxobcha `claude/ilova-22` (main’ga tegilmadi) — 22-bosqichgacha to‘liq
+    loyiha (main 2026-11-18 holatida edi; PR #3 qo‘shgan qatorlar mahalliy daraxtda borligi tekshirildi);
+    «Ilova — yig‘ish»: standart sayt manzili `https://28-globalmaktab.uz` (`wifi` — Wi-Fi’dan topish), `claude/**`
+    push APK yig‘adi va `ilova-apk` shoxobchasiga 45 MB bo‘laklarda qo‘yadi (bu muhitdan Actions sahifasi ochilmaydi,
+    `gh` tokeni yaroqsiz — git esa ishlaydi).
+  - iPhone: `iphoneProfile()` (`services/app-release.ts`) va `GET /api/public/app/iphone.mobileconfig`; tayyor fayl
+    `28-global-maktab-iphone.mobileconfig` (https://28-globalmaktab.uz uchun).
+  - Bosh sahifa «Mobil»: Android va iPhone kartochkalari (`Home.jsx`, `home.css`).
+  - Hujjatlar: `docs/ILOVA.md`, CHANGELOG, FEATURE_STATUS, TEST_REPORT 40.
+- Holat:
+  - **WORKING**: iPhone profili (server testi, qurilgan server, `plistlib`); bosh sahifa kartochkalari (skrinshot);
+    mobil TypeScript va Android JS to‘plami (Hermes) mahalliy.
+  - **WORKING**: APK №65 — GitHub Actions (ish 48329212171) yig‘di, `ilova-apk`dan olindi, SHA-256 va manifest
+    tekshirildi (`uz.maktab28.app`, 0.1.0, 63 MB, `https://28-globalmaktab.uz`), egasiga yuborildi (TEST_REPORT 40).
+  - **PARTIAL**: saytga qo‘yish — egasi `m28-yangilanish-23.zip`ni chatga biriktirishini kutadi; APK sinov kaliti bilan
+    imzolangan (o‘z kalit — egasining `ANDROID_KEYSTORE_*` sirlari).
+  - **NOT_IMPLEMENTED**: native iPhone ilovasi (App Store/TestFlight) — Apple Developer (yiliga 99 USD) va `EXPO_TOKEN`
+    faqat egasi tomonidan; haqiqiy iPhone/Android telefonda sinov.
+- Next exact task: `git ls-remote origin refs/heads/ilova-apk` → `git fetch` → bo‘laklarni birlashtirish →
+  `sha256sum -c` → APK manifestini o‘qish (paket `uz.maktab28.app`, versionCode) → egasiga yuborish; so‘ng sayt (80 fayl,
+  `/home/claude/tools/files19-23.txt`).
+
 ## CHECKPOINT — 2026-12-09, 22-bosqich: ko‘p maktab umumiy hostingda (FORCE RLS, `m28_app` rolisiz) — VERIFIED (shu muhit; saytga qo‘yish — keyingi qadam)
 
 - So‘rov (egasi, `28-globalmaktab.uz/app/schools`dan): «Baza maktablarni ajrata olmaydi (m28_app roli yo‘q) — faqat bitta

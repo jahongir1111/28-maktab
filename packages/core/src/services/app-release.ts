@@ -268,3 +268,82 @@ export async function removeAndroid(adminId: string): Promise<void> {
   await rm(androidApkPath(), { force: true });
   await db.transaction((tx) => audit(tx, adminId, 'app.unpublish', 'app_release', 'android', { versionCode: current.versionCode }));
 }
+
+// --------------------------------------------------------------------------------------------- iPhone
+
+/**
+ * iPhone: a configuration profile (.mobileconfig) with one «web clip» — the site's icon on the home screen that
+ * opens the site full screen, like an app (docs/ILOVA.md, 3-bo‘lim). A real App Store/TestFlight app needs Apple's
+ * paid developer account; this needs nothing. It only adds the icon: no device management, nothing watched.
+ * The profile is not signed (iOS says «Tasdiqlanmagan» / «Not Verified» while installing).
+ * Its identifiers come from the site's address, so installing it again replaces the old one rather than adding a
+ * second icon.
+ */
+export function iphoneProfile(input: { origin: string; name: string; icon: Buffer | null }): string {
+  const origin = input.origin.replace(/\/+$/, '');
+  const host = new URL(origin).hostname;
+  const base = host.split('.').filter(Boolean).reverse().join('.') || 'uz.maktab28';
+  const uuid = (what: string) => {
+    const h = createHash('sha1').update(`${origin}|${what}`).digest('hex');
+    // A name-based UUID (version 5 layout) — the same site always gets the same identifiers.
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((Number.parseInt(h.slice(16, 18), 16) & 0x3f) | 0x80).toString(16)}${h.slice(18, 20)}-${h.slice(20, 32)}`.toUpperCase();
+  };
+  const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const name = xml(input.name.trim() || '28-Global Maktab');
+  const about = xml(
+    `Bosh ekranga «${input.name.trim() || '28-Global Maktab'}» belgisini qo‘shadi: sayt alohida oynada, ilova kabi ochiladi. Qurilmani boshqarmaydi, hech narsani kuzatmaydi; o‘chirish — Sozlamalar → Umumiy → VPN va qurilmani boshqarish.`,
+  );
+  const icon = input.icon ? `\n\t\t\t<key>Icon</key>\n\t\t\t<data>${input.icon.toString('base64')}</data>` : '';
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<key>FullScreen</key>
+			<true/>${icon}
+			<key>IgnoreManifestScope</key>
+			<false/>
+			<key>IsRemovable</key>
+			<true/>
+			<key>Label</key>
+			<string>${name}</string>
+			<key>PayloadDescription</key>
+			<string>${about}</string>
+			<key>PayloadDisplayName</key>
+			<string>${name}</string>
+			<key>PayloadIdentifier</key>
+			<string>${xml(base)}.webclip</string>
+			<key>PayloadType</key>
+			<string>com.apple.webClip.managed</string>
+			<key>PayloadUUID</key>
+			<string>${uuid('webclip')}</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+			<key>Precomposed</key>
+			<true/>
+			<key>URL</key>
+			<string>${xml(`${origin}/app`)}</string>
+		</dict>
+	</array>
+	<key>PayloadDescription</key>
+	<string>${about}</string>
+	<key>PayloadDisplayName</key>
+	<string>${name}</string>
+	<key>PayloadIdentifier</key>
+	<string>${xml(base)}.profile</string>
+	<key>PayloadOrganization</key>
+	<string>${name}</string>
+	<key>PayloadRemovalDisallowed</key>
+	<false/>
+	<key>PayloadType</key>
+	<string>Configuration</string>
+	<key>PayloadUUID</key>
+	<string>${uuid('profile')}</string>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
+</dict>
+</plist>
+`;
+}

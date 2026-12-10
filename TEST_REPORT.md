@@ -826,3 +826,34 @@ a’zosi emas — Eskiz cPanel kabi; zaxira tiklash sinovi uchun `CREATEDB` beri
 Yurgizilmagan: jonli saytga qo‘yish (keyingi qadam); haqiqiy telefonlar; mobile to‘plami (22-bosqichda mobil kod o‘zgarmadi).
 Cheklovlar — KI-71, KI-72.
 
+## 40. Android APK va iPhone o‘rnatish fayli (2026-12-09, kech)
+
+| Tekshiruv | Natija |
+|---|---|
+| `server/src/test/app-release.test.ts` | **6/6** (yangi 2: iPhone profili — `application/x-apple-aspen-config`, web clip, to‘liq ekran, olib tashlanadigan, platforma nomi, `PUBLIC_ORIGIN/app`, PNG belgi, ikki xil va har safar bir xil UUID (v5 ko‘rinishi), yopilgan `dict`/`array`; nomdagi `& < >` qochiriladi, belgisiz holat) |
+| Qurilgan server (`server/dist`) | `GET /api/public/app/iphone.mobileconfig` → 200, `application/x-apple-aspen-config; charset=utf-8`, 42 KB |
+| Tayyor fayl (https://28-globalmaktab.uz) | Python `plistlib` o‘qidi: `Configuration` / `com.apple.webClip.managed`, Label «28-Global Maktab», URL `https://28-globalmaktab.uz/app`, FullScreen, IsRemovable, PNG belgi 180×180 |
+| Bosh sahifa «Mobil» (Chromium, 1280×900 va 390×844) | APK yo‘q — «tez orada»; APK bor (sinov fayli) — «Yuklab olish», versiya va hajm; iPhone — «O‘rnatish fayli»; telefonda tugma to‘liq kenglikda |
+| Mobil: `npx tsc --noEmit -p .`, `npx expo export --platform android` | PASS (Hermes to‘plami 4,1 MB) |
+| Typecheck (core, server), `npx biome check .` | PASS |
+| APK (GitHub Actions, `claude/ilova-22`, ish 48329212171, №65) | **yig‘ildi**: `uz.maktab28.app`, versionCode 65 / 0.1.0, 66 111 381 bayt (63 MB), `ilova-apk` shoxobchasidan olindi, bo‘laklar birlashtirildi, SHA-256 `be55ce49…a413` — `sha256sum -c` OK; manifest loyihaning o‘z `apkManifest()` bilan o‘qildi; ABI: arm64-v8a, armeabi-v7a; Hermes to‘plamida `https://28-globalmaktab.uz` bor; imzo — hammaga ma’lum sinov (debug) kaliti `fac61745…3b9c` (o‘rnatiladi va oldingi CI APK’lari ustidan yangilanadi; keng tarqatish uchun o‘z kalit — `ANDROID_KEYSTORE_*`) |
+
+Yurgizilmagan: haqiqiy iPhone’ga profil o‘rnatish; haqiqiy Android telefonda APK. Ilovadagi eski domen zaxira satrlari
+(YouTube `baseUrl`, xarita `User-Agent`, server maydoni namunasi) `https://28-globalmaktab.uz`ga almashtirildi — keyingi
+APK’da (`npx tsc` PASS).
+
+## 41. Google Play’ga tayyorgarlik (2026-12-10)
+
+| Tekshiruv | Natija |
+|---|---|
+| `M28_ANDROID_FORMAT=aab npx expo config` | ruxsatlar: CAMERA, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, COARSE/FINE_LOCATION; bloklangan: SYSTEM_ALERT_WINDOW, ACCESS_BACKGROUND_LOCATION, FOREGROUND_SERVICE_LOCATION, REQUEST_INSTALL_PACKAGES, READ/WRITE_EXTERNAL_STORAGE; `extra.store = play`, `selfUpdate = false`; expo-location: fon va xizmat — o‘chiq |
+| `npx expo config` (APK) | avvalgidek (o‘z-o‘zini yangilash, fon joylashuvi) + SYSTEM_ALERT_WINDOW bloklangan |
+| `M28_ANDROID_FORMAT=aab npx expo prebuild --platform android` | `AndroidManifest.xml`: yuqoridagi ruxsatlar `tools:node="remove"`, `expo.modules.location.services.LocationTaskService` — `tools:node="remove"`; boshqa foreground service yo‘q (yaratilgan `android/` o‘chirildi) |
+| APK №65 manifesti (avvalgi yig‘ish) | 21 ta ruxsat qatori o‘qildi — Play uchun muammoli: fon joylashuvi, joylashuv xizmati, REQUEST_INSTALL_PACKAGES, SYSTEM_ALERT_WINDOW → Play rejimida olib tashlandi |
+| Mobil: `npx tsc --noEmit -p .` | PASS |
+| `e2e/stack-suites.mts mobile` (yangi web eksport bilan) | **223/0** |
+| Sayt: `npm run build -w web`, `npx biome check .` (616 fayl) | PASS |
+| Store rasmlari (`mobile/store/play-assets.mjs`) | belgi 512×512 RGBA, banner 1024×500 RGB, 8 skrinshot 1080×1920 (9:16) |
+
+Yurgizilmagan: AAB yig‘ish (imzo kaliti yo‘q); Play versiyasini telefonda sinash; Play Console’ga yuklash.
+

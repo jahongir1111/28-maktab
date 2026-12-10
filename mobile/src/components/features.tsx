@@ -6,6 +6,7 @@ import { addDaysIso, classLabel, dueLabel, fmtDate, fmtDateTime, gradeTone, scho
 import { T, useAppTheme } from '../lib/theme';
 import type { Announcement, AttendanceStatus, HistoryPeriod as Period, Homework, Overview, ScheduleItem } from '../lib/types';
 import { Badge, Button, Card, EmptyState, SectionTitle, Segmented, Txt } from './ui';
+import { PLAY_STORE } from '../lib/store';
 
 /* ---------- Lessons ---------- */
 export function LessonRow({ l, showClass }: { l: ScheduleItem; showClass?: boolean }) {
@@ -207,7 +208,7 @@ export function HistoryPeriod({ o, onChange }: { o: Overview; onChange: (p: Peri
             <Txt variant="bodySm" color={c.ink3}>
               3 oygacha bo‘lgan baholar, davomat va hisobot Premium obunada ochiladi. Bepul — oxirgi {h.freeDays} kun.
             </Txt>
-            <Button title="Tariflarni ko‘rish" icon={Crown} variant="secondary" onPress={() => router.push('/premium')} />
+            <Button title={PLAY_STORE ? 'Premium haqida' : 'Tariflarni ko‘rish'} icon={Crown} variant="secondary" onPress={() => router.push('/premium')} />
           </View>
         </Card>
       ) : null}

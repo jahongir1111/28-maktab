@@ -592,10 +592,15 @@ function AiSection({ enabled }) {
 }
 
 /* ---------------- Mobile ---------------- */
+const apkMb = (bytes) => (bytes / 1024 / 1024).toFixed(1).replace('.', ',');
+
 function MobileSection() {
   const pwa = usePwaInstall();
   const toast = useToast();
   const [help, setHelp] = useState(false);
+  // The Android app the administration put on this server (docs/ILOVA.md); 404 — none yet.
+  const android = useQuery({ queryKey: ['public-app-android'], queryFn: () => api.get('/api/public/app/android'), retry: false, staleTime: 5 * 60_000 });
+  const apk = android.data;
   const install = async () => {
     if (pwa.canPrompt) {
       const r = await pwa.prompt();
@@ -608,19 +613,47 @@ function MobileSection() {
         <div className="mobile-copy reveal">
           <span className="eyebrow">Mobil</span>
           <h2 id="mobile-title">Telefoningizda ham — ilova kabi</h2>
-          <p className="muted">
-            28-Global maktabni Android yoki iPhone’ning bosh ekraniga o‘rnating: alohida oynada ochiladi, tez yuklanadi. Shaxsiy ma’lumotlar qurilmada saqlanmaydi — har safar serverdan xavfsiz
-            olinadi.
-          </p>
+          <p className="muted">Android uchun alohida ilova, iPhone uchun bosh ekranga o‘rnatiladigan versiya. Shaxsiy ma’lumotlar qurilmada saqlanmaydi — har safar serverdan xavfsiz olinadi.</p>
+          <div className="app-tiles">
+            <div className="app-tile" data-testid="app-tile-android">
+              <span className="app-tile-icon" aria-hidden>
+                <Smartphone size={22} />
+              </span>
+              <div className="app-tile-body">
+                <strong>Android</strong>
+                <span>
+                  {apk
+                    ? `Ilova (APK) · ${apk.versionName ?? apk.versionCode} · ${apkMb(apk.size)} MB. O‘zini o‘zi yangilaydi.`
+                    : android.isPending
+                      ? 'Tekshirilmoqda…'
+                      : 'Ilova fayli tez orada shu yerda bo‘ladi. Hozircha — Chrome orqali o‘rnating.'}
+                </span>
+              </div>
+              {apk && (
+                <a className="btn btn-primary btn-sm" href={apk.url} download data-testid="app-android-download">
+                  <Download size={16} aria-hidden /> Yuklab olish
+                </a>
+              )}
+            </div>
+            <div className="app-tile" data-testid="app-tile-iphone">
+              <span className="app-tile-icon" aria-hidden>
+                <Smartphone size={22} />
+              </span>
+              <div className="app-tile-body">
+                <strong>iPhone</strong>
+                <span>Safari’da oching → «Ruxsat berish» → Sozlamalar → «Profil yuklab olindi» → «O‘rnatish». Bosh ekranda belgisi paydo bo‘ladi.</span>
+              </div>
+              <a className="btn btn-ghost btn-sm" href="/api/public/app/iphone.mobileconfig" data-testid="app-iphone-profile">
+                <Download size={16} aria-hidden /> O‘rnatish fayli
+              </a>
+            </div>
+          </div>
           <ul className="check-list">
-            <li>
-              <CheckCircle2 size={18} aria-hidden /> Hozir: o‘rnatiladigan veb-ilova (PWA)
-            </li>
             <li>
               <CheckCircle2 size={18} aria-hidden /> Kunduzgi va tungi rejim, katta tugmalar
             </li>
             <li>
-              <Clock3 size={18} aria-hidden /> Android va iOS uchun alohida mobil ilova ishlab chiqilmoqda
+              <CheckCircle2 size={18} aria-hidden /> Kompyuter va planshetda — brauzerning o‘zida
             </li>
           </ul>
           {pwa.installed ? (
@@ -628,8 +661,8 @@ function MobileSection() {
               <CheckCircle2 size={16} aria-hidden /> Ilova o‘rnatilgan
             </span>
           ) : (
-            <button type="button" className="btn btn-primary" onClick={() => void install()}>
-              <Download size={18} aria-hidden /> Telefonga o‘rnatish
+            <button type="button" className="btn btn-ghost" onClick={() => void install()}>
+              <Download size={18} aria-hidden /> Brauzer orqali o‘rnatish
             </button>
           )}
         </div>
@@ -651,6 +684,7 @@ function MobileSection() {
                 <li>Pastdagi «Ulashish» tugmasini bosing.</li>
                 <li>«Bosh ekranga qo‘shish» ni tanlang.</li>
               </ol>
+              <p className="muted small">Yoki yuqoridagi «O‘rnatish fayli» — belgini bir marta o‘rnatadi.</p>
             </div>
             <div>
               <strong>Android (Chrome)</strong>
@@ -659,6 +693,7 @@ function MobileSection() {
                 <li>Yuqoridagi ⋮ menyuni bosing.</li>
                 <li>«Ilovani o‘rnatish» yoki «Bosh ekranga qo‘shish» ni tanlang.</li>
               </ol>
+              {apk && <p className="muted small">Yoki alohida ilova — yuqoridagi «Yuklab olish» (APK).</p>}
             </div>
           </div>
         </Modal>

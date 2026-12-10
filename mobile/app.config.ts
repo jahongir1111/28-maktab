@@ -19,6 +19,12 @@ const BUILD = Math.max(1, Math.floor(Number(process.env.M28_VERSION_CODE) || 1))
  * (M28_ANDROID_FORMAT=aab) is updated by Play instead — without that permission.
  */
 const SELF_UPDATE = process.env.M28_ANDROID_FORMAT !== 'aab';
+/**
+ * The Google Play build (an .aab, docs/GOOGLE_PLAY.md) follows the store's rules: no self-update, no closed-app
+ * location (no background location, no location foreground service — Play reviews those separately), and no
+ * purchase steps that lead outside Google Play (lib/store.ts). The APK from the school's server keeps everything.
+ */
+const PLAY = process.env.M28_ANDROID_FORMAT === 'aab';
 
 const config: ExpoConfig = {
   name: '28-Global maktab',
@@ -57,6 +63,20 @@ const config: ExpoConfig = {
     },
     // Camera and microphone for speaking in a live room (asked at that moment, never in the background).
     permissions: ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS', ...(SELF_UPDATE ? ['android.permission.REQUEST_INSTALL_PACKAGES'] : [])],
+    // Not used by the app (the template adds «draw over other apps»); the Play build also drops what Play reviews
+    // separately and the app does not use there.
+    blockedPermissions: [
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      ...(PLAY
+        ? [
+            'android.permission.ACCESS_BACKGROUND_LOCATION',
+            'android.permission.FOREGROUND_SERVICE_LOCATION',
+            'android.permission.REQUEST_INSTALL_PACKAGES',
+            'android.permission.READ_EXTERNAL_STORAGE',
+            'android.permission.WRITE_EXTERNAL_STORAGE',
+          ]
+        : []),
+    ],
   },
   web: { bundler: 'metro', output: 'single', favicon: './assets/favicon.png' },
   plugins: [
@@ -76,8 +96,8 @@ const config: ExpoConfig = {
         locationAlwaysPermission:
           '«Ilova yopiq bo‘lsa ham yuborish» ni yoqsangiz, 28-Global maktab joylashuvingizni siz tanlagan muddat tugaguncha ilova yopiq turganda ham faqat rozilik bergan ota-onangizga yuboradi.',
         isIosBackgroundLocationEnabled: true,
-        isAndroidBackgroundLocationEnabled: true,
-        isAndroidForegroundServiceEnabled: true,
+        isAndroidBackgroundLocationEnabled: !PLAY,
+        isAndroidForegroundServiceEnabled: !PLAY,
       },
     ],
     [
@@ -94,8 +114,10 @@ const config: ExpoConfig = {
     './plugins/release-signing.js',
     // Plain http only for a server in the same Wi-Fi; the app refuses http to internet addresses (plugins/lan-http.js).
     './plugins/lan-http.js',
+    // Google Play: no closed-app location service in the manifest (plugins/play-store.js).
+    ['./plugins/play-store.js', { play: PLAY }],
   ],
-  extra: { selfUpdate: SELF_UPDATE, ...(process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {}) },
+  extra: { selfUpdate: SELF_UPDATE, store: PLAY ? 'play' : 'apk', ...(process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {}) },
 };
 
 export default config;

@@ -4,6 +4,7 @@ import { api } from './api';
 import { readBattery } from './battery';
 import { apiUrl } from './config';
 import { getBackgroundItem, removeBackgroundItem, setBackgroundItem } from './storage';
+import { PLAY_STORE } from './store';
 
 /**
  * Sharing the location while the app is closed («Ilova yopiq bo‘lsa ham yuborish»): under the 2026-12
@@ -28,7 +29,8 @@ const UNTIL_KEY = 'm28.share.until';
 const PUSH_KEY = 'm28.share.push';
 /** The server this sharing belongs to (the task may wake with the phone locked, before the app read its settings). */
 const SERVER_KEY = 'm28.share.server';
-export const backgroundSupported = true;
+// Not in the Google Play build (lib/store.ts): there the location goes only while the app is open.
+export const backgroundSupported = !PLAY_STORE;
 
 const clock = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
 
@@ -76,7 +78,7 @@ export async function startBackgroundSharing(
   { controlled = false, ask = true }: { controlled?: boolean; ask?: boolean } = {},
 ): Promise<'started' | 'denied' | 'unavailable'> {
   const until = new Date(untilIso).getTime();
-  if (!Number.isFinite(until) || until <= Date.now()) return 'unavailable';
+  if (!backgroundSupported || !Number.isFinite(until) || until <= Date.now()) return 'unavailable';
   if (!(await TaskManager.isAvailableAsync())) return 'unavailable';
   const fg = ask ? await Location.requestForegroundPermissionsAsync() : await Location.getForegroundPermissionsAsync();
   if (fg.status !== 'granted') return 'denied';

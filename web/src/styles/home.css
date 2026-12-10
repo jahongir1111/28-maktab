@@ -1460,6 +1460,70 @@
   background: radial-gradient(circle, color-mix(in srgb, var(--primary) 40%, transparent), transparent 65%);
   filter: blur(30px);
 }
+.app-tiles {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 560px;
+}
+.app-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+.app-tile:hover {
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
+}
+.app-tile-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.app-tile-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.app-tile-body span {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.app-tile .btn {
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .app-tile {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .app-tile .btn {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    justify-content: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-tile {
+    transition: none;
+  }
+  .app-tile:hover {
+    transform: none;
+  }
+}
 .install-steps {
   display: grid;
   gap: 18px;

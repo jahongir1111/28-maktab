@@ -6,7 +6,7 @@ import { useAppTheme } from '../lib/theme';
 
 const TILE = 256;
 /** OpenStreetMap's tile policy asks apps to say who they are. */
-const TILE_HEADERS = { 'User-Agent': '28-Global-maktab/1.0 (school app; +https://28maktab.uz)' };
+const TILE_HEADERS = { 'User-Agent': '28-Global-maktab/1.0 (school app; +https://28-globalmaktab.uz)' };
 
 /** Web-Mercator position of a point in tile units at `zoom`. */
 function project(lat: number, lng: number, zoom: number) {

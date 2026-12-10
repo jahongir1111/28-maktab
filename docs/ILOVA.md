@@ -1,5 +1,8 @@
 # Android ilova: serverni o‘zi topadi va o‘zini yangilaydi
 
+> Google Play’ga chiqarish — [`docs/GOOGLE_PLAY.md`](GOOGLE_PLAY.md) (Play versiyasi: o‘z-o‘zini yangilashsiz, yopiq ilovadan
+> joylashuvsiz, tashqi to‘lov yo‘lisiz).
+
 ## 1. Server — to‘g‘ridan-to‘g‘ri (Wi-Fi’da avtomatik)
 
 Maktabning o‘z serveri (domeni) hali yo‘q ekan, server — `npm run hammasi` (yoki `npm run telefon`) ishlab turgan
@@ -14,6 +17,10 @@ kompyuter. Ilova manzil yozdirmaydi:
 - Windows birinchi marta so‘rasa — «Ruxsat berish» (Node.js, xususiy tarmoqlar), aks holda telefon kompyuterga ulana olmaydi.
 - Keyin domenli server bo‘lsa: APK’ni `api_url` bilan yig‘ing (GitHub → Actions → «Ilova — yig‘ish» → Run workflow →
   «Sayt manzili» = `https://domeningiz`) — ilova to‘g‘ridan-to‘g‘ri o‘sha serverga ulanadi.
+- **2026-12-09 dan**: «Sayt manzili» bo‘sh qolsa APK `https://28-globalmaktab.uz` bilan yig‘iladi (sayt ishlayapti);
+  Wi-Fi’dagi kompyuter bilan sinash uchun `wifi` deb yozing. `claude/**` shoxobchasiga push ham APK yig‘adi va uni
+  `ilova-apk` shoxobchasiga 45 MB bo‘laklarda qo‘yadi (GitHub sayti ochilmaydigan joydan olish uchun):
+  `cat 28-maktab-*.apk.part* > ilova.apk`, keyin `sha256sum -c SHA256SUMS.txt`.
 
 ## 2. Ilova o‘zini yangilaydi
 
@@ -62,7 +69,15 @@ Kod tayyor (bitta Expo loyihasi; iOS uchun mahalliy tarmoq ruxsati va Wi-Fi’da
 
 iPhone’da ilova o‘zini APK kabi yangilay olmaydi (Apple bunga ruxsat bermaydi) — yangilanishlar TestFlight/App Store
 orqali o‘zi keladi. To‘lovsiz yo‘l: sayt iPhone’da Safari → «Ulashish» → «Bosh ekranga qo‘shish» (PWA); u har ochilganda
-yangi. Lekin server https bo‘lmaguncha (Wi-Fi’dagi kompyuter, http) iPhone’da kamera (efir qilish) va bildirishnomalar
+yangi.
+
+**iPhone o‘rnatish fayli (2026-12-09)** — `GET /api/public/app/iphone.mobileconfig` (bosh sahifa → «Mobil» → iPhone →
+«O‘rnatish fayli»): Apple’ning konfiguratsiya profili, ichida bitta «web clip» — platforma nomi va belgisi bilan, sayt
+to‘liq ekranda ilova kabi ochiladi (`/app`). O‘rnatish: Safari’da havolani oching → «Ruxsat berish» → Sozlamalar →
+«Profil yuklab olindi» → «O‘rnatish» (telefon paroli). Profil imzolanmagan — iOS «Tasdiqlanmagan» deb yozadi; u faqat
+belgi qo‘shadi (qurilmani boshqarmaydi, hech narsani kuzatmaydi), o‘chirish: Sozlamalar → Umumiy → «VPN va qurilmani
+boshqarish». Telegram ichidagi brauzerdan emas, Safari’dan ochilishi kerak. Identifikatorlari sayt manzilidan olinadi —
+qayta o‘rnatilsa eskisini almashtiradi, ikkinchi belgi paydo bo‘lmaydi. Lekin server https bo‘lmaguncha (Wi-Fi’dagi kompyuter, http) iPhone’da kamera (efir qilish) va bildirishnomalar
 ishlamaydi — ko‘rish va eshitish ishlaydi.
 
 ## 4. API
@@ -72,6 +87,10 @@ ishlamaydi — ko‘rish va eshitish ishlaydi.
 | `GET /api/public/app/android` | hamma (kirishdan oldin) | serverdagi APK: `versionCode`, `versionName`, hajmi, SHA-256, MD5, izoh |
 | `GET /api/public/app/android.apk` | hamma | aynan shu APK fayli |
 | `GET/POST/DELETE /api/admin/app/android` | platforma asosiy maktabi ma’muriyati | APK qo‘yish (fayl ichidan versiya o‘qiladi) / olib tashlash |
+| `GET /api/public/app/iphone.mobileconfig` | hamma | iPhone o‘rnatish fayli (web clip profili: platforma nomi, belgisi, `PUBLIC_ORIGIN/app`) |
+
+Bosh sahifadagi «Mobil» bo‘limi: serverda APK bo‘lsa — Android «Yuklab olish» (versiya va hajmi bilan), iPhone —
+«O‘rnatish fayli»; brauzer orqali o‘rnatish (PWA) ham qoladi.
 
 Testlar: `server/src/test/app-release.test.ts` (APK manifesti — UTF-8 va UTF-16 satrlar; boshqa ilova, APK emas,
 eski yoki xuddi shu versiya rad etiladi; yuklangan fayl SHA-256 bilan aynan bir xil; faqat ma’muriyat). Haqiqiy

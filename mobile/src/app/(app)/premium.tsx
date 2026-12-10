@@ -12,6 +12,7 @@ import { api, errorText } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { fmtDateTime, fmtDay, fmtSom, type Tone } from '../../lib/format';
 import { usePaymentInfo, useSubscription } from '../../lib/queries';
+import { PLAY_STORE } from '../../lib/store';
 import { T, useAppTheme } from '../../lib/theme';
 import type { ManualPaymentInfo, PaymentRequest, PaymentRequestCode, PremiumStatus } from '../../lib/types';
 
@@ -31,7 +32,8 @@ const OPEN_CODES: PaymentRequestCode[] = ['WAITING_FOR_RECEIPT', 'RECEIPT_SUBMIT
 /**
  * Premium: what it opens, the status, the orders — and the purchase, which happens only in the
  * Premium bot (@super_adminuz_bot): a card transfer and an administrator's approval. The same data
- * and the same rules as the website's Premium page.
+ * and the same rules as the website's Premium page. In the Google Play build (lib/store.ts) there is no way to
+ * buy and nothing that sends people to pay elsewhere: what Premium opens, the free trial and the status only.
  */
 export default function PremiumScreen() {
   const { user } = useAuth();
@@ -70,7 +72,9 @@ export default function PremiumScreen() {
           <View style={{ gap: 8 }}>
             <Txt variant="titleSm">Premium sizga bepul</Txt>
             <Txt variant="bodySm">
-              Ma’muriyat va o‘qituvchilar uchun obuna kerak emas — hamma imkoniyat ochiq. To‘lov cheklarini @super_adminuz_bot da yoki saytdagi «Karta to‘lovlari» bo‘limida tekshirasiz.
+              {PLAY_STORE
+                ? 'Ma’muriyat va o‘qituvchilar uchun obuna kerak emas — hamma imkoniyat ochiq.'
+                : 'Ma’muriyat va o‘qituvchilar uchun obuna kerak emas — hamma imkoniyat ochiq. To‘lov cheklarini @super_adminuz_bot da yoki saytdagi «Karta to‘lovlari» bo‘limida tekshirasiz.'}
             </Txt>
           </View>
         </Card>
@@ -80,10 +84,10 @@ export default function PremiumScreen() {
             <>
               <Benefits />
               <Trial />
-              <Buy d={d} />
+              {PLAY_STORE ? null : <Buy d={d} />}
               <StatusCard premium={d.status} />
-              {user ? <MyId id={user.id} /> : null}
-              <Orders items={d.requests} />
+              {user && !PLAY_STORE ? <MyId id={user.id} /> : null}
+              {PLAY_STORE ? null : <Orders items={d.requests} />}
             </>
           )}
         </Async>

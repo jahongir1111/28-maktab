@@ -11,7 +11,7 @@ export function YouTubePlayer({ embedUrl, title }: { embedUrl: string; title: st
   return (
     <View style={styles.box} accessibilityLabel={`YouTube: ${title}`}>
       <WebView
-        source={{ html, baseUrl: apiUrl() || 'https://28maktab.uz' }}
+        source={{ html, baseUrl: apiUrl() || 'https://28-globalmaktab.uz' }}
         allowsFullscreenVideo
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction

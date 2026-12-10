@@ -4,6 +4,32 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-10 — Google Play’ga tayyorgarlik
+
+- **Play versiyasi** (`M28_ANDROID_FORMAT=aab`, `mobile/src/lib/store.ts`): o‘zini yangilamaydi (`REQUEST_INSTALL_PACKAGES`
+  yo‘q), yopiq ilovadan joylashuv yo‘q (`ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE_LOCATION` va expo-location
+  xizmati manifestdan olib tashlanadi — `mobile/plugins/play-store.js`), Premium sahifasida va Telegram sahifasida tashqi
+  to‘lovga yo‘naltiruvchi qadam va matn yo‘q (holat va imkoniyatlar qoladi), eski xotira ruxsatlari yo‘q.
+- Barcha Android yig‘ishlarida `SYSTEM_ALERT_WINDOW` (shablon qo‘shgan, ishlatilmaydi) olib tashlandi.
+- «Ilova — yig‘ish»: `ikkalasi` endi APK’ni (to‘liq) va AAB’ni (Play rejimida, alohida prebuild) yig‘adi; AAB nomi
+  `…-play.aab`; `ilova-apk` shoxobchasiga AAB ham qo‘yiladi.
+- Ilovadagi eski domen zaxira satrlari → `https://28-globalmaktab.uz`.
+- `docs/GOOGLE_PLAY.md`: qadam-baqadam yo‘riqnoma (hisob, imzo kaliti, AAB, App content, yopiq sinov), o‘zbekcha va
+  ruscha store matnlari, Data safety javoblari; `mobile/store/play-assets.mjs` — 512×512 belgi, 1024×500 banner va
+  1080×1920 skrinshotlar (ilovaning haqiqiy ekranlaridan).
+- Sayt: Maxfiylik siyosatiga «Hisobni va ma’lumotni o‘chirish» bo‘limi (`/privacy#hisobni-ochirish`) — platforma
+  hozir qanday ishlashi bo‘yicha (ishlatilmagan hisob o‘chiriladi, ishlatilgani faolsizlantiriladi).
+
+## 2026-12-09 (kech) — Android ilovasi (APK) va iPhone o‘rnatish fayli
+
+- **Android**: «Ilova — yig‘ish» endi standart holda `https://28-globalmaktab.uz` bilan yig‘adi (`wifi` — Wi-Fi’dan
+  topish); `claude/**` shoxobchasiga push APK yig‘adi va uni `ilova-apk` shoxobchasiga ham qo‘yadi (45 MB bo‘laklar).
+- **iPhone**: `GET /api/public/app/iphone.mobileconfig` — Apple konfiguratsiya profili (bitta web clip: platforma nomi va
+  belgisi, sayt to‘liq ekranda `/app`); native App Store/TestFlight ilovasi uchun Apple Developer (pullik) kerak —
+  `docs/ILOVA.md` 3-bo‘lim.
+- **Bosh sahifa → «Mobil»**: Android va iPhone uchun alohida kartochkalar — serverda APK bo‘lsa «Yuklab olish» (versiya,
+  hajmi), iPhone uchun «O‘rnatish fayli»; brauzer orqali o‘rnatish (PWA) ham qoldi.
+
 ## 2026-12-09 — ko‘p maktab umumiy hostingda ham ishlaydi (FORCE RLS, `m28_app` rolisiz)
 
 - **Muammo**: cPanel (Eskiz) bazasi foydalanuvchisi yangi rol yarata olmaydi — `m28_app` rolisiz platforma «bitta maktab»
