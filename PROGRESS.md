@@ -21,8 +21,12 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
   - **PARTIAL**: Telegram’ga javob xabari — umumiy bildirishnoma yo‘li (bot jarayoni, Telegram ulagan foydalanuvchilar)
     orqali; bu bosqich e2e’sida Telegram yetkazilishi tekshirilmagan. Botning o‘zida murojaatga javob yozish — yo‘q.
   - **NOT_IMPLEMENTED**: mobil ilovaning o‘z ekrani (hozir ilovadagi sayt sahifasi orqali); fayllarni sudrab tashlash.
-- Next exact task: `m28-yangilanish-27.zip` + `m28-deploy27.sh` (zaxira → migratsiya 0045 → build → restart → tekshiruv)
-  → saytda Doctor’dagi 3 ta tuzatilgan xatoni «hal qilindi» deb belgilash → 28-bosqich (til arizalari).
+- Serverga yuklandi (2026-12-15, cPanel Fileman, sha256 tekshirildi): `~/m28-yangilanish-27.zip` (5cb19837…),
+  `~/m28-deploy27.sh` (34aea46b…). Ishga tushirilmagan — brauzer ilovasi suhbatdan uzildi.
+- Next exact task: cPanel → Terminal: `bash -n ~/m28-deploy27.sh && (nohup bash ~/m28-deploy27.sh > /dev/null 2>&1 &) ;
+  echo started27` → `~/m28-deploy27.log`da TAMOM (SUPPORT_TABLES t, SUPPORT_FORCED …=t/t, SUPPORT_USER 401,
+  SUPPORT_OWNER 401, INDEX = DIST) → saytda Doctor’dagi 3 ta tuzatilgan xatoni «hal qilindi» deb belgilash →
+  28-bosqich (til arizalari).
 
 ## CHECKPOINT — 2026-12-10 (kech), 26-bosqich: Ziyo AI ovozli o‘qish — VERIFIED (shu muhit; saytga v26 — keyingi qadam)
 
