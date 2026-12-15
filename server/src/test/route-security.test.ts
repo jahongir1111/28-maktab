@@ -51,6 +51,7 @@ const PUBLIC = new Set([
   'GET /api/i18n/messages/:tag',
   'POST /api/live/ticket/redeem',
   'POST /api/location/push',
+  'POST /api/location/push/status',
   'GET /api/public/certificates/:code',
   'GET /api/public/certificates/:code/qr.svg',
   'GET /api/public/info',

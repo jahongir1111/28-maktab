@@ -830,3 +830,17 @@ p {
     scroll-behavior: auto !important;
   }
 }
+
+/* Country flags (🇺🇿 🇰🇿 …): the «Twemoji Country Flags» font (CC BY 4.0, web/public/fonts) — only for the flag
+   characters, so that Windows, which has no flag emoji, shows them too; fetched only when a flag is drawn. */
+@font-face {
+  font-family: "Twemoji Country Flags";
+  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
+  src: url("/fonts/TwemojiCountryFlags.woff2") format("woff2");
+  font-display: swap;
+}
+.cp-flag,
+.flag-emoji {
+  font-family: "Twemoji Country Flags", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-style: normal;
+}

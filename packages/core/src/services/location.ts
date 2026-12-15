@@ -54,6 +54,72 @@ const PARENT_CONTROLS = 'Joylashuv ulashishni faqat ota-onangiz to‘xtata oladi
 
 /** A position older than this is shown as "not live". */
 export const STALE_MS = 10 * 60_000;
+/**
+ * Accuracy levels (metres, the phone's own 68 % radius): «aniq» up to 100 m (GPS, or good Wi-Fi), «o‘rtacha» up to
+ * 1 km (Wi-Fi / cell towers), above that «past» — only an area, not a point (shown as a circle without a pin).
+ */
+export const ACCURACY_GOOD_M = 100;
+export const ACCURACY_FAIR_M = 1000;
+/** A browser fix less precise than this is not a position (a computer's IP address puts it in another city). */
+export const WEB_MAX_ACCURACY_M = ACCURACY_FAIR_M;
+/** A fix this much newer than the stored one replaces it whatever its accuracy (the old one no longer stands for now). */
+const NEWER_WINS_MS = 2 * 60_000;
+/** A fix older than this when it arrives is not stored at all. */
+const MAX_FIX_AGE_MS = 24 * 3_600_000;
+export type AccuracyLevel = 'good' | 'fair' | 'poor' | 'unknown';
+export const accuracyLevel = (m: number | null | undefined): AccuracyLevel =>
+  m === null || m === undefined || !Number.isFinite(m) ? 'unknown' : m <= ACCURACY_GOOD_M ? 'good' : m <= ACCURACY_FAIR_M ? 'fair' : 'poor';
+export const GPS_STATES = ['on', 'off', 'denied', 'unavailable'] as const;
+export type GpsState = (typeof GPS_STATES)[number];
+
+/** Metres between two points (haversine). */
+export function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const R = 6_371_000;
+  const rad = (x: number) => (x * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+type StoredFix = { lat: number; lng: number; accuracyM: number | null; recordedAt: Date };
+type IncomingFix = { lat: number; lng: number; accuracyM: number | null; at: Date };
+
+/**
+ * Does a new fix replace the stored one? The stored point is the best recent knowledge of where the phone is:
+ * - an older fix never replaces a newer one (a phone may deliver a cached or delayed fix late);
+ * - a fix at least as accurate always does; so does any fix when the stored one is older than 2 minutes
+ *   (or no longer «live»): it no longer stands for now;
+ * - a less accurate fix within those 2 minutes replaces it only when the two circles do not touch (the phone
+ *   really moved) — otherwise a coarse Wi-Fi / cell fix would throw a precise GPS point to another street.
+ */
+export function judgeFix(prev: StoredFix | null | undefined, next: IncomingFix, now = new Date()): { replace: boolean; reason: 'first' | 'older' | 'newer' | 'better' | 'moved' | 'kept_better' } {
+  if (!prev) return { replace: true, reason: 'first' };
+  const dt = next.at.getTime() - prev.recordedAt.getTime();
+  if (dt < 0) return { replace: false, reason: 'older' };
+  // A fix without an accuracy (Telegram's live updates may omit it; the app and the browser always send one) is
+  // judged by its time alone — a newer one replaces.
+  if (prev.accuracyM === null || next.accuracyM === null) return { replace: true, reason: 'newer' };
+  const prevAcc = prev.accuracyM;
+  const nextAcc = next.accuracyM;
+  if (nextAcc <= prevAcc) return { replace: true, reason: 'better' };
+  if (dt > NEWER_WINS_MS || now.getTime() - prev.recordedAt.getTime() > STALE_MS) return { replace: true, reason: 'newer' };
+  if (distanceM(prev, next) > prevAcc + nextAcc) return { replace: true, reason: 'moved' };
+  return { replace: false, reason: 'kept_better' };
+}
+
+/**
+ * When the phone took the fix, on the server's clock: the device tells its own clock's `at` and `sentAt`, so
+ * only their difference is used (a phone whose clock is wrong still gives the right age). Without them (older
+ * apps, Telegram passes `at` itself) — the time it arrived.
+ */
+export function fixTime(input: { at?: number | null; sentAt?: number | null }, now = new Date()): Date {
+  if (Number.isFinite(input.at) && Number.isFinite(input.sentAt)) {
+    const age = Math.max(0, (input.sentAt as number) - (input.at as number));
+    return new Date(now.getTime() - age);
+  }
+  return now;
+}
 /** A sharing session from the app or the website: at least / at most. */
 export const SHARE_MIN_MINUTES = 15;
 export const SHARE_MAX_MINUTES = 12 * 60;
@@ -127,6 +193,9 @@ async function parentControlled(studentId: string) {
   return rows.some((r) => r.v >= PARENT_CONTROL_VERSION);
 }
 
+/** A new, resumed or paused session forgets what the device last said about itself. */
+const NO_DEVICE = { gpsState: null, gpsStateAt: null, lastContactAt: null };
+
 /** Starts (or restarts) a session without an end; the closed-app token of an earlier session never carries over. */
 async function openSession(tx: Tx, studentId: string, source: 'app' | 'web', now: Date) {
   const until = new Date(now.getTime() + PERSISTENT_MS);
@@ -135,7 +204,7 @@ async function openSession(tx: Tx, studentId: string, source: 'app' | 'web', now
     .values({ studentId, source, startedAt: now, until, persistent: true, updatedAt: now })
     .onConflictDoUpdate({
       target: locationShares.studentId,
-      set: { source, startedAt: now, until, persistent: true, pushTokenHash: null, pausedAt: null, pausedBy: null, silentNotifiedAt: null, updatedAt: now },
+      set: { source, startedAt: now, until, persistent: true, pushTokenHash: null, pausedAt: null, pausedBy: null, silentNotifiedAt: null, ...NO_DEVICE, updatedAt: now },
     });
   return until;
 }
@@ -171,7 +240,7 @@ export async function startLocationSharing(student: Viewer, input: { minutes?: n
       // may restart (an earlier consent); under parent control a paused session was refused above.
       .onConflictDoUpdate({
         target: locationShares.studentId,
-        set: { source: input.source, startedAt: now, until, persistent, pushTokenHash: null, pausedAt: null, pausedBy: null, silentNotifiedAt: null, updatedAt: now },
+        set: { source: input.source, startedAt: now, until, persistent, pushTokenHash: null, pausedAt: null, pausedBy: null, silentNotifiedAt: null, ...NO_DEVICE, updatedAt: now },
       });
     await audit(tx, student.id, 'location.share_start', 'user', student.id, persistent ? { persistent: true, source: input.source } : { minutes, source: input.source });
     if (running) return [];
@@ -236,7 +305,7 @@ export async function revokeSharePushToken(student: Viewer) {
  * A position sent by the phone in the background with the session's token (no sign-in). The token's
  * session tells the child and the school; every rule of an app position applies (session, consent, viewers).
  */
-export async function recordPushedPosition(token: string, input: { lat: number; lng: number; accuracyM?: number | null; battery?: Battery | null }, now = new Date()) {
+export async function recordPushedPosition(token: string, input: { lat: number; lng: number; accuracyM?: number | null; battery?: Battery | null; at?: Date; mocked?: boolean }, now = new Date()) {
   if (token.length < 20 || token.length > 100) throw new AppError(401, 'push_token_invalid', PUSH_OFF);
   const hash = tokenHash(token);
   const found = await asPlatform(async () => {
@@ -290,15 +359,23 @@ const positionView = (p: typeof locationPositions.$inferSelect, now = Date.now()
   const liveUntil = p.liveUntil?.getTime() ?? null;
   const fresh = now - p.recordedAt.getTime() <= STALE_MS;
   return {
+    // Exactly as the phone measured them (double precision, never rounded or moved).
     lat: p.lat,
     lng: p.lng,
     accuracyM: p.accuracyM,
+    /** good ≤ 100 m · fair ≤ 1 km · poor: an area, not a point · unknown: the phone did not say. */
+    accuracyLevel: accuracyLevel(p.accuracyM),
     source: p.source,
+    /** When the phone took this fix (not when it arrived). */
     recordedAt: p.recordedAt,
     // Telegram tells how long the person chose to share; the app sends while its screen is open.
     live: fresh && (liveUntil === null || liveUntil > now),
   };
 };
+
+/** The child's device as it last reported itself (only for the parents who see the location). */
+const deviceView = (s: typeof locationShares.$inferSelect | undefined | null) =>
+  s ? { gps: (s.gpsState as GpsState | null) ?? null, gpsAt: s.gpsStateAt ?? null, lastContactAt: s.lastContactAt ?? null, source: s.source } : null;
 
 // ---------------------------------------------------------------- parent
 
@@ -342,6 +419,8 @@ export async function parentLocationView(parent: Viewer, studentId: string) {
     zoneExits: canSee && zone ? await recentZoneExits(studentId) : [],
     consent: consent ? { id: consent.id, status: consent.status, requestedAt: consent.requestedAt, answeredAt: consent.answeredAt, revokedAt: consent.revokedAt } : null,
     position: pos ? positionView(pos) : null,
+    /** The phone's location service and its last contact (app / website sharing; null — none or Telegram). */
+    device: canSee && !row?.pausedAt ? deviceView(row) : null,
     consentText: LOCATION_CONSENT_TEXT,
   };
 }
@@ -389,7 +468,10 @@ export async function pauseLocationAsParent(parent: Viewer, studentId: string, n
   if (!share || share.pausedAt) return parentLocationView(parent, studentId);
   const [parentName, viewers] = await Promise.all([nameOf(parent.id), eligibleViewers(studentId)]);
   const ids = await db.transaction(async (tx) => {
-    await tx.update(locationShares).set({ pausedAt: now, pausedBy: parent.id, pushTokenHash: null, updatedAt: now }).where(eq(locationShares.studentId, studentId));
+    await tx
+      .update(locationShares)
+      .set({ pausedAt: now, pausedBy: parent.id, pushTokenHash: null, ...NO_DEVICE, updatedAt: now })
+      .where(eq(locationShares.studentId, studentId));
     // Paused means nothing is shown: the last point (from any channel, Telegram too) and the battery reading go.
     await tx.delete(locationPositions).where(eq(locationPositions.studentId, studentId));
     await tx.delete(deviceBatterySnapshots).where(eq(deviceBatterySnapshots.studentId, studentId));
@@ -604,9 +686,35 @@ export type Battery = { levelPct: number; charging?: boolean | null };
 
 export async function recordPosition(
   studentId: string,
-  input: { lat: number; lng: number; accuracyM?: number | null; source: 'telegram' | 'app' | 'web'; at?: Date; livePeriodSec?: number | null; battery?: Battery | null },
+  input: {
+    lat: number;
+    lng: number;
+    accuracyM?: number | null;
+    source: 'telegram' | 'app' | 'web';
+    /** When the phone took the fix (server clock; services/location.ts `fixTime`). Default: now. */
+    at?: Date;
+    livePeriodSec?: number | null;
+    battery?: Battery | null;
+    /** Android says the fix came from a «mock location» app (a fake GPS), not from the phone's receiver. */
+    mocked?: boolean;
+  },
 ) {
   if (!Number.isFinite(input.lat) || !Number.isFinite(input.lng) || Math.abs(input.lat) > 90 || Math.abs(input.lng) > 180) throw badRequest('Joylashuv noto‘g‘ri');
+  // (0, 0) is in the ocean off Africa: a phone sends it when it has no fix at all.
+  if (input.lat === 0 && input.lng === 0) throw new AppError(422, 'no_fix', 'Telefon joylashuvni aniqlay olmadi (0, 0) — hech narsa saqlanmadi.');
+  if (input.mocked) throw new AppError(409, 'mock_location', 'Telefonda soxta joylashuv (Mock location) ilovasi yoqilgan — bunday joylashuv qabul qilinmaydi. Uni sozlamalardan o‘chiring.');
+  const rawAccuracy = input.accuracyM !== null && input.accuracyM !== undefined && Number.isFinite(input.accuracyM) && input.accuracyM > 0 ? input.accuracyM : null;
+  // A browser's coarse fix is the computer's internet address, often in another district or city: never a position.
+  if (input.source === 'web' && (rawAccuracy === null || rawAccuracy > WEB_MAX_ACCURACY_M)) {
+    throw new AppError(
+      422,
+      'too_inaccurate',
+      `Brauzer joylashuvi juda noaniq${rawAccuracy ? ` (±${rawAccuracy >= 1000 ? `${(rawAccuracy / 1000).toFixed(1)} km` : `${Math.round(rawAccuracy)} m`})` : ''} — u haqiqiy joyni ko‘rsatmaydi va saqlanmadi. Telefonda GPS’ni yoqing yoki ilovadan ulashing.`,
+    );
+  }
+  const nowAt = new Date();
+  const fixAt = input.at && input.at.getTime() <= nowAt.getTime() + 60_000 ? (input.at.getTime() > nowAt.getTime() ? nowAt : input.at) : nowAt;
+  if (nowAt.getTime() - fixAt.getTime() > MAX_FIX_AGE_MS) throw new AppError(422, 'stale_fix', 'Bu joylashuv bir kundan eski — saqlanmadi.');
   const viewers = await eligibleViewers(studentId);
   if (viewers.length === 0) {
     await db.delete(locationPositions).where(eq(locationPositions.studentId, studentId));
@@ -632,27 +740,38 @@ export async function recordPosition(
       await db.update(locationShares).set({ until: sessionUntil, updatedAt: new Date() }).where(eq(locationShares.studentId, studentId));
     }
   }
-  const at = input.at && input.at.getTime() <= Date.now() + 60_000 ? input.at : new Date();
+  const at = fixAt;
   const liveUntil = sessionUntil ?? (input.livePeriodSec ? new Date(at.getTime() + input.livePeriodSec * 1000) : null);
-  const accuracyM = input.accuracyM && Number.isFinite(input.accuracyM) ? Math.min(Math.max(input.accuracyM, 0), 100_000) : null;
-  // The school's area: a reliable exit during school hours asks the homeroom teacher (services/school-zone.ts).
-  const before = await db.query.locationPositions.findFirst({
-    where: eq(locationPositions.studentId, studentId),
-    columns: { zoneInside: true, zoneOutsideCount: true, lat: true, lng: true, recordedAt: true },
-  });
-  const zone = await trackZone(studentId, { lat: input.lat, lng: input.lng, accuracyM }, before, viewers, at).catch((err: unknown) => {
-    console.error('[location] school area check failed:', err instanceof Error ? err.message : err);
-    return { zoneInside: before?.zoneInside ?? null, zoneOutsideCount: before?.zoneOutsideCount ?? 0 };
-  });
-  // The phone's own battery reading (never estimated): only the latest is kept.
+  const accuracyM = rawAccuracy === null ? null : Math.min(rawAccuracy, 100_000);
+  // The device reached us: its location service works (a fix was taken) — for the parents' «GPS» and «aloqa» lines.
+  if (input.source !== 'telegram') {
+    await db.update(locationShares).set({ lastContactAt: nowAt, gpsState: 'on', gpsStateAt: nowAt }).where(eq(locationShares.studentId, studentId));
+  }
+  // The phone's own battery reading (never estimated): only the latest is kept — whatever happens to the fix.
   if (input.battery && input.source !== 'telegram' && Number.isFinite(input.battery.levelPct)) {
     const levelPct = Math.round(Math.min(Math.max(input.battery.levelPct, 0), 100));
     const charging = typeof input.battery.charging === 'boolean' ? input.battery.charging : null;
     await db
       .insert(deviceBatterySnapshots)
-      .values({ studentId, levelPct, charging, source: input.source, recordedAt: at, updatedAt: new Date() })
-      .onConflictDoUpdate({ target: deviceBatterySnapshots.studentId, set: { levelPct, charging, source: input.source, recordedAt: at, updatedAt: new Date() } });
+      .values({ studentId, levelPct, charging, source: input.source, recordedAt: nowAt, updatedAt: nowAt })
+      .onConflictDoUpdate({ target: deviceBatterySnapshots.studentId, set: { levelPct, charging, source: input.source, recordedAt: nowAt, updatedAt: nowAt } });
   }
+  const before = await db.query.locationPositions.findFirst({
+    where: eq(locationPositions.studentId, studentId),
+    columns: { zoneInside: true, zoneOutsideCount: true, lat: true, lng: true, accuracyM: true, recordedAt: true },
+  });
+  // Only a better (or truly newer) fix replaces the stored point: a late cached fix or a coarse Wi-Fi / cell fix
+  // never throws a precise point elsewhere.
+  const verdict = judgeFix(before, { lat: input.lat, lng: input.lng, accuracyM, at }, nowAt);
+  if (!verdict.replace) {
+    await publishToUsers(viewers, 'location', { studentId });
+    return { ok: true, stored: false, reason: verdict.reason, viewers: viewers.length, ...(persistent && sessionUntil ? { until: sessionUntil } : {}) };
+  }
+  // The school's area: a reliable exit during school hours asks the homeroom teacher (services/school-zone.ts).
+  const zone = await trackZone(studentId, { lat: input.lat, lng: input.lng, accuracyM }, before, viewers, at).catch((err: unknown) => {
+    console.error('[location] school area check failed:', err instanceof Error ? err.message : err);
+    return { zoneInside: before?.zoneInside ?? null, zoneOutsideCount: before?.zoneOutsideCount ?? 0 };
+  });
   const values = {
     lat: input.lat,
     lng: input.lng,
@@ -671,7 +790,36 @@ export async function recordPosition(
   // The parents' open map moves without waiting for the next refresh.
   await publishToUsers(viewers, 'location', { studentId });
   // A session without an end tells the phone how far it now reaches (the closed-app sender follows it).
-  return { ok: true, viewers: viewers.length, ...(persistent && sessionUntil ? { until: sessionUntil } : {}) };
+  return { ok: true, stored: true, reason: verdict.reason, viewers: viewers.length, ...(persistent && sessionUntil ? { until: sessionUntil } : {}) };
+}
+
+/**
+ * The phone reports its location service without a position (the GPS switch is off, the permission was taken
+ * away, no fix could be taken, or it works again) — shown to the parents as it is, with its time.
+ */
+export async function recordDeviceStatus(studentId: string, input: { gps: GpsState }) {
+  if (!GPS_STATES.includes(input.gps)) throw badRequest('Holat noto‘g‘ri');
+  const now = new Date();
+  const updated = await db
+    .update(locationShares)
+    .set({ gpsState: input.gps, gpsStateAt: now, lastContactAt: now })
+    .where(eq(locationShares.studentId, studentId))
+    .returning({ id: locationShares.studentId });
+  if (!updated.length) return { ok: true, stored: false };
+  await publishToUsers(await eligibleViewers(studentId), 'location', { studentId });
+  return { ok: true, stored: true };
+}
+
+/** The same report from the phone in the background, with the sharing session's token (no sign-in). */
+export async function recordPushedStatus(token: string, input: { gps: GpsState }) {
+  if (token.length < 20 || token.length > 100) throw new AppError(401, 'push_token_invalid', PUSH_OFF);
+  const hash = tokenHash(token);
+  const found = await asPlatform(async () => {
+    const [row] = await db.select({ share: locationShares }).from(locationShares).where(eq(locationShares.pushTokenHash, hash)).limit(1);
+    return row ?? null;
+  });
+  if (!found) throw new AppError(401, 'push_token_invalid', PUSH_OFF);
+  return inSchoolOf(found.share.schoolId, () => recordDeviceStatus(found.share.studentId, input));
 }
 
 /** What the child and their parents see of the school's area: where it is, how big, when it applies. */

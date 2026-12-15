@@ -3,6 +3,35 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-12-15 (kech), 28-bosqich: GPS aniqligi, arizada barcha davlatlar, GLOBAL MAKTAB to‘liq auditi — TESTED (shu muhit; haqiqiy telefon va saytga v28 — keyingi qadam)
+
+- So‘rov (egasi, 11:00 va 15:19 da bir xil): «GLOBAL MAKTAB» master prompti («HOZIRCHA KOD YOZISHNI BOSHLAMA… avval
+  to‘liq audit… men tasdiqlamagunimcha katta kod o‘zgarishlarini boshlama») + o‘zining ikki aniq talabi: «CRITICAL
+  REQUIREMENT — REAL GPS LOCATION ACCURACY» va «ARIZA QOLDIRISH — BARCHA DAVLATLAR RO‘YXATI» («ishlayotgan ariza
+  topshirish tizimini buzma»).
+- Qilindi (CHANGELOG «2026-12-15 (kech)»):
+  - **GPS:** telefon → backend → baza → API → xarita zanjiri tekshirildi; 5 sabab topilib tuzatildi (`AUDIT.md` M14,
+    `ARCHITECTURE.md` 6-bo‘lim): Android «Balanced» nuqtalari, qurilma vaqti yo‘qligi, saytning IP taxmini, Telegram
+    statik nuqtasi, belgining 1 px siljishi va aniqlikka mos bo‘lmagan masshtab. Mock va (0,0) rad, GPS va aloqa holati,
+    «Taxminiy hudud». Migratsiya 0046.
+  - **Davlatlar:** 250 ta ISO 3166-1, bayroq/nom/kod, qidiruv, telefon kodi davlatga moslashadi, `country_code` bazada,
+    eski forma ishlaydi. Migratsiya 0047 (eski «O‘zbekiston» yozuvlariga `UZ`).
+  - **Audit:** `AUDIT.md` (23 modul × 14 band, o‘lchangan raqamlar), `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`
+    (Phase 0–9, egasining 11 qarori D1–D11), `KNOWN_ISSUES.md` (KI-80…KI-84; KI-02/03/04/16/76 yangilandi).
+    Avtomatik dublikat skaneri (`npx jscpd`) muhitning avtomatik rejimi tomonidan to‘xtatildi — dublikatlar kodni o‘qib
+    yozildi.
+- Holat (master prompt §29 belgilari):
+  - **TESTED**: GPS (emulyatsiya qilingan GPS, e2e 43/0), davlatlar (e2e 27/0), barcha to‘plamlar (TEST_REPORT 45).
+  - **VERIFIED emas**: GPS — haqiqiy telefonda 8 stsenariy (KI-80); yangi APK kerak (GitHub Actions push bilan yig‘adi).
+  - **NOT STARTED** (egasi tasdiqlashini kutadi): GLOBAL MAKTAB brendi, SOS, push, o‘qituvchining «Sinflar» tizimi,
+    messenger guruhlari, server TTS, AI’ga fayllar va boshqalar — `IMPLEMENTATION_PLAN.md`.
+- Muhim: hosting 01.01.2027 da tugaydi (KI-83) — to‘lovni egasi qiladi.
+- Next exact task: o‘zgarishlarni git’ga (`claude/ilova-22`, APK yig‘ilishi boshlanadi) → `m28-yangilanish-28.zip`
+  (v27 + v28, runtime fayllar `git diff 96a9a61..HEAD`) va `m28-deploy28.sh` → cPanel (Eskiz SSO) → `nohup bash
+  ~/m28-deploy28.sh` → `~/m28-deploy28.log`da TAMOM (NEW_SCHEMA t, SUPPORT_FORCED t/t, GPS_STATUS 401, APPLY 200,
+  FLAGS_FONT 200, INDEX = DIST) → saytda ariza sahifasi va ota-ona xaritasi → yangi APK’ni egasiga yuborish →
+  egasining tasdig‘i bilan Phase 1.
+
 ## CHECKPOINT — 2026-12-15, 27-bosqich: «Eng katta administrator bilan aloqa» va Global Support Center — VERIFIED (shu muhit; saytga v27 — keyingi qadam)
 
 - v26 saytga qo‘yildi (2026-12-15 09:57; zaxira `m28-before26-20261215-095709`, baza 2 222 554 bayt, `pg_restore` ro‘yxati

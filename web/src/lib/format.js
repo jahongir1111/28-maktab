@@ -114,10 +114,17 @@ export const METHOD_LABEL = { manual: 'Karta o‘tkazmasi', card: 'Karta o‘tka
 /** «7-A» or «7-A · 1-guruh»: a group's assignment concerns only that group. */
 export const classLabel = (a) => (a?.groupName ? `${a.className} · ${a.groupName}` : (a?.className ?? ''));
 
-/** An Uzbek phone number as people write it: 998901234567 → «+998 90 123 45 67»; anything else unchanged. */
+/**
+ * A phone number as people write it: 998901234567 → «+998 90 123 45 67»; another country's number stored as
+ * digits with its calling code (77011234567) → «+77011234567»; anything else unchanged.
+ */
 export function fmtPhone(raw) {
   if (!raw) return '';
   const d = String(raw).replace(/\D/g, '');
   if (d.length === 12 && d.startsWith('998')) return `+998 ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8, 10)} ${d.slice(10)}`;
+  if (/^\d{8,15}$/.test(String(raw))) return `+${raw}`;
   return String(raw);
 }
+
+/** 'UZ' → 🇺🇿 (drawn with the site's flag font where the system has none — class `flag-emoji`). */
+export const flagEmoji = (code) => (typeof code === 'string' && /^[A-Za-z]{2}$/.test(code) ? String.fromCodePoint(...[...code.toUpperCase()].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65)) : '');

@@ -5,11 +5,15 @@ import {
   answerLocationRequest,
   consentStats,
   decideZoneExitAsTeacher,
+  fixTime,
+  GPS_STATES,
   issueSharePushToken,
   parentLocationView,
   pauseLocationAsParent,
+  recordDeviceStatus,
   recordPosition,
   recordPushedPosition,
+  recordPushedStatus,
   requestLocation,
   resumeLocationAsParent,
   revokeLocationAsStudent,
@@ -29,6 +33,22 @@ const battery = z
   .object({ levelPct: z.number().min(0).max(100), charging: z.boolean().nullable().optional() })
   .nullable()
   .optional();
+
+/**
+ * A position as the device measured it: coordinates (WGS-84, degrees), the device's own accuracy radius (metres),
+ * when the fix was taken and when it was sent — both by the device's clock (`at`, `sentAt`, ms), so the fix's age is
+ * exact even when that clock is wrong — and Android's «mock location» flag (a fake-GPS app).
+ */
+const fixBody = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracy: z.number().min(0).max(100_000).nullable().optional(),
+  at: z.number().int().positive().nullable().optional(),
+  sentAt: z.number().int().positive().nullable().optional(),
+  mocked: z.boolean().nullable().optional(),
+  battery,
+});
+const statusBody = z.object({ gps: z.enum(GPS_STATES) });
 
 /**
  * Live location: the parent asks, the child accepts (sharing starts by itself), only a linked parent pauses
@@ -126,17 +146,22 @@ export async function locationRoutes(app: FastifyInstance) {
   // From the app or the website while sharing (when the position changes, at most every few seconds).
   app.post('/api/me/location', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (request) => {
     const me = requireRole(request, 'student');
-    const body = parse(
-      z.object({
-        lat: z.number().min(-90).max(90),
-        lng: z.number().min(-180).max(180),
-        accuracy: z.number().min(0).max(100_000).nullable().optional(),
-        source: z.enum(['app', 'web']).optional(),
-        battery,
-      }),
-      request.body,
-    );
-    return recordPosition(me.id, { lat: body.lat, lng: body.lng, accuracyM: body.accuracy ?? null, source: body.source ?? 'app', livePeriodSec: null, battery: body.battery ?? null });
+    const body = parse(fixBody.extend({ source: z.enum(['app', 'web']).optional() }), request.body);
+    return recordPosition(me.id, {
+      lat: body.lat,
+      lng: body.lng,
+      accuracyM: body.accuracy ?? null,
+      source: body.source ?? 'app',
+      at: fixTime(body),
+      mocked: body.mocked === true,
+      livePeriodSec: null,
+      battery: body.battery ?? null,
+    });
+  });
+  // The phone (or the browser) says how its location service is: GPS off, permission taken away, no fix, on again.
+  app.post('/api/me/location/status', { config: { rateLimit: { max: 60, timeWindow: '15 minutes' } } }, async (request) => {
+    const me = requireRole(request, 'student');
+    return recordDeviceStatus(me.id, parse(statusBody, request.body));
   });
 
   // «Ilova yopiq bo‘lsa ham yuborish» (the phone app, only when the child turns it on): a token that can only
@@ -153,16 +178,19 @@ export async function locationRoutes(app: FastifyInstance) {
   // The phone in the background: no sign-in — the session's token in `x-m28-share-token`.
   app.post('/api/location/push', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (request) => {
     const token = request.headers['x-m28-share-token'];
-    const body = parse(
-      z.object({
-        lat: z.number().min(-90).max(90),
-        lng: z.number().min(-180).max(180),
-        accuracy: z.number().min(0).max(100_000).nullable().optional(),
-        battery,
-      }),
-      request.body,
-    );
-    return recordPushedPosition(typeof token === 'string' ? token : '', { lat: body.lat, lng: body.lng, accuracyM: body.accuracy ?? null, battery: body.battery ?? null });
+    const body = parse(fixBody, request.body);
+    return recordPushedPosition(typeof token === 'string' ? token : '', {
+      lat: body.lat,
+      lng: body.lng,
+      accuracyM: body.accuracy ?? null,
+      battery: body.battery ?? null,
+      at: fixTime(body),
+      mocked: body.mocked === true,
+    });
+  });
+  app.post('/api/location/push/status', { config: { rateLimit: { max: 60, timeWindow: '15 minutes' } } }, async (request) => {
+    const token = request.headers['x-m28-share-token'];
+    return recordPushedStatus(typeof token === 'string' ? token : '', parse(statusBody, request.body));
   });
 
   // ---- Director: consent records only, never coordinates ----

@@ -27,7 +27,7 @@
     "build:site": "npm run tokens:check && npm run build -w @m28/core && npm run build -w server && npm run build -w web",
     "build:bot": "npm run build -w @m28/core && npm run build -w bot",
     "typecheck": "npm run typecheck -w @m28/tokens && npm run typecheck -w @m28/core && npm run typecheck -w server && npm run typecheck -w bot",
-    "test": "npm run test -w @m28/core && npm run test -w server && npm run test -w bot && npm run test -w web",
+    "test": "npm run test -w @m28/core && npm run test -w server && npm run test -w bot && npm run test -w web && npm run test:mobile-lib",
     "lint": "biome check .",
     "format": "biome format --write .",
     "db:migrate": "npm run db:migrate -w server",
@@ -63,7 +63,10 @@
     "e2e:owner": "tsx e2e/owner-branding.mts",
     "e2e:control-center": "tsx e2e/control-center.mts",
     "e2e:voice": "tsx e2e/voice-reader.mts",
-    "e2e:support": "tsx e2e/support.mts"
+    "e2e:support": "tsx e2e/support.mts",
+    "e2e:location": "tsx e2e/location-accuracy.mts",
+    "e2e:country": "tsx e2e/apply-country.mts",
+    "test:mobile-lib": "tsx --test mobile/src/lib/*.test.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

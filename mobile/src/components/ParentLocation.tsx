@@ -2,13 +2,13 @@ import { Linking, Platform, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Battery, BatteryCharging, BatteryLow, Crown, ExternalLink, MapPin, Pause, Play, Radio, ShieldCheck, StopCircle } from './icons';
-import { TileMap } from './TileMap';
+import { accuracyLevel, TileMap } from './TileMap';
 import { useToast } from './Feedback';
 import { Async, Badge, Button, Card, SectionTitle, Txt } from './ui';
 import { api, errorText } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { useAppTheme } from '../lib/theme';
-import type { DeviceBattery, ParentLocation as View_, ZoneExit } from '../lib/types';
+import type { DeviceBattery, LocationDevice, ParentLocation as View_, ZoneExit } from '../lib/types';
 
 const clock = (ts: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }).format(new Date(ts));
 /** What the homeroom teacher answered (HA — with permission, going home; YO‘Q — to be checked). */
@@ -82,6 +82,65 @@ export function BatteryRow({ battery }: { battery: DeviceBattery | null | undefi
           ? `Zaryad: ${battery.levelPct}%${battery.charging ? ' (quvvatlanmoqda)' : ''} · ${battery.source === 'web' ? 'brauzer' : 'telefon'}, ${ago(battery.recordedAt)}`
           : `Oxirgi ma’lum qiymat — ${battery.levelPct}% (${fmtDateTime(battery.recordedAt)})`}
       </Txt>
+    </View>
+  );
+}
+
+const fmtAccuracy = (m: number | null) => (m === null ? 'noma’lum' : m >= 1000 ? `±${(m / 1000).toFixed(1)} km` : `±${Math.round(m)} m`);
+const ACCURACY_TEXT = {
+  good: 'aniq',
+  fair: 'o‘rtacha — bir necha ko‘cha atrofida',
+  poor: 'past — faqat taxminiy hudud, aniq nuqta ma’lum emas',
+  unknown: 'telefon aniqlikni aytmadi',
+} as const;
+const GPS_TEXT = {
+  on: 'yoqilgan',
+  off: 'o‘chirilgan — yangi joylashuv kelmaydi',
+  denied: 'ilovaga joylashuv ruxsati berilmagan — yangi joylashuv kelmaydi',
+  unavailable: 'signal yo‘q — telefon joyni aniqlay olmayapti',
+} as const;
+
+/**
+ * What the parent needs to trust the point (the website's PositionFacts): exact coordinates, how precise, when the
+ * phone took it, the phone's GPS state and its last contact — as the phone said, nothing guessed.
+ */
+function PositionFacts({ position, device }: { position: NonNullable<View_['position']>; device: LocationDevice | null }) {
+  const { c } = useAppTheme();
+  const level = position.accuracyLevel ?? accuracyLevel(position.accuracyM);
+  const contactAge = device?.lastContactAt ? Date.now() - new Date(device.lastContactAt).getTime() : null;
+  const contactOk = contactAge !== null && contactAge <= 3 * 60_000;
+  const tone = (ok: boolean | null) => (ok === null ? c.ink3 : ok ? c.success : c.danger);
+  const line = (text: string, color: string) => (
+    <Txt variant="caption" color={color}>
+      {text}
+    </Txt>
+  );
+  return (
+    <View style={{ gap: 4 }}>
+      <Txt variant="bodySm" weight={700} selectable>
+        {position.lat.toFixed(6)}, {position.lng.toFixed(6)}
+      </Txt>
+      {line(`Aniqlik: ${fmtAccuracy(position.accuracyM)} — ${ACCURACY_TEXT[level]}`, level === 'good' ? c.success : level === 'poor' ? c.danger : c.warning)}
+      {line(
+        `Telefon olgan vaqt: ${fmtDateTime(position.recordedAt)} (${ago(position.recordedAt)}) · ${position.source === 'telegram' ? 'Telegram' : position.source === 'web' ? 'sayt' : 'mobil ilova'}`,
+        c.ink2,
+      )}
+      {device
+        ? line(
+            `GPS: ${device.gps ? GPS_TEXT[device.gps] : 'ma’lum emas'}${device.gps && device.gps !== 'on' && device.gpsAt ? ` (${fmtDateTime(device.gpsAt)} dan)` : ''}`,
+            tone(device.gps ? device.gps === 'on' : null),
+          )
+        : null}
+      {device
+        ? line(
+            contactAge === null
+              ? 'Telefon hali aloqaga chiqmagan'
+              : contactOk
+                ? 'Telefon aloqada'
+                : `Oxirgi aloqa: ${ago(device.lastContactAt!)} — telefon o‘chgan, internet yo‘q yoki ilova yopilgan bo‘lishi mumkin`,
+            tone(contactOk),
+          )
+        : null}
     </View>
   );
 }
@@ -184,11 +243,13 @@ export function ParentLocation({ studentId, childName }: { studentId: string; ch
                 <View style={{ gap: 8 }}>
                   <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
                     {d.position.live ? <Radio size={20} color={c.success} /> : <MapPin size={20} color={c.ink3} />}
-                    <Txt variant="body" weight={700} style={{ flex: 1 }}>
-                      {d.position.lat.toFixed(5)}, {d.position.lng.toFixed(5)}
+                    <Txt variant="body" weight={800} color={d.position.live ? c.success : c.warning} style={{ flex: 1 }}>
+                      {d.position.live ? 'Joriy joylashuv' : 'Oxirgi ma’lum joylashuv — hozirgi joy emas'}
                     </Txt>
                   </View>
                   <TileMap
+                    // A new accuracy level opens the map at the zoom that fits it.
+                    key={accuracyLevel(d.position.accuracyM)}
                     lat={d.position.lat}
                     lng={d.position.lng}
                     accuracyM={d.position.accuracyM}
@@ -205,11 +266,7 @@ export function ParentLocation({ studentId, childName }: { studentId: string; ch
                       Farzandingiz doimiy ulashmoqda — o‘zi to‘xtatmaguncha. To‘xtatsa, sizga xabar keladi.
                     </Txt>
                   ) : null}
-                  <Txt variant="caption" color={c.ink3}>
-                    Oxirgi yangilanish: {ago(d.position.recordedAt)} · {d.position.source === 'telegram' ? 'Telegram' : d.position.source === 'web' ? 'sayt' : 'mobil ilova'}
-                    {d.position.accuracyM ? ` · aniqlik ±${Math.round(d.position.accuracyM)} m` : ''}
-                    {d.position.live ? '' : ' · hozir ulashilmayapti (jonli emas)'}
-                  </Txt>
+                  <PositionFacts position={d.position} device={d.device ?? null} />
                   <Button title="Xaritada ochish" icon={ExternalLink} variant="secondary" onPress={() => openMap(d.position!.lat, d.position!.lng, childName)} />
                 </View>
               ) : null}

@@ -140,6 +140,14 @@ export function registerStudentLocation(kit: BotKit) {
     const loc = msg.location!;
     const edit = Boolean(ctx.editedMessage);
     const at = new Date(((edit ? msg.edit_date : undefined) ?? msg.date) * 1000);
+    // Only the phone's own live location is a position. A one-off point may be any place picked on the map, a venue
+    // is a place, and a forwarded location is someone else's — none of them says where this phone is.
+    if (!edit && (!loc.live_period || msg.venue || msg.forward_origin)) {
+      await ctx.reply(
+        '📍 Bu joylashuv saqlanmadi: xaritadan tanlangan nuqta, manzil yoki boshqa xabardan uzatilgan joylashuv telefoningiz turgan joyni ko‘rsatmaydi.\n\nOta-onangiz to‘g‘ri joyni ko‘rishi uchun: 📎 → «Joylashuv» → «Jonli joylashuvni ulashish» ni tanlang.',
+      );
+      return;
+    }
     try {
       await recordPosition(me(ctx).id, {
         lat: loc.latitude,

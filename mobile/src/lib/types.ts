@@ -217,7 +217,12 @@ export type AiMessage = { id: string; role: 'user' | 'assistant'; content: strin
 
 export type LocationConsentStatus = 'requested' | 'active' | 'declined' | 'revoked';
 export type LocationSource = 'telegram' | 'app' | 'web';
-export type LocationPosition = { lat: number; lng: number; accuracyM: number | null; source: LocationSource; recordedAt: string; live: boolean };
+/** good ≤ 100 m · fair ≤ 1 km · poor: an area, not a point · unknown: the phone did not say (services/location.ts). */
+export type AccuracyLevel = 'good' | 'fair' | 'poor' | 'unknown';
+/** `recordedAt`: when the phone took the fix (not when it arrived). */
+export type LocationPosition = { lat: number; lng: number; accuracyM: number | null; accuracyLevel?: AccuracyLevel; source: LocationSource; recordedAt: string; live: boolean };
+/** The child's device as it last reported itself: its GPS state and its last contact with the server. */
+export type LocationDevice = { gps: 'on' | 'off' | 'denied' | 'unavailable' | null; gpsAt: string | null; lastContactAt: string | null; source: 'app' | 'web' };
 /**
  * A sharing session from the app or the website: under the 2026-12 consent always `persistent` and only a
  * parent pauses it; under an earlier consent 15 minutes – 12 hours, or `persistent` (until the child stops it).
@@ -242,6 +247,7 @@ export type ParentLocation = {
   zoneExits?: ZoneExit[];
   consent: { id: string; status: LocationConsentStatus; requestedAt: string; answeredAt: string | null; revokedAt: string | null } | null;
   position: LocationPosition | null;
+  device?: LocationDevice | null;
   consentText: string;
 };
 /** GET /api/teacher/zone-exits — the homeroom teacher's reported exits (the exit point only, never a live position). */

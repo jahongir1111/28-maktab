@@ -1544,9 +1544,21 @@ export const locationShares = pgTable(
     pausedBy: uuid('paused_by').references(() => users.id, { onDelete: 'set null' }),
     /** The parents were told that nothing has come for a while (cleared by the next position). */
     silentNotifiedAt: ts('silent_notified_at'),
+    /**
+     * The phone's own report of its location service, as it last sent it: `on` (a fix can be taken), `off` (the GPS
+     * switch is off), `denied` (no permission for the app / site), `unavailable` (no fix could be taken). Null — never
+     * reported (an older app). Shown to the same parents; never guessed.
+     */
+    gpsState: text('gps_state'),
+    gpsStateAt: ts('gps_state_at'),
+    /** The last time the device reached the server for this sharing (a position or a status) — «oxirgi aloqa». */
+    lastContactAt: ts('last_contact_at'),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('location_shares_push_uq').on(t.pushTokenHash).where(sql`${t.pushTokenHash} is not null`)],
+  (t) => [
+    uniqueIndex('location_shares_push_uq').on(t.pushTokenHash).where(sql`${t.pushTokenHash} is not null`),
+    check('location_shares_gps_state_chk', sql`${t.gpsState} is null or ${t.gpsState} in ('on', 'off', 'denied', 'unavailable')`),
+  ],
 );
 
 /**
@@ -1803,6 +1815,8 @@ export const schoolApplications = pgTable(
     /** The school's own number («28») and country. */
     schoolNumber: text('school_number'),
     country: text('country').notNull().default('O‘zbekiston'),
+    /** The country's ISO 3166-1 alpha-2 code («UZ», «KZ»), from the form's list (i18n/countries.ts); null — old forms. */
+    countryCode: text('country_code'),
     /** The director, when the applicant is someone else (contact_* is who filled the form in). */
     directorName: text('director_name'),
     directorPhone: text('director_phone'),
@@ -1821,7 +1835,12 @@ export const schoolApplications = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('school_applications_number_uq').on(t.number), index('school_applications_status_idx').on(t.status, t.createdAt), uniqueIndex('school_applications_track_uq').on(t.trackHash)],
+  (t) => [
+    uniqueIndex('school_applications_number_uq').on(t.number),
+    index('school_applications_status_idx').on(t.status, t.createdAt),
+    uniqueIndex('school_applications_track_uq').on(t.trackHash),
+    check('school_applications_country_code_chk', sql`${t.countryCode} is null or ${t.countryCode} ~ '^[A-Z]{2}$'`),
+  ],
 );
 
 /**

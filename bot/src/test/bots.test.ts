@@ -877,8 +877,13 @@ describe('telegram: live location (parent profile only, with consent)', () => {
     await parentBot.tap(971, '📍 Jonli lokatsiya');
     expect(parentBot.last(971)).toContain('Premium obunada ishlaydi');
     // Sharing before any consent: nothing is stored, the child is told why.
-    await studentBot.location(972, 41.311081, 69.240562);
+    await studentBot.location(972, 41.311081, 69.240562, { livePeriod: 900, accuracy: 12 });
     expect(studentBot.last(972)).toContain('hech kim ko‘ra olmaydi');
+    expect(await db.select().from(locationPositions)).toHaveLength(0);
+    // A one-off point (it may be any place picked on the map) is never taken for the phone's position.
+    await studentBot.location(972, 41.311081, 69.240562);
+    expect(studentBot.last(972)).toContain('Bu joylashuv saqlanmadi');
+    expect(studentBot.last(972)).toContain('Jonli joylashuvni ulashish');
     expect(await db.select().from(locationPositions)).toHaveLength(0);
 
     await premium(s.parent.user.id);
@@ -938,7 +943,7 @@ describe('telegram: live location (parent profile only, with consent)', () => {
     await studentBot.moveLive(972, msgId, 41.3135, 69.244);
     expect(studentBot.out(972).length).toBe(quiet);
     expect(await db.select().from(locationPositions)).toHaveLength(0);
-    await studentBot.location(972, 41.3135, 69.244);
+    await studentBot.location(972, 41.3135, 69.244, { livePeriod: 900, accuracy: 15 });
     expect(studentBot.last(972)).toContain('Ota-onangiz joylashuv ulashishni to‘xtatib qo‘ygan');
     await studentBot.say(972, '📍 Joylashuv');
     expect(studentBot.last(972)).toContain('Ulashish to‘xtatilgan (Aliyeva Malika) — faqat ota-onangiz qayta yoqadi');
@@ -951,8 +956,12 @@ describe('telegram: live location (parent profile only, with consent)', () => {
     // Resumed: Telegram locations are accepted again.
     await parentBot.tap(971, '▶️ Qayta yoqish');
     expect(parentBot.toasts().at(-1)).toBe('Ulashish qayta yoqildi');
-    await studentBot.location(972, 41.3136, 69.2441);
-    expect(studentBot.last(972)).toContain('Joylashuv qabul qilindi');
+    await studentBot.location(972, 41.3136, 69.2441, { livePeriod: 900, accuracy: 15 });
+    expect(studentBot.last(972)).toContain('Jonli joylashuv qabul qilindi');
+    // A static point after that is refused and changes nothing: the live point stays.
+    await studentBot.location(972, 40.0, 70.0);
+    expect(studentBot.last(972)).toContain('Bu joylashuv saqlanmadi');
+    expect((await db.select().from(locationPositions)).map((p) => [p.lat, p.lng])).toEqual([[41.3136, 69.2441]]);
 
     // The parent ends the consent: position deleted; later updates of the live location are dropped quietly.
     await parentBot.tap(971, '🗑 Kuzatishni butunlay bekor qilish');

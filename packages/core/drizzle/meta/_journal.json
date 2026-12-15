@@ -323,6 +323,20 @@
       "when": 1796885685458,
       "tag": "0045_support",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797314757531,
+      "tag": "0046_location_accuracy",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797330160490,
+      "tag": "0047_application_country",
+      "breakpoints": true
     }
   ]
 }

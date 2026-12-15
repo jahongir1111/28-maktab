@@ -3,6 +3,7 @@ import * as TaskManager from 'expo-task-manager';
 import { api } from './api';
 import { readBattery } from './battery';
 import { apiUrl } from './config';
+import { bestFix } from './fixes';
 import { getBackgroundItem, removeBackgroundItem, setBackgroundItem } from './storage';
 import { PLAY_STORE } from './store';
 
@@ -36,10 +37,6 @@ const clock = (ms: number) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia
 
 // Defined when this module is first imported (the root layout imports it), so the phone can wake the task.
 TaskManager.defineTask<{ locations?: Location.LocationObject[] }>(BG_TASK, async ({ data, error }) => {
-  if (error) return;
-  const list = data?.locations ?? [];
-  const last = list[list.length - 1];
-  if (!last) return;
   const until = Number((await getBackgroundItem(UNTIL_KEY)) ?? 0);
   const token = await getBackgroundItem(PUSH_KEY);
   const server = (await getBackgroundItem(SERVER_KEY)) || apiUrl();
@@ -47,12 +44,30 @@ TaskManager.defineTask<{ locations?: Location.LocationObject[] }>(BG_TASK, async
     await stopBackgroundSharing({ revoke: false });
     return;
   }
+  const headers = { Accept: 'application/json', 'Content-Type': 'application/json', 'x-m28-share-token': token, 'x-m28-csrf': '1' };
+  // The phone could not take a fix (GPS switched off, no signal): the parents see that, not a stale point as live.
+  if (error) {
+    await fetch(`${server}/api/location/push/status`, { method: 'POST', headers, body: JSON.stringify({ gps: 'unavailable' }) }).catch(() => undefined);
+    return;
+  }
+  const last = bestFix(data?.locations ?? []);
+  if (!last) return;
   try {
     const battery = await readBattery();
     const res = await fetch(`${server}/api/location/push`, {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-m28-share-token': token, 'x-m28-csrf': '1' },
-      body: JSON.stringify({ lat: last.coords.latitude, lng: last.coords.longitude, accuracy: last.coords.accuracy ?? null, battery }),
+      headers,
+      // The fix's own time and the sending time by this phone's clock (a delayed batch is not «now»); Android's
+      // fake-GPS flag (refused by the server).
+      body: JSON.stringify({
+        lat: last.coords.latitude,
+        lng: last.coords.longitude,
+        accuracy: last.coords.accuracy ?? null,
+        at: Math.round(last.timestamp ?? Date.now()),
+        sentAt: Date.now(),
+        mocked: last.mocked === true,
+        battery,
+      }),
     });
     // The server ended the sharing (stopped, new session, consent withdrawn, session over): stop at once.
     if (res.status === 401 || res.status === 403 || res.status === 409) await stopBackgroundSharing({ revoke: false });
@@ -96,10 +111,13 @@ export async function startBackgroundSharing(
     return 'unavailable';
   }
   await Location.startLocationUpdatesAsync(BG_TASK, {
-    accuracy: Location.Accuracy.Balanced,
-    timeInterval: 30_000,
-    distanceInterval: 25,
-    deferredUpdatesInterval: 30_000,
+    // GPS, as with the app open: Android's «balanced» mode is Wi-Fi / cell towers — often streets or a district away.
+    // A fix every minute even standing still (no distance filter), so the parents see a current point and the
+    // phone's contact. Costs more battery than «balanced»; the parents see the charge level.
+    accuracy: Location.Accuracy.High,
+    timeInterval: 60_000,
+    distanceInterval: 0,
+    deferredUpdatesInterval: 60_000,
     pausesUpdatesAutomatically: false,
     showsBackgroundLocationIndicator: true,
     activityType: Location.ActivityType.Other,

@@ -1,82 +1,130 @@
-# 28-MAKTAB — bosqichma-bosqich amalga oshirish rejasi
+# GLOBAL MAKTAB — bosqichma-bosqich amalga oshirish rejasi
 
-Sana: 2026-yil 11-noyabr. Asos: topshiriqning 40-bo‘limi (10 bosqich) va `AUDIT.md` natijalari. Bu — **reja**, bajarilgan
-ishlar emas (bajarilgani: `PROGRESS.md`). Har bosqich: avval ta’sirni tushunish → migratsiya (faqat qo‘shuvchi, oldin
-zaxira) → core servis (ruxsat bilan) → API → sayt → bot → mobil → testlar → hujjat → hisobot. Har bosqich oxirida to‘liq
-regressiya (unit + E2E). Ma’lumot o‘chiradigan migratsiya, `DROP`/`TRUNCATE`, `npm audit fix --force` — yo‘q.
+Sana: 2026-yil 15-dekabr. Asos: master prompt §27 (Phase 0–9) va `AUDIT.md` (2026-12-15) natijalari. Oldingi reja
+(2026-11-11, 10 bosqich) — git tarixida; uning 1–7-bosqichlari asosan bajarilgan.
 
-## Qaror kerak (kod yozishdan oldin)
+Bu — **reja**. Master prompt §28 ga ko‘ra: **egasi tasdiqlamaguncha katta kod o‘zgarishlari boshlanmaydi.** Har bosqich
+tartibi: ta’sirni tushunish → zaxira → migratsiya (faqat qo‘shuvchi) → core servis (ruxsat bilan) → API → sayt → bot →
+ilova → testlar (unit, API, tenant, E2E) → hujjatlar → hisobot → joylash (qaytarish yo‘li bilan). Holatlar: NOT STARTED /
+IN PROGRESS / IMPLEMENTED / TESTED / VERIFIED / BLOCKED. Murakkablik: S ≤ 1 kun, M 2–4 kun, L 1–2 hafta, XL 2+ hafta
+(taxminiy, testlari bilan).
+
+## Egasining qarorlari (kod yozishdan oldin)
 
 | # | Savol | Nega muhim | Tavsiya |
 |---|---|---|---|
-| Q1 | **Hal qilindi (2026-11-12):** yangi topshiriq §21 qo‘lda karta to‘lovini talab qildi — amalga oshirildi. Asl savol: §19 qo‘lda chek tasdiqlash qo‘shilsinmi? Avvalgi qoida buni taqiqlaydi (KI-07) | Premium faollashishining yagona qoidasi bo‘lishi kerak | ikkalasi birga: Payme/Click — avtomatik; qo‘lda — faqat ADMIN, chek maxfiy, ikki marta tasdiqlanmaydi, audit. Siz tasdiqlamaguningizcha yozilmaydi |
-| Q2 | Asosiy joy: Windows kompyuter, VPS (Docker) yoki Replit? | Replit uchun fayl ombori adapteri va boshqa deployment kerak | hozir ishlaydigani — Windows va Docker; Replit — 2-bosqichdan keyin |
-| Q3 | Multi-school qachon? | eng katta migratsiya (har bir jadvalga `school_id`) | 3-bosqich, zaxira va sinov nusxasida mashqdan keyin |
-| Q4 | Bot hozirgidek core orqali qolsinmi (KI-08)? | §20 iborasi «faqat API orqali» | qolsin: ruxsatlar bir xil kod |
-| Q5 | Qaysi tillar birinchi: rus, ingliz, o‘zbek kirill? | tarjima hajmi | arxitektura hammasiga; to‘liq tarjima qilinmagani «Tez orada qo‘shiladi» |
+| D1 | Hostingni uzaytirish (01.01.2027 da tugaydi) | uzaytirilmasa hammasi to‘xtaydi | egasi Eskiz’da to‘laydi (Claude to‘lov qilmaydi) |
+| D2 | Brend: aniq yozilishi («GLOBAL MAKTAB»), logotip, ilova belgisi; domen qoladimi | 1-bosqich shunga bog‘liq | domen `28-globalmaktab.uz` qoladi; paket nomi `uz.maktab28.app` o‘zgarmaydi |
+| D3 | O‘qituvchi biriktirilmagan sinfda nimani ko‘radi | voyaga yetmaganlar ma’lumoti | ro‘yxat, jadval, umumiy statistika; profil va alohida baho — faqat direktor bergan ruxsat bilan |
+| D4 | O‘quvchilar chati (o‘quvchi ↔ o‘quvchi, o‘quvchi ↔ o‘qituvchi) | bolalar xavfsizligi | avval faqat sinf guruhlari (o‘qituvchi moderator) + shikoyat/bloklash; shaxsiy o‘quvchi ↔ o‘quvchi — keyinroq, alohida qaror |
+| D5 | Joylashuv tarixi saqlanadimi va qancha muddat | maxfiylik | 7 kun, har bir ko‘rish auditda |
+| D6 | SOS kimga boradi | yetkazish zanjiri | ota-onalar + sinf rahbari + maktab ma’muriyati; 102 — faqat telefonning qo‘ng‘iroq oynasi |
+| D7 | Server TTS provayderi va to‘lovi | prompt §9 «o‘zbekcha ovoz topilmadi» xabarini taqiqlaydi | Microsoft Azure Speech (uz-UZ Madina, Sardor); kalitni egasi oladi |
+| D8 | iOS: Apple Developer Program, Expo akkaunti | native iOS yig‘ma | egasi ro‘yxatdan o‘tadi; shu paytgacha iPhone — sayt |
+| D9 | Push: Firebase loyihasi (FCM), Expo | telefon yopiq turganda xabar | egasi yaratadi; kalitlar GitHub/hosting secret’larida |
+| D10 | Android imzo kaliti (KI-54) | soxta yangilanish xavfi | egasi o‘z kompyuterida yaratadi, 4 secret’ni GitHub’ga qo‘yadi |
+| D11 | Direktor o‘z maktabi murojaatlarini ko‘radimi (prompt §12) | hozir maxfiylik uchun yo‘q (KI-79) | faqat «maktab nomidan» yozilganlari |
 
-## Bosqichlar
+## PHASE 0 — To‘liq audit · **TESTED** (2026-12-15)
 
-### 1-bosqich — To‘liq audit · **bajarildi** (2026-11-11)
-`AUDIT.md`, `ARCHITECTURE.md`, `KNOWN_ISSUES.md`, shu reja, `PROGRESS.md`; eng muhim 10 muammo; birinchi xavfsiz
-tuzatishlar (health, kirish auditi, Groq kalitini niqoblash, SEO asoslari, Secret nomlari).
+`AUDIT.md`, `ARCHITECTURE.md`, shu reja, `KNOWN_ISSUES.md`, `PROGRESS.md`. Shu bilan birga egasining aniq talabi bilan
+ikki ish bajarildi: GPS aniqligi (M14) va arizadagi barcha davlatlar (M22) — v28 bilan saytga chiqadi.
 
-### 2-bosqich — Asosiy barqarorlik va hosting tayyorligi
-| Vazifa | Tafsilot | Qabul mezoni |
-|---|---|---|
-| Fayl ombori adapteri | `UPLOAD_DIR` (disk) yonida S3-mos / Replit Object Storage drayveri; fayllar hozirgidek faqat ruxsatli route orqali | mavjud fayllar o‘zgarmaydi; ikkala drayverda testlar |
-| `TRUST_PROXY` sozlamasi (KI-01) | standart 1 hop; README’da proxy talabi | soxta `X-Forwarded-For` bilan cheklovni chetlab bo‘lmasligi testi |
-| Replit konfiguratsiyasi | Replit hujjatini tekshirib `.replit`: `npm run build` → `npm start`; ma’lumotlar bazasi — Replit PostgreSQL (`DATABASE_URL`); bot — Reserved VM (polling) yoki webhook; fon ishlari uchun Scheduled varianti | Replit’da foydalanuvchi sinovi; bepul rejada 24/7 va’da qilinmaydi |
-| `og:url`, `og:image`, `canonical` (KI-14) | `PUBLIC_ORIGIN` ni server `index.html` ga qo‘yadi | E2E: sahifa manbasida mutlaq manzillar |
-| Health kengaytmasi | yordam boti holati (KI-15) | `health.test.ts` |
+## PHASE 1 — Core foundation
 
-### 3-bosqich — Auth, rollar, multi-school · **qisman** (2026-11-12: SUPER_ADMIN va maktab arizalari bor; `schools`/`school_id`, 2FA, parolni o‘zi tiklash — yo‘q)
-| Vazifa | Tafsilot |
-|---|---|
-| `schools` jadvali | `id, name, slug (unikal), logo, address, phone, email, status (PENDING, UNDER_REVIEW, APPROVED, ACTIVE, SUSPENDED, REJECTED), subscription, created_at, updated_at`; 28-MAKTAB `school_settings` dan **ACTIVE** yozuv sifatida |
-| `school_id` | tenant jadvallarga (users, classes, subjects, schedule_entries, homework, grades, attendance, announcements, notifications, audit_logs, import_jobs, certificates, topics, files, payments, subscriptions…) avval **NULL bo‘ladigan** ustun → partiyalab 28-MAKTAB id bilan to‘ldirish → tekshiruv → alohida migratsiyada `NOT NULL` + indekslar. Har qadamdan oldin zaxira + tiklash sinovi; orqaga qaytarish SQL’i hujjatda |
-| `SUPER_ADMIN` | `user_role` enumiga qiymat qo‘shish; maktabsiz hisob; yaratish — parolsiz standart yo‘q: CLI (parol so‘raladi) yoki direktor kabi sozlama. Shaxsiy yozishma va GPS’ga avtomatik kirish yo‘q |
-| Tenant guard | `SessionUser.schoolId`; har bir servis so‘rovi `access.ts` dagi markaziy filtr orqali; **avtomatik test**: ikki maktab, A foydalanuvchisi B ning har bir ID’siga — 403/404 |
-| Maktab arizasi | ochiq forma → `school_applications` → SUPER_ADMIN ko‘rib chiqadi (avtomatik faollashmaydi) → ADMIN taklifi; audit |
-| 2FA (TOTP) administratorlar uchun, parolni o‘zi tiklash (SMS/Telegram) | KI-04, KI-06 |
-| Audit ustunlari | `audit_logs.school_id`, `result` (KI-11) |
+| Vazifa | Modul | Qabul mezoni | Murakkablik |
+|---|---|---|---|
+| v27 + v28 ni saytga joylash, yangi APK | M12, M14, M22 | sayt tekshiruvi (kirish, ariza, xarita), Doctor’da yangi xato yo‘q | S |
+| «GLOBAL MAKTAB» / «GLOBAL MAKTAB AI» brendi | M1 | foydalanuvchiga ko‘rinadigan joyda eski nom yo‘q (test), tarjima kalitlari ko‘chirilgan | M |
+| SUPER_ADMIN uchun majburiy MFA, «Mening sessiyalarim» + bekor qilish | M2, M16 | 2FA’siz egasi faqat 2FA sozlash sahifasini ochadi; bekor qilingan sessiya 401 | M |
+| Markaziy vakolat qatlami (`can`) | M2 | mavjud testlar o‘zgarmay o‘tadi + vakolat matritsasi | M |
+| Indeksiz 150 FK uchun indekslar (partiyalab) | M21 | migratsiya zaxiradan keyin, `EXPLAIN` bilan tekshiruv | S |
+| `react-router` 8.5.1 | — | build + E2E | S |
+| Mobil fayl yuklash (`lib/upload.ts` ni ulash) | M6 | uy vazifasi, sertifikat, chek ilovadan | M |
 
-### 4-bosqich — Maktab boshqaruvi va ochiq sayt · **asosan bajarildi** (2026-11-12; guruh arxivi — yo‘q)
-O‘quvchilar/o‘qituvchilar/ota-onalar/guruhlar/fanlar/jadval — bor; qo‘shiladi: guruhni arxivlash, ota-onaning «ariza →
-ADMIN tasdig‘i» bog‘lash oqimi (kod usuli ham qoladi), XLSX/CSV eksport (KI-13). Ochiq sahifalar: About, Features,
-Pricing (tariflar bazadan), FAQ, Contact, Privacy Policy, Terms of Service, School application — har biri sitemap’ga.
+Bog‘liqlik: D1, D2, D10.
 
-### 5-bosqich — Ta’lim imkoniyatlari · **bajarildi** (2026-11-12: davomat, baho turlari, testlar, kutubxona, sertifikat QR, onlayn darslar)
-| Vazifa | Migratsiya (qo‘shuvchi) |
-|---|---|
-| Davomat: `LEFT_EARLY`, izoh, har bir o‘quvchi bo‘yicha eski → yangi audit (KI-10) | `attendance_status` ga qiymat, `attendance.note` |
-| Baholar: dars/chorak/semestr/yillik, o‘zgartirish sababi (majburiy), reyting faqat haqiqiy baholardan | `grades.kind`, `grades.term` (standart `lesson`) |
-| Imtihon va testlar: bir/ko‘p javobli, to‘g‘ri-noto‘g‘ri, qisqa javob; vaqt va urinish chegarasi; server baholaydi; takroriy topshirish va baholashdan himoya | `exams`, `exam_questions`, `exam_attempts`, `exam_answers` |
-| Kutubxona: katalog, fan bo‘yicha, qidiruv, filtr, guruhga cheklangan fayllar | `library_items` |
-| Sertifikat yaratish: raqam + QR → `/verify/<tasodifiy token>` (QR ichida shaxsiy ma’lumot yo‘q) | `certificates` ga ustunlar yoki `issued_certificates` |
-| Onlayn darslar: dars, vaqt, havola, status, kirish huquqi; video provayder interfeysi (sozlanmagan bo‘lsa — ishlayapti deb ko‘rsatilmaydi) | `online_lessons` |
+## PHASE 2 — Web platforma
 
-### 6-bosqich — To‘lov va Premium · **bajarildi** (2026-11-12: karta + chek → ADMIN tasdig‘i, tarif muddati/imkoniyatlari)
-Tarif muddati, imkoniyatlari va tarix saqlash muddatini panelda o‘zgartirish (KI-12); obuna statuslari
-(PENDING/ACTIVE/EXPIRED/CANCELLED/REJECTED); Q1 tasdiqlansa — `payment_requests` + `payment_receipts` (statuslar PENDING,
-UNDER_REVIEW, APPROVED, REJECTED, CANCELLED; chek fayli maxfiy, tur/hajm tekshiruvi, tasodifiy nom; tasdiqlash qatorni
-qulflab, idempotent; obuna shu tranzaksiyada; har qaror auditda). Payme/Click — hozirgidek.
+| Vazifa | Modul | Qabul mezoni | Murakkablik |
+|---|---|---|---|
+| O‘qituvchining «Sinflar» sahifasi va sinf sahifasi, direktor beradigan vakolat | M3 | vakolat matritsasi testi; telefon/planshet/kompyuter E2E | L |
+| Rol kabinetlaridagi bo‘shliqlar (ota-ona menyusi va h.k.) | M4 | E2E | M |
+| Dizayn tizimi (Liquid Glass), `AppShell` bo‘lagini rol bo‘yicha bo‘lish | M5 | bo‘lak < 300 KB; skrinshot E2E | L |
 
-### 7-bosqich — Telegram · **bajarildi** (2026-11-12, lokal Telegram o‘rinbosari bilan sinalgan; webhook hujjati — mavjud bo‘lim)
-Platforma egasining boti (`TELEGRAM_ADMIN_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`): maktab arizalari, tasdiqlash/rad etish
-(qo‘shimcha tasdiq bilan), statistika, to‘lov arizalari, xavfsizlik ogohlantirishlari, server holati; har buyruqda
-SUPER_ADMIN server tomonda tekshiriladi, audit. Foydalanuvchi botida Premium va to‘lov holati bo‘limi. Replit/Autoscale
-uchun webhook rejimi hujjati.
+Bog‘liqlik: D3, Phase 1 (vakolat qatlami).
 
-### 8-bosqich — Ziyo AI
-Xarajat/token limitlari (provayder va maktab bo‘yicha), ADMIN uchun faqat ruxsat etilgan, umumlashtirilgan ma’lumot
-tahlili, fan dasturi mavzulariga bog‘langan o‘quvchi tutori. Mavjud zanjir, zaxira va monitoring saqlanadi.
+## PHASE 3 — Mobil ilovalar
 
-### 9-bosqich — Mobil, PWA, til · **qisman** (2026-11-12: til tanlash + uz-Latn; ilovaga testlar, darslar, kutubxona, to‘lov; tarjimalar, push, EAS — yo‘q)
-Markazlashgan i18n (yengil lug‘at + `t()`; yangi og‘ir kutubxonasiz), til tanlash — tayyor bo‘lmagan til «Tez orada
-qo‘shiladi»; mobil ilovada saytdagi bo‘limlar (KI-16), push-bildirishnomalar; PWA’da oflaynga xavfsiz sahifalar.
-Android APK/AAB va iOS (EAS Build) — alohida hujjat bilan.
+| Vazifa | Modul | Qabul mezoni | Murakkablik |
+|---|---|---|---|
+| Push: Android (FCM), Web Push; keyin iOS (APNs) | M19 | o‘rinbosar bilan test; haqiqiy telefonda qo‘lda | L |
+| Biometrik kirish, deep link’lar, Android Glass UI | M6 | haqiqiy telefonda qo‘lda | M |
+| iOS: EAS Build, TestFlight, iOS Glass UI | M7 | TestFlight’da o‘rnatildi | L (BLOCKED: D8) |
+| Expo SDK 58 (KI-42, advisory’lar) | M6 | to‘liq regressiya, APK sinovi | M |
 
-### 10-bosqich — Yakuniy QA
-CI (GitHub Actions — push huquqi kerak), bog‘liqliklarni nishonli yangilash (KI-02, KI-03), Docker image yig‘ish,
-haqiqiy servislar bilan sinov (Telegram, AI, Payme/Click test kassalari, SMS) foydalanuvchi kompyuterida, yakuniy hisobot.
+Bog‘liqlik: D8, D9, D10.
+
+## PHASE 4 — GLOBAL MAKTAB AI
+
+| Vazifa | Modul | Qabul mezoni | Murakkablik |
+|---|---|---|---|
+| Chatga rasm, PDF, DOCX, XLSX, TXT; video — model qo‘llasa | M8 | tur/hajm/xato testlari; qo‘llanmaydigan — ochiq aytiladi | L |
+| Formulalar (KaTeX), «davom ettirish» | M8 | E2E | S |
+| Server TTS + zaxira, ilovada ovozli o‘qish | M9 | o‘rinbosar provayder testi; Android/iOS/Windows’da qo‘lda | M + M |
+| Doctor: qo‘shimcha tekshiruvlar (to‘lov, fayllar, ilova, bildirishnomalar) | M18 | test | M |
+
+Bog‘liqlik: D7, AI kalitlari (egasi).
+
+## PHASE 5 — Joylashuv va qurilmalar
+
+| Vazifa | Modul | Qabul mezoni | Murakkablik |
+|---|---|---|---|
+| Haqiqiy telefonda GPS tekshiruvi (KI-80 dagi 8 stsenariy) | M14 | **VERIFIED** — dalil (skrinshot, koordinatalar) | S (egasi bilan) |
+| Joylashuv tarixi (muddat, sana filtri, xarita), har ko‘rish auditi | M14 | test: muddatdan eski o‘chadi, begona 404 | M |
+| Maktab hududi: kirish xabari, «Siz maktabdasiz» | M13 | test (barqarorlik qoidalari) | M |
+| SOS | M15 | test + **haqiqiy Android va iOS** | L |
+| Device Control Center, Security Center (MFA bilan) | M16 | ruxsat va audit testlari | M–L |
+
+Bog‘liqlik: D5, D6, Phase 3 (push).
+
+## PHASE 6 — Global aloqa
+
+| Vazifa | Modul | Qabul mezoni | Murakkablik |
+|---|---|---|---|
+| Messenger: guruhlar, fayllar, reply/forward/edit, reaksiya, qidiruv, pin, idempotency, bloklash | M11 | ruxsat matritsasi, idempotency, moderatsiya testlari, E2E | XL |
+| O‘quvchilar chati (D4 ga ko‘ra) | M11 | moderatsiya, shikoyat, bloklash | M |
+| Support: bir nechta fayl, video, ilovada ekran | M12 | test | M |
+| Til arizalari | M10 | holatlar, faqat egasi tasdiqlaydi | M |
+
+Bog‘liqlik: D4, D11, Phase 3 (push).
+
+## PHASE 7 — SUPER_ADMIN
+
+| Vazifa | Modul | Qabul mezoni | Murakkablik |
+|---|---|---|---|
+| Global Analytics (kunlik/haftalik/oylik), modul ishlatilishi | M17 | bo‘sh bazada 0, soxta raqam yo‘q | L |
+| School Ranking (faqat foydalanish ko‘rsatkichlari) | M17 | formula ochiq yozilgan | M |
+| Reports, Global Notifications, Audit Logs sahifasi, 3 oylik ko‘rinish + arxiv | M17 | arxivni o‘chirish — alohida tasdiq va audit | L |
+
+## PHASE 8 — Integratsiya va testlar
+
+Unit, integratsiya, E2E, mobil, API, tenant isolation, xavfsizlik, yuklama, joylashuv, SOS, TTS, chat, fayl yuklash
+testlari — har bosqich o‘z testlarini qo‘shadi; bu bosqichda — umumiy regressiya, yuklama (`e2e:load`), xavfsizlik
+(`e2e:security`, penetratsion sinov takrori), haqiqiy qurilmalar ro‘yxati bo‘yicha qo‘lda sinov.
+
+## PHASE 9 — Production release
+
+Hosting (D1) yoki VPS; migratsiyalar (zaxira + tiklash sinovi); monitoring; domen va SSL; Android (imzo kaliti — D10) va
+iOS (D8) yig‘malari; Google Play / App Store tayyorgarligi (`docs/GOOGLE_PLAY.md`); har relizda qaytarish yo‘li
+(oldingi ZIP + baza zaxirasi).
+
+## Ustuvorlik (qisqa)
+
+1. **Hostingni uzaytirish** (D1) — 01.01.2027 gacha.
+2. v27 + v28 ni joylash, yangi APK, GPS’ni haqiqiy telefonda tekshirish.
+3. Phase 1: brend, MFA, sessiyalar, vakolat qatlami, ilovadan fayl yuklash, indekslar.
+4. Phase 2: o‘qituvchining sinflari.
+5. Phase 3 (push) → Phase 5 (SOS, tarix) → Phase 6 (messenger) — push ularning asosi.
+6. Phase 4 (AI fayllar, TTS) — D7 ga bog‘liq, parallel ketishi mumkin.
+7. Phase 7 → 8 → 9.

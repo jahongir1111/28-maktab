@@ -29,7 +29,8 @@ import {
   type SchoolApplicationStatus,
 } from '../db/schema.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
-import { normalizeUzPhone } from '../lib/phone.js';
+import { COUNTRY_BY_CODE, countryFromName } from '../i18n/country.js';
+import { normalizeIntlPhone } from '../lib/phone.js';
 import { open as openSealed, sha256hex } from '../lib/secret-box.js';
 import { audit } from './audit.js';
 import { alertPlatformOwners } from './platform-alerts.js';
@@ -117,6 +118,8 @@ export type ApplicationInput = {
   schoolName: string;
   schoolNumber?: string | null;
   country?: string | null;
+  /** ISO 3166-1 alpha-2 from the form's list; the stored name is then the list's own (Uzbek) name. */
+  countryCode?: string | null;
   region: string;
   district?: string | null;
   address?: string | null;
@@ -147,8 +150,14 @@ export async function createSchoolApplication(input: ApplicationInput) {
   if (schoolName.length < 3) throw badRequest('Maktab nomini to‘liq yozing');
   if (region.length < 2) throw badRequest('Viloyat yoki shaharni yozing');
   if (contactName.length < 3) throw badRequest('Mas’ul shaxsning ism-familiyasini yozing');
-  const phone = normalizeUzPhone(input.contactPhone);
-  if (!phone) throw badRequest('Telefon raqami noto‘g‘ri (masalan, +998 90 123 45 67)');
+  // The country from the list (any of the world's); an old form sends only a name — recognised when it is one.
+  const listed = input.countryCode ? COUNTRY_BY_CODE.get(input.countryCode.toUpperCase()) : null;
+  if (input.countryCode && !listed) throw badRequest('Davlatni ro‘yxatdan tanlang');
+  const known = listed ?? countryFromName(t(input.country, 60) || 'O‘zbekiston');
+  const dial = known?.dial ?? '998';
+  const example = known?.example ?? '+998 90 123 45 67';
+  const phone = normalizeIntlPhone(input.contactPhone, dial);
+  if (!phone) throw badRequest(`Telefon raqami noto‘g‘ri (masalan, ${example})`);
   const email = t(input.contactEmail, 160) || null;
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('Email noto‘g‘ri');
   const studentsCount = count1(input.studentsCount, 20000, 'O‘quvchilar soni');
@@ -156,10 +165,11 @@ export async function createSchoolApplication(input: ApplicationInput) {
   const directorName = t(input.directorName, 120) || null;
   if (directorName !== null && directorName.length < 3) throw badRequest('Direktorning ism-familiyasini to‘liq yozing');
   const rawDirectorPhone = t(input.directorPhone, 30);
-  const directorPhone = rawDirectorPhone ? normalizeUzPhone(rawDirectorPhone) : null;
-  if (rawDirectorPhone && !directorPhone) throw badRequest('Direktor telefon raqami noto‘g‘ri (masalan, +998 90 123 45 67)');
+  const directorPhone = rawDirectorPhone ? normalizeIntlPhone(rawDirectorPhone, dial) : null;
+  if (rawDirectorPhone && !directorPhone) throw badRequest(`Direktor telefon raqami noto‘g‘ri (masalan, ${example})`);
   const schoolNumber = t(input.schoolNumber, 20) || null;
-  const country = t(input.country, 60) || 'O‘zbekiston';
+  const country = listed ? listed.uz : t(input.country, 60) || 'O‘zbekiston';
+  const countryCode = known?.code ?? null;
   const token = randomBytes(24).toString('base64url');
   // A platform record (not any school's): platform mode, so its audit entry belongs to no school.
   const row = await asPlatform(() =>
@@ -170,6 +180,7 @@ export async function createSchoolApplication(input: ApplicationInput) {
           schoolName,
           schoolNumber,
           country,
+          countryCode,
           region,
           district: t(input.district, 100) || null,
           address: t(input.address, 300) || null,

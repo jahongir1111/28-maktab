@@ -9,6 +9,8 @@ import { useOnline } from '../lib/live';
 import { useToast } from '../lib/toast';
 
 const TILE = 256;
+/** The tile server. One constant, so the map test reads the tiles the same way. */
+export const TILE_URL = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 
 /** Web-Mercator position of a point in tile units at `zoom`. */
 function project(lat, lng, zoom) {
@@ -35,32 +37,53 @@ function unproject(left, top, px, py, zoom) {
   return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
 }
 
+/** Accuracy levels — the same as the server's (services/location.ts): «aniq» ≤ 100 m, «o‘rtacha» ≤ 1 km, «past». */
+export const ACCURACY_GOOD_M = 100;
+export const ACCURACY_FAIR_M = 1000;
+export const accuracyLevel = (m) => (m === null || m === undefined || !Number.isFinite(m) ? 'unknown' : m <= ACCURACY_GOOD_M ? 'good' : m <= ACCURACY_FAIR_M ? 'fair' : 'poor');
+
+/**
+ * The zoom at which the accuracy circle takes about 40 % of the map's height: a precise point opens close (17), a
+ * coarse one far enough to see the whole area it may be in — never a pin that looks exact over a wide guess.
+ */
+export function fitZoom(lat, accuracyM, height = 320) {
+  const acc = Math.max(Number.isFinite(accuracyM) ? accuracyM : 30, 15);
+  const metresPerPxAtZero = 156_543.033_92 * Math.cos((lat * Math.PI) / 180);
+  const z = Math.floor(Math.log2((metresPerPxAtZero * height * 0.4) / acc));
+  return Math.min(17, Math.max(5, z));
+}
+
 /**
  * A small map from OpenStreetMap tiles with the child's point and the accuracy circle. No map
  * library is shipped: the few tiles around the point are placed directly. `zone` draws the school's
  * area (a dashed circle); `onPick` makes a click choose a point (the administrator placing the school).
  */
-export function TileMap({ lat, lng, accuracyM, height = 320, label, zone, onPick, pin = true, initialZoom = 16 }) {
+export function TileMap({ lat, lng, accuracyM, height = 320, label, zone, onPick, pin = true, initialZoom }) {
   const ref = useRef(null);
   const [width, setWidth] = useState(640);
-  const [zoom, setZoom] = useState(initialZoom);
+  // The inside of the frame (the 1 px border is not map): the point is placed at its exact middle, where the pin is.
+  const [boxH, setBoxH] = useState(height - 2);
+  const [zoom, setZoom] = useState(() => initialZoom ?? fitZoom(lat, accuracyM, height));
   // Tiles come from the internet; without it only the point and the links are useful.
   const [failed, setFailed] = useState(0);
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
-    const ro = new ResizeObserver(([e]) => setWidth(Math.max(200, Math.round(e.contentRect.width))));
+    const ro = new ResizeObserver(([e]) => {
+      setWidth(Math.max(200, e.contentRect.width));
+      setBoxH(Math.max(100, e.contentRect.height));
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
   const { x, y, n } = project(lat, lng, zoom);
   const left = x * TILE - width / 2;
-  const top = y * TILE - height / 2;
+  const top = y * TILE - boxH / 2;
   const tiles = [];
   for (let tx = Math.floor(left / TILE); tx <= Math.floor((left + width) / TILE); tx++) {
-    for (let ty = Math.floor(top / TILE); ty <= Math.floor((top + height) / TILE); ty++) {
+    for (let ty = Math.floor(top / TILE); ty <= Math.floor((top + boxH) / TILE); ty++) {
       if (ty < 0 || ty >= n) continue;
-      tiles.push({ key: `${tx}:${ty}`, src: `https://tile.openstreetmap.org/${zoom}/${((tx % n) + n) % n}/${ty}.png`, left: tx * TILE - left, top: ty * TILE - top });
+      tiles.push({ key: `${tx}:${ty}`, src: TILE_URL(zoom, ((tx % n) + n) % n, ty), left: tx * TILE - left, top: ty * TILE - top });
     }
   }
   const metersPerPx = (156_543.033_92 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
@@ -69,21 +92,22 @@ export function TileMap({ lat, lng, accuracyM, height = 320, label, zone, onPick
   if (zone) {
     const z = project(zone.lat, zone.lng, zoom);
     const r = zone.radiusM / metersPerPx;
-    ring = { left: (z.x - x) * TILE + width / 2 - r, top: (z.y - y) * TILE + height / 2 - r, size: r * 2 };
+    ring = { left: (z.x - x) * TILE + width / 2 - r, top: (z.y - y) * TILE + boxH / 2 - r, size: r * 2 };
   }
   const pick = (e) => {
     const box = ref.current.getBoundingClientRect();
-    onPick(unproject(left, top, e.clientX - box.left, e.clientY - box.top, zoom));
+    // The click inside the frame (the border is not map).
+    onPick(unproject(left, top, e.clientX - box.left - ref.current.clientLeft, e.clientY - box.top - ref.current.clientTop, zoom));
   };
   // Keyboard: the arrows move the chosen point (the map follows it).
   const nudge = (e) => {
     const step = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key];
     if (!step) return;
     e.preventDefault();
-    onPick(unproject(left, top, width / 2 + step[0], height / 2 + step[1], zoom));
+    onPick(unproject(left, top, width / 2 + step[0], boxH / 2 + step[1], zoom));
   };
   return (
-    <div className="tile-map" ref={ref} style={{ height }} role="img" aria-label={label}>
+    <div className="tile-map" ref={ref} style={{ height }} role="img" aria-label={label} data-lat={lat} data-lng={lng} data-zoom={zoom}>
       {tiles.map((t) => (
         <img
           key={`${zoom}:${t.key}`}
@@ -103,10 +127,16 @@ export function TileMap({ lat, lng, accuracyM, height = 320, label, zone, onPick
       )}
       {ring && <span className="tile-map-zone" style={{ left: ring.left, top: ring.top, width: ring.size, height: ring.size }} aria-hidden />}
       {onPick && <button type="button" className="tile-map-pick" aria-label="Maktab joyini tanlash: xaritada bosing yoki strelkalar bilan siljiting" onClick={pick} onKeyDown={nudge} />}
-      {radius > 0 && <span className="tile-map-accuracy" style={{ width: radius * 2, height: radius * 2 }} aria-hidden />}
-      {pin && (
-        <span className="tile-map-pin" aria-hidden>
+      {radius > 0 && <span className="tile-map-accuracy" data-level={accuracyLevel(accuracyM)} style={{ width: radius * 2, height: radius * 2 }} aria-hidden />}
+      {pin && accuracyLevel(accuracyM) !== 'poor' && (
+        // The pin's tip (not its middle) is on the point: the svg is a block and the tip is drawn at its bottom.
+        <span className="tile-map-pin" aria-hidden data-testid="map-pin">
           <MapPin size={30} />
+        </span>
+      )}
+      {pin && accuracyLevel(accuracyM) === 'poor' && (
+        <span className="tile-map-area" aria-hidden>
+          Taxminiy hudud
         </span>
       )}
       <div className="tile-map-zoom">
@@ -251,7 +281,7 @@ async function readBattery(manager) {
 
 function useWebSharing(active, onStopped) {
   const qc = useQueryClient();
-  const [st, setSt] = useState({ perm: 'prompt', lastSentAt: null, accuracy: null, error: null });
+  const [st, setSt] = useState({ perm: 'prompt', lastSentAt: null, accuracy: null, weak: null, error: null });
   const stopped = useRef(onStopped);
   stopped.current = onStopped;
   const batteryRef = useRef(null);
@@ -275,19 +305,45 @@ function useWebSharing(active, onStopped) {
       setSt((s) => ({ ...s, error: 'Bu brauzer joylashuvni aniqlay olmaydi' }));
       return undefined;
     }
-    let last = { at: 0, lat: null, lng: null };
+    let last = { at: 0, lat: null, lng: null, fixAt: 0 };
+    let later;
+    let reported = null;
     if (!batteryRef.current) batteryRef.current = typeof navigator.getBattery === 'function' ? navigator.getBattery().catch(() => null) : Promise.resolve(null);
+    // The parents see the device's state as it is: GPS off / no permission / no fix — only when it changes.
+    const report = (gps) => {
+      if (reported === gps) return;
+      reported = gps;
+      api.post('/api/me/location/status', { gps }).catch(() => {
+        reported = null;
+      });
+    };
     const send = async (pos, force) => {
       const { latitude: lat, longitude: lng, accuracy } = pos.coords;
       const now = Date.now();
+      // A fix older than the last one sent (a cached position) is not news.
+      if (pos.timestamp && pos.timestamp <= last.fixAt) return;
+      // A computer's browser often «knows» only its internet address: kilometres off, another district or city.
+      // That is not where the child is — it is not sent; the child is told why.
+      if (!Number.isFinite(accuracy) || accuracy > ACCURACY_FAIR_M) {
+        setSt((s) => ({ ...s, perm: 'granted', weak: accuracy ?? null }));
+        return;
+      }
       const moved = last.lat === null ? Number.POSITIVE_INFINITY : distanceM(last, { lat, lng });
-      if (!force && now - last.at < 10_000) return;
       if (!force && moved < 15 && now - last.at < 60_000) return;
-      last = { at: now, lat, lng };
+      // At most one send every 10 s — but a new place is never dropped: it goes when the 10 s are over.
+      if (!force && now - last.at < 10_000) {
+        clearTimeout(later);
+        later = setTimeout(() => void send(pos, true), 10_000 - (now - last.at));
+        return;
+      }
+      clearTimeout(later);
+      last = { at: now, lat, lng, fixAt: pos.timestamp ?? now };
       try {
         const battery = await readBattery(batteryRef.current).catch(() => null);
-        await api.post('/api/me/location', { lat, lng, accuracy, source: 'web', battery });
-        setSt((s) => ({ ...s, perm: 'granted', lastSentAt: now, accuracy, error: null }));
+        // `at` / `sentAt` by this device's clock: the server keeps the fix's own time (a late fix is never «now»).
+        await api.post('/api/me/location', { lat, lng, accuracy, at: Math.round(pos.timestamp ?? now), sentAt: Date.now(), source: 'web', battery });
+        reported = 'on';
+        setSt((s) => ({ ...s, perm: 'granted', lastSentAt: now, accuracy, weak: null, error: null }));
         // The profile card reads the last sent point from this query: keep it in step with what was sent.
         qc.setQueryData(['my-location'], (d) => (d ? { ...d, sharing: { source: 'web', recordedAt: new Date(now).toISOString(), live: true } } : d));
       } catch (e) {
@@ -295,14 +351,20 @@ function useWebSharing(active, onStopped) {
         if (e?.code === 'sharing_off' || e?.code === 'location_not_shared') stopped.current?.();
       }
     };
-    const fail = (err) => setSt((s) => ({ ...s, error: GEO_ERRORS[err.code] ?? 'Joylashuvni aniqlab bo‘lmadi', perm: err.code === 1 ? 'denied' : s.perm }));
-    const opts = { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 };
+    const fail = (err) => {
+      setSt((s) => ({ ...s, error: GEO_ERRORS[err.code] ?? 'Joylashuvni aniqlab bo‘lmadi', perm: err.code === 1 ? 'denied' : s.perm }));
+      if (err.code === 1) report('denied');
+      else if (err.code === 2) report('unavailable');
+    };
+    // Always a fresh fix from the device's best source (GPS when there is one) — never one cached minutes ago.
+    const opts = { enableHighAccuracy: true, maximumAge: 0, timeout: 30_000 };
     const watch = navigator.geolocation.watchPosition((pos) => void send(pos, false), fail, opts);
     // Standing still: a fresh fix about once a minute keeps the parent's map honest.
-    const beat = setInterval(() => navigator.geolocation.getCurrentPosition((pos) => void send(pos, true), fail, { ...opts, maximumAge: 30_000 }), 60_000);
+    const beat = setInterval(() => navigator.geolocation.getCurrentPosition((pos) => void send(pos, true), fail, opts), 60_000);
     return () => {
       navigator.geolocation.clearWatch(watch);
       clearInterval(beat);
+      clearTimeout(later);
     };
   }, [active, qc]);
   return st;
@@ -378,6 +440,12 @@ export function ShareControls({ s, startOnly }) {
             <li className={geo.lastSentAt ? 'status-ok' : 'status-wait'}>
               <Radio size={14} aria-hidden /> Oxirgi yuborilgan: {geo.lastSentAt ? `${ago(geo.lastSentAt)}${geo.accuracy ? ` (aniqlik ±${Math.round(geo.accuracy)} m)` : ''}` : 'hali yuborilmadi'}
             </li>
+            {geo.weak !== null && geo.weak !== undefined && (
+              <li className="status-bad" role="alert" data-testid="weak-fix">
+                Bu qurilma joylashuvni juda noaniq beryapti (±{geo.weak >= 1000 ? `${(geo.weak / 1000).toFixed(1)} km` : `${Math.round(geo.weak)} m`}) — u haqiqiy joyingizni ko‘rsatmaydi va
+                yuborilmadi. Telefonda GPS’ni yoqing yoki 28-Global maktab ilovasidan ulashing.
+              </li>
+            )}
             {geo.error && (
               <li className="status-bad" role="alert">
                 {geo.error}
@@ -442,10 +510,85 @@ const mapLinks = (lat, lng) => [
   { label: 'Google Maps', href: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}` },
 ];
 
+const fmtAccuracy = (m) => (m === null || m === undefined ? 'noma’lum' : m >= 1000 ? `±${(m / 1000).toFixed(1)} km` : `±${Math.round(m)} m`);
+const ACCURACY_TEXT = {
+  good: ['aniq', 'status-ok'],
+  fair: ['o‘rtacha — bir necha ko‘cha atrofida', 'status-wait'],
+  poor: ['past — faqat taxminiy hudud, aniq nuqta ma’lum emas', 'status-bad'],
+  unknown: ['telefon aniqlikni aytmadi', 'status-wait'],
+};
+const GPS_TEXT = {
+  on: ['yoqilgan', 'status-ok'],
+  off: ['o‘chirilgan — yangi joylashuv kelmaydi', 'status-bad'],
+  denied: ['ilovaga joylashuv ruxsati berilmagan — yangi joylashuv kelmaydi', 'status-bad'],
+  unavailable: ['signal yo‘q — telefon joyni aniqlay olmayapti', 'status-bad'],
+};
+/** The device reached the server within this time: «aloqada». */
+const CONTACT_FRESH_MS = 3 * 60_000;
+
+/**
+ * What the parent needs to trust the point: is it the current place or the last known one, its exact coordinates,
+ * how precise it is, when the phone took it, and how the phone's GPS and connection are — all as the phone said,
+ * nothing guessed.
+ */
+function PositionFacts({ position, device }) {
+  const level = position.accuracyLevel ?? accuracyLevel(position.accuracyM);
+  const [accLabel, accClass] = ACCURACY_TEXT[level] ?? ACCURACY_TEXT.unknown;
+  const coords = `${position.lat.toFixed(6)}, ${position.lng.toFixed(6)}`;
+  const toast = useToast();
+  const contactAge = device?.lastContactAt ? Date.now() - new Date(device.lastContactAt).getTime() : null;
+  const [gpsLabel, gpsClass] = device?.gps ? GPS_TEXT[device.gps] : ['ma’lum emas', 'status-wait'];
+  return (
+    <ul className="status-list small" data-testid="position-facts">
+      <li className={position.live ? 'status-ok' : 'status-bad'} data-testid="position-state">
+        <MapPin size={14} aria-hidden /> {position.live ? 'Joriy joylashuv' : 'Oxirgi ma’lum joylashuv — hozirgi joy emas'}
+      </li>
+      <li>
+        Koordinatalar: <code data-testid="position-coords">{coords}</code>{' '}
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() =>
+            navigator.clipboard
+              ?.writeText(coords)
+              .then(() => toast('Koordinatalar nusxalandi'))
+              .catch(() => undefined)
+          }
+        >
+          Nusxalash
+        </button>
+      </li>
+      <li className={accClass} data-testid="position-accuracy">
+        Aniqlik: <strong>{fmtAccuracy(position.accuracyM)}</strong> — {accLabel}
+      </li>
+      <li>
+        Telefon olgan vaqt: <strong>{fmtDateTime(position.recordedAt)}</strong> ({ago(position.recordedAt)}) · {SOURCE_LABEL[position.source] ?? position.source}
+      </li>
+      {device && (
+        <li className={gpsClass} data-testid="position-gps">
+          GPS: {gpsLabel}
+          {device.gpsAt && device.gps !== 'on' ? ` (${fmtDateTime(device.gpsAt)} dan)` : ''}
+        </li>
+      )}
+      {device && (
+        <li className={contactAge !== null && contactAge <= CONTACT_FRESH_MS ? 'status-ok' : 'status-bad'} data-testid="position-contact">
+          {contactAge !== null && contactAge <= CONTACT_FRESH_MS ? <Wifi size={14} aria-hidden /> : <WifiOff size={14} aria-hidden />}{' '}
+          {contactAge === null
+            ? 'Telefon hali aloqaga chiqmagan'
+            : contactAge <= CONTACT_FRESH_MS
+              ? 'Telefon aloqada'
+              : `Oxirgi aloqa: ${ago(device.lastContactAt)} — telefon o‘chgan, internet yo‘q yoki ilova yopilgan bo‘lishi mumkin`}
+        </li>
+      )}
+    </ul>
+  );
+}
+
 /** The parent's «Joylashuv» section for one of their own children. */
 export function ParentLocation({ studentId, childName }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const online = useOnline();
   const key = ['location', studentId];
   const q = useQuery({
     queryKey: key,
@@ -555,12 +698,22 @@ export function ParentLocation({ studentId, childName }) {
             )}
             {st === 'active' && !blocked && d.position && (
               <>
-                <TileMap lat={d.position.lat} lng={d.position.lng} accuracyM={d.position.accuracyM} zone={d.zone} label={`${childName ?? 'Farzand'} joylashuvi xaritada`} />
-                <p className="small" style={{ margin: 0 }}>
-                  Oxirgi yangilanish: <strong>{ago(d.position.recordedAt)}</strong> ({fmtDateTime(d.position.recordedAt)}) · {SOURCE_LABEL[d.position.source] ?? d.position.source}
-                  {d.position.accuracyM ? ` · aniqlik ±${Math.round(d.position.accuracyM)} m` : ''}
-                  {!d.position.live && ' · jonli emas: bu oxirgi ma’lum joy (internet yoki GPS yo‘q, yoki ulashish tugagan)'}
-                </p>
+                {!online && (
+                  <div className="alert alert-gold" role="status">
+                    <WifiOff size={18} aria-hidden style={{ flexShrink: 0 }} />
+                    <span>Sizda internet yo‘q — xaritada {fmtDateTime(d.position.recordedAt)} dagi oxirgi ma’lum joy. Internet qaytganda o‘zi yangilanadi.</span>
+                  </div>
+                )}
+                <TileMap
+                  // A new accuracy level opens the map at the zoom that fits it (an area wide, a precise point close).
+                  key={accuracyLevel(d.position.accuracyM)}
+                  lat={d.position.lat}
+                  lng={d.position.lng}
+                  accuracyM={d.position.accuracyM}
+                  zone={d.zone}
+                  label={`${childName ?? 'Farzand'}: ${d.position.live ? 'joriy joylashuv' : 'oxirgi ma’lum joylashuv (hozirgi emas)'} xaritada`}
+                />
+                <PositionFacts position={d.position} device={d.device} />
                 {d.share && (
                   <p className="small" style={{ margin: 0 }}>
                     {d.parentControlled

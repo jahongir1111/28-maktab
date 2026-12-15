@@ -33,7 +33,8 @@ import {
 import { Async, Button, ConfirmButton, Empty, Field, Modal, PageHeader, Skeleton, errorText } from '../../components/ui';
 import { PlatformBrand } from '../../components/SiteBrand';
 import { api, qs } from '../../lib/api';
-import { fmtDateTime, fmtSom } from '../../lib/format';
+import { flagEmoji, fmtDateTime, fmtPhone, fmtSom } from '../../lib/format';
+import { COUNTRY_BY_CODE, CountryPicker } from '../../components/CountryPicker';
 import { useToast } from '../../lib/toast';
 import { OnlineCard } from '../../components/OnlineNow';
 
@@ -217,7 +218,7 @@ export function PlatformApplications() {
                           {a.district ? `, ${a.district}` : ''}
                         </td>
                         <td data-label="Mas’ul">
-                          {a.contactName} <span className="tiny muted">{a.contactPhone}</span>
+                          {a.contactName} <span className="tiny muted">{fmtPhone(a.contactPhone)}</span>
                         </td>
                         <td data-label="Holat">
                           <Badge map={APP_STATUS} s={a.status} />
@@ -324,13 +325,21 @@ function ApplicationReview({ a, onClose }) {
       <dl className="dl-grid">
         {row('Maktab raqami', a.schoolNumber)}
         <dt>Hudud</dt>
-        <dd>{[a.country, a.region, a.district].filter(Boolean).join(', ')}</dd>
+        <dd>
+          {a.countryCode && (
+            <span className="flag-emoji" aria-hidden>
+              {flagEmoji(a.countryCode)}{' '}
+            </span>
+          )}
+          {[a.country, a.region, a.district].filter(Boolean).join(', ')}
+          {a.countryCode && <span className="tiny muted"> ({a.countryCode})</span>}
+        </dd>
         {row('Manzil', a.address)}
         <dt>Arizachi</dt>
         <dd>{a.contactName}</dd>
         <dt>Telefon</dt>
         <dd>
-          <a href={`tel:+${a.contactPhone.replace(/\D/g, '')}`}>{a.contactPhone}</a>
+          <a href={`tel:+${a.contactPhone.replace(/\D/g, '')}`}>{fmtPhone(a.contactPhone)}</a>
         </dd>
         {row('Email', a.contactEmail)}
         {row('Direktor', a.directorName)}
@@ -338,7 +347,7 @@ function ApplicationReview({ a, onClose }) {
           <>
             <dt>Direktor telefoni</dt>
             <dd>
-              <a href={`tel:+${a.directorPhone.replace(/\D/g, '')}`}>{a.directorPhone}</a>
+              <a href={`tel:+${a.directorPhone.replace(/\D/g, '')}`}>{fmtPhone(a.directorPhone)}</a>
             </dd>
           </>
         )}
@@ -778,7 +787,7 @@ export function PrepareResult({ result, onClose }) {
 
 /** «Maktab qo‘shish»: a school added directly (a call, a meeting), set up like an existing one, activated at once if asked. */
 function NewSchool({ schools, isolation, onClose }) {
-  const [f, setF] = useState({ name: '', schoolNumber: '', country: 'O‘zbekiston', region: '', district: '', address: '', contactName: '', contactPhone: '', contactEmail: '' });
+  const [f, setF] = useState({ name: '', schoolNumber: '', countryCode: 'UZ', region: '', district: '', address: '', contactName: '', contactPhone: '', contactEmail: '' });
   const [copy, setCopy] = useState({ from: DEFAULT_SCHOOL_ID, parts: DEFAULT_PARTS });
   const [now, setNow] = useState(isolated(isolation));
   const [admin, setAdmin] = useState({ adminFullName: '', adminLogin: '' });
@@ -791,7 +800,7 @@ function NewSchool({ schools, isolation, onClose }) {
       api.post('/api/platform/schools', {
         name: f.name.trim(),
         schoolNumber: f.schoolNumber.trim() || null,
-        country: f.country.trim() || null,
+        country: COUNTRY_BY_CODE.get(f.countryCode)?.uz ?? null,
         region: f.region.trim(),
         district: f.district.trim() || null,
         address: f.address.trim() || null,
@@ -835,8 +844,8 @@ function NewSchool({ schools, isolation, onClose }) {
         <Field label="Maktab raqami (ixtiyoriy)" htmlFor="ns-number">
           <input id="ns-number" className="input" maxLength={20} value={f.schoolNumber} onChange={set('schoolNumber')} placeholder="28" />
         </Field>
-        <Field label="Mamlakat" htmlFor="ns-country">
-          <input id="ns-country" className="input" maxLength={60} value={f.country} onChange={set('country')} />
+        <Field label="Davlat" htmlFor="ns-country">
+          <CountryPicker id="ns-country" value={f.countryCode} onChange={(code) => setF({ ...f, countryCode: code })} />
         </Field>
         <Field label="Viloyat yoki shahar" htmlFor="ns-region">
           <input id="ns-region" className="input" maxLength={100} value={f.region} onChange={set('region')} />

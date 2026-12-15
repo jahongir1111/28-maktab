@@ -903,3 +903,24 @@ Yurgizilmagan: haqiqiy ovoz bilan qo‘lda sinov (bu muhitda ovoz yo‘q); mobil
 | Skrinshotlar (`e2e/shots/support/`) | ko‘rib chiqildi; topilgan va tuzatilgan: AI paneli xabarlar maydonini siqib qo‘yardi (endi xabarlarga kamida 150 px, panel yopiladi); telefonda ochiq murojaat sahifa sarlavhasi ostida qolardi (endi sarlavha yashiriladi, javob maydoni ekranda); egasining telefonida javob tugmasi pastki menyu ostida qolardi; egasining yuqori panelidagi qidiruv tugmasi uslubsiz edi (`control.css` faqat Boshqaruv markazi bilan yuklanardi); suzuvchi Ziyo tugmasi «Yuborish»ni yopardi; ichki izoh belgisi alohida qatorga tushardi |
 
 Yurgizilmagan: Telegram’ga yetkazish (bot jarayoni bu e2e’da yo‘q); haqiqiy telefon; `e2e:modules` (o‘zgarmagan modullar).
+
+## 45. GPS aniqligi, arizada barcha davlatlar, GLOBAL MAKTAB auditi (2026-12-15, kech)
+
+| Tekshiruv | Natija |
+|---|---|
+| `server/src/test/location-accuracy.test.ts` (yangi, 7) | **7/7**: qoidalar (aniqlik darajasi, `judgeFix`, `fixTime`); janubiy yarimsharni ham o‘z ichiga olgan aniq aylanib kelish (telefon → baza → API, 6+ xona); kechikkan va keshdagi nuqta «hozir» deb saqlanmaydi; yomonroq nuqta yaxshisini bosmaydi; IP taxmini (sayt, > 1000 m), mock (409), (0,0) va 24 soatdan eski nuqta rad; GPS holati, maxfiylik (begona ota-ona, o‘qituvchi), pauza |
+| `server/src/test/application-country.test.ts` (yangi, 3) | **3/3**: Qozog‘iston — `KZ`, «Qozog‘iston», +7 raqamlar bazada, egasining ro‘yxatida; milliy raqamga tanlangan davlat kodi (Germaniya), ro‘yxatda yo‘q kod va noto‘g‘ri raqam rad (misol bilan); eski forma (davlat matn bilan) — `UZ` |
+| `packages/core/src/i18n/country.test.ts` (yangi, 3) | **3/3**: 250 qator, kodlar va nomlar, qidiruv (uz/ru/en, ISO, «+7»), telefon qoidalari («998 90 …», «00 …», milliy «0», Italiya) |
+| `bot/src/test/bots.test.ts` (yangilangan) | jonli joylashuv qabul qilinadi; qo‘lda tanlangan statik nuqta, joy (venue) va uzatilgan joylashuv rad etiladi, o‘quvchiga sababi yoziladi |
+| `mobile/src/lib/fixes.test.mts` (yangi, `npm run test:mobile-lib`) | **1/1** (fon rejimidagi bir nechta nuqtadan eng yaxshisi) |
+| `e2e/location-accuracy.mts` (yangi, `npm run e2e:location`) — bola telefoni (emulyatsiya qilingan GPS), ota-ona kompyuter va telefonda | **43/0**: A nuqta bazada aynan (41.311081, 69.240562, ±12 m), API va sahifada 6 xona, xaritadagi belgi uchi koordinataga mos (plitkalar bilan mustaqil hisob), masshtab 17; B nuqtaga ko‘chish jonli keladi; ±18 km nuqta yuborilmaydi va ogohlantirish chiqadi; server rad etishlari; GPS o‘chirilgani; oxirgi ma’lum joy (15 daqiqa oldingi) «joriy» deb ko‘rsatilmaydi; ota-ona internetsiz — banner; ±2,5 km — belgi o‘rniga hudud, masshtab ≤ 12; begona 404, o‘qituvchi va direktor 403; telefon ko‘rinishi |
+| `e2e/apply-country.mts` (yangi, `npm run e2e:country`) — kompyuter va telefon | **27/0**: standart 🇺🇿 O‘zbekiston +998 va viloyatlar ro‘yxati; 250 ta qator, saralash, tanlangan belgisi; qidiruv («germ», «Казах», «qozog», «+44», «jp»), natija yo‘q xabari; ↓ Enter, Esc; Qozog‘iston: +7, hudud matn bilan, misol raqam; ariza qabul qilinadi, bazada `KZ`, «Qozog‘iston», ikkala raqam +7 bilan; telefonda pastki oyna (to‘liq kenglik, animatsiyadan keyin o‘lchandi), yon aylantirish yo‘q, bosib tanlash |
+| `npm run build` · `typecheck` · `lint` (644 fayl) · `mobile` `tsc` | PASS · PASS · PASS · PASS |
+| `npm test` — core · server · bot · web · ilova yordamchisi (RLS) | **180 · 320 · 68 · 9 · 1 — 0 xato** |
+| Forced rejim (`m28_forced`, `TEST_EXPECT_ISOLATION=forced`) — server testlari | **319 o‘tdi + 1 o‘tkazildi (320)** |
+| `e2e/stack-suites.mts smoke` · `support` · `control-center` · `voice-reader` | **PASS (108)** · **82/0** · **78/0** · **37/0** |
+| Skrinshotlar (`e2e/shots/location-accuracy/`, `e2e/shots/apply-country/`) | ko‘rib chiqildi: davlatlar ro‘yxati (bayroqlar Twemoji shrifti bilan, kod, tanlangan belgisi), telefondagi pastki oyna; xarita fonining plitkalari bu muhitda yopiq (OpenStreetMap — 403), shuning uchun fon kulrang — belgi joyi plitkalar hisobi bilan tekshirildi |
+
+Yurgizilmagan: haqiqiy telefon (GPS — KI-80), haqiqiy Telegram, `e2e:modules`, `e2e:premium`, `e2e:mobile`
+(o‘zgarmagan modullar).
+

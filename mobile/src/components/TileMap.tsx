@@ -15,6 +15,16 @@ function project(lat: number, lng: number, zoom: number) {
   return { x: ((lng + 180) / 360) * n, y: ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n, n };
 }
 
+/** Accuracy levels — the same as the server's: «aniq» ≤ 100 m, «o‘rtacha» ≤ 1 km, «past» (an area, not a point). */
+export const accuracyLevel = (m: number | null | undefined) => (m === null || m === undefined || !Number.isFinite(m) ? 'unknown' : m <= 100 ? 'good' : m <= 1000 ? 'fair' : 'poor');
+
+/** The zoom at which the accuracy circle takes about 40 % of the map's height (the website's `fitZoom`). */
+export function fitZoom(lat: number, accuracyM: number | null | undefined, height = 240) {
+  const acc = Math.max(accuracyM !== null && accuracyM !== undefined && Number.isFinite(accuracyM) ? accuracyM : 30, 15);
+  const metresPerPxAtZero = 156_543.033_92 * Math.cos((lat * Math.PI) / 180);
+  return Math.min(17, Math.max(10, Math.floor(Math.log2((metresPerPxAtZero * height * 0.4) / acc))));
+}
+
 /**
  * A small map from OpenStreetMap tiles with the point and its accuracy circle (the same as the website's) — no
  * map SDK or key: the few tiles around the point are placed directly. A stale point is drawn grey; `zone`
@@ -39,7 +49,8 @@ export function TileMap({
 }) {
   const { c } = useAppTheme();
   const [width, setWidth] = useState(320);
-  const [zoom, setZoom] = useState(16);
+  const [zoom, setZoom] = useState(() => fitZoom(lat, accuracyM, height));
+  const level = accuracyLevel(accuracyM);
   const [failed, setFailed] = useState(0);
   const { x, y, n } = project(lat, lng, zoom);
   const left = x * TILE - width / 2;
@@ -116,7 +127,16 @@ export function TileMap({
           }}
         />
       ) : null}
-      <View pointerEvents="none" style={[styles.pin, { left: width / 2 - 9, top: height / 2 - 9, backgroundColor: tone }]} />
+      {level === 'poor' ? (
+        // An area, not a point (worse than 1 km): no dot pretending to be exact.
+        <View pointerEvents="none" style={[styles.area, { left: width / 2 - 60, top: height / 2 - 13 }]}>
+          <Txt variant="caption" weight={800} color="#8a4b00" align="center">
+            Taxminiy hudud
+          </Txt>
+        </View>
+      ) : (
+        <View pointerEvents="none" style={[styles.pin, { left: width / 2 - 9, top: height / 2 - 9, backgroundColor: tone }]} />
+      )}
       <View style={styles.zoom}>
         <Pressable
           onPress={() => setZoom((z) => Math.min(18, z + 1))}
@@ -127,7 +147,7 @@ export function TileMap({
           <Plus size={16} color={c.ink} />
         </Pressable>
         <Pressable
-          onPress={() => setZoom((z) => Math.max(10, z - 1))}
+          onPress={() => setZoom((z) => Math.max(5, z - 1))}
           accessibilityRole="button"
           accessibilityLabel="Uzoqlashtirish"
           style={[styles.zoomBtn, { backgroundColor: c.surface, borderColor: c.line }]}
@@ -148,6 +168,15 @@ const styles = StyleSheet.create({
   map: { position: 'relative', overflow: 'hidden', borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
   offline: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 16 },
   pin: { position: 'absolute', width: 18, height: 18, borderRadius: 9, borderWidth: 3, borderColor: '#FFFFFF' },
+  area: {
+    position: 'absolute',
+    width: 120,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(209, 138, 0, 0.6)',
+    backgroundColor: 'rgba(255, 244, 222, 0.94)',
+  },
   zoom: { position: 'absolute', right: 8, top: 8, gap: 6 },
   zoomBtn: { width: 34, height: 34, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   credit: { position: 'absolute', right: 6, bottom: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, opacity: 0.9 },

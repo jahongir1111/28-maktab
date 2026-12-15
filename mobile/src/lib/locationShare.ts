@@ -43,22 +43,58 @@ export async function refreshLocationStatus() {
   set({ permission: perm ? (perm.status as ShareState['permission']) : null, services });
 }
 
+/**
+ * Tells the server how the phone's location service is (GPS switch off, no permission, no fix, working) — the
+ * parents see it next to the last point. Sent only when it changes.
+ */
+let reportedGps: string | null = null;
+export async function reportGpsState(gps: 'on' | 'off' | 'denied' | 'unavailable') {
+  if (reportedGps === gps) return;
+  reportedGps = gps;
+  try {
+    await api.post('/api/me/location/status', { gps });
+  } catch {
+    reportedGps = null;
+  }
+}
+
 export function useShareSender(active: boolean) {
   const qc = useQueryClient();
-  const last = useRef({ at: 0 });
+  const last = useRef({ at: 0, fixAt: 0 });
   useEffect(() => {
     if (!active) return undefined;
     let watch: Location.LocationSubscription | null = null;
     let beat: ReturnType<typeof setInterval> | null = null;
     let stopped = false;
 
+    let later: ReturnType<typeof setTimeout> | undefined;
     const send = async (pos: Location.LocationObject, force: boolean) => {
       const now = Date.now();
-      if (!force && now - last.current.at < 10_000) return;
-      last.current.at = now;
+      // A fix not newer than the last one sent (Android may hand back its cached fix first) is not news.
+      if (pos.timestamp && pos.timestamp <= last.current.fixAt) return;
+      // At most one send every 10 s — but a new place is never dropped: it goes when the 10 s are over.
+      if (!force && now - last.current.at < 10_000) {
+        if (later) clearTimeout(later);
+        later = setTimeout(() => void send(pos, true), 10_000 - (now - last.current.at));
+        return;
+      }
+      if (later) clearTimeout(later);
+      last.current = { at: now, fixAt: pos.timestamp ?? now };
       try {
         const battery = await readBattery();
-        await api.post('/api/me/location', { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy ?? null, source: 'app', battery });
+        // The fix's own time and the sending time by this phone's clock: the server keeps when the fix was TAKEN
+        // (a late fix is never shown as now). `mocked`: Android's fake-GPS flag — the server refuses those.
+        await api.post('/api/me/location', {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy ?? null,
+          at: Math.round(pos.timestamp ?? now),
+          sentAt: Date.now(),
+          mocked: pos.mocked === true,
+          source: 'app',
+          battery,
+        });
+        reportedGps = 'on';
         set({ lastSentAt: now, accuracy: pos.coords.accuracy ?? null, battery, error: null });
         // The «Joylashuv» screen reads the last sent point from this query: keep it in step with what was sent.
         qc.setQueryData<StudentLocation>(['my-location'], (d) => (d ? { ...d, sharing: { source: 'app', recordedAt: new Date(now).toISOString(), live: true } } : d));
@@ -72,22 +108,27 @@ export function useShareSender(active: boolean) {
       await refreshLocationStatus();
       if (state.permission !== 'granted') {
         set({ error: 'Joylashuvga ruxsat berilmagan. Telefon sozlamalarida 28-Global maktab uchun joylashuvni yoqing.' });
+        void reportGpsState('denied');
         return;
       }
-      if (state.services === false) set({ error: 'Telefonda joylashuv (GPS) o‘chiq — sozlamalardan yoqing.' });
+      if (state.services === false) {
+        set({ error: 'Telefonda joylashuv (GPS) o‘chiq — sozlamalardan yoqing.' });
+        void reportGpsState('off');
+      }
       try {
-        watch = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 10_000, distanceInterval: 15 }, (pos) => void send(pos, false));
+        // GPS (Android: high accuracy priority) — never the Wi-Fi / cell «balanced» guess, which can be streets away.
+        watch = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 10_000, distanceInterval: 10 }, (pos) => void send(pos, false));
         if (stopped) watch.remove();
       } catch (e) {
         set({ error: errorText(e) });
       }
-      // Standing still: a fresh fix about once a minute keeps the parent's map honest.
+      // Standing still: a fresh GPS fix about once a minute keeps the parent's map honest (the same accuracy as above).
       beat = setInterval(() => {
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
           .then((pos) => send(pos, true))
           .catch(() => {
             set({ error: 'GPS javob bermadi — ochiq joyga chiqing yoki GPS yoqilganini tekshiring.' });
-            void refreshLocationStatus();
+            void refreshLocationStatus().then(() => reportGpsState(state.permission !== 'granted' ? 'denied' : state.services === false ? 'off' : 'unavailable'));
           });
       }, 60_000);
     };
@@ -97,6 +138,8 @@ export function useShareSender(active: boolean) {
       watch = null;
       if (beat) clearInterval(beat);
       beat = null;
+      if (later) clearTimeout(later);
+      later = undefined;
     };
 
     if (AppState.currentState === 'active') void start();

@@ -371,13 +371,33 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -100%);
+  /* The pin's tip on the point: the svg is a block (no line gap under it), its drawn tip ~1 px above its bottom. */
+  transform: translate(-50%, calc(-100% + 1px));
+  line-height: 0;
   pointer-events: none;
   color: #c2272d;
   filter: drop-shadow(0 3px 6px rgba(6, 21, 46, 0.45));
+  z-index: 1;
 }
 .tile-map-pin svg {
+  display: block;
   fill: #ffffff;
+}
+/* An area, not a point (accuracy worse than 1 km): no pin pretending to be exact. */
+.tile-map-area {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #8a4b00;
+  background: rgba(255, 244, 222, 0.92);
+  border: 1px solid rgba(209, 138, 0, 0.6);
+  pointer-events: none;
+  white-space: nowrap;
 }
 .tile-map-accuracy {
   position: absolute;
@@ -388,6 +408,14 @@
   border-radius: 50%;
   background: rgba(17, 92, 235, 0.14);
   border: 1.5px solid rgba(17, 92, 235, 0.55);
+}
+.tile-map-accuracy[data-level="fair"] {
+  background: rgba(209, 138, 0, 0.12);
+  border-color: rgba(209, 138, 0, 0.7);
+}
+.tile-map-accuracy[data-level="poor"] {
+  background: rgba(194, 39, 45, 0.1);
+  border: 2px dashed rgba(194, 39, 45, 0.7);
 }
 .tile-map-pick {
   position: absolute;

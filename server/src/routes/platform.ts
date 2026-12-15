@@ -53,6 +53,12 @@ export async function platformRoutes(app: FastifyInstance) {
         schoolName: z.string().max(200),
         schoolNumber: z.string().max(20).nullable().optional(),
         country: z.string().max(60).nullable().optional(),
+        // ISO 3166-1 alpha-2 from the form's list of every country (the phone numbers follow its calling code).
+        countryCode: z
+          .string()
+          .regex(/^[A-Za-z]{2}$/)
+          .nullable()
+          .optional(),
         region: z.string().max(100),
         district: z.string().max(100).nullable().optional(),
         address: z.string().max(300).nullable().optional(),

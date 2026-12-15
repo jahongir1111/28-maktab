@@ -4,6 +4,36 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-15 (kech) — GPS aniqligi, arizada barcha davlatlar, GLOBAL MAKTAB to‘liq auditi
+
+- **Ota-ona xaritasida joy endi telefonning haqiqiy GPS nuqtasi.** Topilgan sabablar va tuzatishlar: Android’da fon
+  rejimi va har 60 soniyalik «yurak urishi» «Balanced» (Wi-Fi/minora, yuzlab metr xato) aniqlikda ishlab, GPS nuqtasini
+  bosib ketardi — endi «High»; telefon nuqtaning **o‘z vaqtini** yuboradi (kechikkan yoki keshdagi nuqta «hozir» deb
+  saqlanmaydi; soati noto‘g‘ri telefon ham to‘g‘ri — server vaqtiga keltiriladi); yomonroq nuqta yaxshisini bosmaydi
+  (2 daqiqadan yangi yoki joyi aniq o‘zgargan bo‘lsa — almashtiradi); kompyuter brauzerining IP bo‘yicha taxmini
+  (km xato), 1000 m dan yomon sayt nuqtasi, soxta GPS (mock), (0,0) va 24 soatdan eski nuqta rad etiladi; Telegram’da
+  qo‘lda tanlangan statik nuqta qabul qilinmaydi (faqat «jonli joylashuv», o‘quvchiga sababi yoziladi). Xaritada:
+  koordinatalar, aniqlik («±12 m», yaxshi/o‘rta/yomon), oxirgi yangilanish, GPS holati (yoqilgan / o‘chirilgan / ruxsat
+  yo‘q / signal yo‘q), aloqa holati, ota-onaning internet holati; aniqlik yomon bo‘lsa belgi o‘rniga «Taxminiy hudud»
+  doirasi, masshtab aniqlikka mos; belgi uchi aynan nuqtada (1 px siljish tuzatildi). Eski APK’lar uchun ham server
+  qoidalari ishlaydi; qurilma vaqti va GPS holati — yangi APK bilan. Haqiqiy telefonda tekshiruv — KI-80.
+- **Maktab arizasida barcha davlatlar** (250, ISO 3166-1): bayroq, nom, xalqaro telefon kodi; o‘zbekcha, ruscha,
+  inglizcha nom, ISO kodi yoki «+7» bo‘yicha qidiruv; klaviatura bilan tanlash; telefonda pastdan chiqadigan oyna.
+  🇺🇿 O‘zbekiston standart. Telefon maydonlari tanlangan davlat kodi bilan boshlanadi (milliy «0» tashlanadi, Italiyada
+  saqlanadi; «998 90 …» va «00 …» ham to‘g‘ri tushadi). O‘zbekistonda viloyat ro‘yxati, boshqa davlatda hudud matn bilan.
+  Davlat kodi va nomi ariza bilan bazaga yoziladi; egasining ro‘yxatida bayroq va kod. Eski forma (davlat matn bilan)
+  ishlayveradi.
+- Baza (faqat qo‘shuvchi): `0046_location_accuracy.sql` (`location_shares`: `gps_state`, `gps_state_at`,
+  `last_contact_at` + CHECK), `0047_application_country.sql` (`school_applications.country_code` + CHECK; eski
+  «O‘zbekiston» yozuvlariga `UZ`).
+- API: `POST /api/me/location/status`, `POST /api/location/push/status` (GPS holati); joylashuv yo‘llari `at`, `sentAt`,
+  `mocked` qabul qiladi; arizada `countryCode`.
+- **GLOBAL MAKTAB master prompti bo‘yicha to‘liq audit**: `AUDIT.md` (23 modul × 14 band, o‘lchangan raqamlar),
+  `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md` (Phase 0–9, egasining 11 qarori), `KNOWN_ISSUES.md` (KI-80…KI-84;
+  KI-02/03/04/16/76 yangilandi). Katta GLOBAL MAKTAB o‘zgarishlari egasi tasdiqlaguncha boshlanmaydi.
+- Testlar: `location-accuracy.test.ts`, `application-country.test.ts`, `country.test.ts`, `mobile/src/lib/fixes.test.mts`,
+  `e2e/location-accuracy.mts` (`npm run e2e:location`), `e2e/apply-country.mts` (`npm run e2e:country`).
+
 ## 2026-12-15 — «Eng katta administrator bilan aloqa» va Global Support Center; saytga v26 qo‘yildi
 
 - **28-globalmaktab.uz’ga v26 qo‘yildi** (25–26-bosqichlar: ovozli o‘qish, ochiq sahifalar tuzatishlari): oldin fayllar

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CountryPicker, COUNTRY_BY_CODE, DEFAULT_COUNTRY, fullPhone, PhoneInput } from '../components/CountryPicker';
 import { SiteCredit } from '../components/SiteCredit';
 import { PublicOnline } from '../components/OnlineNow';
 import { Link, NavLink, useParams } from 'react-router';
@@ -432,7 +433,7 @@ export function ApplyPage() {
   const [form, setForm] = useState({
     schoolName: '',
     schoolNumber: '',
-    country: 'O‘zbekiston',
+    countryCode: DEFAULT_COUNTRY,
     region: '',
     district: '',
     address: '',
@@ -447,17 +448,21 @@ export function ApplyPage() {
     website: '',
   });
   const set = (p) => setForm((f) => ({ ...f, ...p }));
+  const uz = form.countryCode === 'UZ';
   const send = useMutation({
     mutationFn: () =>
       api.post('/api/public/school-applications', {
         ...form,
         schoolNumber: form.schoolNumber || null,
-        country: form.country || null,
+        // The country from the list: its code (the server stores its name and checks the phones by its calling code).
+        countryCode: form.countryCode,
+        country: COUNTRY_BY_CODE.get(form.countryCode)?.uz ?? null,
+        contactPhone: fullPhone(form.countryCode, form.contactPhone),
+        directorPhone: fullPhone(form.countryCode, form.directorPhone) || null,
         district: form.district || null,
         address: form.address || null,
         contactEmail: form.contactEmail || null,
         directorName: form.directorName || null,
-        directorPhone: form.directorPhone || null,
         studentsCount: form.studentsCount ? Number(form.studentsCount) : null,
         teachersCount: form.teachersCount ? Number(form.teachersCount) : null,
         message: form.message || null,
@@ -501,17 +506,28 @@ export function ApplyPage() {
             <Field label="Maktab raqami" htmlFor="ap-number">
               <input id="ap-number" className="input" maxLength={20} value={form.schoolNumber} onChange={(e) => set({ schoolNumber: e.target.value })} placeholder="28" />
             </Field>
-            <Field label="Mamlakat" htmlFor="ap-country">
-              <input id="ap-country" className="input" maxLength={60} value={form.country} onChange={(e) => set({ country: e.target.value })} />
+            <Field label="Davlat" htmlFor="ap-country">
+              <CountryPicker
+                id="ap-country"
+                value={form.countryCode}
+                // Another country: its own regions (typed), not Uzbekistan's list.
+                onChange={(code) => set({ countryCode: code, region: code === form.countryCode ? form.region : '' })}
+              />
             </Field>
-            <Field label="Viloyat" htmlFor="ap-region">
-              <select id="ap-region" className="select" required value={form.region} onChange={(e) => set({ region: e.target.value })}>
-                <option value="">Tanlang</option>
-                {REGIONS.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </Field>
+            {uz ? (
+              <Field label="Viloyat" htmlFor="ap-region">
+                <select id="ap-region" className="select" required value={form.region} onChange={(e) => set({ region: e.target.value })}>
+                  <option value="">Tanlang</option>
+                  {REGIONS.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+              </Field>
+            ) : (
+              <Field label="Viloyat / shtat / hudud" htmlFor="ap-region">
+                <input id="ap-region" className="input" required minLength={2} maxLength={100} value={form.region} onChange={(e) => set({ region: e.target.value })} />
+              </Field>
+            )}
             <Field label="Tuman / shahar" htmlFor="ap-district">
               <input id="ap-district" className="input" maxLength={120} value={form.district} onChange={(e) => set({ district: e.target.value })} />
             </Field>
@@ -519,16 +535,7 @@ export function ApplyPage() {
               <input id="ap-address" className="input" maxLength={300} value={form.address} onChange={(e) => set({ address: e.target.value })} />
             </Field>
             <Field label="Maktab telefoni / mas’ul telefoni" htmlFor="ap-phone">
-              <input
-                id="ap-phone"
-                className="input"
-                required
-                type="tel"
-                maxLength={30}
-                placeholder="+998 90 123 45 67"
-                value={form.contactPhone}
-                onChange={(e) => set({ contactPhone: e.target.value })}
-              />
+              <PhoneInput id="ap-phone" required country={form.countryCode} value={form.contactPhone} onChange={(v) => set({ contactPhone: v })} testId="apply-phone" />
             </Field>
             <Field label="Elektron pochta (ixtiyoriy)" htmlFor="ap-email">
               <input id="ap-email" className="input" type="email" maxLength={160} value={form.contactEmail} onChange={(e) => set({ contactEmail: e.target.value })} />
@@ -540,7 +547,7 @@ export function ApplyPage() {
               <input id="ap-director" className="input" maxLength={120} value={form.directorName} onChange={(e) => set({ directorName: e.target.value })} />
             </Field>
             <Field label="Direktor telefon raqami" htmlFor="ap-dphone">
-              <input id="ap-dphone" className="input" type="tel" maxLength={30} placeholder="+998 9_ ___ __ __" value={form.directorPhone} onChange={(e) => set({ directorPhone: e.target.value })} />
+              <PhoneInput id="ap-dphone" country={form.countryCode} value={form.directorPhone} onChange={(v) => set({ directorPhone: v })} />
             </Field>
             <Field label="O‘quvchilar soni (taxminan)" htmlFor="ap-count">
               <input id="ap-count" className="input" type="number" min={1} max={20000} value={form.studentsCount} onChange={(e) => set({ studentsCount: e.target.value })} />
