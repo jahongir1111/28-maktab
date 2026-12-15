@@ -1,1 +1,3 @@
-Saytga qo‘yiladigan yangilanish (19–24-bosqich, 80 fayl). Manba: claude/ilova-22 (7f8af92). Bu shoxobcha faqat fayl tashish uchun; keyin o‘chirsa bo‘ladi.
+# Sayt yangilanishi
+
+m28-yangilanish-26.zip — v25 + v26 (15 fayl). O‘rnatish: ~/m28-deploy26.sh (zaxira → yig‘ish → qayta ishga tushirish).
