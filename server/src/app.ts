@@ -39,6 +39,7 @@ import { examRoutes } from './routes/exams.js';
 import { libraryRoutes } from './routes/library.js';
 import { requestRoutes } from './routes/requests.js';
 import { chatRoutes } from './routes/chat.js';
+import { supportRoutes } from './routes/support.js';
 import { i18nRoutes } from './routes/i18n.js';
 import { lessonRoutes } from './routes/lessons.js';
 import { platformRoutes } from './routes/platform.js';
@@ -228,6 +229,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(libraryRoutes);
   await app.register(requestRoutes);
   await app.register(chatRoutes);
+  await app.register(supportRoutes);
   await app.register(i18nRoutes);
   await app.register(lessonRoutes);
   await app.register(platformRoutes);

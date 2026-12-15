@@ -58,7 +58,7 @@ export const linkRequestStatusEnum = pgEnum('link_request_status', ['pending', '
 export const onlineLessonStatusEnum = pgEnum('online_lesson_status', ['scheduled', 'live', 'ended', 'cancelled']);
 export const audienceEnum = pgEnum('announcement_audience', ['all', 'students', 'parents', 'teachers', 'class']);
 export const aiRoleEnum = pgEnum('ai_message_role', ['user', 'assistant']);
-export const fileKindEnum = pgEnum('file_kind', ['material', 'submission', 'certificate', 'library', 'receipt', 'lesson_video', 'lesson_material', 'exam_image', 'live_recording']);
+export const fileKindEnum = pgEnum('file_kind', ['material', 'submission', 'certificate', 'library', 'receipt', 'lesson_video', 'lesson_material', 'exam_image', 'live_recording', 'support']);
 export const submissionStatusEnum = pgEnum('submission_status', ['submitted', 'reviewed', 'returned']);
 export const certificateStatusEnum = pgEnum('certificate_status', ['pending', 'verified', 'rejected']);
 export const importKindEnum = pgEnum('import_kind', ['students', 'teachers', 'parents', 'timetable', 'topics']);
@@ -2529,5 +2529,82 @@ export const translations = pgTable(
     check('translations_status_chk', sql`${t.status} in ('auto', 'reviewed')`),
     check('translations_text_chk', sql`char_length(${t.text}) between 1 and 2000`),
     check('translations_locale_chk', sql`${t.locale} ~ '^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$'`),
+  ],
+);
+
+/**
+ * «Eng katta administrator bilan aloqa» — a person of a school writes to the platform owner (services/support.ts).
+ * The row belongs to the writer's school (row level security: a school sees only its own tickets, and the API only
+ * the writer's own); the owner reads every school's in platform mode. `number` is what both sides quote (#1001…).
+ */
+export const supportTickets = pgTable(
+  'support_tickets',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    number: integer('number').generatedAlwaysAsIdentity({ startWith: 1001 }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The writer's role when the ticket was opened (a later role change does not rewrite history). */
+    role: text('role').notNull(),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    status: text('status').notNull().default('new'),
+    priority: text('priority').notNull().default('normal'),
+    /** A director writing in the school's name (not only for themselves). */
+    onBehalfOfSchool: boolean('on_behalf_of_school').notNull().default(false),
+    /** The browser's id for this ticket — a retried «Yuborish» returns the same ticket. */
+    clientId: text('client_id'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    lastMessageAt: ts('last_message_at').notNull().defaultNow(),
+    lastOwnerReplyAt: ts('last_owner_reply_at'),
+    /** Up to when each side has read the conversation (unread = the other side's messages after it). */
+    userReadAt: ts('user_read_at'),
+    ownerReadAt: ts('owner_read_at'),
+    resolvedAt: ts('resolved_at'),
+    closedAt: ts('closed_at'),
+  },
+  (t) => [
+    index('support_tickets_user_idx').on(t.userId, t.lastMessageAt),
+    index('support_tickets_status_idx').on(t.status, t.lastMessageAt),
+    index('support_tickets_school_idx').on(t.schoolId, t.lastMessageAt),
+    uniqueIndex('support_tickets_number_uq').on(t.number),
+    uniqueIndex('support_tickets_client_uq').on(t.userId, t.clientId),
+    check('support_tickets_status_chk', sql`${t.status} in ('new', 'in_review', 'answered', 'waiting_user', 'resolved', 'closed')`),
+    check('support_tickets_priority_chk', sql`${t.priority} in ('normal', 'medium', 'important', 'urgent')`),
+    check('support_tickets_kind_chk', sql`${t.kind} in ('tech_error', 'site_down', 'mobile', 'ai', 'login', 'timetable', 'students', 'teachers', 'feature', 'language', 'other', 'message')`),
+    check('support_tickets_subject_chk', sql`char_length(${t.subject}) between 3 and 160`),
+  ],
+);
+
+/**
+ * A message of a support ticket. `fromOwner` — written by the platform owner; `internal` — the owner's own note on
+ * the ticket, never shown to the writer (the API leaves it out). An attachment is a stored file (kind «support»).
+ */
+export const supportMessages = pgTable(
+  'support_messages',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    ticketId: uuid('ticket_id')
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    fromOwner: boolean('from_owner').notNull(),
+    internal: boolean('internal').notNull().default(false),
+    body: text('body').notNull().default(''),
+    fileId: uuid('file_id').references(() => files.id, { onDelete: 'set null' }),
+    /** The browser's id for this message — a retried send is not saved twice. */
+    clientId: text('client_id'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('support_messages_ticket_idx').on(t.ticketId, t.createdAt),
+    uniqueIndex('support_messages_client_uq').on(t.ticketId, t.clientId),
+    check('support_messages_body_chk', sql`char_length(${t.body}) <= 4000`),
+    check('support_messages_content_chk', sql`char_length(${t.body}) > 0 or ${t.fileId} is not null`),
+    check('support_messages_internal_chk', sql`not ${t.internal} or ${t.fromOwner}`),
   ],
 );

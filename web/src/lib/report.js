@@ -29,15 +29,28 @@ export function reportError(err, where) {
   }
 }
 
+/**
+ * An error of someone else's script — a browser translator (translate.googleapis.com), an extension — is not this
+ * site's error: the director's monitoring and the owner's Doctor would show a problem nobody here can fix.
+ */
+function foreign(err, filename) {
+  const origin = window.location.origin;
+  if (filename && !filename.startsWith(origin)) return true;
+  const stack = typeof err?.stack === 'string' ? err.stack : '';
+  const urls = stack.match(/(?:https?|chrome-extension|moz-extension|safari-web-extension):\/\/[^\s)]+/g) ?? [];
+  return urls.length > 0 && urls.every((u) => !u.startsWith(origin));
+}
+
 export function installErrorReporting() {
   window.addEventListener('error', (e) => {
     // Failed images/scripts have no error object; only real script errors are reported.
-    if (e.error) reportError(e.error);
+    if (e.error && !foreign(e.error, e.filename)) reportError(e.error);
   });
   window.addEventListener('unhandledrejection', (e) => {
     const r = e.reason;
     // Expected API refusals (ApiError) are shown to the person, not «errors» of the page.
     if (r && typeof r === 'object' && 'status' in r && 'code' in r) return;
+    if (foreign(r)) return;
     reportError(r);
   });
 }

@@ -1,0 +1,595 @@
+/* =========================================================
+   «Eng katta administrator bilan aloqa» (every role) and the owner's Global Support Center.
+   Same language as the chat: glass panes, blue bubbles for one's own messages; the owner's internal notes are amber.
+   Loaded with the two support pages only.
+   ========================================================= */
+.sp-layout {
+  --sp-h: clamp(460px, calc(100dvh - 250px), 900px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .sp-layout {
+    grid-template-columns: 320px minmax(0, 1fr);
+  }
+  .sp-layout-wide {
+    grid-template-columns: 380px minmax(0, 1fr);
+  }
+  .sp-back {
+    display: none !important;
+  }
+}
+/* One pane at a time on phones: the list, or the open ticket / the new-ticket form. */
+@media (max-width: 899px) {
+  .sp-layout[data-pane="thread"] .sp-list,
+  .sp-layout[data-pane="list"] .sp-main {
+    display: none;
+  }
+}
+.sp-main {
+  min-width: 0;
+}
+@media (max-width: 899px) {
+  .sp-page[data-pane="thread"] > .page-header,
+  .sp-page[data-pane="thread"] > .sp-tabs,
+  .sp-page[data-pane="thread"] > .sp-filters {
+    display: none;
+  }
+}
+
+/* ---------- the list ---------- */
+.sp-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+@media (min-width: 900px) {
+  .sp-list {
+    max-height: var(--sp-h);
+  }
+}
+.sp-list > .stack,
+.sp-list > .empty,
+.sp-list > .alert {
+  margin: 14px;
+}
+.sp-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.sp-tickets {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 4px;
+}
+.sp-ticket {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) ease,
+    border-color var(--dur-1) ease;
+}
+.sp-ticket:hover {
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+.sp-ticket:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.sp-ticket[aria-current="true"] {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+:root[dir="rtl"] .sp-ticket[aria-current="true"] {
+  box-shadow: inset -3px 0 0 var(--primary);
+}
+.sp-ticket-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sp-ticket-top .nav-count {
+  margin-inline-start: auto;
+}
+.sp-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  color: var(--primary);
+}
+.sp-subject {
+  font-weight: 700;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- empty state / new ticket ---------- */
+.sp-hello {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: clamp(28px, 6vw, 56px) 20px;
+  color: var(--ink-2);
+}
+.sp-hello h2 {
+  margin: 4px 0 0;
+}
+.sp-hello svg:first-child {
+  color: var(--primary);
+}
+.sp-kinds {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.sp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+button.chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: normal;
+  text-align: start;
+  transition:
+    background-color var(--dur-1) ease,
+    border-color var(--dur-1) ease,
+    color var(--dur-1) ease;
+}
+button.chip:hover {
+  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+}
+button.chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+button.chip[data-active="true"] {
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(160deg, #1a6bff, #115ceb);
+  box-shadow: 0 8px 18px -12px rgba(17, 92, 235, 0.9);
+}
+@media (pointer: coarse) {
+  button.chip {
+    min-height: 42px;
+  }
+}
+.sp-chip-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 4px 2px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sp-note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  text-align: start;
+}
+.sp-note > svg {
+  flex-shrink: 0;
+  margin-top: 0.2em;
+}
+
+/* ---------- a conversation ---------- */
+.sp-thread {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  height: var(--sp-h);
+}
+@media (max-width: 899px) {
+  .sp-thread {
+    height: max(440px, calc(100dvh - 60px - 78px - var(--safe-t) - var(--safe-b) - 40px));
+  }
+  /* The owner's ticket has more controls than fit one phone screen: the card grows and the page scrolls; a long
+     conversation still scrolls inside, so the reply box is never far away. */
+  .sp-layout-wide .sp-thread {
+    height: auto;
+  }
+  .sp-layout-wide .sp-messages {
+    max-height: 52dvh;
+  }
+  .sp-who {
+    gap: 6px 12px;
+  }
+}
+.sp-thread > * {
+  flex-shrink: 0;
+}
+.sp-thread-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.sp-new .sp-thread-head {
+  padding: 0 0 12px;
+}
+.sp-thread-head > div {
+  flex: 1;
+}
+.sp-thread-title {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.sp-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  font-size: 13.5px;
+}
+.sp-who > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sp-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.sp-inline .select {
+  min-height: 34px;
+  padding-block: 4px;
+  font-size: 13.5px;
+  width: auto;
+}
+.sp-messages {
+  flex: 1 1 auto;
+  min-height: 150px;
+  margin: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: clamp(12px, 2.5vw, 20px);
+}
+.sp-msg {
+  display: flex;
+  max-width: 100%;
+}
+.sp-msg[data-from="me"] {
+  justify-content: flex-end;
+}
+.sp-bubble {
+  max-width: min(82%, 640px);
+  padding: 8px 12px 6px;
+  border-radius: 6px 18px 18px 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sp-msg[data-from="me"] .sp-bubble {
+  border: 0;
+  border-radius: 18px 18px 6px 18px;
+  color: #fff;
+  background: linear-gradient(160deg, #1a6bff, #115ceb);
+  box-shadow: 0 10px 22px -14px rgba(17, 92, 235, 0.9);
+}
+.sp-msg[data-internal="true"] .sp-bubble {
+  color: var(--ink);
+  background: color-mix(in srgb, #f5b335 16%, var(--surface));
+  border: 1px dashed color-mix(in srgb, #d18a00 60%, transparent);
+  box-shadow: none;
+}
+.sp-msg[data-state="sending"] .sp-bubble {
+  opacity: 0.72;
+}
+.sp-msg[data-state="failed"] .sp-bubble {
+  background: color-mix(in srgb, var(--danger, #d93636) 12%, var(--surface));
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--danger, #d93636) 45%, transparent);
+  box-shadow: none;
+}
+.sp-author {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--primary);
+}
+.sp-internal {
+  color: #a86a00;
+}
+:root[data-theme="dark"] .sp-internal {
+  color: #ffc35c;
+}
+.sp-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.sp-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 11px;
+  opacity: 0.85;
+}
+.sp-msg[data-from="me"]:not([data-internal="true"]):not([data-state="failed"]) .sp-meta {
+  color: #dbe9ff;
+}
+.sp-msg[data-from="me"]:not([data-internal="true"]) .speak-btn {
+  color: inherit;
+}
+.sp-read,
+.sp-sent {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 700;
+}
+.sp-failed {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--danger, #c62828);
+}
+.sp-image {
+  display: block;
+  margin-top: 6px;
+}
+.sp-image img {
+  display: block;
+  max-width: min(100%, 280px);
+  max-height: 280px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--surface-3);
+}
+.sp-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.sp-msg[data-from="me"]:not([data-internal="true"]) .sp-file {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+.sp-msg[data-from="me"]:not([data-internal="true"]) .sp-file .muted {
+  color: #dbe9ff;
+}
+
+/* ---------- composer ---------- */
+.sp-composer {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px calc(10px + var(--safe-b, 0px) * 0);
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+}
+.sp-composer[data-internal="true"] {
+  background: color-mix(in srgb, #f5b335 10%, var(--surface));
+}
+.sp-compose-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 13px;
+}
+.sp-compose-tools > :last-child {
+  margin-inline-start: auto;
+}
+.sp-compose-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.sp-compose-row .input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  max-height: 40vh;
+  resize: vertical;
+}
+.sp-closed {
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+.sp-earlier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+}
+.sp-earlier .chip,
+.sp-ai .chip {
+  text-decoration: none;
+  white-space: normal;
+}
+@media (max-width: 520px) {
+  .sp-hide-sm {
+    display: none;
+  }
+}
+
+/* ---------- the owner's AI analysis ---------- */
+.sp-ai {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  margin: 0 12px 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid color-mix(in srgb, #7c5cff 35%, transparent);
+  background: color-mix(in srgb, #7c5cff 7%, var(--surface));
+  max-height: 40%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sp-ai-close {
+  margin-inline-start: auto;
+}
+.sp-ai-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.sp-ai-head svg {
+  color: #7c5cff;
+}
+.sp-ai .field {
+  margin: 0;
+}
+.sp-ai textarea {
+  resize: vertical;
+}
+
+/* ---------- owner: status tabs and filters ---------- */
+.sp-tabs {
+  display: flex;
+  margin-bottom: 12px;
+}
+.sp-tabs .tab {
+  padding: 8px 12px;
+  font-size: 14px;
+}
+@media (min-width: 900px) {
+  .sp-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
+.sp-tab-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  margin-inline-start: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+.sp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px;
+}
+.sp-filters > .select {
+  flex: 1 1 170px;
+  min-width: 0;
+  width: auto;
+}
+.sp-search {
+  position: relative;
+  display: block;
+  flex: 2 1 280px;
+  min-width: 0;
+}
+.sp-search svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.sp-search .input {
+  padding-inline-start: 36px;
+}
+.sp-dates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 340px;
+  min-width: 0;
+  color: var(--ink-3);
+}
+.sp-dates .input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-ticket,
+  button.chip {
+    transition: none;
+  }
+}

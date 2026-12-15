@@ -3,6 +3,27 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-12-15, 27-bosqich: «Eng katta administrator bilan aloqa» va Global Support Center — VERIFIED (shu muhit; saytga v27 — keyingi qadam)
+
+- v26 saytga qo‘yildi (2026-12-15 09:57; zaxira `m28-before26-20261215-095709`, baza 2 222 554 bayt, `pg_restore` ro‘yxati
+  91; SITE/BOT/IPHONE/PLANS 200, DOCTOR 401, INDEX = DIST). Egasining tabida: `/api/public/plans` 200, ovoz tugmasi bundle’da.
+- So‘rov (egasi, «GLOBAL SUPER_ADMIN CHAT»): har profilda «Eng katta administrator bilan aloqa»; egasida kuchli Global
+  Support Center — turlar, holatlar, muhimlik, ichki izoh, qidiruv/filtrlar, real vaqt, o‘qilgan/o‘qilmagan, qayta
+  yuborish va takrorsiz saqlash, fayllar, AI yordamchi (o‘zi yubormaydi), maktablararo maxfiylik, audit.
+- Qilindi (CHANGELOG «2026-12-15»): baza (`support_tickets`, `support_messages`, `0045_support.sql`), xizmat
+  `services/support.ts`, API `routes/support.ts` (foydalanuvchi: 8 yo‘l; egasi: 7 yo‘l), sahifalar `pages/Support.jsx`,
+  `pages/platform/SupportCenter.jsx`, `styles/support.css`, menyu va nishonchalar (`AppShell.jsx`), jonli yangilanish
+  (`live.js`, hodisa `support`), egasiga bildirishnoma havolasi (`platform-alerts.ts` `link`).
+  Tuzatishlar: «Maktablar» yiqilishi (kesh kaliti shakli), «Xabarnomalar» sinflari, eski chunk — bir marta yangilash,
+  chet skript xatolari Doctor’ga tushmaydi, egasining yuqori paneli uslublari (`CommandPalette.jsx` → `control.css`).
+- Holat:
+  - **WORKING**: barcha tekshiruvlar (TEST_REPORT 44) — yangi e2e 82/0, server testlari RLS va forced rejimda.
+  - **PARTIAL**: Telegram’ga javob xabari — umumiy bildirishnoma yo‘li (bot jarayoni, Telegram ulagan foydalanuvchilar)
+    orqali; bu bosqich e2e’sida Telegram yetkazilishi tekshirilmagan. Botning o‘zida murojaatga javob yozish — yo‘q.
+  - **NOT_IMPLEMENTED**: mobil ilovaning o‘z ekrani (hozir ilovadagi sayt sahifasi orqali); fayllarni sudrab tashlash.
+- Next exact task: `m28-yangilanish-27.zip` + `m28-deploy27.sh` (zaxira → migratsiya 0045 → build → restart → tekshiruv)
+  → saytda Doctor’dagi 3 ta tuzatilgan xatoni «hal qilindi» deb belgilash → 28-bosqich (til arizalari).
+
 ## CHECKPOINT — 2026-12-10 (kech), 26-bosqich: Ziyo AI ovozli o‘qish — VERIFIED (shu muhit; saytga v26 — keyingi qadam)
 
 - So‘rov (egasi): «ZIYO AI — SMART VOICE READER… barcha AI javoblarida matnni ovoz chiqarib o‘qib beradigan maxsus

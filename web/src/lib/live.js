@@ -78,9 +78,15 @@ export function useLiveEvents(enabled) {
         if (typeof d.c === 'string') void qc.invalidateQueries({ queryKey: ['chat', 'conversation', d.c] });
       } catch {}
     });
+    // A support ticket changed (a new message, an answer, a status, «read»): its lists, thread and badges ask again.
+    es.addEventListener('support', () => void qc.invalidateQueries({ queryKey: ['support'] }));
     // The stream is open (first time or after a drop): this page now counts as «online» — ask the number again
     // (it may have been asked a moment before this page was counted, e.g. right after moving to another page).
-    es.addEventListener('ready', () => void qc.invalidateQueries({ queryKey: ['presence'] }));
+    es.addEventListener('ready', () => {
+      void qc.invalidateQueries({ queryKey: ['presence'] });
+      // Back after a drop: what was written meanwhile shows up without reloading.
+      void qc.invalidateQueries({ queryKey: ['support'] });
+    });
     // «Hozir onlayn» changed: the new number (an administrator also the breakdown) — no request needed.
     // The platform owner's per-school list is asked again (one person).
     es.addEventListener('presence', (e) => {

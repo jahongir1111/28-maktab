@@ -8,6 +8,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fmtDateTime } from '../lib/format';
 import { useToast } from '../lib/toast';
+import { useClasses } from '../lib/queries';
 
 /**
  * «Maktab efiri» — the administration's live broadcasts (core services/broadcasts.ts). An administrator goes on
@@ -89,7 +90,8 @@ function BroadcastRow({ b }) {
 function NewBroadcast({ live }) {
   const navigate = useNavigate();
   const toast = useToast();
-  const classes = useQuery({ queryKey: ['classes'], queryFn: () => api.get('/api/admin/classes') });
+  // The shared hook: one shape (the list) under the 'classes' key for every page.
+  const classes = useClasses();
   const [form, setForm] = useState({ title: '', scope: 'school', classIds: [], students: true, teachers: true, parents: false, record: true });
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const start = useMutation({
@@ -142,7 +144,7 @@ function NewBroadcast({ live }) {
           </label>
           {form.scope === 'classes' && (
             <div className="row" style={{ flexWrap: 'wrap', gap: 6 }} role="group" aria-label="Sinflar">
-              {(classes.data?.items ?? []).map((c) => (
+              {(classes.data ?? []).map((c) => (
                 <button key={c.id} type="button" className="chip chip-toggle" aria-pressed={form.classIds.includes(c.id)} onClick={() => toggleClass(c.id)}>
                   {c.name}
                 </button>

@@ -5,6 +5,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, Building2, CheckCheck, Inbox, LayoutGrid, LogIn, Palette, Plus, Search, Stethoscope, User, Zap } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtDateTime, ROLE_LABEL } from '../lib/format';
+// The owner's top bar (search, notifications) is on every owner page, not only the centre that also loads these styles:
+// without this a page opened directly (e.g. /app/support-center) showed a bare grey search box.
+import '../styles/control.css';
 
 const ACTIONS = [
   { label: 'Boshqaruv markazi', to: '/app', icon: <LayoutGrid size={16} /> },

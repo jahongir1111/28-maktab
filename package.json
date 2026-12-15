@@ -61,7 +61,9 @@
     "e2e:crawl": "tsx e2e/crawl.mts",
     "e2e:security": "tsx e2e/security-e2e.mts",
     "e2e:owner": "tsx e2e/owner-branding.mts",
-    "e2e:control-center": "tsx e2e/control-center.mts"
+    "e2e:control-center": "tsx e2e/control-center.mts",
+    "e2e:voice": "tsx e2e/voice-reader.mts",
+    "e2e:support": "tsx e2e/support.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

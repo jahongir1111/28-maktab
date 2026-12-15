@@ -4,6 +4,42 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-15 — «Eng katta administrator bilan aloqa» va Global Support Center; saytga v26 qo‘yildi
+
+- **28-globalmaktab.uz’ga v26 qo‘yildi** (25–26-bosqichlar: ovozli o‘qish, ochiq sahifalar tuzatishlari): oldin fayllar
+  va baza zaxirasi (2,2 MB, `pg_restore` bilan o‘qilishi tekshirildi), to‘rtala paket yig‘ildi, sayt/bot/Doctor/iPhone
+  tekshiruvlari 200/401 — kutilgandek.
+- **«Eng katta administrator bilan aloqa»** (direktor, o‘qituvchi, o‘quvchi, ota-ona menyusida; `pages/Support.jsx`):
+  murojaat turi (12 ta: texnik xato, sayt ishlamayapti, mobil ilova, AI, login/parol, dars jadvali, o‘quvchilar,
+  o‘qituvchilar, taklif, til qo‘shish, boshqa, oddiy xabar), mavzu, matn, rasm yoki hujjat (JPG/PNG/WEBP/PDF/Word/Excel/
+  PowerPoint, 10 MB; fayl imzosi tekshiriladi). Har murojaatga raqam (#1001…), holat («Yangi», «Ko‘rib chiqilmoqda»,
+  «Javob berildi», «Javobingiz kutilmoqda», «Hal qilindi», «Yopildi»), «o‘qildi» belgisi, yuborilmagan xabar —
+  «Yuborilmadi» va «Qayta yuborish» (bir xil identifikator — ikki marta saqlanmaydi). Direktor «Maktab nomidan» yozishi
+  mumkin. Javob saytda, ilovada va Telegram’da bildirishnoma bo‘lib keladi; ochiq sahifa o‘zi yangilanadi (SSE).
+  Administrator javobini Ziyo ovozida eshitish mumkin. Murojaatni faqat yozgan odam va platforma egasi ko‘radi — o‘z
+  direktori ham, boshqa maktab ham ko‘rmaydi (backendda tekshiriladi; baza darajasida RLS).
+- **Global Support Center** (SUPER_ADMIN, `pages/platform/SupportCenter.jsx`): barcha maktablar murojaatlari — holat
+  bo‘yicha bo‘limlar (sonlari bilan), qidiruv (maktab, ism, foydalanuvchi ID, #raqam), maktab/tur/muhimlik/sana filtrlari;
+  murojaatda yozgan odam, roli, maktabi (karta havolasi), oldingi murojaatlari; holat va muhimlik (Oddiy/O‘rta/Muhim/
+  Shoshilinch); **ichki izoh** (foydalanuvchiga ko‘rinmaydi); javob bilan birga holat tanlash; **«AI tahlil»** — bepul AI
+  (ism va login yuborilmaydi): xulosa, taklif qilingan tur va muhimlik, serverdagi o‘xshash xatolar, boshqa maktablardan
+  o‘xshash murojaatlar, javob qoralamasi. AI hech narsani o‘zi yubormaydi — qoralama faqat javob maydoniga qo‘yiladi.
+  Menyuda kutayotganlar soni; yangi murojaat — bildirishnoma (endi murojaatning o‘ziga havola bilan). Har javob, izoh,
+  holat va muhimlik o‘zgarishi audit jurnalida.
+- Baza: `support_tickets`, `support_messages` (migratsiya `0045_support.sql`, faqat qo‘shuvchi; RLS + FORCE, `m28_app`
+  huquqlari), `file_kind`ga `support`.
+- **Tuzatildi — «Maktablar» sahifasi yiqilishi** («e.filter is not a function», System Doctor’da 3 marta): Boshqaruv
+  markazi va «Maktablar» bir xil kesh kalitida har xil shakl saqlardi. «Xabarnomalar»dagi sinflar ro‘yxati — xuddi shunday.
+- **Tuzatildi — yangilanishdan keyin eski sahifa** («Failed to fetch dynamically imported module»): yangi versiya
+  chiqqanda brauzer sahifani bir marta o‘zi yangilaydi.
+- Chet skriptlar (Google Tarjima, kengaytmalar) xatolari endi System Doctor’ga «sayt xatosi» bo‘lib tushmaydi.
+- Platforma egasining yuqori paneli (qidiruv, bildirishnomalar) Boshqaruv markazidan boshqa sahifa to‘g‘ridan-to‘g‘ri
+  ochilganda ham to‘g‘ri ko‘rinadi (oldin kulrang oddiy tugma edi). Murojaat sahifalarida suzuvchi Ziyo tugmasi
+  «Yuborish»ni yopmaydi.
+- Test: `server/src/test/support.test.ts` (6, RLS va forced rejimda), yangi e2e `e2e/support.mts` (82: to‘rt rol, jonli
+  yangilanish, ichki izoh, AI qoralama yuborilmasligi, internet uzilishi va qayta yuborish, maktablararo maxfiylik,
+  telefon va tungi rejim), `npm run e2e:support`, `npm run e2e:voice`.
+
 ## 2026-12-10 (kech) — Ziyo AI ovozli o‘qish (Smart Voice Reader)
 
 - **Har bir AI javobida bitta ovoz tugmasi** (`components/SpeakButton.jsx`): Ziyo chati (o‘quvchi, o‘qituvchi, ota-ona,

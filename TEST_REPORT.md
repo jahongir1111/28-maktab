@@ -888,3 +888,18 @@ Yurgizilmagan: v25ni saytga qo‘yish (brauzer ulanishi uzildi); haqiqiy Chrome 
 | Skrinshotlar (`e2e/shots/voice/`) | o‘qish holati (kompyuter, yorug‘; telefon, tungi) va sozlamalar oynasi ko‘rib chiqildi; topilgan va tuzatilgan: sichqoncha tugma ustida turganda o‘qish paytida belgi ko‘k fonda ko‘rinmay qolardi (hover rangi) |
 
 Yurgizilmagan: haqiqiy ovoz bilan qo‘lda sinov (bu muhitda ovoz yo‘q); mobil ilova (hali qilinmagan).
+
+## 44. «Eng katta administrator bilan aloqa» va Global Support Center (2026-12-15)
+
+| Tekshiruv | Natija |
+|---|---|
+| `server/src/test/support.test.ts` (yangi, 6) — RLS rejimi | **6/6**: rollar va ko‘rinish (yozgan odam va egasi; o‘z direktori — 404), javob/ichki izoh/holatlar (audit `support.note`, `support.reply`, `support.priority`, `support.status`, platforma darajasida), ikkinchi maktab ajratilgan, PNG ilova — ruxsat bor/yo‘q, soxta va `.exe` fayl rad etiladi, «AI tahlil» qoidalar bilan va hech narsa yubormaydi, eshiklar va tekshiruv xabarlari («Murojaat turini tanlang») |
+| Forced rejim (`m28_forced`, `TEST_EXPECT_ISOLATION=forced`) — server testlari | **309 o‘tdi + 1 o‘tkazildi (310)**, shu jumladan `support`, `rls-coverage`, `route-security` |
+| `e2e/support.mts` (yangi; AI — mahalliy TEST-ONLY bepul provayder o‘rinbosari) | **82/0**: to‘rt rol menyusida bo‘lim; turi yo‘q murojaat rad etiladi; o‘qituvchi rasm bilan yuboradi → #1001 «Yangi»; egasida nishoncha, ro‘yxatda ism/rol/maktab; ochilganda o‘qituvchi sahifasida o‘zi «Ko‘rib chiqilmoqda» va «o‘qildi»; rasm egasida ochiladi; ichki izoh o‘qituvchiga (sahifa ham, API ham) ko‘rinmaydi; «AI tahlil» — bepul AI xulosasi, qoralama faqat o‘qish uchun, ism/login AI’ga ketmaydi, hech narsa yuborilmaydi, «Javob maydoniga qo‘yish» — yubormaydi; javob o‘qituvchiga jonli keladi («Platforma administratori», bitta ovoz tugmasi, «Javob berildi»), egasida «o‘qildi», bildirishnoma, ro‘yxat va menyu nishonchalari tozalanadi; internet yo‘q — «Yuborilmadi» + «Qayta yuborish» → bir marta saqlanadi, egasiga jonli; bir xil `clientId` ikki marta — bitta xabar; «Shoshilinch», «Hal qilindi» (jonli + bildirishnoma), yozilsa qayta ochiladi, «Yopildi» → javob maydoni o‘rniga xabar, API 409; audit; ikkinchi maktab direktori va o‘qituvchining o‘z direktori murojaatni ham, rasmni ham ko‘rmaydi, Support Center API — 403; «Maktab nomidan»; filtr (maktab), qidiruv (#raqam, ism, foydalanuvchi ID); telefon: forma, bitta panel, javob maydoni ekranda, Ziyo tugmasi yopmaydi, yon aylantirish yo‘q (o‘quvchi, ota-ona, egasi); tungi rejim |
+| `npm run build` · `typecheck` · `lint` (632 fayl) | PASS · PASS · PASS |
+| `npm test` — core · server · bot · web | **177 · 310 · 68 · 9 — 0 xato** |
+| `e2e/stack-suites.mts smoke` | **PASS, 0 muammo** |
+| `e2e/control-center.mts` · `e2e/voice-reader.mts` | **78/0** · **37/0** |
+| Skrinshotlar (`e2e/shots/support/`) | ko‘rib chiqildi; topilgan va tuzatilgan: AI paneli xabarlar maydonini siqib qo‘yardi (endi xabarlarga kamida 150 px, panel yopiladi); telefonda ochiq murojaat sahifa sarlavhasi ostida qolardi (endi sarlavha yashiriladi, javob maydoni ekranda); egasining telefonida javob tugmasi pastki menyu ostida qolardi; egasining yuqori panelidagi qidiruv tugmasi uslubsiz edi (`control.css` faqat Boshqaruv markazi bilan yuklanardi); suzuvchi Ziyo tugmasi «Yuborish»ni yopardi; ichki izoh belgisi alohida qatorga tushardi |
+
+Yurgizilmagan: Telegram’ga yetkazish (bot jarayoni bu e2e’da yo‘q); haqiqiy telefon; `e2e:modules` (o‘zgarmagan modullar).

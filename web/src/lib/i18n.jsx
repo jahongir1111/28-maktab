@@ -89,6 +89,8 @@ const KEYS = {
   'nav.menu': 'Menyu',
   'action.logout': 'Chiqish',
   'nav.translations': 'Tarjimalar',
+  'nav.support': 'Eng katta administrator bilan aloqa',
+  'nav.supportCenter': 'Support Center',
   'lang.label': 'Til',
 };
 const t = (key) => tr(KEYS[key] ?? key);

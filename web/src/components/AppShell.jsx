@@ -9,26 +9,27 @@ import {
   Bell,
   BookMarked,
   BookOpen,
-  FileUp,
   Building2,
   CalendarDays,
   ClipboardList,
   Cpu,
   CreditCard,
   Crown,
-  Gift,
   FileQuestion,
-  Library,
-  MapPinned,
-  Link2,
-  ShieldAlert,
-  Video,
+  FileUp,
+  Gift,
   GraduationCap,
+  Headset,
   History,
   Home as HomeIcon,
+  Languages,
   LayoutGrid,
+  Library,
+  LifeBuoy,
+  Link2,
   LogIn,
   LogOut,
+  MapPinned,
   Megaphone,
   Menu,
   MessageCircle,
@@ -36,15 +37,16 @@ import {
   Palette,
   Radio,
   School,
+  ShieldAlert,
   Sparkles,
   Star,
   Tv,
   UserCircle2,
   Users,
   UsersRound,
+  Video,
   WifiOff,
   X,
-  Languages,
 } from 'lucide-react';
 import { Logo } from './Crest';
 import { LocationBanner } from './Location';
@@ -108,6 +110,9 @@ const NotificationsPopover = lazy(() => import('./CommandPalette').then((m) => (
 import { useBrand } from '../lib/brand';
 const PlatformSignIns = lazy(() => import('../pages/platform/SignIns').then((m) => ({ default: m.PlatformSignIns })));
 const PlatformAi = lazy(() => import('../pages/platform/PlatformAi').then((m) => ({ default: m.PlatformAi })));
+// «Eng katta administrator bilan aloqa» (any school role) and the owner's Global Support Center: downloaded when opened.
+const Support = lazy(() => import('../pages/Support').then((m) => ({ default: m.Support })));
+const SupportCenter = lazy(() => import('../pages/platform/SupportCenter').then((m) => ({ default: m.SupportCenter })));
 const ControlCenter = lazy(() => import('../pages/platform/ControlCenter').then((m) => ({ default: m.ControlCenter })));
 const SchoolDetail = lazy(() => import('../pages/platform/SchoolDetail').then((m) => ({ default: m.SchoolDetail })));
 const PlatformTranslations = lazy(() => import('../pages/platform/Translations').then((m) => ({ default: m.PlatformTranslations })));
@@ -146,6 +151,7 @@ const NAV = {
     { to: '/app/ai-settings', key: 'nav.aiSettings', icon: <Cpu size={20} /> },
     { to: '/app/audit', key: 'nav.audit', icon: <History size={20} /> },
     { to: '/app/monitoring', key: 'nav.monitoring', icon: <Activity size={20} /> },
+    { to: '/app/support', key: 'nav.support', icon: <LifeBuoy size={20} />, support: true },
     AI_ITEM,
   ],
   teacher: [
@@ -165,6 +171,7 @@ const NAV = {
     { to: '/app/reports', key: 'nav.reports', icon: <BarChart3 size={20} /> },
     { to: '/app/certificates', key: 'nav.myCertificates', icon: <Award size={20} /> },
     { to: '/app/announcements', key: 'nav.announcements', icon: <Megaphone size={20} /> },
+    { to: '/app/support', key: 'nav.support', icon: <LifeBuoy size={20} />, support: true },
     AI_ITEM,
   ],
   student: [
@@ -182,6 +189,7 @@ const NAV = {
     { to: '/app/certificates', key: 'nav.certificates', icon: <Award size={20} /> },
     { to: '/app/announcements', key: 'nav.announcements', icon: <Megaphone size={20} /> },
     { to: '/app/premium', key: 'nav.premium', icon: <Crown size={20} /> },
+    { to: '/app/support', key: 'nav.support', icon: <LifeBuoy size={20} />, support: true },
     AI_ITEM,
   ],
   parent: [
@@ -193,6 +201,7 @@ const NAV = {
     { to: '/app/lessons', key: 'nav.lessons', icon: <Video size={20} /> },
     { to: '/app/broadcasts', key: 'nav.broadcasts', icon: <Tv size={20} /> },
     { to: '/app/library', key: 'nav.library', icon: <Library size={20} /> },
+    { to: '/app/support', key: 'nav.support', icon: <LifeBuoy size={20} />, support: true },
     AI_ITEM,
   ],
   super_admin: [
@@ -202,6 +211,7 @@ const NAV = {
     { to: '/app/sign-ins', key: 'nav.signIns', icon: <LogIn size={20} /> },
     { to: '/app/platform-brand', key: 'nav.platformBrand', icon: <Palette size={20} /> },
     { to: '/app/platform-ai', key: 'nav.platformAi', icon: <Sparkles size={20} />, primary: true },
+    { to: '/app/support-center', key: 'nav.supportCenter', icon: <Headset size={20} />, support: true },
     { to: '/app/premium-manage', key: 'nav.premiumManage', icon: <Gift size={20} /> },
     { to: '/app/health', key: 'nav.health', icon: <Activity size={20} />, primary: true },
     { to: '/app/security', key: 'nav.security', icon: <ShieldAlert size={20} /> },
@@ -262,6 +272,14 @@ function RoleRoutes({ role }) {
           <Route path="chat/:id" element={chat} />
         </>
       )}
+      <Route
+        path="support"
+        element={
+          <Suspense fallback={<ListSkeleton rows={4} />}>
+            <Support />
+          </Suspense>
+        }
+      />
       <Route path="announcements" element={<Announcements />} />
       <Route path="broadcasts" element={<BroadcastsPage />} />
       <Route path="broadcasts/:id" element={<BroadcastPage />} />
@@ -367,6 +385,15 @@ function RoleRoutes({ role }) {
         <Route path="sign-ins" element={<PlatformSignIns />} />
         <Route path="platform-brand" element={<PlatformBrandPage />} />
         <Route path="platform-ai" element={<PlatformAi />} />
+        <Route
+          path="support-center"
+          element={
+            <Suspense fallback={<ListSkeleton rows={6} />}>
+              <SupportCenter />
+            </Suspense>
+          }
+        />
+        <Route path="support" element={<Navigate to="/app/support-center" replace />} />
         <Route path="premium-manage" element={<PremiumManage />} />
         <Route path="security" element={<PlatformSecurity />} />
         <Route path="translations" element={<PlatformTranslations />} />
@@ -439,6 +466,15 @@ export default function AppShell() {
     refetchInterval: 60_000,
   });
 
+  // «Eng katta administrator bilan aloqa»: the owner's answers not read yet; for the owner — tickets waiting and unread.
+  const isOwner = user?.role === 'super_admin';
+  const supportUnread = useQuery({
+    queryKey: ['support', 'unread', isOwner ? 'owner' : 'me'],
+    queryFn: () => api.get(isOwner ? '/api/platform/support/unread' : '/api/support/unread'),
+    enabled: Boolean(user && !user.mustChangePassword),
+    refetchInterval: 60_000,
+  });
+
   // New notifications, a child's moving point, a confirmed payment: the page updates by itself.
   useLiveEvents(Boolean(user && !user.mustChangePassword));
   const online = useOnline();
@@ -487,9 +523,12 @@ export default function AppShell() {
   const items = (NAV[user.role] ?? []).map((i) => ({ ...i, label: t(i.key) }));
   const unread = notif.data?.unread ?? 0;
   const chatCount = chatUnread.data?.unread ?? 0;
+  const supportCount = isOwner ? (supportUnread.data?.waiting ?? 0) + (supportUnread.data?.unread ?? 0) : (supportUnread.data?.unread ?? 0);
   const current = [...items].reverse().find((i) => (i.to === '/app' ? location.pathname === '/app' : location.pathname.startsWith(i.to)));
   const title = current?.label ?? (location.pathname.includes('notifications') ? 'Bildirishnomalar' : location.pathname.includes('profile') ? 'Profil' : '');
   const onAssistant = location.pathname.startsWith('/app/assistant');
+  // The floating Ziyo button would cover the reply box's «Yuborish» on the support conversations.
+  const onSupport = /^\/app\/support(-center)?(\/|$)/.test(location.pathname);
 
   const doLogout = async () => {
     try {
@@ -523,6 +562,7 @@ export default function AppShell() {
               <span>{i.label}</span>
               {i.ai && <span className="nav-ai">AI</span>}
               {i.chat && chatCount > 0 && <span className="nav-count">{chatCount > 99 ? '99+' : chatCount}</span>}
+              {i.support && supportCount > 0 && <span className="nav-count">{supportCount > 99 ? '99+' : supportCount}</span>}
             </NavLink>
           ))}
           <span className="nav-label">{t('nav.personal')}</span>
@@ -615,7 +655,7 @@ export default function AppShell() {
         </main>
       </div>
 
-      {aiStatus.data?.enabled && !onAssistant && (
+      {aiStatus.data?.enabled && !onAssistant && !onSupport && (
         <NavLink to="/app/assistant" className="ai-fab" aria-label="AI yordamchi Ziyo bilan suhbat">
           <Mascot size={42} />
           <span className="ai-fab-label">Ziyo’dan so‘rang</span>

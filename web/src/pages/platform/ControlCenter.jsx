@@ -186,8 +186,10 @@ export function ControlCenter() {
   const { user } = useAuth();
   const q = useQuery({ queryKey: ['control-center'], queryFn: () => api.get('/api/platform/control-center'), refetchInterval: 30_000 });
   const doctor = useQuery({ queryKey: ['doctor'], queryFn: () => api.get('/api/platform/doctor'), refetchInterval: 60_000 });
-  const schools = useQuery({ queryKey: ['platform-schools'], queryFn: () => api.get('/api/platform/schools'), staleTime: 60_000 });
-  const nodes = useMemo(() => (schools.data?.items ?? []).map((s) => ({ status: s.status })), [schools.data]);
+  // The same cache entry as «Maktablar» (Platform.jsx): the list itself, not `{ items }` — a different shape under one key
+  // broke that page («e.filter is not a function») when it was opened after the Control Center.
+  const schools = useQuery({ queryKey: ['platform-schools'], queryFn: () => api.get('/api/platform/schools').then((r) => r.items), staleTime: 60_000 });
+  const nodes = useMemo(() => (Array.isArray(schools.data) ? schools.data : []).map((s) => ({ status: s.status })), [schools.data]);
   const first = (user?.fullName ?? '').split(' ')[1] ?? user?.fullName ?? '';
   const d = q.data;
   const dg = doctor.data;

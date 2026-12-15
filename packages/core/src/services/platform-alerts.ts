@@ -9,7 +9,8 @@ import { asPlatform, db } from '../db/index.js';
 import { auditLogs, users } from '../db/schema.js';
 import { createNotifications, dispatchNotifications } from './notifications.js';
 
-export type PlatformAlert = { kind: string; title: string; body: string; key: string };
+/** `link`: where the notification opens (a page of the owner's own panel). */
+export type PlatformAlert = { kind: string; title: string; body: string; key: string; link?: string };
 
 export async function alertPlatformOwners(alert: PlatformAlert): Promise<void> {
   try {
@@ -23,7 +24,14 @@ export async function alertPlatformOwners(alert: PlatformAlert): Promise<void> {
       return db.transaction((tx) =>
         createNotifications(
           tx,
-          owners.map((o) => ({ userId: o.id, kind: alert.kind, title: alert.title, body: alert.body, dedupeKey: `platform:${alert.key}:${o.id}` })),
+          owners.map((o) => ({
+            userId: o.id,
+            kind: alert.kind,
+            title: alert.title,
+            body: alert.body,
+            ...(alert.link ? { link: alert.link } : {}),
+            dedupeKey: `platform:${alert.key}:${o.id}`,
+          })),
         ),
       );
     });

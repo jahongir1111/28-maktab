@@ -23,6 +23,19 @@ import { guardForeignDomChanges } from './lib/dom-guard';
 // Before React touches the page: a translated page (Chrome «Translate») must not break on the next update.
 guardForeignDomChanges();
 installErrorReporting();
+// A tab opened before a new version was put on the server asks for code files that are gone (or the network dropped
+// one): load the page again — once, not in a loop — instead of «Sahifada xatolik yuz berdi».
+window.addEventListener('vite:preloadError', (event) => {
+  try {
+    const last = Number(sessionStorage.getItem('m28.reloadedForUpdate') || 0);
+    if (Date.now() - last < 30_000) return; // just reloaded and still failing: let the page show the error
+    sessionStorage.setItem('m28.reloadedForUpdate', String(Date.now()));
+  } catch {
+    return; // no storage to remember the reload: never risk a reload loop
+  }
+  event.preventDefault();
+  window.location.reload();
+});
 installVitals();
 
 const root = document.getElementById('root');
