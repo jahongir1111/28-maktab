@@ -26,6 +26,12 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
   - **NOT STARTED** (egasi tasdiqlashini kutadi): GLOBAL MAKTAB brendi, SOS, push, o‘qituvchining «Sinflar» tizimi,
     messenger guruhlari, server TTS, AI’ga fayllar va boshqalar — `IMPLEMENTATION_PLAN.md`.
 - Muhim: hosting 01.01.2027 da tugaydi (KI-83) — to‘lovni egasi qiladi.
+- Bajarildi (16:05): commit `048405d` push qilindi; GitHub Actions run 49523565472 — **APK 67** (`ilova-apk`,
+  `28-maktab-0.1.0-67-sinov.apk`, 66 118 393 bayt, SHA-256 `c48a4f38…63ae88`; bundle’da `location/push/status` va
+  «Taxminiy hudud» bor) — egasiga yuborildi. ZIP’lar: `28-maktab-hammasi_21.zip`, `m28-yangilanish-28.zip`
+  (41 fayl, `78e3a8f7…`) — yuborildi; `sayt-yangilanish` shoxobchasida ZIP va `m28-deploy28.sh` (`73370fa0…`).
+  Saytga joylash **qilinmadi**: Chrome yon paneli suhbatga ulanmagan edi. Yuklash parchasi tayyor:
+  `/tmp/upload-deploy28.js` (cPanel tabida: GitHub’dan ikkala fayl, SHA-256 tekshiruvi, Fileman’ga yuklash).
 - Next exact task: o‘zgarishlarni git’ga (`claude/ilova-22`, APK yig‘ilishi boshlanadi) → `m28-yangilanish-28.zip`
   (v27 + v28, runtime fayllar `git diff 96a9a61..HEAD`) va `m28-deploy28.sh` → cPanel (Eskiz SSO) → `nohup bash
   ~/m28-deploy28.sh` → `~/m28-deploy28.log`da TAMOM (NEW_SCHEMA t, SUPPORT_FORCED t/t, GPS_STATUS 401, APPLY 200,
