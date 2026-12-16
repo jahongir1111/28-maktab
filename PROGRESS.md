@@ -3,7 +3,7 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
-## CHECKPOINT — 2026-12-16 (kech), 30-bosqich: Telegram darajasidagi chat (o‘quvchilar, guruhlar, sinf chatlari, media, «Maxfiy chat», moderatsiya) va AI sahifasi dizayni — TESTED (lokal); saytga joylash — shu bosqich oxirida
+## CHECKPOINT — 2026-12-16 (kech), 30-bosqich: Telegram darajasidagi chat (o‘quvchilar, guruhlar, sinf chatlari, media, «Maxfiy chat», moderatsiya) va AI sahifasi dizayni — VERIFIED (saytda, v30 joylandi 14:22)
 
 - So‘rov (egasi, 09:23–13:11): «chat tizimini qilmabsan, hammasini to‘g‘rilab ber»; «dizaynlari buzilib ketyapti… chat
   tizimini, yashirin chatni va o‘quvchilar uchun ham chat tizimini»; master prompt qayta yuborildi (§11–§17: chat,
@@ -29,12 +29,22 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
   daraxti + ZIP serverdagidek yig‘ildi: core, server, bot, web — 0), `m28-deploy30.sh` (`9728f4f9…`), SHA256SUMS,
   README → `sayt-yangilanish` `2cb6efd`; GitHub’dagi nusxalar SHA bilan tekshirildi; yuklash parchasi
   `/tmp/upload-deploy30.js`. Egasiga yuborildi: `m28-yangilanish-30.zip`, `28-maktab-hammasi_24.zip` (`1f59196b…`).
-  **Saytga joylanmadi**: Eskiz kabineti kirilmagan (kirish sahifasi, parol brauzerda saqlangan — u bilan men
-  kirmayman); egasi kirgach davom etiladi.
-- Next exact task: commit (TEST_REPORT 47, PROGRESS, README) → `m28-yangilanish-30.zip` (runtime fayllar
-  `96a9a61..HEAD`) + `m28-deploy30.sh` (zaxira → yig‘ish → MIGRATIONS 49 → 51, NEW_SCHEMA t, CHAT_FORCED true/true,
-  CHAT_LIST/HIDDEN/REPORTS 401, INDEX = DIST) → `sayt-yangilanish` → Eskiz SSO (egasining brauzeri) → cPanel → yuklash
-  → ishga tushirish → saytda direktor sessiyasida «Chat», «Chat shikoyatlari», AI sahifasi 894×495 → egasiga ZIP’lar.
+  Eskiz kabineti avval kirilmagan edi (saqlangan parol bilan men kirmayman) — egasi 14:20 da kirdi.
+- **Saytga joylandi (2026-12-16 14:21–14:22, egasining brauzeridagi Eskiz SSO → cPanel; birinchi SSO urinishi cPanel
+  kirish sahifasiga tushdi — parol kiritilmadi, ikkinchi urinish o‘tdi):** yuklash SHA bilan (ZIP 678 264 bayt, skript
+  8 445); `~/m28-deploy30.log`: fayllar zaxirasi 88 (12 yangi), baza zaxirasi 2 356 971 bayt, 94 jadval (oldingisi
+  2 317 665), PostgreSQL 13.23, MIGRATIONS 49 → 51, CORE/SERVER/BOT/WEB 0, SITE 200, NEW_SCHEMA t (6 jadval, `users.
+  username`, `kind`, `reply_to_id`, `video` tekshiruvda), CHAT_FORCED 6 × true/true, CHAT_EXISTING direct=4 xabar=10
+  (eski suhbatlar saqlangan), PLATFORM_CARD set=true on=false, BOT 200, CHAT_LIST/CHAT_HIDDEN/CHAT_REPORTS_ADMIN/
+  CHAT_REPORTS_OWNER 401, PAYSET_OWNER 401, AI_OWNER 401, APPLY 200, INDEX = DIST = `index-Bp2PilGt.js`, CHUNKS chat=2
+  chatreports=1. Zaxira: `m28-before30-20261216-142148`. Egasining sessiyasida: brauzer yangi versiyada
+  (`index-Bp2PilGt.js`), menyuda «Chat moderatsiyasi», sahifa ochiladi (`/api/platform/chat/reports` 200, shikoyat 0),
+  egasiga maktab chati 403 (qoida bo‘yicha); saytdagi `Assistant-D0iDWcRt.css` da `.assistant.enter{animation-name:
+  fade-in}`, global `.enter` — `backwards`. Direktor/o‘qituvchi/o‘quvchi sessiyasi bilan saytda men kirmadim (ularning
+  paroli) — bu yo‘llar `e2e:chat` da tekshirilgan.
+- Next exact task: egasi saytda maktab hisobi bilan (direktor, o‘qituvchi yoki o‘quvchi) «Chat»ni ochib ko‘radi; keyingi
+  chat bosqichi — mobil ilovada yangi chat ekranlari (KI-92) va Stories (KI-89); karta orqali to‘lov hali o‘chiq
+  (PLATFORM_CARD on=false) — egasi «Karta to‘lovlari»da yoqadi.
 
 ## CHECKPOINT — 2026-12-16, 29-bosqich: Premium, to‘lovlar va AI provayderlari faqat SUPER_ADMIN’da; karta xatosi; pulni qaytarish — VERIFIED (saytda, v29 joylandi 09:21)
 
