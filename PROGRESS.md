@@ -28,7 +28,13 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
   - **Saytda emas**: v27, v28 va v29 serverga joylanmagan — Eskiz’ga egasi o‘zi kirishi kerak (parolni men kiritmayman).
   - **Qarorlar**: «Maxfiy chat» (lupa → kod → yashirin suhbatlar) — qilinmaydi, bolalar xavfsizligi (KI-86); nom —
     egasi tanlaydi (KI-85); server ovozi — kalit kerak (KI-87); botda «Qaytarish» tugmasi yo‘q (KI-88).
-- Next exact task: o‘zgarishlar git’ga (`claude/ilova-22`; mobil o‘zgarish — APK yig‘iladi) → `m28-yangilanish-29.zip`
+- Bajarildi (2026-12-16): commit `581da44` + `3b2875a` push qilindi; GitHub Actions run 49715115647 — **APK 68**
+  (`28-maktab-0.1.0-68-sinov.apk`, 66 118 409 bayt, SHA-256 `53df0c7a…87b7d5ec`, bundle’da `refunded`) — egasiga
+  yuborildi. ZIP’lar: `m28-yangilanish-29.zip` (63 fayl, `f2503f84…`; v26 daraxti + ZIP serverdagidek yig‘ildi: core,
+  server, bot, web — 0), `28-maktab-hammasi_22.zip` (`ca3b3125…`) — yuborildi. `sayt-yangilanish` (`7f90a15`): ZIP,
+  `m28-deploy29.sh` (`33c139e8…`), SHA256SUMS, README; GitHub’dagi nusxalar SHA bilan tekshirildi. Yuklash parchasi:
+  `/tmp/upload-deploy29.js`. Eskiz kabineti kirilmagan holatda (kirish sahifasi) — egasi o‘zi kiradi.
+- Next exact task (eski reja, joylashdan oldingi qismi bajarildi): o‘zgarishlar git’ga (`claude/ilova-22`; mobil o‘zgarish — APK yig‘iladi) → `m28-yangilanish-29.zip`
   (runtime fayllar `git diff 96a9a61..HEAD`, testsiz) va `m28-deploy29.sh` → `sayt-yangilanish` → egasi «kirdim» desa:
   cPanel (Eskiz SSO) → yuklash → `nohup bash ~/m28-deploy29.sh` → `~/m28-deploy29.log`da TAMOM (NEW_SCHEMA t,
   PLATFORM_CARD set/on, PAYSET_OWNER 401, AI_OWNER 401, INDEX = DIST) → saytda egasining «To‘lov so‘rovlari» va karta →
