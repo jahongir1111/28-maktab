@@ -25,6 +25,12 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
   commit’dan oldingi e’lon, «Hammasi» papkasi, sinf almashganda eski sinf chati, sarlavhada farzand nomi, shikoyat
   qilingan fayl).
 - Oraliq ZIP egasiga yuborildi: `28-maktab-hammasi_23.zip` (commit `3d8be6c`, testlar tugashidan oldin).
+- Tayyor (2026-12-16 14:15): commit `da21ca6` push qilindi; `m28-yangilanish-30.zip` (88 fayl, `e644b481…`; v26
+  daraxti + ZIP serverdagidek yig‘ildi: core, server, bot, web — 0), `m28-deploy30.sh` (`9728f4f9…`), SHA256SUMS,
+  README → `sayt-yangilanish` `2cb6efd`; GitHub’dagi nusxalar SHA bilan tekshirildi; yuklash parchasi
+  `/tmp/upload-deploy30.js`. Egasiga yuborildi: `m28-yangilanish-30.zip`, `28-maktab-hammasi_24.zip` (`1f59196b…`).
+  **Saytga joylanmadi**: Eskiz kabineti kirilmagan (kirish sahifasi, parol brauzerda saqlangan — u bilan men
+  kirmayman); egasi kirgach davom etiladi.
 - Next exact task: commit (TEST_REPORT 47, PROGRESS, README) → `m28-yangilanish-30.zip` (runtime fayllar
   `96a9a61..HEAD`) + `m28-deploy30.sh` (zaxira → yig‘ish → MIGRATIONS 49 → 51, NEW_SCHEMA t, CHAT_FORCED true/true,
   CHAT_LIST/HIDDEN/REPORTS 401, INDEX = DIST) → `sayt-yangilanish` → Eskiz SSO (egasining brauzeri) → cPanel → yuklash
