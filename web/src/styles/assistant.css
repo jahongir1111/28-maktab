@@ -20,6 +20,15 @@
   }
 }
 
+/*
+ * The page comes in with a fade only. A transform on this container — even for the moment it animates — makes it
+ * the containing block of the fixed history drawer below: the drawer then peeks out at the side and stops short of
+ * the bottom of the screen (seen in a short window, Chrome with its side panel open). Opacity does not do that.
+ */
+.assistant.enter {
+  animation-name: fade-in;
+}
+
 /* ---------- History ---------- */
 .as-history {
   display: flex;

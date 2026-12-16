@@ -45,6 +45,15 @@ jadval o‘zgarishi, muddat eslatmasi). Kunduzgi/tungi rejim, telefon/planshet/k
   kartasi «YANGI TEST REJALASHTIRILDI». Ilovada javoblar telefonda saqlanadi: internet uzilsa ham yo‘qolmaydi.
   Test ochilganda sinfga «TEST BOSHLANDI», tugashiga oz qolganda hali topshirmaganlarga eslatma boradi; fayldan
   davomiylik topilmasa — ADMIN belgilagan standart davomiylik («Maktab va sozlamalar» → «Test sozlamalari»).
+- **Chat (Telegram darajasida, 2026-12-16)** — bitta maktab ichida: ma’muriyat, o‘qituvchilar, ota-onalar va
+  **o‘quvchilar** (o‘quvchi ↔ o‘quvchi, o‘z ota-onasi, o‘z sinfining o‘qituvchilari, ma’muriyat — kim kimga yozishi
+  serverda har so‘rovda). Shaxsiy suhbatlar, guruhlar, **sinf chatlari** (avtomatik); javob, reaksiya, tahrir,
+  «men uchun / hamma uchun» o‘chirish, qadash, uzatish, qidiruv, «yozmoqda», onlayn, yuborildi/yetkazildi/o‘qildi;
+  rasm, GIF, video, dumaloq video, ovozli xabar, PDF/Word/Excel/PowerPoint (mazmuni bo‘yicha tekshiriladi); papkalar,
+  arxiv, ovozsiz, bloklash; profil (rasm, @username, bio). O‘quvchining xodim bilan shaxsiy yozishmasini **ota-onasi
+  o‘qiy oladi** (faqat o‘qish, ikkala tomonga yozuv bilan). **«Maxfiy chat»** — faqat kattalar uchun, o‘quvchi suhbati
+  hech qachon: lupa → Telegram’ga bir martalik kod. Shikoyat → maktab ma’muriyati «Chat shikoyatlari» va platforma egasi
+  «Chat moderatsiyasi» (faqat o‘sha xabar; o‘chirish, yozishni cheklash, rad etish — auditda).
 - **Kutubxona** — kitob, darslik, qo‘llanma, fayl; qidiruv va filtr; kimga ko‘rinishi (hamma / o‘quvchilar / o‘qituvchilar /
   bitta sinf). Botda fayl chatga keladi; ilovada PDF telefonning ko‘ruvchisida 2 daqiqalik havola bilan ochiladi.
 - **Onlayn darslar** — o‘qituvchi dars joylaydi: nomi, mavzu va bob, sana va boshlanish vaqti (Toshkent vaqti), davomiylik;
@@ -789,6 +798,7 @@ PLAYWRIGHT_MODULE=… E2E_IMPORT_DB=postgres://postgres@localhost:5432/maktab28_
 PLAYWRIGHT_MODULE=… E2E_PHASE4_DB=postgres://postgres@localhost:5432/maktab28_phase4_e2e npm run e2e:phase4   # AI zaxirasi + tasdiq, PDF ro‘yxat, hisob yaratish/o‘chirish, parol muddati
 PLAYWRIGHT_MODULE=… E2E_RESILIENCE_DB=postgres://postgres@localhost:5432/maktab28_resilience_e2e npm run e2e:resilience   # API o‘chiq/qaytdi, ochiq oqim bilan SIGTERM
 PLAYWRIGHT_MODULE=… E2E_PREMIUM_DB=postgres://postgres@localhost:5432/maktab28_premium_e2e npm run e2e:premium   # Premium brauzerda
+PLAYWRIGHT_MODULE=… E2E_CHAT_DB=postgres://postgres@localhost:5432/maktab28_chat_e2e npm run e2e:chat   # chat: o‘quvchilar, ota-ona ko‘rishi, guruh, sinf chati, rasm, maxfiy chat, moderatsiya, 894×495 oyna
 PLAYWRIGHT_MODULE=… E2E_TELEGRAM_DB=postgres://postgres@localhost:5432/maktab28_telegram_e2e npm run e2e:telegram   # Telegram bog‘lash
 PLAYWRIGHT_MODULE=… E2E_EXAMS_DB=postgres://postgres@localhost:5432/maktab28_exams_e2e npm run e2e:exam-files   # testlar fayldan, rejalashtirish
 E2E_ALLBOTS_DB=postgres://postgres@localhost:5432/maktab28_allbots_e2e npm run e2e:all-bots   # 6 bot + Premium + Super Admin paneli

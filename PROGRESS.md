@@ -3,6 +3,33 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-12-16 (kech), 30-bosqich: Telegram darajasidagi chat (o‘quvchilar, guruhlar, sinf chatlari, media, «Maxfiy chat», moderatsiya) va AI sahifasi dizayni — TESTED (lokal); saytga joylash — shu bosqich oxirida
+
+- So‘rov (egasi, 09:23–13:11): «chat tizimini qilmabsan, hammasini to‘g‘rilab ber»; «dizaynlari buzilib ketyapti… chat
+  tizimini, yashirin chatni va o‘quvchilar uchun ham chat tizimini»; master prompt qayta yuborildi (§11–§17: chat,
+  media, profil, Stories, GIF, «Maxfiy chat», ruxsatlar); «tayyor».
+- Qarorlar (egasiga aytildi): o‘quvchilar chatda — faqat o‘z maktabida, o‘quvchi ↔ o‘quvchi, o‘z ota-onasi, o‘z sinfi
+  o‘qituvchisi, ma’muriyat; o‘quvchining xodim bilan shaxsiy yozishmasini ota-onasi faqat o‘qiydi (ikkala tomonga
+  yozuv); «Maxfiy chat» faqat kattalar uchun, o‘quvchi suhbati va sinf chati hech qachon (KI-86 yangilandi); xodim +
+  bitta o‘quvchi «guruhi» ochilmaydi. Keyinga: Stories (KI-89), maktablararo direktor guruhlari (KI-90), GIF qidiruvi
+  (KI-91, kalit), ilovada yangi chat ekranlari (KI-92), iPhone’da webm ovoz (KI-93).
+- Qilindi (CHANGELOG «2026-12-16 (kech)»): migratsiyalar `0049_chat_v2`, `0050_chat_video` (faqat qo‘shuvchi, 6 yangi
+  jadval RLS + FORCE); `services/chat.ts` qayta yozildi, `chat-profile.ts`, `chat-moderation.ts`; `/api/chat/*`,
+  `/api/admin/chat/reports*`, `/api/platform/chat/reports*`; sayt: `pages/Chat.jsx` + `pages/chat/*` (ro‘yxat, suhbat,
+  yozish maydoni, oynalar), `ChatReports.jsx` (direktor «Chat shikoyatlari», egasi «Chat moderatsiyasi»), `chat.css`;
+  o‘quvchi menyusida chat; bot media yorliqlari; AI sahifasi qisqa oynada (894×495) — `.enter` `backwards`, AI sahifasi
+  kirishi faqat shaffoflik, balandliklar ekranga moslashadi.
+- Holat: **TESTED** (TEST_REPORT 47) — unit RLS (core 180, server 331, bot 68, web 9, ilova 1) va forced (330 + 1),
+  build/typecheck/lint, `e2e:chat` 79/0, `e2e:ai` 23/23, smoke 108, `e2e:mobile` 223/0, `e2e:live` 99/0,
+  `e2e:modules` 232/0. Saytga chiqishdan oldin 6 ta xato topilib tuzatildi (video turi 0050, media xabarida
+  commit’dan oldingi e’lon, «Hammasi» papkasi, sinf almashganda eski sinf chati, sarlavhada farzand nomi, shikoyat
+  qilingan fayl).
+- Oraliq ZIP egasiga yuborildi: `28-maktab-hammasi_23.zip` (commit `3d8be6c`, testlar tugashidan oldin).
+- Next exact task: commit (TEST_REPORT 47, PROGRESS, README) → `m28-yangilanish-30.zip` (runtime fayllar
+  `96a9a61..HEAD`) + `m28-deploy30.sh` (zaxira → yig‘ish → MIGRATIONS 49 → 51, NEW_SCHEMA t, CHAT_FORCED true/true,
+  CHAT_LIST/HIDDEN/REPORTS 401, INDEX = DIST) → `sayt-yangilanish` → Eskiz SSO (egasining brauzeri) → cPanel → yuklash
+  → ishga tushirish → saytda direktor sessiyasida «Chat», «Chat shikoyatlari», AI sahifasi 894×495 → egasiga ZIP’lar.
+
 ## CHECKPOINT — 2026-12-16, 29-bosqich: Premium, to‘lovlar va AI provayderlari faqat SUPER_ADMIN’da; karta xatosi; pulni qaytarish — VERIFIED (saytda, v29 joylandi 09:21)
 
 - So‘rov (egasi, 2026-12-15 17:33): ikki topshiriq — «28-MAKTAB GLOBAL — ULTIMATE AI, TELEGRAM DARAJASIDAGI CHAT VA
