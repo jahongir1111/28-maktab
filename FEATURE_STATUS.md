@@ -211,7 +211,7 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 
 | Funksiya | Holat | Dalil |
 |---|---|---|
-| Bitta platforma kartasi (`platform_payment_settings`, 0048): bot, sayt va buyurtma bir joydan o‘qiydi; har maktab o‘quvchisi botda egasining kartasini ko‘radi; 28-maktab kartasi o‘zi ko‘chiriladi | VERIFIED (lokal) · saytda — v29 joylangach | `multi-school.test.ts`, `payments.test.ts`, `e2e:premium`, `e2e:modules`, `e2e:all-bots` |
+| Bitta platforma kartasi (`platform_payment_settings`, 0048): bot, sayt va buyurtma bir joydan o‘qiydi; har maktab o‘quvchisi botda egasining kartasini ko‘radi; 28-maktab kartasi o‘zi ko‘chiriladi | VERIFIED (lokal; saytda 2026-12-16 joylandi: karta ko‘chdi, to‘lov o‘chiq — egasi yoqadi) | `multi-school.test.ts`, `payments.test.ts`, `e2e:premium`, `e2e:modules`, `e2e:all-bots` |
 | To‘lov arizalari, chek, karta, tariflar, to‘lovlar, obunalar, integratsiyalar, Premium boshqaruvi, AI provayderlari va kalitlari — faqat SUPER_ADMIN; direktor menyusida yo‘q, server 403 | VERIFIED | `route-security.test.ts`, `multi-school.test.ts`, `ai-admin.test.ts`, `exam-notices-premium-web.test.ts`, `e2e:premium`, `e2e:ai` |
 | Yangi chek haqida xabar va botdagi tasdiqlash — faqat egasiga (direktorga emas) | VERIFIED (Telegram — lokal o‘rinbosar) | `payments.test.ts`, `premium-bot.test.ts`, `e2e:all-bots` |
 | Direktorda — maktabning o‘z «AI qoidalari» (yoqish, rollar, limitlar, sinov) | VERIFIED | `ai-policy.test.ts`, `e2e:premium` |

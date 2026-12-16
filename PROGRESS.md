@@ -3,7 +3,7 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
-## CHECKPOINT — 2026-12-16, 29-bosqich: Premium, to‘lovlar va AI provayderlari faqat SUPER_ADMIN’da; karta xatosi; pulni qaytarish — TESTED (shu muhit; saytga v29 — keyingi qadam)
+## CHECKPOINT — 2026-12-16, 29-bosqich: Premium, to‘lovlar va AI provayderlari faqat SUPER_ADMIN’da; karta xatosi; pulni qaytarish — VERIFIED (saytda, v29 joylandi 09:21)
 
 - So‘rov (egasi, 2026-12-15 17:33): ikki topshiriq — «28-MAKTAB GLOBAL — ULTIMATE AI, TELEGRAM DARAJASIDAGI CHAT VA
   SUPER_ADMIN PLATFORMASI» va «28-MAKTAB — GLOBAL SUPER_ADMIN, AI VOICE, PREMIUM VA GLOBAL CHAT INTEGRATSIYASI»
@@ -34,7 +34,19 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
   server, bot, web — 0), `28-maktab-hammasi_22.zip` (`ca3b3125…`) — yuborildi. `sayt-yangilanish` (`7f90a15`): ZIP,
   `m28-deploy29.sh` (`33c139e8…`), SHA256SUMS, README; GitHub’dagi nusxalar SHA bilan tekshirildi. Yuklash parchasi:
   `/tmp/upload-deploy29.js`. Eskiz kabineti kirilmagan holatda (kirish sahifasi) — egasi o‘zi kiradi.
-- Next exact task (eski reja, joylashdan oldingi qismi bajarildi): o‘zgarishlar git’ga (`claude/ilova-22`; mobil o‘zgarish — APK yig‘iladi) → `m28-yangilanish-29.zip`
+- **Saytga joylandi (2026-12-16 09:20–09:21, egasining brauzeridagi Eskiz SSO → cPanel):** yuklash SHA bilan
+  (ZIP 520 497 bayt, skript 7 995); `~/m28-deploy29.log`: fayllar zaxirasi 63 (19 yangi), baza zaxirasi 2 317 665
+  bayt, 91 jadval (oldingisi 2 222 554), MIGRATIONS 45 → 49, CORE/SERVER/BOT/WEB 0, SITE 200, NEW_SCHEMA t,
+  SUPPORT_FORCED true/true, APPLICATIONS_COUNTRY UZ=4/4, **PLATFORM_CARD set=true on=false** (28-maktab kartasi
+  ko‘chdi; karta orqali to‘lov avval ham o‘chiq edi — egasi «Karta to‘lovlari»da yoqadi), BOT 200, DOCTOR 401,
+  GPS_STATUS 403 (CSRF — yo‘l bor), PAYSET_OWNER 401, AI_OWNER 401, PAYSET_OLD 404, APPLY 200, FLAGS_FONT 200,
+  INDEX = DIST = `index-By3U0lCl.js` (lokal yig‘ish bilan bir xil). Zaxira: `m28-before29-20261216-092041`.
+  Direktor sessiyasida tekshirildi: menyuda «Karta to‘lovlari», «Obuna va to‘lovlar» yo‘q, «AI qoidalari» bor;
+  `/api/platform/{payment-settings,payment-requests,payments,ai}` — 403, eski `/api/admin/payment-settings`,
+  `/api/admin/payments` — 404, `/api/admin/ai/policy` — 200. Egasining sahifalari egasi kirganda ko‘rinadi
+  (egasining paroli bilan men kirmayman).
+- Next exact task: egasi SUPER_ADMIN bilan kirib «Karta to‘lovlari» → kartani tekshirib «yoqilgan» qiladi → 30-bosqich.
+- Eski reja (bajarildi): o‘zgarishlar git’ga (`claude/ilova-22`; mobil o‘zgarish — APK yig‘iladi) → `m28-yangilanish-29.zip`
   (runtime fayllar `git diff 96a9a61..HEAD`, testsiz) va `m28-deploy29.sh` → `sayt-yangilanish` → egasi «kirdim» desa:
   cPanel (Eskiz SSO) → yuklash → `nohup bash ~/m28-deploy29.sh` → `~/m28-deploy29.log`da TAMOM (NEW_SCHEMA t,
   PLATFORM_CARD set/on, PAYSET_OWNER 401, AI_OWNER 401, INDEX = DIST) → saytda egasining «To‘lov so‘rovlari» va karta →
