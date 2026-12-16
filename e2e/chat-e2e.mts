@@ -1,10 +1,13 @@
 /**
- * Chat end-to-end in real browsers, against the production build (server/dist + web/dist) and a THROWAWAY
- * database the harness drops and recreates (its name must contain "e2e"):
- *   a parent on a phone writes to their child's teacher from «Chat» → «Yangi»; the teacher on a computer sees
- *   the badge, opens the conversation and answers; the parent sees the answer without reloading and the
- *   read ticks; deleting one's own message; reporting a message (the administration is told); a pupil has no
- *   chat; another parent cannot open the conversation; layouts on phone and desktop, light and dark.
+ * Chat end-to-end (v2, 2026-12-16) in real browsers, against the production build (server/dist + web/dist) and a
+ * THROWAWAY database the harness drops and recreates (its name must contain "e2e"):
+ *   a parent on a phone writes to their child's teacher from «Yangi suhbat»; the teacher on a computer sees the
+ *   badge, opens the chat (the header names the child) and answers; the parent sees the answer live and the ticks
+ *   turn «read»; deleting one's own message for everyone; reporting a message → the administration's «Chat
+ *   shikoyatlari» and the platform owner's «Chat moderatsiyasi»; pupils write to a classmate (text and a picture) and
+ *   see their class chat, with no «Maxfiy chat» for them; a teacher writes to a pupil → the pupil's parent reads it
+ *   (read-only, with the notice), another parent cannot; a group; the «Maxfiy chat» lupa for adults; layouts on a
+ *   phone, a computer and a short laptop window (894×495), light and dark. (The AI page in that window: ai-e2e.ts.)
  *
  *   E2E_CHAT_DB=postgres://postgres@localhost:5432/maktab28_chat_e2e npx tsx e2e/chat-e2e.mts
  *
@@ -19,9 +22,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DB = process.env.E2E_CHAT_DB ?? 'postgres://postgres@localhost:5432/maktab28_chat_e2e';
 const ADMIN_PASSWORD = 'ChatE2eDirektor2026'; // throwaway database only
 const NEW_PASSWORD = 'ChatYangiParol2026';
+// A 1×1 PNG (a «picture» a pupil sends).
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 const h = await createHarness({ root: ROOT, db: DB, out: process.env.E2E_OUT ?? join(ROOT, 'e2e/shots/chat'), adminPassword: ADMIN_PASSWORD, newPassword: NEW_PASSWORD });
-const { BASE, check, newPage, login, firstLogin, settle, inspect, visible, getJson } = h;
+const { BASE, check, newPage, login, firstLogin, settle, inspect, visible, getJson, expecting } = h;
 
 type Page = Awaited<ReturnType<typeof newPage>>;
 const post = (page: Page, url: string, body: unknown) =>
@@ -32,10 +37,29 @@ const post = (page: Page, url: string, body: unknown) =>
     },
     { u: url, b: body },
   );
+const composer = (p: Page) => p.getByLabel('Xabar', { exact: true });
+const send = async (p: Page, text: string) => {
+  await composer(p).fill(text);
+  await p.getByRole('button', { name: 'Yuborish', exact: true }).click();
+};
+const row = (p: Page, text: string, mine?: boolean) => p.locator(mine === undefined ? '.chat-row' : mine ? '.chat-row.mine' : '.chat-row:not(.mine)', { hasText: text });
+const openMenu = async (p: Page, text: string) => {
+  const r = row(p, text).last();
+  await r.hover().catch(() => undefined);
+  await r.getByRole('button', { name: 'Xabar amallari' }).click();
+};
+const newChat = async (p: Page) => {
+  await p.getByRole('button', { name: 'Yangi suhbat yoki guruh' }).click();
+  await p.locator('.modal').waitFor();
+};
+/** A person in the «Yangi suhbat» list by their exact name (another line may mention them: «… Aliyev Vali (7-A)»). */
+const contact = (p: Page, name: string) => p.locator('.modal .chat-picker-item', { has: p.locator(`b:text-is("${name}")`) });
+/** Anybody whose line mentions this text (for «not offered» checks). */
+const mention = (p: Page, text: string) => p.locator('.modal .chat-picker-item', { hasText: text });
 
 try {
   await h.start();
-  console.log('\nSetting up a class, a teacher, a pupil and two parents (TEST-ONLY)');
+  console.log('\nSetting up a class, a teacher, two pupils and two parents (TEST-ONLY)');
   const admin = await newPage('desktop', 'light');
   await login(admin, 'direktor', ADMIN_PASSWORD);
   const cls = (await post(admin, '/api/admin/classes', { name: '7-A', gradeLevel: 7 })).json.item;
@@ -43,6 +67,7 @@ try {
   const mk = async (role: string, fullName: string, extra: Record<string, unknown> = {}) => (await post(admin, '/api/admin/users', { role, fullName, ...extra })).json;
   const teacher = await mk('teacher', 'Rahimov Anvar Karimovich');
   const student = await mk('student', 'Aliyev Vali', { classId: cls.id });
+  const classmate = await mk('student', 'Karimov Ali', { classId: cls.id });
   const parent = await mk('parent', 'Aliyeva Malika');
   const stranger = await mk('parent', 'Sobirova Nodira');
   check((await post(admin, '/api/admin/assignments', { teacherId: teacher.user.id, classId: cls.id, subjectId: math.id })).status === 201, 'the teacher teaches mathematics in 7-A');
@@ -57,21 +82,21 @@ try {
   await firstLogin(p, parent.user.login, parent.temporaryPassword);
   await p.goto(`${BASE}/app/chat`);
   await settle(p);
-  check(await visible(p.getByText('Hali suhbat yo‘q')), 'parent: an empty chat says how to start');
+  check(await visible(p.getByText('Bu yerda hali suhbat yo‘q', { exact: false })), 'parent: an empty chat says how to start');
   await inspect(p, 'chat-empty-mobile-light');
-  await p.getByRole('button', { name: 'Yangi', exact: true }).click();
-  const contact = p.locator('.chat-contact', { hasText: 'Rahimov Anvar Karimovich' });
-  check(await visible(contact), 'parent: the child’s teacher is offered');
-  check((await contact.innerText()).includes('Matematika'), 'parent: with the subject and the child’s name', await contact.innerText());
-  check((await p.locator('.chat-contact', { hasText: 'Sobirova' }).count()) === 0, 'parent: another parent is not offered');
-  await contact.click();
+  await newChat(p);
+  check(await visible(contact(p, 'Rahimov Anvar Karimovich')), 'parent: the child’s teacher is offered');
+  check((await contact(p, 'Rahimov Anvar Karimovich').innerText()).includes('Matematika'), 'parent: with the subject', await contact(p, 'Rahimov Anvar Karimovich').innerText());
+  check(await visible(contact(p, 'Aliyev Vali')), 'parent: their own child is offered');
+  check((await mention(p, 'Sobirova').count()) === 0, 'parent: another parent is not offered');
+  check((await contact(p, 'Karimov Ali').count()) === 0, 'parent: another child is not offered');
+  await contact(p, 'Rahimov Anvar Karimovich').click();
   await p.waitForURL(/\/app\/chat\/[0-9a-f-]{36}$/);
   const conversationId = p.url().split('/').pop()!;
-  await p.getByLabel('Xabar matni').fill('Assalomu alaykum! Vali bugun kasal, darsga kela olmaydi.');
-  await p.getByRole('button', { name: 'Yuborish' }).click();
-  const sent = p.locator('.chat-msg[data-mine="true"]', { hasText: 'Vali bugun kasal' });
+  await send(p, 'Assalomu alaykum! Vali bugun kasal, darsga kela olmaydi.');
+  const sent = row(p, 'Vali bugun kasal', true);
   check(await visible(sent), 'parent: the message appears in the conversation');
-  check(await visible(sent.getByText('Yuborildi')), 'parent: one tick — sent, not read yet');
+  check(await visible(sent.locator('.chat-tick')), 'parent: with its tick');
   await inspect(p, 'chat-thread-mobile-light');
 
   console.log('\nThe teacher answers from a computer');
@@ -86,68 +111,178 @@ try {
   check(await visible(item), 'teacher: the conversation is listed');
   check((await item.innerText()).includes('Vali bugun kasal'), 'teacher: with the last message');
   await item.click();
-  check(await visible(t.locator('.chat-msg', { hasText: 'Vali bugun kasal' })), 'teacher: the parent’s message');
-  check(await visible(t.getByText('Aliyev Vali (7-A)', { exact: false })), 'teacher: the header says which child it is about');
-  await t.getByLabel('Xabar matni').fill('Vaalaykum assalom. Sog‘ayib keting! Vazifani saytdan ko‘rib oling.');
-  await t.getByLabel('Xabar matni').press('Enter');
-  check(await visible(t.locator('.chat-msg[data-mine="true"]', { hasText: 'Sog‘ayib keting' })), 'teacher: Enter sends the answer');
+  check(await visible(row(t, 'Vali bugun kasal', false)), 'teacher: the parent’s message');
+  check(await visible(t.locator('.chat-head-who small', { hasText: 'Aliyev Vali (7-A)' })), 'teacher: the header says which child it is about');
+  await composer(t).fill('Vaalaykum assalom. Sog‘ayib keting! Vazifani saytdan ko‘rib oling.');
+  await composer(t).press('Enter');
+  check(await visible(row(t, 'Sog‘ayib keting', true)), 'teacher: Enter sends the answer');
   await inspect(t, 'chat-thread-desktop-dark');
   check(!(await t.locator('.topbar a[href="/app/chat"] .bell-dot').isVisible()), 'teacher: the badge is gone once read');
 
   console.log('\nThe parent sees the answer without reloading');
-  check(await visible(p.locator('.chat-msg[data-mine="false"]', { hasText: 'Sog‘ayib keting' }), 15_000), 'parent: the teacher’s answer arrives live');
-  check(await visible(sent.getByText('O‘qildi'), 15_000), 'parent: two ticks — the teacher read it');
+  check(await visible(row(p, 'Sog‘ayib keting', false), 15_000), 'parent: the teacher’s answer arrives live');
+  check(await visible(sent.locator('.chat-tick.read'), 15_000), 'parent: the tick turns «read»');
 
   console.log('\nDeleting one’s own message, reporting the other’s');
-  await p.getByLabel('Xabar matni').fill('Xato yozildi (TEST)');
-  await p.getByRole('button', { name: 'Yuborish' }).click();
-  const typo = p.locator('.chat-msg[data-mine="true"]', { hasText: 'Xato yozildi (TEST)' });
-  await typo.waitFor();
-  await typo.getByRole('button', { name: 'Xabarni o‘chirish' }).click();
-  await p.locator('.modal').getByRole('button', { name: 'O‘chirish' }).click();
-  check(await visible(p.locator('.chat-msg[data-deleted="true"]', { hasText: 'Xabar o‘chirildi' })), 'parent: a deleted message shows as deleted');
-  check(await visible(t.locator('.chat-msg[data-deleted="true"]', { hasText: 'Xabar o‘chirildi' }), 15_000), 'teacher: sees it deleted too');
-  const answer = p.locator('.chat-msg[data-mine="false"]', { hasText: 'Sog‘ayib keting' });
-  await answer.getByRole('button', { name: 'Xabar ustidan shikoyat qilish' }).click();
+  await send(p, 'Xato yozildi (TEST)');
+  await row(p, 'Xato yozildi (TEST)', true).waitFor();
+  await openMenu(p, 'Xato yozildi (TEST)');
+  await p.getByRole('menuitem', { name: 'O‘chirish' }).click();
+  await p.locator('.modal').getByRole('button', { name: 'Hamma uchun o‘chirish' }).click();
+  check(await visible(p.locator('.chat-row.mine .chat-bubble.deleted', { hasText: 'Xabar o‘chirildi' })), 'parent: a message deleted for everyone shows as deleted');
+  check(await visible(t.locator('.chat-bubble.deleted', { hasText: 'Xabar o‘chirildi' }), 15_000), 'teacher: sees it deleted too');
+  await openMenu(p, 'Sog‘ayib keting');
+  await p.getByRole('menuitem', { name: 'Shikoyat qilish' }).click();
   await p.locator('.modal textarea').fill('TEST: shikoyat tekshiruvi');
   await p.locator('.modal').getByRole('button', { name: 'Shikoyat yuborish' }).click();
-  check(await visible(p.getByText('Shikoyat maktab ma’muriyatiga yuborildi')), 'parent: the report is confirmed');
+  check(await visible(p.getByText('Shikoyat yuborildi', { exact: false })), 'parent: the report is confirmed');
   const notes = await getJson(admin, '/api/notifications?limit=20');
   const report = notes.items.find((n: { kind: string }) => n.kind === 'chat.report');
   check(Boolean(report), 'admin: told about the report');
   check(String(report?.body ?? '').includes('Sog‘ayib keting') && !String(report?.body ?? '').includes('Vali bugun kasal'), 'admin: only the reported message, not the conversation', report?.body);
+  await admin.goto(`${BASE}/app`);
+  await settle(admin);
+  check(await visible(admin.locator('a[href="/app/chat-reports"]')), 'admin: «Chat shikoyatlari» in the menu');
+  await admin.goto(`${BASE}/app/chat-reports`);
+  await settle(admin);
+  check(await visible(admin.getByText('Sog‘ayib keting', { exact: false })), 'admin: the reported message is on the page');
+  check((await admin.getByText('Vali bugun kasal', { exact: false }).count()) === 0, 'admin: nothing else of the conversation');
+  await inspect(admin, 'chat-reports-desktop-light');
 
-  console.log('\nWho cannot use it');
+  console.log('\nThe platform owner sees it in «Chat moderatsiyasi» and decides');
+  const o = await newPage('desktop', 'dark');
+  await h.ownerLogin(o);
+  await o.goto(`${BASE}/app/chat-moderation`);
+  await settle(o);
+  check(await visible(o.getByText('Sog‘ayib keting', { exact: false })), 'owner: the report is listed');
+  const schoolName = (await getJson(o, '/api/platform/chat/reports')).items[0]?.schoolName as string;
+  check(Boolean(schoolName) && (await visible(o.locator('.badge', { hasText: schoolName }))), 'owner: with the school’s name', schoolName);
+  await o.getByRole('button', { name: 'Qaror qabul qilish' }).first().click();
+  await o.locator('.modal').getByRole('button', { name: 'Shikoyatni rad etish (qoidabuzarlik yo‘q)' }).click();
+  check(await visible(o.getByText('Shikoyat rad etildi')), 'owner: the decision is confirmed');
+  await inspect(o, 'chat-moderation-desktop-dark');
+  check((await getJson(admin, '/api/admin/chat/reports')).openCount === 0, 'admin: no open report left');
+
+  console.log('\nPupils: a classmate, a picture, the class chat — no hidden chats');
   const s = await newPage('mobile', 'dark');
   await firstLogin(s, student.user.login, student.temporaryPassword);
-  check((await h.fetchInfo(s, '/api/chat/conversations')).status === 403, 'pupil: the chat API refuses');
-  check((await s.locator('a[href="/app/chat"]').count()) === 0, 'pupil: no chat in the menu');
-  const o = await newPage('desktop', 'light');
-  await firstLogin(o, stranger.user.login, stranger.temporaryPassword);
-  check((await h.fetchInfo(o, `/api/chat/conversations/${conversationId}`)).status === 404, 'another parent: the conversation is not found');
-  await o.goto(`${BASE}/app/chat`);
-  await settle(o);
-  check(await visible(o.getByText('Hali suhbat yo‘q')), 'another parent: their own empty list');
-  await o.getByRole('button', { name: 'Yangi', exact: true }).click();
-  check(await visible(o.locator('.chat-contact', { hasText: 'Rahimova Dilnoza' })), 'a parent with no linked child: only the administration is offered');
-  check((await o.locator('.chat-contact', { hasText: 'Rahimov Anvar' }).count()) === 0, 'a parent with no linked child: not the teacher');
+  await s.goto(`${BASE}/app/chat`);
+  await settle(s);
+  check(await visible(s.locator('.chat-item', { hasText: '7-A sinfi' })), 'pupil: the class chat is there');
+  check((await s.getByRole('button', { name: 'Maxfiy chatlar (kod bilan)' }).count()) === 0, 'pupil: no «Maxfiy chat» lupa');
+  await newChat(s);
+  check((await contact(s, 'Karimov Ali').innerText()).includes('Sinfdosh (7-A)'), 'pupil: the classmate is offered');
+  check(await visible(contact(s, 'Rahimov Anvar Karimovich')), 'pupil: their teacher is offered');
+  check((await mention(s, 'Sobirova').count()) === 0, 'pupil: another child’s parent is not offered');
+  await contact(s, 'Karimov Ali').click();
+  await s.waitForURL(/\/app\/chat\/[0-9a-f-]{36}$/);
+  await send(s, 'Salom, Ali! Ertaga futbol?');
+  check(await visible(row(s, 'Ertaga futbol', true)), 'pupil: the message is sent');
+  const picture = h.file('jadval.png', PNG);
+  await s.getByRole('button', { name: 'Fayl biriktirish' }).click();
+  const [chooser] = await Promise.all([s.waitForEvent('filechooser'), s.getByRole('menuitem', { name: 'Rasm yoki GIF' }).click()]);
+  await chooser.setFiles(picture);
+  check(await visible(s.locator('.chat-row.mine .chat-media-img img'), 15_000), 'pupil: the picture is sent and shown');
+  await inspect(s, 'chat-pupil-mobile-dark');
+  const a = await newPage('desktop', 'light');
+  await firstLogin(a, classmate.user.login, classmate.temporaryPassword);
+  await a.goto(`${BASE}/app/chat`);
+  await settle(a);
+  const fromVali = a.locator('.chat-item', { hasText: 'Aliyev Vali' });
+  check(await visible(fromVali), 'classmate: Vali’s chat is listed');
+  await fromVali.first().click();
+  check(await visible(row(a, 'Ertaga futbol', false)), 'classmate: reads the message');
+  check(await visible(a.locator('.chat-row:not(.mine) .chat-media-img img')), 'classmate: sees the picture');
 
-  console.log('\nLayouts');
-  const pd = await newPage('mobile', 'dark');
+  console.log('\nA teacher writes to a pupil; the pupil’s parent reads it — only reads it');
+  await t.goto(`${BASE}/app/chat`);
+  await settle(t);
+  await newChat(t);
+  await contact(t, 'Aliyev Vali').click();
+  await t.waitForURL(/\/app\/chat\/[0-9a-f-]{36}$/);
+  const pupilChat = t.url().split('/').pop()!;
+  check(await visible(t.getByText('Bu yozishmani o‘quvchining ota-onasi ko‘ra oladi.')), 'teacher: told that the parents can read it');
+  await send(t, 'Vali, vazifani ertagacha topshir.');
+  check(await visible(row(t, 'vazifani ertagacha', true)), 'teacher: the message to the pupil is sent');
+  const pd = await newPage('desktop', 'light');
   await login(pd, parent.user.login, NEW_PASSWORD);
   await pd.goto(`${BASE}/app/chat`);
   await settle(pd);
-  await inspect(pd, 'chat-list-mobile-dark');
-  await pd.locator('.chat-item').first().click();
+  const watched = pd.locator('.chat-item', { hasText: 'Aliyev Vali ↔ Rahimov Anvar Karimovich' });
+  check(await visible(watched), 'parent: the child’s chat with the teacher is listed');
+  check((await watched.innerText()).includes('faqat ko‘rish'), 'parent: marked read-only');
+  await watched.click();
+  check(await visible(row(pd, 'vazifani ertagacha')), 'parent: reads the teacher’s message');
+  check(await visible(pd.locator('.chat-cant-write', { hasText: 'faqat ko‘rish uchun' })), 'parent: no message box — only reading');
+  check((await composer(pd).count()) === 0, 'parent: cannot write there');
+  await inspect(pd, 'chat-parent-readonly-desktop-light');
+  check((await h.fetchInfo(pd, `/api/chat/conversations/${pupilChat}`)).status === 200, 'parent: the API lets them read it');
+
+  console.log('\nAnother parent cannot');
+  const x = await newPage('desktop', 'light');
+  await firstLogin(x, stranger.user.login, stranger.temporaryPassword);
+  for (const id of [conversationId, pupilChat]) check((await h.fetchInfo(x, `/api/chat/conversations/${id}`)).status === 404, 'another parent: the conversation is not found');
+  await x.goto(`${BASE}/app/chat`);
+  await settle(x);
+  check(await visible(x.getByText('Bu yerda hali suhbat yo‘q', { exact: false })), 'another parent: their own empty list');
+  await newChat(x);
+  check(await visible(contact(x, 'Rahimova Dilnoza')), 'a parent with no linked child: the administration is offered');
+  check((await mention(x, 'Rahimov Anvar').count()) === 0 && (await mention(x, 'Aliyev Vali').count()) === 0, 'a parent with no linked child: not the teacher, not the pupil');
+
+  console.log('\nA group');
+  await t.goto(`${BASE}/app/chat`);
+  await settle(t);
+  await newChat(t);
+  await t.locator('.modal').getByRole('tab', { name: 'Guruh' }).click();
+  await t.locator('#grp-title').fill('Olimpiada guruhi');
+  await contact(t, 'Aliyev Vali').click();
+  await contact(t, 'Karimov Ali').click();
+  await t.locator('.modal').getByRole('button', { name: 'Guruh yaratish (3 kishi)' }).click();
+  await t.waitForURL(/\/app\/chat\/[0-9a-f-]{36}$/);
+  check(await visible(t.locator('.chat-system', { hasText: '«Olimpiada guruhi» guruhini yaratdi' })), 'teacher: the group is created');
+  await send(t, 'Olimpiada shanba kuni.');
+  // Live, without reloading: the classmate's computer shows the list beside the open conversation.
+  check(await visible(a.locator('.chat-item', { hasText: 'Olimpiada guruhi' }), 15_000), 'pupil: the new group appears in the list live');
+
+  console.log('\n«Maxfiy chat»: the lupa for adults (the code comes by Telegram)');
+  await p.goto(`${BASE}/app/chat`);
+  await settle(p);
+  await p.getByRole('button', { name: 'Maxfiy chatlar (kod bilan)' }).click();
+  check(await visible(p.locator('.modal', { hasText: 'bir martalik kod' })), 'parent: the hidden-chats dialog explains the code');
+  await expecting(p, [409], async () => {
+    await p.locator('.modal').getByRole('button', { name: 'Kodni Telegram’ga yuborish' }).click();
+    check(await visible(p.getByText('avval Telegram’ni ulang', { exact: false })), 'parent: without Telegram the code cannot be sent — says what to do');
+  });
+  await p.keyboard.press('Escape');
+
+  console.log('\nLayouts');
+  const pm = await newPage('mobile', 'dark');
+  await login(pm, parent.user.login, NEW_PASSWORD);
+  await pm.goto(`${BASE}/app/chat`);
+  await settle(pm);
+  await inspect(pm, 'chat-list-mobile-dark');
+  await pm.locator('.chat-item', { hasText: 'Rahimov Anvar Karimovich' }).first().click();
+  await settle(pm);
+  check(await visible(pm.getByRole('button', { name: 'Suhbatlar ro‘yxati' })), 'phone: the conversation has a back button');
+  check(!(await pm.locator('.chat-list').isVisible()), 'phone: one pane at a time');
+  await inspect(pm, 'chat-thread-mobile-dark');
+  await pd.goto(`${BASE}/app/chat/${conversationId}`);
   await settle(pd);
-  check(await visible(pd.getByRole('link', { name: 'Suhbatlar ro‘yxatiga qaytish' })), 'phone: the conversation has a back button');
-  await inspect(pd, 'chat-thread-mobile-dark');
-  const a = await newPage('desktop', 'light');
-  await login(a, parent.user.login, NEW_PASSWORD);
-  await a.goto(`${BASE}/app/chat/${conversationId}`);
-  await settle(a);
-  check((await a.locator('.chat-list').isVisible()) && (await a.locator('.chat-thread').isVisible()), 'desktop: list and conversation side by side');
-  await inspect(a, 'chat-desktop-light');
+  check((await pd.locator('.chat-list').isVisible()) && (await pd.locator('.chat-thread').isVisible()), 'desktop: list and conversation side by side');
+  check(!(await pd.getByRole('button', { name: 'Suhbatlar ro‘yxati' }).isVisible()), 'desktop: no back button');
+  await inspect(pd, 'chat-desktop-light');
+
+  // The window the person uses: a laptop with the Chrome side panel open (894×495).
+  const short = await newPage('desktop', 'light');
+  await short.setViewportSize({ width: 894, height: 495 });
+  await login(short, teacher.user.login, NEW_PASSWORD);
+  await short.goto(`${BASE}/app/chat/${conversationId}`);
+  await settle(short);
+  const vh = 495;
+  const navTop = (await short.locator('.bottomnav').isVisible()) ? ((await short.locator('.bottomnav').boundingBox())?.y ?? vh) : vh;
+  const box = await composer(short).boundingBox();
+  check(Boolean(box) && box!.y >= 0 && box!.y + box!.height <= navTop + 1, 'short window: the chat’s message box is on screen, above the bottom menu', JSON.stringify({ box, navTop }));
+  await inspect(short, 'chat-short-894x495');
 } catch (err) {
   h.problems.push(`scenario stopped: ${err instanceof Error ? err.message.split('\n')[0] : err}`);
   console.error(err);

@@ -7,11 +7,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  height: max(520px, calc(var(--as-h) - 78px - var(--safe-b)));
+  height: max(300px, calc(var(--as-h) - 78px - var(--safe-b)));
 }
 @media (min-width: 1024px) {
   .assistant {
-    height: max(560px, var(--as-h));
+    height: max(380px, var(--as-h));
   }
 }
 @media (min-width: 1100px) {
@@ -187,7 +187,7 @@
   display: flex;
   gap: 10px;
   max-width: 100%;
-  animation: enter var(--dur-slow) var(--ease-out) both;
+  animation: enter var(--dur-slow) var(--ease-out) backwards;
 }
 .as-user {
   justify-content: flex-end;
@@ -296,6 +296,25 @@
 }
 .as-empty h1 {
   font-size: clamp(21px, 2.6vw, 26px);
+}
+/* Low windows (a phone held sideways, a laptop with a side panel): the greeting fits without scrolling —
+   a smaller mascot, the title and the suggestions; the long description is left out. */
+@media (max-height: 620px) {
+  .as-empty {
+    gap: 8px;
+    padding: 4px 0;
+  }
+  /* The mascot's size comes as an inline style (Mascot.jsx). */
+  .as-empty .mascot {
+    width: 56px !important;
+    height: 56px !important;
+  }
+  .as-empty h1 {
+    font-size: 18px;
+  }
+  .as-empty > p {
+    display: none;
+  }
 }
 .as-suggestions {
   list-style: none;

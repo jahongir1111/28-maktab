@@ -4,6 +4,8 @@ import { inArray, and, gt, sql } from 'drizzle-orm';
 import { asPlatform, db } from '@m28/core/db/index.js';
 import { notifications, schools, sessions, users, type UserRole } from '@m28/core/db/schema.js';
 import { listenChannel, type ChannelListener } from '@m28/core/lib/pg-listen.js';
+import { setChatPresence } from '@m28/core/services/chat.js';
+import { touchLastSeen } from '@m28/core/services/chat-profile.js';
 import { EVENTS_CHANNEL } from '@m28/core/services/events.js';
 import { requireAnyUser, requireRole } from './auth/session.js';
 import { env } from './config.js';
@@ -85,8 +87,17 @@ export class RealtimeHub {
     this.conns.delete(conn);
     const list = this.byUser.get(conn.userId);
     list?.delete(conn);
-    if (list && list.size === 0) this.byUser.delete(conn.userId);
+    if (list && list.size === 0) {
+      this.byUser.delete(conn.userId);
+      // Their last page or app closed: the chat shows «oxirgi marta … da edi».
+      void touchLastSeen(conn.userId).catch(() => undefined);
+    }
     this.presenceChanged();
+  }
+
+  /** Has this person a page or the app open on this server right now? (Chat «onlayn».) */
+  isOnline(userId: string): boolean {
+    return this.byUser.has(userId);
   }
 
   close(conn: Conn) {
@@ -261,6 +272,7 @@ export class RealtimeHub {
 }
 
 export const hub = new RealtimeHub();
+setChatPresence((userId) => hub.isOnline(userId));
 
 export async function realtimeRoutes(app: FastifyInstance) {
   // Open streams never finish on their own: end them before the server waits for its connections,

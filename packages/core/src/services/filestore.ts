@@ -1,7 +1,7 @@
 import { inArray } from 'drizzle-orm';
 import { db, type Tx } from '../db/index.js';
 import { files, type FileKind } from '../db/schema.js';
-import { deleteStored, prepareUpload, writeStored, type UploadInput } from '../lib/storage.js';
+import { deleteStored, type PreparedFile, prepareUpload, writeStored, type UploadInput } from '../lib/storage.js';
 import type { StoredMime } from '../lib/filetype.js';
 
 export type StoredFileRow = typeof files.$inferSelect;
@@ -31,7 +31,16 @@ export const fileColumns = {
  * the new `files` rows. If anything fails, the written bytes are deleted again — no orphan files.
  */
 export async function withStoredFiles<T>(ownerId: string, kind: FileKind, uploads: UploadInput[], allowed: StoredMime[], fn: (tx: Tx, rows: StoredFileRow[]) => Promise<T>): Promise<T> {
-  const prepared = uploads.map((u) => prepareUpload(u, allowed));
+  return withPreparedFiles(
+    ownerId,
+    kind,
+    uploads.map((u) => prepareUpload(u, allowed)),
+    fn,
+  );
+}
+
+/** Files already checked (lib/storage.ts prepare…): written to disk, recorded with `fn` in one transaction, or removed. */
+export async function withPreparedFiles<T>(ownerId: string, kind: FileKind, prepared: PreparedFile[], fn: (tx: Tx, rows: StoredFileRow[]) => Promise<T>): Promise<T> {
   const keys: string[] = [];
   try {
     for (const p of prepared) keys.push(await writeStored(p));

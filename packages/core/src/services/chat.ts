@@ -1,42 +1,99 @@
 /**
- * Chat: private one-to-one conversations inside a school.
+ * Chat inside a school — Telegram-like: private conversations, groups and one chat per class, with replies,
+ * forwarding, editing, reactions, a pinned message, pictures, files, voice messages and round videos.
  *
- * Who may write to whom (checked here, on every start and every message — the client's list is a convenience):
- *   - a parent ↔ the teachers of their linked child's class (the class teacher or anyone teaching the class);
- *   - the administration ↔ teachers and parents; staff (administration, teachers) among themselves.
- * Pupils have no chat. The platform owner and the school's administration never read other people's
- * conversations; a participant may report a message, and only then the administration sees that message.
- * Row level security keeps every school's conversations apart.
+ * Who may write to whom (checked here on every start, every message and every member added — lists are a convenience):
+ *   - staff (administration, teachers) among themselves; the administration ↔ parents and pupils;
+ *   - a parent ↔ the teachers of their linked child's class; a parent ↔ their own child;
+ *   - a teacher ↔ a pupil they teach (class teacher or a subject in the pupil's class);
+ *   - pupils of the same school among themselves.
+ * Children are protected by plain rules, not by hidden switches: a pupil's private conversation with a teacher or the
+ * administration is also readable — read-only — by the pupil's linked parents (and both sides are told so); a pupil
+ * can never be in a hidden («maxfiy») chat; reported messages reach the school's administration and the platform
+ * owner (chat-moderation.ts). Nobody else reads other people's conversations. Row level security keeps every school's
+ * chats apart; the platform owner has no chat here.
  */
-import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { randomInt } from 'node:crypto';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { db } from '../db/index.js';
-import { chatConversations, chatMessages, chatParticipants, classes, parentLinks, studentProfiles, subjects, teachingAssignments, users, type Role, type UserRole } from '../db/schema.js';
+import { db, type Tx } from '../db/index.js';
+import {
+  chatBans,
+  chatBlocks,
+  chatConversations,
+  chatHiddenMessages,
+  chatMessages,
+  chatParticipants,
+  chatReactions,
+  chatUnlocks,
+  classes,
+  files,
+  parentLinks,
+  studentProfiles,
+  subjects,
+  teachingAssignments,
+  telegramIdentities,
+  users,
+  type Role,
+  type UserRole,
+} from '../db/schema.js';
+import { sha256 } from '../lib/codes.js';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors.js';
+import { matchAny } from '../lib/search.js';
+import { type ChatUploadKind, prepareChatUpload, type UploadInput } from '../lib/storage.js';
 import type { Actor } from './access.js';
 import { audit } from './audit.js';
 import { publishToUsers } from './events.js';
+import { withPreparedFiles } from './filestore.js';
 import { createNotifications, dispatchNotifications } from './notifications.js';
-import { matchAny } from '../lib/search.js';
+import { queueBotMessage } from './telegram-identity.js';
 
 export const CHAT_MAX_LENGTH = 2000;
+/** The reactions offered under a message (one per person per message). */
+export const CHAT_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🙏'] as const;
 /** A burst of messages is fine, a flood is not. */
 const SEND_LIMIT = { max: 20, windowSec: 60 };
 const START_LIMIT = { max: 30, windowSec: 3600 };
-/** The sender may take back a message for this long (a typo, the wrong person); after that it stays. */
+const GROUP_LIMIT = { max: 10, windowSec: 3600 };
+export const GROUP_MAX_MEMBERS = 200;
+const PINNED_MAX = 5;
+const FORWARD_MAX = 10;
+/** The sender may take a message back for everyone this long (a typo, the wrong person); after that it stays. */
 const DELETE_WINDOW_MS = 15 * 60_000;
-/** One Telegram/app alert per conversation per quiet spell, not one per message. */
+/** Own texts may be corrected this long; earlier wordings are kept for a report's review. */
+const EDIT_WINDOW_MS = 24 * 3_600_000;
+/** One Telegram/app alert per private conversation per quiet spell, not one per message. */
 const ALERT_QUIET_MS = 10 * 60_000;
 /** The other person read the conversation this recently: they are looking at it. */
 const WATCHING_MS = 90_000;
 const CONTACTS_LIMIT = 60;
+/** A class chat's members follow the class (pupils, class teacher, subject teachers): checked at most this often. */
+const CLASS_SYNC_MS = 60_000;
+/** «Maxfiy chat»: the one-time code lives this long, allows this many tries, and opens hidden chats for this long. */
+const UNLOCK_CODE_MS = 5 * 60_000;
+const UNLOCK_TRIES = 5;
+const UNLOCK_WINDOW_MS = 15 * 60_000;
 
 type Person = { id: string; role: Role; fullName: string; isActive: boolean };
-export type ChatContact = { id: string; fullName: string; role: UserRole; about: string | null; conversationId: string | null };
+type Conversation = typeof chatConversations.$inferSelect;
+type Participant = typeof chatParticipants.$inferSelect;
+export type ChatKind = 'direct' | 'group' | 'class';
+export type ChatContact = { id: string; fullName: string; role: UserRole; about: string | null; conversationId: string | null; avatarFileId: string | null; username: string | null };
+
+// ---------------------------------------------------------------- presence (set by the server's realtime hub)
+
+let onlineLookup: (userId: string) => boolean = () => false;
+/** The server tells the chat who has a page or the app open right now (realtime.ts). */
+export function setChatPresence(lookup: (userId: string) => boolean) {
+  onlineLookup = lookup;
+}
+export const isOnline = (userId: string) => onlineLookup(userId);
+
+// ---------------------------------------------------------------- small helpers
 
 const pair = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x]);
 /** Line breaks kept, other control characters (and stray zero-width/bidi overrides) dropped, ends trimmed. */
-const clean = (s: string) =>
+export const cleanText = (s: string) =>
   [...s.replace(/\r\n?/g, '\n')]
     .filter((ch) => {
       const c = ch.codePointAt(0) ?? 0;
@@ -44,7 +101,18 @@ const clean = (s: string) =>
     })
     .join('')
     .trim();
-const isStaff = (r: Role) => r === 'admin' || r === 'teacher';
+const isStaff = (r: UserRole) => r === 'admin' || r === 'teacher';
+const isAdult = (r: UserRole) => r === 'admin' || r === 'teacher' || r === 'parent';
+const firstName = (full: string) => full.split(' ')[1] ?? full.split(' ')[0] ?? full;
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const KIND_LABEL: Record<string, string> = { image: '🖼 Rasm', file: '📎 Fayl', voice: '🎤 Ovozli xabar', video: '🎬 Video', video_note: '⏺ Dumaloq video' };
+
+function previewOf(m: { kind: string; body: string | null; deletedAt: Date | null }) {
+  if (m.deletedAt) return 'Xabar o‘chirildi';
+  if (m.kind === 'text' || m.kind === 'system') return clip(m.body ?? '', 120);
+  const label = KIND_LABEL[m.kind] ?? 'Fayl';
+  return m.body ? `${label}: ${clip(m.body, 100)}` : label;
+}
 
 async function person(id: string): Promise<Person | null> {
   const [p] = await db.select({ id: users.id, role: users.role, fullName: users.fullName, isActive: users.isActive }).from(users).where(eq(users.id, id)).limit(1);
@@ -69,73 +137,316 @@ async function sharedChildren(parentId: string, teacherId: string): Promise<{ id
     );
 }
 
+async function isParentOf(parentId: string, studentId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ n: sql<number>`1` })
+    .from(parentLinks)
+    .where(and(eq(parentLinks.parentId, parentId), eq(parentLinks.studentId, studentId)))
+    .limit(1);
+  return Boolean(row);
+}
+
+/** Does this teacher teach the pupil (class teacher, or a subject in the pupil's class)? */
+async function teachesPupil(teacherId: string, studentId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ n: sql<number>`1` })
+    .from(studentProfiles)
+    .innerJoin(classes, eq(classes.id, studentProfiles.classId))
+    .where(
+      and(
+        eq(studentProfiles.userId, studentId),
+        or(eq(classes.homeroomTeacherId, teacherId), sql`exists (select 1 from ${teachingAssignments} ta where ta.class_id = ${classes.id} and ta.teacher_id = ${teacherId})`),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 /** May these two people talk? (Both active, same school — row level security — and an allowed pair of roles.) */
 export async function mayChat(a: Person, b: Person): Promise<boolean> {
   if (a.id === b.id || !a.isActive || !b.isActive) return false;
-  if (a.role === 'student' || b.role === 'student') return false;
+  const roles = new Set([a.role, b.role]);
+  const one = (r: Role) => (a.role === r ? a : b);
+  const other = (r: Role) => (a.role === r ? b : a);
   if (isStaff(a.role) && isStaff(b.role)) return true;
-  if (a.role === 'admin' || b.role === 'admin') return true; // the administration ↔ a parent
+  if (roles.has('admin')) return true; // the administration ↔ parents and pupils
+  if (a.role === 'student' && b.role === 'student') return true;
   if (a.role === 'parent' && b.role === 'parent') return false;
-  const parent = a.role === 'parent' ? a : b;
-  const teacher = a.role === 'teacher' ? a : b;
-  return (await sharedChildren(parent.id, teacher.id)).length > 0;
+  if (roles.has('parent') && roles.has('teacher')) return (await sharedChildren(one('parent').id, one('teacher').id)).length > 0;
+  if (roles.has('parent') && roles.has('student')) return isParentOf(one('parent').id, other('parent').id);
+  if (roles.has('teacher') && roles.has('student')) return teachesPupil(one('teacher').id, one('student').id);
+  return false;
 }
 
-function assertCanUseChat(actor: Actor) {
-  if (actor.role === 'student') throw forbidden('Chat o‘quvchilar uchun yoqilmagan');
+async function blockedEitherWay(x: string, y: string): Promise<{ byMe: boolean; byThem: boolean }> {
+  const rows = await db
+    .select({ userId: chatBlocks.userId })
+    .from(chatBlocks)
+    .where(or(and(eq(chatBlocks.userId, x), eq(chatBlocks.blockedId, y)), and(eq(chatBlocks.userId, y), eq(chatBlocks.blockedId, x))));
+  return { byMe: rows.some((r) => r.userId === x), byThem: rows.some((r) => r.userId === y) };
 }
 
-async function rateLimit(column: 'message' | 'conversation', actorId: string) {
-  const { max, windowSec } = column === 'message' ? SEND_LIMIT : START_LIMIT;
+/** A moderator's ban (chat-moderation.ts): reading stays, writing waits. */
+export async function activeBan(userId: string): Promise<Date | null> {
+  const [b] = await db.select({ until: chatBans.until }).from(chatBans).where(eq(chatBans.userId, userId)).limit(1);
+  return b && b.until.getTime() > Date.now() ? b.until : null;
+}
+
+async function rateLimit(what: 'message' | 'conversation' | 'group', actorId: string) {
+  const { max, windowSec } = what === 'message' ? SEND_LIMIT : what === 'conversation' ? START_LIMIT : GROUP_LIMIT;
   const since = sql`now() - make_interval(secs => ${windowSec})`;
   const [row] =
-    column === 'message'
+    what === 'message'
       ? await db
           .select({ n: sql<number>`count(*)::int` })
           .from(chatMessages)
-          .where(and(eq(chatMessages.senderId, actorId), gt(chatMessages.createdAt, since)))
+          .where(and(eq(chatMessages.senderId, actorId), gt(chatMessages.createdAt, since), ne(chatMessages.kind, 'system')))
       : await db
           .select({ n: sql<number>`count(*)::int` })
           .from(chatConversations)
-          .where(and(eq(chatConversations.createdBy, actorId), gt(chatConversations.createdAt, since)));
+          .where(and(eq(chatConversations.createdBy, actorId), eq(chatConversations.kind, what === 'conversation' ? 'direct' : 'group'), gt(chatConversations.createdAt, since)));
   if ((row?.n ?? 0) >= max) {
-    throw new AppError(429, 'rate_limited', column === 'message' ? 'Juda tez yozyapsiz — bir daqiqadan keyin davom eting' : 'Bir soatda juda ko‘p yangi suhbat — keyinroq urinib ko‘ring');
+    const text = {
+      message: 'Juda tez yozyapsiz — bir daqiqadan keyin davom eting',
+      conversation: 'Bir soatda juda ko‘p yangi suhbat — keyinroq urinib ko‘ring',
+      group: 'Bir soatda juda ko‘p guruh — keyinroq urinib ko‘ring',
+    }[what];
+    throw new AppError(429, 'rate_limited', text);
   }
 }
 
-/** People the actor may start a conversation with (optionally filtered by name), with a short "about" line. */
+// ---------------------------------------------------------------- class chats
+
+const classSyncedAt = new Map<string, number>();
+
+/** The classes whose chat the actor belongs to: a pupil's own class; a teacher's classes (class teacher or a subject). */
+async function myClassIds(actor: Actor): Promise<string[]> {
+  if (actor.role === 'student') {
+    const [p] = await db.select({ classId: studentProfiles.classId }).from(studentProfiles).where(eq(studentProfiles.userId, actor.id)).limit(1);
+    return p?.classId ? [p.classId] : [];
+  }
+  if (actor.role === 'teacher') {
+    const rows = await db
+      .selectDistinct({ id: classes.id })
+      .from(classes)
+      .where(or(eq(classes.homeroomTeacherId, actor.id), sql`exists (select 1 from ${teachingAssignments} ta where ta.class_id = ${classes.id} and ta.teacher_id = ${actor.id})`));
+    return rows.map((r) => r.id);
+  }
+  return [];
+}
+
+/** The class chat (made on first use) with its members in step with the class right now. */
+export async function ensureClassChat(classId: string, force = false): Promise<string | null> {
+  const [cls] = await db.select({ id: classes.id, name: classes.name, homeroom: classes.homeroomTeacherId }).from(classes).where(eq(classes.id, classId)).limit(1);
+  if (!cls) return null;
+  let conv = await db.query.chatConversations.findFirst({ where: eq(chatConversations.classId, classId), columns: { id: true, title: true } });
+  if (!conv) {
+    await db
+      .insert(chatConversations)
+      .values({ kind: 'class', classId, title: clip(`${cls.name} sinfi`, 80) })
+      .onConflictDoNothing();
+    conv = await db.query.chatConversations.findFirst({ where: eq(chatConversations.classId, classId), columns: { id: true, title: true } });
+    force = true;
+  }
+  if (!conv) return null;
+  const last = classSyncedAt.get(classId) ?? 0;
+  if (!force && Date.now() - last < CLASS_SYNC_MS) return conv.id;
+  classSyncedAt.set(classId, Date.now());
+
+  const [pupils, teachers] = await Promise.all([
+    db
+      .select({ id: users.id })
+      .from(studentProfiles)
+      .innerJoin(users, eq(users.id, studentProfiles.userId))
+      .where(and(eq(studentProfiles.classId, classId), eq(users.isActive, true))),
+    db
+      .selectDistinct({ id: users.id })
+      .from(teachingAssignments)
+      .innerJoin(users, eq(users.id, teachingAssignments.teacherId))
+      .where(and(eq(teachingAssignments.classId, classId), eq(users.isActive, true))),
+  ]);
+  const want = new Map<string, 'admin' | 'member'>();
+  for (const p of pupils) want.set(p.id, 'member');
+  for (const t of teachers) want.set(t.id, 'member');
+  if (cls.homeroom) {
+    const [h] = await db.select({ active: users.isActive }).from(users).where(eq(users.id, cls.homeroom)).limit(1);
+    if (h?.active) want.set(cls.homeroom, 'admin');
+  }
+  const have = await db.select().from(chatParticipants).where(eq(chatParticipants.conversationId, conv.id));
+  const haveBy = new Map(have.map((p) => [p.userId, p]));
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    const add = [...want.entries()].filter(([id]) => !haveBy.has(id));
+    if (add.length) {
+      await tx
+        .insert(chatParticipants)
+        .values(add.map(([userId, role]) => ({ conversationId: conv!.id, userId, role })))
+        .onConflictDoNothing();
+    }
+    for (const p of have) {
+      const role = want.get(p.userId);
+      if (role && (p.leftAt || p.role !== role)) {
+        await tx
+          .update(chatParticipants)
+          .set({ leftAt: null, role })
+          .where(and(eq(chatParticipants.conversationId, conv!.id), eq(chatParticipants.userId, p.userId)));
+      } else if (!role && !p.leftAt) {
+        await tx
+          .update(chatParticipants)
+          .set({ leftAt: now })
+          .where(and(eq(chatParticipants.conversationId, conv!.id), eq(chatParticipants.userId, p.userId)));
+      }
+    }
+  });
+  return conv.id;
+}
+
+/**
+ * This person's own class-chat membership is out of date (a new pupil of the class, a pupil moved to another class,
+ * a teacher who no longer teaches there): bring those class chats in step at once, not after the usual pause.
+ */
+async function syncMyClassChats(actor: Actor, only?: string): Promise<void> {
+  if (actor.role !== 'student' && actor.role !== 'teacher') return;
+  const mine = new Set(await myClassIds(actor));
+  const rows = await db
+    .select({ classId: chatConversations.classId })
+    .from(chatParticipants)
+    .innerJoin(chatConversations, eq(chatConversations.id, chatParticipants.conversationId))
+    .where(and(eq(chatParticipants.userId, actor.id), isNull(chatParticipants.leftAt), eq(chatConversations.kind, 'class')));
+  const inChats = new Set(rows.map((r) => r.classId).filter((x): x is string => Boolean(x)));
+  const jobs: Promise<unknown>[] = [];
+  for (const id of mine) if (!only || id === only) jobs.push(ensureClassChat(id, !inChats.has(id)));
+  for (const id of inChats) if (!mine.has(id) && (!only || id === only)) jobs.push(ensureClassChat(id, true));
+  await Promise.all(jobs);
+}
+
+/** Tests: forget when class chats were last brought in step. */
+export const resetClassChatSync = () => classSyncedAt.clear();
+
+// ---------------------------------------------------------------- access
+
+type Access = { conv: Conversation; me: Participant | null; readOnly: boolean };
+
+/** Is `parentId` a linked parent of a pupil in this private pupil–staff conversation? (They may read it.) */
+async function parentWatches(parentId: string, conv: Conversation): Promise<boolean> {
+  if (conv.kind !== 'direct' || !conv.userA || !conv.userB) return false;
+  const pair = await db
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(inArray(users.id, [conv.userA, conv.userB]));
+  const pupil = pair.find((p) => p.role === 'student');
+  const adult = pair.find((p) => p.role === 'teacher' || p.role === 'admin');
+  return Boolean(pupil && adult && (await isParentOf(parentId, pupil.id)));
+}
+
+/** Hidden chats are open for this person right now (a right one-time code within the last minutes). */
+async function unlocked(actorId: string): Promise<boolean> {
+  const [u] = await db.select({ until: chatUnlocks.unlockedUntil }).from(chatUnlocks).where(eq(chatUnlocks.userId, actorId)).limit(1);
+  return Boolean(u?.until && u.until.getTime() > Date.now());
+}
+
+async function access(actor: Actor, conversationId: string): Promise<Access> {
+  const conv = await db.query.chatConversations.findFirst({ where: eq(chatConversations.id, conversationId) });
+  // Not a participant: the same answer as "no such conversation" — ids are not to be probed.
+  if (!conv) throw notFound('Suhbat topilmadi');
+  if (conv.kind === 'class' && conv.classId) await syncMyClassChats(actor, conv.classId);
+  const me = await db.query.chatParticipants.findFirst({ where: and(eq(chatParticipants.conversationId, conv.id), eq(chatParticipants.userId, actor.id)) });
+  if (me && !me.leftAt) {
+    if (me.hiddenAt && !(await unlocked(actor.id))) throw new AppError(423, 'chat_locked', 'Bu maxfiy chat — ochish uchun lupani bosib kod kiriting');
+    return { conv, me, readOnly: false };
+  }
+  if (actor.role === 'parent' && (await parentWatches(actor.id, conv))) return { conv, me: null, readOnly: true };
+  throw notFound('Suhbat topilmadi');
+}
+
+/**
+ * Child safety: a «group» of one member of staff and one pupil would be a private chat that the pupil's parents
+ * cannot see (a private chat between them is open to the parents). Such a group is not made, and one that shrinks
+ * to those two stops taking messages.
+ */
+const PAIR_TEXT = 'Ustoz va bitta o‘quvchi guruhda emas, shaxsiy suhbatda yozishadi — uni o‘quvchining ota-onasi ko‘ra oladi';
+const staffAndOnePupil = (roles: UserRole[]) => roles.length === 2 && roles.includes('student') && roles.some((r) => isStaff(r));
+
+async function activeRoles(conversationId: string): Promise<UserRole[]> {
+  const rows = await db
+    .select({ role: users.role })
+    .from(chatParticipants)
+    .innerJoin(users, eq(users.id, chatParticipants.userId))
+    .where(and(eq(chatParticipants.conversationId, conversationId), isNull(chatParticipants.leftAt)));
+  return rows.map((r) => r.role);
+}
+
+/** May the actor write here now? The reason, if not (shown instead of the message box). */
+async function writeBlock(actor: Actor, acc: Access): Promise<string | null> {
+  if (acc.readOnly || !acc.me) return 'Bu farzandingizning yozishmasi — faqat ko‘rish uchun';
+  const ban = await activeBan(actor.id);
+  if (ban) return `Chatda yozish ${ban.toLocaleDateString('uz-UZ')} gacha cheklangan (moderator qarori)`;
+  if (acc.conv.kind === 'direct') {
+    const otherId = acc.conv.userA === actor.id ? acc.conv.userB! : acc.conv.userA!;
+    const [me, other] = await Promise.all([person(actor.id), person(otherId)]);
+    if (!me || !other || !(await mayChat(me, other))) return 'Bu suhbatga endi yozib bo‘lmaydi (bog‘lanish yoki hisob o‘zgargan)';
+    const b = await blockedEitherWay(actor.id, otherId);
+    if (b.byMe) return 'Siz bu foydalanuvchini bloklagansiz';
+    if (b.byThem) return 'Bu foydalanuvchiga yozib bo‘lmaydi';
+  }
+  if (acc.conv.kind === 'group' && staffAndOnePupil(await activeRoles(acc.conv.id))) return PAIR_TEXT;
+  return null;
+}
+
+async function assertCanWrite(actor: Actor, acc: Access) {
+  const reason = await writeBlock(actor, acc);
+  if (reason) throw new AppError(acc.readOnly ? 403 : 403, acc.readOnly ? 'read_only' : 'cannot_write', reason);
+}
+
+/** The people who get this conversation's live updates (active members; a direct conversation's two people). */
+async function members(conversationId: string): Promise<string[]> {
+  const rows = await db
+    .select({ userId: chatParticipants.userId })
+    .from(chatParticipants)
+    .where(and(eq(chatParticipants.conversationId, conversationId), isNull(chatParticipants.leftAt)));
+  return rows.map((r) => r.userId);
+}
+
+function publish(ids: string[], data: Record<string, string | number | boolean | null>) {
+  if (ids.length) void publishToUsers(ids, 'chat', data);
+}
+
+// ---------------------------------------------------------------- contacts
+
+/** People the actor may start a conversation with (optionally filtered by name or @username), with an "about" line. */
 export async function chatContacts(actor: Actor, query?: string | null): Promise<ChatContact[]> {
-  assertCanUseChat(actor);
-  const q = (query ?? '').trim().slice(0, 60);
-  const nameFilter = q ? matchAny([users.fullName], q) : undefined;
+  const q = (query ?? '').trim().replace(/^@/, '').slice(0, 60);
+  const nameFilter = q ? or(matchAny([users.fullName], q), sql`${users.username} ilike ${`${q.toLowerCase().replace(/[%_\\]/g, '')}%`}`) : undefined;
   const found = new Map<string, ChatContact>();
-  const add = (p: { id: string; fullName: string; role: UserRole }, about: string | null) => {
+  const add = (p: { id: string; fullName: string; role: UserRole; avatarFileId?: string | null; username?: string | null }, about: string | null) => {
     if (p.id === actor.id) return;
     const prev = found.get(p.id);
     if (prev) {
       if (about && !prev.about?.includes(about)) prev.about = prev.about ? `${prev.about}; ${about}` : about;
       return;
     }
-    found.set(p.id, { id: p.id, fullName: p.fullName, role: p.role, about, conversationId: null });
+    found.set(p.id, { id: p.id, fullName: p.fullName, role: p.role, about, conversationId: null, avatarFileId: p.avatarFileId ?? null, username: p.username ?? null });
   };
-
-  const people = (roles: Role[]) =>
+  const cols = { id: users.id, fullName: users.fullName, role: users.role, avatarFileId: users.avatarFileId, username: users.username };
+  const people = (roles: Role[], limit = CONTACTS_LIMIT) =>
     db
-      .select({ id: users.id, fullName: users.fullName, role: users.role })
+      .select(cols)
       .from(users)
       .where(and(inArray(users.role, roles), eq(users.isActive, true), ne(users.id, actor.id), nameFilter))
       .orderBy(users.fullName)
-      .limit(CONTACTS_LIMIT);
+      .limit(limit);
+  const kid = alias(users, 'kid');
 
   if (actor.role === 'parent') {
-    // The teachers of each linked child's class: the class teacher and everyone teaching a subject there.
+    // Their children, and the teachers of each linked child's class: the class teacher and every subject teacher there.
     const kids = await db
-      .select({ id: users.id, fullName: users.fullName, classId: studentProfiles.classId, className: classes.name, homeroom: classes.homeroomTeacherId })
+      .select({ ...cols, classId: studentProfiles.classId, className: classes.name, homeroom: classes.homeroomTeacherId })
       .from(parentLinks)
       .innerJoin(users, eq(users.id, parentLinks.studentId))
-      .innerJoin(studentProfiles, eq(studentProfiles.userId, parentLinks.studentId))
-      .innerJoin(classes, eq(classes.id, studentProfiles.classId))
+      .leftJoin(studentProfiles, eq(studentProfiles.userId, parentLinks.studentId))
+      .leftJoin(classes, eq(classes.id, studentProfiles.classId))
       .where(and(eq(parentLinks.parentId, actor.id), eq(users.isActive, true)));
+    for (const k of kids) if (!q || k.fullName.toLowerCase().includes(q.toLowerCase())) add(k, `Farzandingiz${k.className ? ` (${k.className})` : ''}`);
     const classIds = [...new Set(kids.map((k) => k.classId).filter((x): x is string => Boolean(x)))];
     const teaching = classIds.length
       ? await db
@@ -147,45 +458,89 @@ export async function chatContacts(actor: Actor, query?: string | null): Promise
     const teacherIds = [...new Set([...teaching.map((t) => t.teacherId), ...kids.map((k) => k.homeroom).filter((x): x is string => Boolean(x))])];
     const teachers = teacherIds.length
       ? await db
-          .select({ id: users.id, fullName: users.fullName, role: users.role })
+          .select(cols)
           .from(users)
           .where(and(inArray(users.id, teacherIds), eq(users.isActive, true), nameFilter))
       : [];
     const byId = new Map(teachers.map((t) => [t.id, t]));
     for (const k of kids) {
-      const first = k.fullName.split(' ')[1] ?? k.fullName;
+      const first = firstName(k.fullName);
       if (k.homeroom && byId.has(k.homeroom)) add(byId.get(k.homeroom)!, `${first} — sinf rahbari (${k.className})`);
       for (const t of teaching.filter((x) => x.classId === k.classId)) if (byId.has(t.teacherId)) add(byId.get(t.teacherId)!, `${first} — ${t.subject}`);
     }
     for (const p of await people(['admin'])) add(p, 'Ma’muriyat');
   } else if (actor.role === 'teacher') {
-    // Parents of the pupils in the classes this teacher teaches or leads.
-    const kid = alias(users, 'kid');
+    // Pupils and parents of the classes this teacher teaches or leads; colleagues; the administration.
+    const mine = sql`(${classes.homeroomTeacherId} = ${actor.id} or exists (select 1 from ${teachingAssignments} ta where ta.class_id = ${classes.id} and ta.teacher_id = ${actor.id}))`;
+    const pupils = await db
+      .selectDistinct({ ...cols, className: classes.name })
+      .from(classes)
+      .innerJoin(studentProfiles, eq(studentProfiles.classId, classes.id))
+      .innerJoin(users, eq(users.id, studentProfiles.userId))
+      .where(and(eq(users.isActive, true), nameFilter, mine))
+      .orderBy(classes.name, users.fullName)
+      .limit(CONTACTS_LIMIT * 3);
+    for (const p of pupils) add(p, `O‘quvchi (${p.className})`);
     const parents = await db
-      .selectDistinct({ id: users.id, fullName: users.fullName, role: users.role, child: kid.fullName, className: classes.name })
+      .selectDistinct({ ...cols, child: kid.fullName, className: classes.name })
       .from(classes)
       .innerJoin(studentProfiles, eq(studentProfiles.classId, classes.id))
       .innerJoin(parentLinks, eq(parentLinks.studentId, studentProfiles.userId))
       .innerJoin(users, eq(users.id, parentLinks.parentId))
       .innerJoin(kid, eq(kid.id, studentProfiles.userId))
-      .where(
-        and(
-          eq(users.isActive, true),
-          eq(kid.isActive, true),
-          nameFilter,
-          or(eq(classes.homeroomTeacherId, actor.id), sql`exists (select 1 from ${teachingAssignments} ta where ta.class_id = ${classes.id} and ta.teacher_id = ${actor.id})`),
-        ),
-      )
+      .where(and(eq(users.isActive, true), eq(kid.isActive, true), nameFilter, mine))
       .orderBy(classes.name, users.fullName)
       .limit(CONTACTS_LIMIT * 3);
     for (const p of parents) add(p, `${p.child} (${p.className}) ota-onasi`);
     for (const p of await people(['admin'])) add(p, 'Ma’muriyat');
     for (const p of await people(['teacher'])) add(p, 'O‘qituvchi');
+  } else if (actor.role === 'student') {
+    // Classmates first, then the rest of the school's pupils; the pupil's teachers, parents and the administration.
+    const [me] = await db.select({ classId: studentProfiles.classId }).from(studentProfiles).where(eq(studentProfiles.userId, actor.id)).limit(1);
+    const pupils = await db
+      .select({ ...cols, classId: studentProfiles.classId, className: classes.name })
+      .from(users)
+      .innerJoin(studentProfiles, eq(studentProfiles.userId, users.id))
+      .leftJoin(classes, eq(classes.id, studentProfiles.classId))
+      .where(and(eq(users.role, 'student'), eq(users.isActive, true), ne(users.id, actor.id), nameFilter))
+      .orderBy(sql`(${studentProfiles.classId} is not distinct from ${me?.classId ?? null}) desc`, classes.name, users.fullName)
+      .limit(CONTACTS_LIMIT * 2);
+    for (const p of pupils) add(p, p.classId && p.classId === me?.classId ? `Sinfdosh (${p.className})` : `O‘quvchi${p.className ? ` (${p.className})` : ''}`);
+    if (me?.classId) {
+      const [cls] = await db.select({ homeroom: classes.homeroomTeacherId }).from(classes).where(eq(classes.id, me.classId)).limit(1);
+      const teaching = await db
+        .select({ teacherId: teachingAssignments.teacherId, subject: subjects.name })
+        .from(teachingAssignments)
+        .innerJoin(subjects, eq(subjects.id, teachingAssignments.subjectId))
+        .where(eq(teachingAssignments.classId, me.classId));
+      const ids = [...new Set([...teaching.map((t) => t.teacherId), ...(cls?.homeroom ? [cls.homeroom] : [])])];
+      const teachers = ids.length
+        ? await db
+            .select(cols)
+            .from(users)
+            .where(and(inArray(users.id, ids), eq(users.isActive, true), nameFilter))
+        : [];
+      for (const t of teachers) {
+        if (t.id === cls?.homeroom) add(t, 'Sinf rahbari');
+        for (const s of teaching.filter((x) => x.teacherId === t.id)) add(t, `Ustoz — ${s.subject}`);
+      }
+    }
+    const parents = await db
+      .select(cols)
+      .from(parentLinks)
+      .innerJoin(users, eq(users.id, parentLinks.parentId))
+      .where(and(eq(parentLinks.studentId, actor.id), eq(users.isActive, true), nameFilter));
+    for (const p of parents) add(p, 'Ota-onangiz');
+    for (const p of await people(['admin'])) add(p, 'Ma’muriyat');
   } else {
-    for (const p of await people(['admin', 'teacher', 'parent'])) add(p, p.role === 'admin' ? 'Ma’muriyat' : p.role === 'teacher' ? 'O‘qituvchi' : 'Ota-ona');
+    for (const p of await people(['admin', 'teacher', 'parent', 'student'], CONTACTS_LIMIT * 2)) {
+      add(p, { admin: 'Ma’muriyat', teacher: 'O‘qituvchi', parent: 'Ota-ona', student: 'O‘quvchi', super_admin: '' }[p.role] || null);
+    }
   }
 
-  const list = [...found.values()].slice(0, CONTACTS_LIMIT * 2);
+  const blocked = await db.select({ id: chatBlocks.blockedId }).from(chatBlocks).where(eq(chatBlocks.userId, actor.id));
+  const blockedIds = new Set(blocked.map((b) => b.id));
+  const list = [...found.values()].filter((c) => !blockedIds.has(c.id)).slice(0, CONTACTS_LIMIT * 2);
   if (list.length) {
     const existing = await db
       .select({ id: chatConversations.id, a: chatConversations.userA, b: chatConversations.userB })
@@ -217,21 +572,24 @@ export async function chatContacts(actor: Actor, query?: string | null): Promise
   return list;
 }
 
-/** Open (or create) the conversation with `otherId`. */
+// ---------------------------------------------------------------- private conversations and groups
+
+/** Open (or create) the private conversation with `otherId`. */
 export async function startConversation(actor: Actor, otherId: string): Promise<{ id: string; created: boolean }> {
-  assertCanUseChat(actor);
   const [me, other] = await Promise.all([person(actor.id), person(otherId)]);
   if (!me || !other) throw notFound('Foydalanuvchi topilmadi');
+  if (!(await mayChat(me, other))) throw forbidden('Bu foydalanuvchiga yozish mumkin emas');
   const [userA, userB] = pair(me.id, other.id);
   const existing = await db.query.chatConversations.findFirst({ where: and(eq(chatConversations.userA, userA), eq(chatConversations.userB, userB)) });
   if (existing) {
-    if (!(await mayChat(me, other))) throw forbidden('Bu foydalanuvchiga yozish mumkin emas');
+    // A person who had hidden it and has no code open does not get it back silently: it simply opens.
     return { id: existing.id, created: false };
   }
-  if (!(await mayChat(me, other))) throw forbidden('Bu foydalanuvchiga yozish mumkin emas');
+  const b = await blockedEitherWay(me.id, other.id);
+  if (b.byMe || b.byThem) throw forbidden(b.byMe ? 'Siz bu foydalanuvchini bloklagansiz' : 'Bu foydalanuvchiga yozish mumkin emas');
   await rateLimit('conversation', actor.id);
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(chatConversations).values({ userA, userB, createdBy: actor.id }).onConflictDoNothing().returning({ id: chatConversations.id });
+    const [row] = await tx.insert(chatConversations).values({ kind: 'direct', userA, userB, createdBy: actor.id }).onConflictDoNothing().returning({ id: chatConversations.id });
     const id = row?.id ?? (await tx.query.chatConversations.findFirst({ where: and(eq(chatConversations.userA, userA), eq(chatConversations.userB, userB)) }))!.id;
     await tx
       .insert(chatParticipants)
@@ -244,47 +602,251 @@ export async function startConversation(actor: Actor, otherId: string): Promise<
   });
 }
 
-async function conversationFor(actor: Actor, conversationId: string) {
-  const c = await db.query.chatConversations.findFirst({ where: eq(chatConversations.id, conversationId) });
-  // Not a participant: the same answer as "no such conversation" — ids are not to be probed.
-  if (!c || (c.userA !== actor.id && c.userB !== actor.id)) throw notFound('Suhbat topilmadi');
-  return { ...c, otherId: c.userA === actor.id ? c.userB : c.userA };
+async function systemMessage(tx: Tx, conversationId: string, text: string) {
+  const [m] = await tx
+    .insert(chatMessages)
+    .values({ conversationId, senderId: null, kind: 'system', body: clip(text, CHAT_MAX_LENGTH) })
+    .returning({ createdAt: chatMessages.createdAt });
+  await tx.update(chatConversations).set({ lastMessageAt: m!.createdAt }).where(eq(chatConversations.id, conversationId));
 }
 
-const preview = (body: string | null, deleted: boolean) => (deleted || body === null ? 'Xabar o‘chirildi' : body.length > 120 ? `${body.slice(0, 117)}…` : body);
+/** Everyone `actor` may add to a group: each must be someone they may write to, and nobody who blocked them. */
+async function checkNewMembers(actor: Person, ids: string[]): Promise<Person[]> {
+  const unique = [...new Set(ids)].filter((id) => id !== actor.id);
+  const out: Person[] = [];
+  for (const id of unique) {
+    const p = await person(id);
+    if (!p || !(await mayChat(actor, p))) throw forbidden(`${p?.fullName ?? 'Bu foydalanuvchi'}ni guruhga qo‘shib bo‘lmaydi`);
+    const b = await blockedEitherWay(actor.id, p.id);
+    if (b.byThem) throw forbidden(`${p.fullName}ni guruhga qo‘shib bo‘lmaydi`);
+    out.push(p);
+  }
+  return out;
+}
 
-/** The actor's conversations, the latest first, with the other person, the last message and the unread count. */
-export async function listConversations(actor: Actor) {
-  assertCanUseChat(actor);
+export async function createGroup(actor: Actor, input: { title: string; memberIds: string[]; about?: string | null }) {
+  const title = cleanText(input.title ?? '').replace(/\s+/g, ' ');
+  if (title.length < 1 || title.length > 80) throw badRequest('Guruh nomi 1–80 belgi bo‘lsin');
+  const about = input.about ? cleanText(input.about).slice(0, 300) || null : null;
+  if (!input.memberIds?.length) throw badRequest('Kamida bitta ishtirokchi tanlang');
+  if (input.memberIds.length + 1 > GROUP_MAX_MEMBERS) throw badRequest(`Guruhda eng ko‘pi ${GROUP_MAX_MEMBERS} kishi bo‘ladi`);
+  if ((await activeBan(actor.id)) !== null) throw forbidden('Chatda yozish vaqtincha cheklangan');
+  const me = await person(actor.id);
+  if (!me) throw notFound('Foydalanuvchi topilmadi');
+  const people = await checkNewMembers(me, input.memberIds);
+  if (!people.length) throw badRequest('Kamida bitta ishtirokchi tanlang');
+  if (staffAndOnePupil([me.role, ...people.map((p) => p.role)])) throw badRequest(PAIR_TEXT, 'use_direct_chat');
+  await rateLimit('group', actor.id);
+  const id = await db.transaction(async (tx) => {
+    const [row] = await tx.insert(chatConversations).values({ kind: 'group', title, about, createdBy: actor.id }).returning({ id: chatConversations.id });
+    await tx
+      .insert(chatParticipants)
+      .values([{ conversationId: row!.id, userId: actor.id, role: 'owner' }, ...people.map((p) => ({ conversationId: row!.id, userId: p.id, role: 'member' as const }))]);
+    await systemMessage(tx, row!.id, `${me.fullName} «${title}» guruhini yaratdi`);
+    await audit(tx, actor.id, 'chat.group.create', 'chat_conversation', row!.id, { members: people.length + 1 });
+    return row!.id;
+  });
+  publish([actor.id, ...people.map((p) => p.id)], { c: id });
+  return { id };
+}
+
+async function groupAdmin(actor: Actor, conversationId: string): Promise<Access> {
+  const acc = await access(actor, conversationId);
+  if (acc.conv.kind !== 'group') throw badRequest(acc.conv.kind === 'class' ? 'Sinf chatining a’zolarini maktab boshqaradi' : 'Bu guruh emas');
+  if (!acc.me || (acc.me.role !== 'owner' && acc.me.role !== 'admin')) throw forbidden('Buni faqat guruh egasi yoki administratori qila oladi');
+  return acc;
+}
+
+export async function updateGroup(actor: Actor, conversationId: string, input: { title?: string; about?: string | null }) {
+  const acc = await groupAdmin(actor, conversationId);
+  const set: Partial<Conversation> = {};
+  if (input.title !== undefined) {
+    const title = cleanText(input.title).replace(/\s+/g, ' ');
+    if (title.length < 1 || title.length > 80) throw badRequest('Guruh nomi 1–80 belgi bo‘lsin');
+    set.title = title;
+  }
+  if (input.about !== undefined) set.about = input.about ? cleanText(input.about).slice(0, 300) || null : null;
+  if (!Object.keys(set).length) return;
+  const me = await person(actor.id);
+  await db.transaction(async (tx) => {
+    await tx.update(chatConversations).set(set).where(eq(chatConversations.id, acc.conv.id));
+    if (set.title && set.title !== acc.conv.title) await systemMessage(tx, acc.conv.id, `${me?.fullName ?? 'Administrator'} guruh nomini «${set.title}» deb o‘zgartirdi`);
+  });
+  publish(await members(acc.conv.id), { c: acc.conv.id });
+}
+
+export async function addMembers(actor: Actor, conversationId: string, userIds: string[]) {
+  const acc = await groupAdmin(actor, conversationId);
+  const me = (await person(actor.id))!;
+  const people = await checkNewMembers(me, userIds);
+  const current = await members(acc.conv.id);
+  const fresh = people.filter((p) => !current.includes(p.id));
+  if (!fresh.length) return { added: 0 };
+  if (current.length + fresh.length > GROUP_MAX_MEMBERS) throw badRequest(`Guruhda eng ko‘pi ${GROUP_MAX_MEMBERS} kishi bo‘ladi`);
+  await db.transaction(async (tx) => {
+    for (const p of fresh) {
+      await tx
+        .insert(chatParticipants)
+        .values({ conversationId: acc.conv.id, userId: p.id, role: 'member' })
+        .onConflictDoUpdate({ target: [chatParticipants.conversationId, chatParticipants.userId], set: { leftAt: null, role: 'member', joinedAt: sql`now()`, hiddenAt: null } });
+    }
+    // A pupil in the group: nobody may keep it hidden («maxfiy») any more.
+    if (fresh.some((p) => p.role === 'student')) await tx.update(chatParticipants).set({ hiddenAt: null }).where(eq(chatParticipants.conversationId, acc.conv.id));
+    await systemMessage(tx, acc.conv.id, `${me.fullName} guruhga qo‘shdi: ${fresh.map((p) => p.fullName).join(', ')}`);
+  });
+  publish([...current, ...fresh.map((p) => p.id)], { c: acc.conv.id });
+  return { added: fresh.length };
+}
+
+/** Remove a member (owner/admins), or leave the group yourself. The last owner leaving hands the group on. */
+export async function removeMember(actor: Actor, conversationId: string, userId: string) {
+  const self = userId === actor.id;
+  const acc = self ? await access(actor, conversationId) : await groupAdmin(actor, conversationId);
+  if (acc.conv.kind !== 'group') throw badRequest(acc.conv.kind === 'class' ? 'Sinf chatidan chiqib bo‘lmaydi — u sinf bilan birga' : 'Bu guruh emas');
+  if (!acc.me) throw notFound('Suhbat topilmadi');
+  const target = await db.query.chatParticipants.findFirst({ where: and(eq(chatParticipants.conversationId, acc.conv.id), eq(chatParticipants.userId, userId)) });
+  if (!target || target.leftAt) throw notFound('Bu kishi guruhda emas');
+  if (!self && (target.role === 'owner' || (target.role === 'admin' && acc.me.role !== 'owner'))) throw forbidden('Guruh egasini yoki boshqa administratorni faqat egasi chiqara oladi');
+  const [me, who] = await Promise.all([person(actor.id), person(userId)]);
+  const before = await members(acc.conv.id);
+  await db.transaction(async (tx) => {
+    await tx
+      .update(chatParticipants)
+      .set({ leftAt: sql`now()`, role: 'member', pinnedAt: null, hiddenAt: null })
+      .where(and(eq(chatParticipants.conversationId, acc.conv.id), eq(chatParticipants.userId, userId)));
+    if (target.role === 'owner') {
+      // Hand the group on: an administrator first, else the longest-standing member.
+      const [next] = await tx
+        .select({ userId: chatParticipants.userId })
+        .from(chatParticipants)
+        .where(and(eq(chatParticipants.conversationId, acc.conv.id), isNull(chatParticipants.leftAt)))
+        .orderBy(sql`(${chatParticipants.role} = 'admin') desc`, chatParticipants.joinedAt)
+        .limit(1);
+      if (next) {
+        await tx
+          .update(chatParticipants)
+          .set({ role: 'owner' })
+          .where(and(eq(chatParticipants.conversationId, acc.conv.id), eq(chatParticipants.userId, next.userId)));
+      }
+    }
+    await systemMessage(tx, acc.conv.id, self ? `${who?.fullName ?? 'Foydalanuvchi'} guruhdan chiqdi` : `${me?.fullName ?? 'Administrator'} ${who?.fullName ?? 'foydalanuvchi'}ni guruhdan chiqardi`);
+  });
+  publish(before, { c: acc.conv.id });
+}
+
+export async function setMemberRole(actor: Actor, conversationId: string, userId: string, role: 'admin' | 'member') {
+  const acc = await groupAdmin(actor, conversationId);
+  if (acc.me?.role !== 'owner') throw forbidden('Administratorlarni faqat guruh egasi tayinlaydi');
+  if (userId === actor.id) throw badRequest('O‘z rolingizni o‘zgartirib bo‘lmaydi');
+  const target = await db.query.chatParticipants.findFirst({ where: and(eq(chatParticipants.conversationId, acc.conv.id), eq(chatParticipants.userId, userId)) });
+  if (!target || target.leftAt) throw notFound('Bu kishi guruhda emas');
+  await db
+    .update(chatParticipants)
+    .set({ role })
+    .where(and(eq(chatParticipants.conversationId, acc.conv.id), eq(chatParticipants.userId, userId)));
+  publish(await members(acc.conv.id), { c: acc.conv.id });
+}
+
+/** A group's or class chat's members (for the info panel), administrators first. */
+export async function listMembers(actor: Actor, conversationId: string) {
+  const acc = await access(actor, conversationId);
+  if (acc.conv.kind === 'direct') throw badRequest('Bu shaxsiy suhbat');
+  const rows = await db
+    .select({ id: users.id, fullName: users.fullName, role: users.role, avatarFileId: users.avatarFileId, username: users.username, chatRole: chatParticipants.role, lastSeenAt: users.lastSeenAt })
+    .from(chatParticipants)
+    .innerJoin(users, eq(users.id, chatParticipants.userId))
+    .where(and(eq(chatParticipants.conversationId, acc.conv.id), isNull(chatParticipants.leftAt)))
+    .orderBy(sql`case ${chatParticipants.role} when 'owner' then 0 when 'admin' then 1 else 2 end`, users.fullName)
+    .limit(GROUP_MAX_MEMBERS + 50);
+  return { items: rows.map((r) => ({ ...r, online: isOnline(r.id) })), myRole: acc.me?.role ?? null };
+}
+
+// ---------------------------------------------------------------- the list
+
+type ListOptions = { all?: boolean };
+
+/**
+ * The actor's conversations, the latest first. `all` — every kind (groups, class chats, a parent's read-only view of
+ * their child's conversations with staff); without it, private conversations only (as older apps expect).
+ */
+export async function listConversations(actor: Actor, opts: ListOptions = {}) {
+  if (opts.all) await syncMyClassChats(actor);
+  const open = await unlocked(actor.id);
   const rows = await db
     .select({
       id: chatConversations.id,
+      kind: chatConversations.kind,
+      title: chatConversations.title,
+      classId: chatConversations.classId,
       userA: chatConversations.userA,
       userB: chatConversations.userB,
       lastMessageAt: chatConversations.lastMessageAt,
       createdAt: chatConversations.createdAt,
       muted: chatParticipants.muted,
       lastReadAt: chatParticipants.lastReadAt,
+      role: chatParticipants.role,
+      pinnedAt: chatParticipants.pinnedAt,
+      archivedAt: chatParticipants.archivedAt,
+      hiddenAt: chatParticipants.hiddenAt,
     })
     .from(chatParticipants)
     .innerJoin(chatConversations, eq(chatConversations.id, chatParticipants.conversationId))
-    .where(eq(chatParticipants.userId, actor.id))
+    .where(
+      and(eq(chatParticipants.userId, actor.id), isNull(chatParticipants.leftAt), opts.all ? undefined : eq(chatConversations.kind, 'direct'), open ? undefined : isNull(chatParticipants.hiddenAt)),
+    )
     .orderBy(desc(sql`coalesce(${chatConversations.lastMessageAt}, ${chatConversations.createdAt})`))
-    .limit(200);
-  if (rows.length === 0) return { items: [], unread: 0 };
-  const ids = rows.map((r) => r.id);
-  const otherIds = rows.map((r) => (r.userA === actor.id ? r.userB : r.userA));
-  const [people, last, unread] = await Promise.all([
-    db.select({ id: users.id, fullName: users.fullName, role: users.role, isActive: users.isActive }).from(users).where(inArray(users.id, otherIds)),
+    .limit(300);
+
+  // A parent also reads their children's private conversations with staff (read-only).
+  type Watched = { id: string; userA: string | null; userB: string | null; lastMessageAt: Date | null; createdAt: Date };
+  let watched: Watched[] = [];
+  if (opts.all && actor.role === 'parent') {
+    const kids = await db.select({ id: parentLinks.studentId }).from(parentLinks).where(eq(parentLinks.parentId, actor.id));
+    const kidIds = kids.map((k) => k.id);
+    if (kidIds.length) {
+      const staff = alias(users, 'staff');
+      const candidates = await db
+        .select({ id: chatConversations.id, userA: chatConversations.userA, userB: chatConversations.userB, lastMessageAt: chatConversations.lastMessageAt, createdAt: chatConversations.createdAt })
+        .from(chatConversations)
+        .innerJoin(staff, or(eq(staff.id, chatConversations.userA), eq(staff.id, chatConversations.userB)))
+        .where(
+          and(
+            eq(chatConversations.kind, 'direct'),
+            or(inArray(chatConversations.userA, kidIds), inArray(chatConversations.userB, kidIds)),
+            inArray(staff.role, ['teacher', 'admin']),
+            isNotNull(chatConversations.lastMessageAt),
+          ),
+        )
+        .limit(100);
+      const mineIds = new Set(rows.map((r) => r.id));
+      watched = candidates.filter((c) => !mineIds.has(c.id));
+    }
+  }
+
+  const ids = [...rows.map((r) => r.id), ...watched.map((w) => w.id)];
+  if (ids.length === 0) return { items: [], unread: 0 };
+  const directIds = [...rows, ...watched].flatMap((r) => [r.userA, r.userB]).filter((x): x is string => Boolean(x) && x !== actor.id);
+  const sender = alias(users, 'sender');
+  const [people, last, unread, others, counts] = await Promise.all([
+    directIds.length
+      ? db
+          .select({ id: users.id, fullName: users.fullName, role: users.role, isActive: users.isActive, username: users.username, avatarFileId: users.avatarFileId, lastSeenAt: users.lastSeenAt })
+          .from(users)
+          .where(inArray(users.id, directIds))
+      : [],
     db
       .selectDistinctOn([chatMessages.conversationId], {
         conversationId: chatMessages.conversationId,
+        id: chatMessages.id,
         senderId: chatMessages.senderId,
+        senderName: sender.fullName,
+        kind: chatMessages.kind,
         body: chatMessages.body,
         deletedAt: chatMessages.deletedAt,
         createdAt: chatMessages.createdAt,
       })
       .from(chatMessages)
+      .leftJoin(sender, eq(sender.id, chatMessages.senderId))
       .where(inArray(chatMessages.conversationId, ids))
       .orderBy(chatMessages.conversationId, desc(chatMessages.createdAt)),
     db
@@ -294,226 +856,787 @@ export async function listConversations(actor: Actor) {
       .where(
         and(
           inArray(chatMessages.conversationId, ids),
-          ne(chatMessages.senderId, actor.id),
+          ne(chatMessages.kind, 'system'),
+          or(isNull(chatMessages.senderId), ne(chatMessages.senderId, actor.id)),
           isNull(chatMessages.deletedAt),
           or(isNull(chatParticipants.lastReadAt), gt(chatMessages.createdAt, chatParticipants.lastReadAt)),
         ),
       )
       .groupBy(chatMessages.conversationId),
+    db
+      .select({
+        conversationId: chatParticipants.conversationId,
+        readAt: sql<string | null>`max(${chatParticipants.lastReadAt})::text`,
+        deliveredAt: sql<string | null>`max(greatest(${chatParticipants.lastDeliveredAt}, ${chatParticipants.lastReadAt}))::text`,
+      })
+      .from(chatParticipants)
+      .where(and(inArray(chatParticipants.conversationId, ids), ne(chatParticipants.userId, actor.id), isNull(chatParticipants.leftAt)))
+      .groupBy(chatParticipants.conversationId),
+    db
+      .select({ conversationId: chatParticipants.conversationId, n: sql<number>`count(*)::int` })
+      .from(chatParticipants)
+      .where(and(inArray(chatParticipants.conversationId, ids), isNull(chatParticipants.leftAt)))
+      .groupBy(chatParticipants.conversationId),
   ]);
   const pById = new Map(people.map((p) => [p.id, p]));
   const lastBy = new Map(last.map((m) => [m.conversationId, m]));
   const unreadBy = new Map(unread.map((u) => [u.conversationId, u.n]));
+  const othersBy = new Map(others.map((o) => [o.conversationId, o]));
+  const countBy = new Map(counts.map((c) => [c.conversationId, c.n]));
+  const status = (convId: string, at: Date) => {
+    const o = othersBy.get(convId);
+    if (o?.readAt && new Date(o.readAt) >= at) return 'read';
+    if (o?.deliveredAt && new Date(o.deliveredAt) >= at) return 'delivered';
+    return 'sent';
+  };
+  const lastOf = (convId: string, kind: string) => {
+    const m = lastBy.get(convId);
+    if (!m) return null;
+    const mine = m.senderId === actor.id;
+    return {
+      id: m.id,
+      mine,
+      kind: m.kind,
+      senderName: kind !== 'direct' && m.senderName && !mine && m.kind !== 'system' ? firstName(m.senderName) : null,
+      text: previewOf(m),
+      at: m.createdAt,
+      status: mine ? status(convId, m.createdAt) : null,
+    };
+  };
+  const personOut = (id: string | null) => {
+    const p = id ? pById.get(id) : null;
+    return p ? { id: p.id, fullName: p.fullName, role: p.role, isActive: p.isActive, username: p.username, avatarFileId: p.avatarFileId, online: isOnline(p.id), lastSeenAt: p.lastSeenAt } : null;
+  };
+
   const items = rows.map((r) => {
-    const other = pById.get(r.userA === actor.id ? r.userB : r.userA);
-    const m = lastBy.get(r.id);
+    const other = r.kind === 'direct' ? personOut(r.userA === actor.id ? r.userB : r.userA) : null;
     return {
       id: r.id,
-      other: other ? { id: other.id, fullName: other.fullName, role: other.role, isActive: other.isActive } : null,
-      lastMessage: m ? { mine: m.senderId === actor.id, text: preview(m.body, Boolean(m.deletedAt)), at: m.createdAt } : null,
+      kind: r.kind as ChatKind,
+      title: r.kind === 'direct' ? (other?.fullName ?? 'O‘chirilgan foydalanuvchi') : (r.title ?? 'Guruh'),
+      classId: r.classId,
+      other,
+      membersCount: r.kind === 'direct' ? 2 : (countBy.get(r.id) ?? 0),
+      myRole: r.role,
+      lastMessage: lastOf(r.id, r.kind),
       lastMessageAt: r.lastMessageAt ?? r.createdAt,
       unread: unreadBy.get(r.id) ?? 0,
       muted: r.muted,
+      pinned: Boolean(r.pinnedAt),
+      pinnedAt: r.pinnedAt,
+      archived: Boolean(r.archivedAt),
+      hidden: Boolean(r.hiddenAt),
+      readOnly: false,
+      watchedByParents: r.kind === 'direct' && Boolean(other) && (other!.role === 'student' ? isStaff(actor.role) : actor.role === 'student' && isStaff(other!.role)),
     };
   });
-  return { items, unread: items.reduce((s, i) => s + (i.muted ? 0 : i.unread), 0) };
+  for (const w of watched) {
+    const a = personOut(w.userA);
+    const b = personOut(w.userB);
+    const pupil = a?.role === 'student' ? a : b;
+    const adult = a?.role === 'student' ? b : a;
+    items.push({
+      id: w.id,
+      kind: 'direct',
+      title: `${pupil?.fullName ?? 'Farzandingiz'} ↔ ${adult?.fullName ?? 'xodim'}`,
+      classId: null,
+      other: adult,
+      membersCount: 2,
+      myRole: 'member',
+      lastMessage: lastOf(w.id, 'group'),
+      lastMessageAt: w.lastMessageAt ?? w.createdAt,
+      unread: 0,
+      muted: true,
+      pinned: false,
+      pinnedAt: null,
+      archived: false,
+      hidden: false,
+      readOnly: true,
+      watchedByParents: true,
+    });
+  }
+  items.sort((x, y) => new Date(y.lastMessageAt).getTime() - new Date(x.lastMessageAt).getTime());
+  return { items, unread: items.reduce((s, i) => s + (i.muted || i.archived || i.readOnly ? 0 : i.unread), 0), hiddenOpen: open };
 }
 
-/** Unread messages in all of the actor's conversations (muted ones excluded) — for the menu badge. */
+/** Unread messages in the actor's conversations (muted, archived and hidden ones excluded) — for the menu badge. */
 export async function unreadCount(actor: Actor): Promise<number> {
-  if (actor.role === 'student') return 0;
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(chatMessages)
     .innerJoin(chatParticipants, and(eq(chatParticipants.conversationId, chatMessages.conversationId), eq(chatParticipants.userId, actor.id)))
     .where(
       and(
+        isNull(chatParticipants.leftAt),
         eq(chatParticipants.muted, false),
-        ne(chatMessages.senderId, actor.id),
+        isNull(chatParticipants.archivedAt),
+        isNull(chatParticipants.hiddenAt),
+        ne(chatMessages.kind, 'system'),
+        or(isNull(chatMessages.senderId), ne(chatMessages.senderId, actor.id)),
         isNull(chatMessages.deletedAt),
         or(isNull(chatParticipants.lastReadAt), gt(chatMessages.createdAt, chatParticipants.lastReadAt)),
       ),
     );
+  void markDelivered(actor).catch(() => undefined);
   return row?.n ?? 0;
 }
 
-/** One conversation: the other person, whether one may still write, and a page of messages (newest last). */
+/** The actor's page or app has received everything so far (the second tick for the senders). */
+export async function markDelivered(actor: Actor): Promise<void> {
+  const res = await db.execute<{ conversation_id: string; kind: string; user_a: string | null; user_b: string | null }>(sql`
+    update chat_participants p set last_delivered_at = now()
+      from chat_conversations c
+     where c.id = p.conversation_id and p.user_id = ${actor.id} and p.left_at is null
+       and c.last_message_at is not null and (p.last_delivered_at is null or p.last_delivered_at < c.last_message_at)
+    returning p.conversation_id, c.kind, c.user_a, c.user_b`);
+  for (const r of res.rows) {
+    if (r.kind !== 'direct') continue;
+    const other = r.user_a === actor.id ? r.user_b : r.user_a;
+    if (other) publish([other], { c: r.conversation_id, d: 1 });
+  }
+}
+
+// ---------------------------------------------------------------- one conversation
+
+const messageColumns = {
+  id: chatMessages.id,
+  conversationId: chatMessages.conversationId,
+  senderId: chatMessages.senderId,
+  kind: chatMessages.kind,
+  body: chatMessages.body,
+  fileId: chatMessages.fileId,
+  durationSec: chatMessages.durationSec,
+  replyToId: chatMessages.replyToId,
+  forwardedFrom: chatMessages.forwardedFrom,
+  editedAt: chatMessages.editedAt,
+  createdAt: chatMessages.createdAt,
+  deletedAt: chatMessages.deletedAt,
+  reportedAt: chatMessages.reportedAt,
+  fileName: files.originalName,
+  fileMime: files.mime,
+  fileSize: files.sizeBytes,
+};
+
+/** One conversation: who is in it, whether one may write, the pinned message and a page of messages (newest last). */
 export async function getConversation(actor: Actor, conversationId: string, opts: { before?: string | null; limit?: number } = {}) {
-  assertCanUseChat(actor);
-  const c = await conversationFor(actor, conversationId);
+  const acc = await access(actor, conversationId);
+  const c = acc.conv;
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100);
   const before = opts.before ? new Date(opts.before) : null;
   if (before && Number.isNaN(before.getTime())) throw badRequest('Noto‘g‘ri sana');
-  const [me, other] = await Promise.all([person(actor.id), person(c.otherId)]);
   const rows = await db
-    .select({
-      id: chatMessages.id,
-      senderId: chatMessages.senderId,
-      body: chatMessages.body,
-      createdAt: chatMessages.createdAt,
-      deletedAt: chatMessages.deletedAt,
-      reportedAt: chatMessages.reportedAt,
-    })
+    .select(messageColumns)
     .from(chatMessages)
-    .where(and(eq(chatMessages.conversationId, c.id), before ? lt(chatMessages.createdAt, before) : undefined))
+    .leftJoin(files, eq(files.id, chatMessages.fileId))
+    .where(
+      and(
+        eq(chatMessages.conversationId, c.id),
+        before ? lt(chatMessages.createdAt, before) : undefined,
+        sql`not exists (select 1 from ${chatHiddenMessages} h where h.message_id = ${chatMessages.id} and h.user_id = ${actor.id})`,
+      ),
+    )
     .orderBy(desc(chatMessages.createdAt))
     .limit(limit + 1);
+  const page = rows.slice(0, limit).reverse();
+  const ids = page.map((m) => m.id);
+  const replyIds = [...new Set(page.map((m) => m.replyToId).filter((x): x is string => Boolean(x)))];
   const parts = await db.select().from(chatParticipants).where(eq(chatParticipants.conversationId, c.id));
-  const mine = parts.find((p) => p.userId === actor.id);
-  const theirs = parts.find((p) => p.userId === c.otherId);
-  const about =
-    me && other && (me.role === 'parent' || other.role === 'parent') && (me.role === 'teacher' || other.role === 'teacher')
-      ? (await sharedChildren(me.role === 'parent' ? me.id : other.id, me.role === 'teacher' ? me.id : other.id)).map((k) => `${k.fullName} (${k.className})`).join(', ') || null
-      : null;
+  const active = parts.filter((p) => !p.leftAt);
+  const senderIds = [...new Set([...page.map((m) => m.senderId), ...parts.map((p) => p.userId)].filter((x): x is string => Boolean(x)))];
+  const [senders, replies, reactions, pinned] = await Promise.all([
+    senderIds.length
+      ? db
+          .select({ id: users.id, fullName: users.fullName, role: users.role, isActive: users.isActive, avatarFileId: users.avatarFileId, username: users.username, lastSeenAt: users.lastSeenAt })
+          .from(users)
+          .where(inArray(users.id, senderIds))
+      : [],
+    replyIds.length
+      ? db
+          .select({ id: chatMessages.id, senderId: chatMessages.senderId, kind: chatMessages.kind, body: chatMessages.body, deletedAt: chatMessages.deletedAt })
+          .from(chatMessages)
+          .where(inArray(chatMessages.id, replyIds))
+      : [],
+    ids.length
+      ? db
+          .select({ messageId: chatReactions.messageId, emoji: chatReactions.emoji, n: sql<number>`count(*)::int`, mine: sql<boolean>`bool_or(${chatReactions.userId} = ${actor.id})` })
+          .from(chatReactions)
+          .where(inArray(chatReactions.messageId, ids))
+          .groupBy(chatReactions.messageId, chatReactions.emoji)
+      : [],
+    c.pinnedMessageId
+      ? db
+          .select({ id: chatMessages.id, senderId: chatMessages.senderId, kind: chatMessages.kind, body: chatMessages.body, deletedAt: chatMessages.deletedAt })
+          .from(chatMessages)
+          .where(eq(chatMessages.id, c.pinnedMessageId))
+          .limit(1)
+      : [],
+  ]);
+  const sBy = new Map(senders.map((s) => [s.id, s]));
+  const rBy = new Map(replies.map((r) => [r.id, r]));
+  const reactBy = new Map<string, { emoji: string; count: number; mine: boolean }[]>();
+  for (const r of reactions) {
+    const list = reactBy.get(r.messageId) ?? [];
+    list.push({ emoji: r.emoji, count: r.n, mine: r.mine });
+    reactBy.set(r.messageId, list);
+  }
+  const otherId = c.kind === 'direct' ? (acc.readOnly ? null : c.userA === actor.id ? c.userB : c.userA) : null;
+  const other = otherId ? sBy.get(otherId) : null;
+  const pupil = c.kind === 'direct' ? [c.userA, c.userB].map((id) => (id ? sBy.get(id) : null)).find((p) => p?.role === 'student') : null;
+  const adult = c.kind === 'direct' ? [c.userA, c.userB].map((id) => (id ? sBy.get(id) : null)).find((p) => p && isStaff(p.role)) : null;
+  const watchedByParents = Boolean(pupil && adult);
+  const theirs = otherId ? parts.find((p) => p.userId === otherId) : null;
+  const othersRead = active.filter((p) => p.userId !== actor.id).map((p) => p.lastReadAt?.getTime() ?? 0);
+  const othersDelivered = active.filter((p) => p.userId !== actor.id).map((p) => Math.max(p.lastDeliveredAt?.getTime() ?? 0, p.lastReadAt?.getTime() ?? 0));
+  const max = (xs: number[]) => (xs.length && Math.max(...xs) > 0 ? new Date(Math.max(...xs)) : null);
+  const reason = await writeBlock(actor, acc);
   const now = Date.now();
+  const myRole = acc.me?.role ?? null;
+  const moderator = c.kind !== 'direct' && (myRole === 'owner' || myRole === 'admin');
+  const about =
+    c.kind === 'direct' && other && !acc.readOnly
+      ? actor.role === 'parent' && other.role === 'teacher'
+        ? (await sharedChildren(actor.id, other.id)).map((k) => `${k.fullName} (${k.className})`).join(', ') || null
+        : actor.role === 'teacher' && other.role === 'parent'
+          ? (await sharedChildren(other.id, actor.id)).map((k) => `${k.fullName} (${k.className})`).join(', ') || null
+          : null
+      : c.about;
+  const senderOut = (id: string | null) => {
+    const s = id ? sBy.get(id) : null;
+    return s ? { id: s.id, fullName: s.fullName, role: s.role, avatarFileId: s.avatarFileId } : null;
+  };
   return {
     id: c.id,
-    other: other ? { id: other.id, fullName: other.fullName, role: other.role, isActive: other.isActive } : null,
+    kind: c.kind as ChatKind,
+    title: c.kind === 'direct' ? (acc.readOnly ? `${pupil?.fullName ?? 'Farzandingiz'} ↔ ${adult?.fullName ?? 'xodim'}` : (other?.fullName ?? 'O‘chirilgan foydalanuvchi')) : (c.title ?? 'Guruh'),
+    other: other
+      ? {
+          id: other.id,
+          fullName: other.fullName,
+          role: other.role,
+          isActive: other.isActive,
+          username: other.username,
+          avatarFileId: other.avatarFileId,
+          online: isOnline(other.id),
+          lastSeenAt: other.lastSeenAt,
+        }
+      : null,
     about,
-    canWrite: Boolean(me && other && (await mayChat(me, other))),
-    muted: mine?.muted ?? false,
-    /** Until when the other person has read: the sender's messages up to it show as read. */
+    classId: c.classId,
+    membersCount: c.kind === 'direct' ? 2 : active.length,
+    onlineCount: c.kind === 'direct' ? null : active.filter((p) => isOnline(p.userId)).length,
+    myRole,
+    readOnly: acc.readOnly,
+    watchedByParents,
+    notice: watchedByParents ? 'Bu yozishmani o‘quvchining ota-onasi ko‘ra oladi.' : null,
+    canWrite: reason === null,
+    cantWriteReason: reason,
+    canManage: c.kind === 'group' && (myRole === 'owner' || myRole === 'admin'),
+    canHide: !acc.readOnly && isAdult(actor.role) && c.kind !== 'class' && !active.some((p) => sBy.get(p.userId)?.role === 'student'),
+    muted: acc.me?.muted ?? false,
+    pinned: Boolean(acc.me?.pinnedAt),
+    archived: Boolean(acc.me?.archivedAt),
+    hidden: Boolean(acc.me?.hiddenAt),
+    pinnedMessage: pinned[0] && !pinned[0].deletedAt ? { id: pinned[0].id, kind: pinned[0].kind, text: previewOf(pinned[0]), senderName: senderOut(pinned[0].senderId)?.fullName ?? null } : null,
+    /** Until when the other person has read: the sender's messages up to it show as read (older apps). */
     otherReadAt: theirs?.lastReadAt ?? null,
+    othersReadAt: max(othersRead),
+    othersDeliveredAt: max(othersDelivered),
     hasMore: rows.length > limit,
-    messages: rows
-      .slice(0, limit)
-      .reverse()
-      .map((m) => {
-        const deleted = Boolean(m.deletedAt);
-        return {
-          id: m.id,
-          mine: m.senderId === actor.id,
-          text: deleted ? null : m.body,
-          deleted,
-          createdAt: m.createdAt,
-          canDelete: m.senderId === actor.id && !deleted && now - m.createdAt.getTime() < DELETE_WINDOW_MS,
-          canReport: m.senderId !== actor.id && !deleted && !m.reportedAt,
-          reported: Boolean(m.reportedAt),
-        };
-      }),
+    reactions: CHAT_REACTIONS,
+    messages: page.map((m) => {
+      const deleted = Boolean(m.deletedAt);
+      const mine = m.senderId === actor.id;
+      const reply = m.replyToId ? rBy.get(m.replyToId) : null;
+      const age = now - m.createdAt.getTime();
+      return {
+        id: m.id,
+        mine,
+        kind: m.kind,
+        sender: c.kind === 'direct' && !acc.readOnly ? null : senderOut(m.senderId),
+        text: deleted ? null : m.body,
+        file: !deleted && m.fileId && m.fileName ? { id: m.fileId, name: m.fileName, mime: m.fileMime, size: m.fileSize } : null,
+        durationSec: m.durationSec,
+        replyTo: reply ? { id: reply.id, senderName: senderOut(reply.senderId)?.fullName ?? null, kind: reply.kind, text: previewOf(reply) } : null,
+        forwardedFrom: deleted ? null : m.forwardedFrom,
+        edited: Boolean(m.editedAt) && !deleted,
+        deleted,
+        createdAt: m.createdAt,
+        reactions: deleted ? [] : (reactBy.get(m.id) ?? []),
+        canDelete: !acc.readOnly && !deleted && m.kind !== 'system' && ((mine && age < DELETE_WINDOW_MS) || moderator),
+        canEdit: !acc.readOnly && mine && !deleted && m.kind !== 'system' && (m.kind === 'text' || m.body !== null) && age < EDIT_WINDOW_MS,
+        canReport: !acc.readOnly && !mine && !deleted && !m.reportedAt && m.kind !== 'system',
+        reported: Boolean(m.reportedAt),
+      };
+    }),
   };
 }
 
 /** The actor has seen the conversation up to now. */
 export async function markRead(actor: Actor, conversationId: string): Promise<void> {
-  assertCanUseChat(actor);
-  const c = await conversationFor(actor, conversationId);
+  const acc = await access(actor, conversationId);
+  if (!acc.me) return; // a parent's read-only view leaves no trace
   await db
     .update(chatParticipants)
-    .set({ lastReadAt: sql`now()` })
-    .where(and(eq(chatParticipants.conversationId, c.id), eq(chatParticipants.userId, actor.id)));
-  // The other person's ticks turn "read" while their page is open.
-  void publishToUsers([actor.id, c.otherId], 'chat', { c: c.id, r: 1 });
+    .set({ lastReadAt: sql`now()`, lastDeliveredAt: sql`now()` })
+    .where(and(eq(chatParticipants.conversationId, acc.conv.id), eq(chatParticipants.userId, actor.id)));
+  // The senders' ticks turn "read" while their pages are open.
+  publish(await members(acc.conv.id), { c: acc.conv.id, r: 1 });
 }
 
-export async function sendMessage(actor: Actor, conversationId: string, text: string) {
-  assertCanUseChat(actor);
-  const body = clean(text);
-  if (!body) throw badRequest('Xabar bo‘sh');
-  if (body.length > CHAT_MAX_LENGTH) throw badRequest(`Xabar ${CHAT_MAX_LENGTH} belgidan oshmasin`);
-  const c = await conversationFor(actor, conversationId);
-  const [me, other] = await Promise.all([person(actor.id), person(c.otherId)]);
-  if (!me || !other || !(await mayChat(me, other))) throw forbidden('Bu suhbatga endi yozib bo‘lmaydi (bog‘lanish yoki hisob o‘zgargan)');
-  await rateLimit('message', actor.id);
+/** «… yozmoqda» for the others (nothing is stored). */
+export async function typing(actor: Actor, conversationId: string): Promise<void> {
+  const acc = await access(actor, conversationId);
+  if (!acc.me || acc.readOnly) return;
+  const [me] = await db.select({ fullName: users.fullName }).from(users).where(eq(users.id, actor.id)).limit(1);
+  const others = (await members(acc.conv.id)).filter((id) => id !== actor.id);
+  publish(others, { c: acc.conv.id, t: actor.id, n: firstName(me?.fullName ?? '') });
+}
 
-  const { message, notificationIds } = await db.transaction(async (tx) => {
-    const [message] = await tx.insert(chatMessages).values({ conversationId: c.id, senderId: actor.id, body }).returning();
-    await tx.update(chatConversations).set({ lastMessageAt: message!.createdAt }).where(eq(chatConversations.id, c.id));
-    await tx
-      .update(chatParticipants)
-      .set({ lastReadAt: message!.createdAt })
-      .where(and(eq(chatParticipants.conversationId, c.id), eq(chatParticipants.userId, actor.id)));
-    // Alert the other person (Telegram + the bell) once per quiet spell, unless they muted the conversation.
-    const [theirs] = await tx
+// ---------------------------------------------------------------- sending
+
+type SentMessage = { id: string; createdAt: Date };
+
+type Written = { message: typeof chatMessages.$inferSelect; notificationIds: string[] };
+
+/** The message and its alert rows, inside the caller's transaction (nothing leaves before the commit). */
+async function writeMessage(actor: Actor, acc: Access, values: Omit<typeof chatMessages.$inferInsert, 'conversationId' | 'senderId'>, t: Tx, fileRows?: { id: string }[]): Promise<Written> {
+  const c = acc.conv;
+  const me = await person(actor.id);
+  const [message] = await t
+    .insert(chatMessages)
+    .values({ ...values, fileId: fileRows?.[0]?.id ?? values.fileId ?? null, conversationId: c.id, senderId: actor.id })
+    .returning();
+  await t.update(chatConversations).set({ lastMessageAt: message!.createdAt }).where(eq(chatConversations.id, c.id));
+  await t
+    .update(chatParticipants)
+    .set({ lastReadAt: message!.createdAt, lastDeliveredAt: message!.createdAt })
+    .where(and(eq(chatParticipants.conversationId, c.id), eq(chatParticipants.userId, actor.id)));
+  // A new message brings an archived conversation back for the others — unless they muted it.
+  await t
+    .update(chatParticipants)
+    .set({ archivedAt: null })
+    .where(and(eq(chatParticipants.conversationId, c.id), ne(chatParticipants.userId, actor.id), isNotNull(chatParticipants.archivedAt), eq(chatParticipants.muted, false)));
+  let notificationIds: string[] = [];
+  if (c.kind === 'direct') {
+    // Alert the other person (Telegram + the bell) once per quiet spell — not if muted, hidden or watching.
+    const otherId = c.userA === actor.id ? c.userB! : c.userA!;
+    const [theirs] = await t
       .select()
       .from(chatParticipants)
-      .where(and(eq(chatParticipants.conversationId, c.id), eq(chatParticipants.userId, other.id)))
+      .where(and(eq(chatParticipants.conversationId, c.id), eq(chatParticipants.userId, otherId)))
       .limit(1);
-    let notificationIds: string[] = [];
     const now = Date.now();
     const lastAlert = theirs?.notifiedAt?.getTime() ?? 0;
-    // Never alerted, or they have read the conversation since the last alert.
     const readSinceAlert = !theirs?.notifiedAt || (theirs.lastReadAt !== null && theirs.lastReadAt >= theirs.notifiedAt);
-    // Reading this conversation right now (their page marked it read a moment ago): no ping on the phone.
     const watching = theirs?.lastReadAt ? now - theirs.lastReadAt.getTime() < WATCHING_MS : false;
-    if (theirs && !theirs.muted && !watching && (readSinceAlert || now - lastAlert > ALERT_QUIET_MS)) {
-      notificationIds = await createNotifications(tx, [
+    if (theirs && !theirs.muted && !theirs.hiddenAt && !watching && (readSinceAlert || now - lastAlert > ALERT_QUIET_MS)) {
+      const preview = previewOf({ kind: message!.kind, body: message!.body, deletedAt: null });
+      notificationIds = await createNotifications(t, [
         {
-          userId: other.id,
+          userId: otherId,
           kind: 'chat.message',
-          title: `💬 ${me.fullName}`,
-          body: body.length > 300 ? `${body.slice(0, 297)}…` : body,
+          title: `💬 ${me?.fullName ?? 'Yangi xabar'}`,
+          body: preview.length > 300 ? `${preview.slice(0, 297)}…` : preview,
           link: `/app/chat/${c.id}`,
-          dedupeKey: `chat:${message!.id}:${other.id}`,
+          dedupeKey: `chat:${message!.id}:${otherId}`,
         },
       ]);
-      await tx
+      await t
         .update(chatParticipants)
         .set({ notifiedAt: message!.createdAt })
-        .where(and(eq(chatParticipants.conversationId, c.id), eq(chatParticipants.userId, other.id)));
+        .where(and(eq(chatParticipants.conversationId, c.id), eq(chatParticipants.userId, otherId)));
     }
-    return { message: message!, notificationIds };
-  });
-  dispatchNotifications(notificationIds);
-  void publishToUsers([actor.id, other.id], 'chat', { c: c.id });
-  return { id: message.id, createdAt: message.createdAt };
+  }
+  return { message: message!, notificationIds };
 }
 
-/** The sender takes back their own message within 15 minutes; the thread shows "message deleted". */
-export async function deleteMessage(actor: Actor, messageId: string): Promise<void> {
-  assertCanUseChat(actor);
+/** After the commit: the alerts go out and everyone's pages refresh (earlier, a page could reload too soon). */
+async function announce(conversationId: string, written: Written): Promise<SentMessage> {
+  dispatchNotifications(written.notificationIds);
+  publish(await members(conversationId), { c: conversationId });
+  return { id: written.message.id, createdAt: written.message.createdAt };
+}
+
+async function deliver(actor: Actor, acc: Access, values: Omit<typeof chatMessages.$inferInsert, 'conversationId' | 'senderId'>): Promise<SentMessage> {
+  return announce(acc.conv.id, await db.transaction((t) => writeMessage(actor, acc, values, t)));
+}
+
+async function checkReply(conversationId: string, replyToId?: string | null): Promise<string | null> {
+  if (!replyToId) return null;
+  const [r] = await db.select({ id: chatMessages.id, conversationId: chatMessages.conversationId }).from(chatMessages).where(eq(chatMessages.id, replyToId)).limit(1);
+  if (!r || r.conversationId !== conversationId) throw badRequest('Javob berilayotgan xabar bu suhbatda emas');
+  return r.id;
+}
+
+export async function sendMessage(actor: Actor, conversationId: string, text: string, opts: { replyToId?: string | null } = {}) {
+  const body = cleanText(text ?? '');
+  if (!body) throw badRequest('Xabar bo‘sh');
+  if (body.length > CHAT_MAX_LENGTH) throw badRequest(`Xabar ${CHAT_MAX_LENGTH} belgidan oshmasin`);
+  const acc = await access(actor, conversationId);
+  await assertCanWrite(actor, acc);
+  await rateLimit('message', actor.id);
+  const replyToId = await checkReply(acc.conv.id, opts.replyToId);
+  return deliver(actor, acc, { kind: 'text', body, replyToId });
+}
+
+/** A picture, file, voice message, video or round video (checked by its content), with an optional caption. */
+export async function sendMedia(
+  actor: Actor,
+  conversationId: string,
+  upload: UploadInput,
+  input: { kind: ChatUploadKind; caption?: string | null; replyToId?: string | null; durationSec?: number | null },
+) {
+  const acc = await access(actor, conversationId);
+  await assertCanWrite(actor, acc);
+  await rateLimit('message', actor.id);
+  const caption = input.caption ? cleanText(input.caption) : '';
+  if (caption.length > CHAT_MAX_LENGTH) throw badRequest(`Izoh ${CHAT_MAX_LENGTH} belgidan oshmasin`);
+  if ((input.kind === 'voice' || input.kind === 'video_note') && caption) throw badRequest('Ovozli xabar va dumaloq videoga izoh yozilmaydi');
+  const replyToId = await checkReply(acc.conv.id, input.replyToId);
+  const prepared = prepareChatUpload(upload, input.kind);
+  const duration = input.durationSec !== null && input.durationSec !== undefined && Number.isFinite(input.durationSec) ? Math.max(0, Math.min(3600, Math.round(input.durationSec))) : null;
+  if (input.kind === 'video_note' && duration !== null && duration > 90) throw badRequest('Dumaloq video 90 soniyadan oshmasin');
+  const written = await withPreparedFiles(actor.id, 'chat', [prepared], (tx, rows) =>
+    writeMessage(actor, acc, { kind: input.kind, body: caption || null, replyToId, durationSec: duration }, tx, rows),
+  );
+  return announce(acc.conv.id, written);
+}
+
+/** Forward a message to up to ten conversations (the file is shared, not copied; the original sender is named). */
+export async function forwardMessage(actor: Actor, messageId: string, conversationIds: string[]) {
+  const targets = [...new Set(conversationIds)];
+  if (!targets.length) throw badRequest('Qaysi suhbatga yuborishni tanlang');
+  if (targets.length > FORWARD_MAX) throw badRequest(`Bir martada eng ko‘pi ${FORWARD_MAX} ta suhbatga`);
   const m = await db.query.chatMessages.findFirst({ where: eq(chatMessages.id, messageId) });
   if (!m) throw notFound('Xabar topilmadi');
-  const c = await conversationFor(actor, m.conversationId);
-  if (m.senderId !== actor.id) throw forbidden('Faqat o‘z xabaringizni o‘chira olasiz');
-  if (m.deletedAt) return;
-  if (Date.now() - m.createdAt.getTime() >= DELETE_WINDOW_MS) throw forbidden('Xabarni faqat yuborilgandan keyin 15 daqiqa ichida o‘chirish mumkin');
-  await db.update(chatMessages).set({ body: null, deletedAt: sql`now()` }).where(eq(chatMessages.id, m.id));
-  void publishToUsers([actor.id, c.otherId], 'chat', { c: c.id });
+  const source = await access(actor, m.conversationId);
+  if (source.readOnly) throw forbidden('Farzandingiz yozishmasidagi xabarni uzatib bo‘lmaydi');
+  if (m.deletedAt || m.kind === 'system') throw badRequest('Bu xabarni uzatib bo‘lmaydi');
+  const [orig] = m.senderId ? await db.select({ fullName: users.fullName }).from(users).where(eq(users.id, m.senderId)).limit(1) : [];
+  const from = clip(m.forwardedFrom ?? orig?.fullName ?? 'Noma’lum', 120);
+  const sent: string[] = [];
+  for (const id of targets) {
+    const acc = await access(actor, id);
+    await assertCanWrite(actor, acc);
+    await rateLimit('message', actor.id);
+    const r = await deliver(actor, acc, { kind: m.kind, body: m.body, fileId: m.fileId, durationSec: m.durationSec, forwardedFrom: from });
+    sent.push(r.id);
+  }
+  return { sent: sent.length };
+}
+
+/** Correct an own text (or a caption) within a day; the earlier wording is kept for a report's review. */
+export async function editMessage(actor: Actor, messageId: string, text: string) {
+  const body = cleanText(text ?? '');
+  const m = await db.query.chatMessages.findFirst({ where: eq(chatMessages.id, messageId) });
+  if (!m) throw notFound('Xabar topilmadi');
+  const acc = await access(actor, m.conversationId);
+  if (m.senderId !== actor.id) throw forbidden('Faqat o‘z xabaringizni tahrirlay olasiz');
+  if (m.deletedAt || m.kind === 'system') throw badRequest('Bu xabarni tahrirlab bo‘lmaydi');
+  if (m.kind === 'voice' || m.kind === 'video_note') throw badRequest('Ovozli xabar va dumaloq videoni tahrirlab bo‘lmaydi');
+  if (Date.now() - m.createdAt.getTime() >= EDIT_WINDOW_MS) throw forbidden('Xabarni faqat 24 soat ichida tahrirlash mumkin');
+  if (m.kind === 'text' && !body) throw badRequest('Xabar bo‘sh');
+  if (body.length > CHAT_MAX_LENGTH) throw badRequest(`Xabar ${CHAT_MAX_LENGTH} belgidan oshmasin`);
+  await assertCanWrite(actor, acc);
+  if ((body || null) === m.body) return;
+  const history = [...(m.editHistory ?? []), ...(m.body ? [{ body: m.body, at: (m.editedAt ?? m.createdAt).toISOString() }] : [])].slice(-10);
+  await db
+    .update(chatMessages)
+    .set({ body: body || null, editedAt: sql`now()`, editHistory: history })
+    .where(eq(chatMessages.id, m.id));
+  publish(await members(m.conversationId), { c: m.conversationId });
 }
 
 /**
- * The recipient reports a message (rudeness, threats, spam): the school's administration gets it — the
- * message, who wrote it and who reported — and only that message, not the rest of the conversation.
+ * Delete a message. For everyone: the sender within 15 minutes, or a group's owner/administrator (a class chat's
+ * class teacher) at any time; the thread shows «Xabar o‘chirildi». For me: any message I can see, only from my view.
  */
-export async function reportMessage(actor: Actor, messageId: string, reason?: string | null): Promise<void> {
-  assertCanUseChat(actor);
+export async function deleteMessage(actor: Actor, messageId: string, opts: { forMe?: boolean } = {}): Promise<void> {
   const m = await db.query.chatMessages.findFirst({ where: eq(chatMessages.id, messageId) });
   if (!m) throw notFound('Xabar topilmadi');
-  const c = await conversationFor(actor, m.conversationId);
-  if (m.senderId === actor.id) throw badRequest('O‘z xabaringiz ustidan shikoyat qilib bo‘lmaydi');
-  if (m.deletedAt || m.body === null) throw badRequest('Xabar o‘chirilgan');
-  if (m.reportedAt) return;
-  const [me, sender] = await Promise.all([person(actor.id), m.senderId ? person(m.senderId) : null]);
-  const why = (reason ?? '').trim().replace(/\s+/g, ' ').slice(0, 300);
-  const admins = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(and(eq(users.role, 'admin'), eq(users.isActive, true)));
-  const ids = await db.transaction(async (tx) => {
-    await tx.update(chatMessages).set({ reportedAt: sql`now()` }).where(eq(chatMessages.id, m.id));
-    await audit(tx, actor.id, 'chat.report', 'chat_message', m.id, { conversationId: c.id, senderId: m.senderId, reason: why || null });
-    return createNotifications(
-      tx,
-      admins
-        .filter((a) => a.id !== m.senderId)
-        .map((a) => ({
-          userId: a.id,
-          kind: 'chat.report',
-          title: 'Chat xabari ustidan shikoyat',
-          body: `${me?.fullName ?? 'Foydalanuvchi'} → ${sender?.fullName ?? 'noma’lum'}: «${(m.body ?? '').slice(0, 400)}»${why ? `\nSabab: ${why}` : ''}`,
-          dedupeKey: `chatreport:${m.id}:${a.id}`,
-        })),
-    );
+  const acc = await access(actor, m.conversationId);
+  if (acc.readOnly) throw forbidden('Faqat ko‘rish uchun');
+  if (opts.forMe) {
+    await db.insert(chatHiddenMessages).values({ messageId: m.id, userId: actor.id }).onConflictDoNothing();
+    publish([actor.id], { c: m.conversationId });
+    return;
+  }
+  if (m.deletedAt) return;
+  if (m.kind === 'system') throw badRequest('Bu xabarni o‘chirib bo‘lmaydi');
+  const moderator = acc.conv.kind !== 'direct' && (acc.me?.role === 'owner' || acc.me?.role === 'admin');
+  if (m.senderId !== actor.id && !moderator) throw forbidden('Faqat o‘z xabaringizni o‘chira olasiz');
+  if (m.senderId === actor.id && !moderator && Date.now() - m.createdAt.getTime() >= DELETE_WINDOW_MS) {
+    throw forbidden('Xabarni hamma uchun faqat yuborilgandan keyin 15 daqiqa ichida o‘chirish mumkin — «Faqat men uchun» o‘chirsa bo‘ladi');
+  }
+  await db.transaction(async (tx) => {
+    // A reported message keeps its text for the review; the thread shows it as deleted either way.
+    await tx
+      .update(chatMessages)
+      .set({ body: m.reportedAt ? m.body : null, deletedAt: sql`now()` })
+      .where(eq(chatMessages.id, m.id));
+    await tx.delete(chatReactions).where(eq(chatReactions.messageId, m.id));
+    if (acc.conv.pinnedMessageId === m.id) await tx.update(chatConversations).set({ pinnedMessageId: null }).where(eq(chatConversations.id, acc.conv.id));
+    if (m.senderId !== actor.id) await audit(tx, actor.id, 'chat.message.delete', 'chat_message', m.id, { conversationId: m.conversationId, senderId: m.senderId });
   });
-  dispatchNotifications(ids);
+  publish(await members(m.conversationId), { c: m.conversationId });
 }
 
-export async function setMuted(actor: Actor, conversationId: string, muted: boolean): Promise<void> {
-  assertCanUseChat(actor);
-  const c = await conversationFor(actor, conversationId);
+/** One reaction per person per message; the same one again takes it back. */
+export async function reactToMessage(actor: Actor, messageId: string, emoji: string | null) {
+  if (emoji !== null && !(CHAT_REACTIONS as readonly string[]).includes(emoji)) throw badRequest('Bunday reaksiya yo‘q');
+  const m = await db.query.chatMessages.findFirst({ where: eq(chatMessages.id, messageId) });
+  if (!m) throw notFound('Xabar topilmadi');
+  const acc = await access(actor, m.conversationId);
+  if (acc.readOnly || !acc.me) throw forbidden('Faqat ko‘rish uchun');
+  if (m.deletedAt || m.kind === 'system') throw badRequest('Bu xabarga reaksiya qo‘yib bo‘lmaydi');
+  if ((await activeBan(actor.id)) !== null) throw forbidden('Chatda yozish vaqtincha cheklangan');
+  const [had] = await db
+    .select({ emoji: chatReactions.emoji })
+    .from(chatReactions)
+    .where(and(eq(chatReactions.messageId, m.id), eq(chatReactions.userId, actor.id)))
+    .limit(1);
+  if (emoji === null || had?.emoji === emoji) {
+    await db.delete(chatReactions).where(and(eq(chatReactions.messageId, m.id), eq(chatReactions.userId, actor.id)));
+  } else {
+    await db
+      .insert(chatReactions)
+      .values({ messageId: m.id, userId: actor.id, emoji })
+      .onConflictDoUpdate({ target: [chatReactions.messageId, chatReactions.userId], set: { emoji, createdAt: sql`now()` } });
+  }
+  publish(await members(m.conversationId), { c: m.conversationId });
+}
+
+/** Pin one message on top (either person in a private conversation; owner/administrators in a group or class chat). */
+export async function pinMessage(actor: Actor, conversationId: string, messageId: string | null) {
+  const acc = await access(actor, conversationId);
+  if (acc.readOnly || !acc.me) throw forbidden('Faqat ko‘rish uchun');
+  if (acc.conv.kind !== 'direct' && acc.me.role !== 'owner' && acc.me.role !== 'admin') throw forbidden('Xabarni faqat guruh administratori qadaydi');
+  if (messageId) {
+    const [m] = await db
+      .select({ conversationId: chatMessages.conversationId, deletedAt: chatMessages.deletedAt, kind: chatMessages.kind })
+      .from(chatMessages)
+      .where(eq(chatMessages.id, messageId))
+      .limit(1);
+    if (!m || m.conversationId !== acc.conv.id) throw notFound('Xabar topilmadi');
+    if (m.deletedAt || m.kind === 'system') throw badRequest('Bu xabarni qadab bo‘lmaydi');
+  }
+  await db.update(chatConversations).set({ pinnedMessageId: messageId }).where(eq(chatConversations.id, acc.conv.id));
+  publish(await members(acc.conv.id), { c: acc.conv.id });
+}
+
+/** Mute, pin to the top, archive or hide («maxfiy», adults only, never with a pupil) for oneself. */
+export async function setConversationState(actor: Actor, conversationId: string, state: { muted?: boolean; pinned?: boolean; archived?: boolean; hidden?: boolean }) {
+  const acc = await access(actor, conversationId);
+  if (!acc.me) throw forbidden('Faqat ko‘rish uchun');
+  const set: Partial<Participant> = {};
+  if (state.muted !== undefined) set.muted = state.muted;
+  if (state.archived !== undefined) set.archivedAt = state.archived ? new Date() : null;
+  if (state.pinned !== undefined) {
+    if (state.pinned && !acc.me.pinnedAt) {
+      const [row] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(chatParticipants)
+        .where(and(eq(chatParticipants.userId, actor.id), isNotNull(chatParticipants.pinnedAt), isNull(chatParticipants.leftAt)));
+      if ((row?.n ?? 0) >= PINNED_MAX) throw badRequest(`Eng ko‘pi ${PINNED_MAX} ta suhbatni yuqoriga qadash mumkin`);
+    }
+    set.pinnedAt = state.pinned ? (acc.me.pinnedAt ?? new Date()) : null;
+  }
+  if (state.hidden !== undefined) {
+    if (state.hidden) {
+      if (!isAdult(actor.role)) throw forbidden('Maxfiy chat faqat kattalar uchun');
+      if (acc.conv.kind === 'class') throw forbidden('Sinf chatini yashirib bo‘lmaydi');
+      const pupils = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(chatParticipants)
+        .innerJoin(users, eq(users.id, chatParticipants.userId))
+        .where(and(eq(chatParticipants.conversationId, acc.conv.id), isNull(chatParticipants.leftAt), eq(users.role, 'student')));
+      if ((pupils[0]?.n ?? 0) > 0) throw forbidden('O‘quvchi qatnashgan suhbatni yashirib bo‘lmaydi');
+      const [tg] = await db.select({ chatId: telegramIdentities.chatId }).from(telegramIdentities).where(eq(telegramIdentities.userId, actor.id)).limit(1);
+      if (!tg) throw new AppError(409, 'telegram_required', 'Maxfiy chatni ochish kodi Telegram orqali keladi — avval Telegram’ni ulang (Profil → Telegram)');
+      set.hiddenAt = new Date();
+      set.pinnedAt = null;
+    } else {
+      set.hiddenAt = null;
+    }
+  }
+  if (!Object.keys(set).length) return;
   await db
     .update(chatParticipants)
-    .set({ muted })
-    .where(and(eq(chatParticipants.conversationId, c.id), eq(chatParticipants.userId, actor.id)));
+    .set(set)
+    .where(and(eq(chatParticipants.conversationId, acc.conv.id), eq(chatParticipants.userId, actor.id)));
+  publish([actor.id], { c: acc.conv.id });
+}
+
+/** Kept for older apps: PUT /api/chat/conversations/:id/mute. */
+export const setMuted = (actor: Actor, conversationId: string, muted: boolean) => setConversationState(actor, conversationId, { muted });
+
+// ---------------------------------------------------------------- search
+
+/** Messages containing the words, in the actor's conversations (or one of them), newest first. */
+export async function searchMessages(actor: Actor, query: string, conversationId?: string | null) {
+  const q = cleanText(query ?? '').slice(0, 80);
+  if (q.length < 2) return { items: [] };
+  const like = `%${q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
+  let convIds: string[];
+  if (conversationId) {
+    const acc = await access(actor, conversationId);
+    convIds = [acc.conv.id];
+  } else {
+    const open = await unlocked(actor.id);
+    const mine = await db
+      .select({ id: chatParticipants.conversationId })
+      .from(chatParticipants)
+      .where(and(eq(chatParticipants.userId, actor.id), isNull(chatParticipants.leftAt), open ? undefined : isNull(chatParticipants.hiddenAt)));
+    convIds = mine.map((r) => r.id);
+  }
+  if (!convIds.length) return { items: [] };
+  const sender = alias(users, 'sender');
+  const rows = await db
+    .select({
+      id: chatMessages.id,
+      conversationId: chatMessages.conversationId,
+      kind: chatMessages.kind,
+      body: chatMessages.body,
+      createdAt: chatMessages.createdAt,
+      senderId: chatMessages.senderId,
+      senderName: sender.fullName,
+      convKind: chatConversations.kind,
+      convTitle: chatConversations.title,
+      userA: chatConversations.userA,
+      userB: chatConversations.userB,
+    })
+    .from(chatMessages)
+    .innerJoin(chatConversations, eq(chatConversations.id, chatMessages.conversationId))
+    .leftJoin(sender, eq(sender.id, chatMessages.senderId))
+    .where(
+      and(
+        inArray(chatMessages.conversationId, convIds),
+        isNull(chatMessages.deletedAt),
+        ne(chatMessages.kind, 'system'),
+        sql`${chatMessages.body} ilike ${like}`,
+        sql`not exists (select 1 from ${chatHiddenMessages} h where h.message_id = ${chatMessages.id} and h.user_id = ${actor.id})`,
+      ),
+    )
+    .orderBy(desc(chatMessages.createdAt))
+    .limit(50);
+  const otherIds = [
+    ...new Set(
+      rows
+        .filter((r) => r.convKind === 'direct')
+        .map((r) => (r.userA === actor.id ? r.userB : r.userA))
+        .filter((x): x is string => Boolean(x)),
+    ),
+  ];
+  const names = otherIds.length ? await db.select({ id: users.id, fullName: users.fullName }).from(users).where(inArray(users.id, otherIds)) : [];
+  const nameBy = new Map(names.map((n) => [n.id, n.fullName]));
+  return {
+    items: rows.map((r) => ({
+      id: r.id,
+      conversationId: r.conversationId,
+      conversationTitle: r.convKind === 'direct' ? (nameBy.get((r.userA === actor.id ? r.userB : r.userA) ?? '') ?? 'Suhbat') : (r.convTitle ?? 'Guruh'),
+      senderName: r.senderId === actor.id ? 'Siz' : (r.senderName ?? null),
+      text: clip(r.body ?? '', 200),
+      createdAt: r.createdAt,
+    })),
+  };
+}
+
+// ---------------------------------------------------------------- blocking
+
+export async function blockUser(actor: Actor, userId: string) {
+  if (userId === actor.id) throw badRequest('O‘zingizni bloklab bo‘lmaydi');
+  const p = await person(userId);
+  if (!p) throw notFound('Foydalanuvchi topilmadi');
+  await db.insert(chatBlocks).values({ userId: actor.id, blockedId: userId }).onConflictDoNothing();
+}
+
+export async function unblockUser(actor: Actor, userId: string) {
+  await db.delete(chatBlocks).where(and(eq(chatBlocks.userId, actor.id), eq(chatBlocks.blockedId, userId)));
+}
+
+export async function listBlocked(actor: Actor) {
+  const rows = await db
+    .select({ id: users.id, fullName: users.fullName, role: users.role, avatarFileId: users.avatarFileId, at: chatBlocks.createdAt })
+    .from(chatBlocks)
+    .innerJoin(users, eq(users.id, chatBlocks.blockedId))
+    .where(eq(chatBlocks.userId, actor.id))
+    .orderBy(desc(chatBlocks.createdAt));
+  return { items: rows };
+}
+
+// ---------------------------------------------------------------- «Maxfiy chat»: one-time code
+
+const codeHash = (userId: string, code: string) => sha256(`chat-unlock:${userId}:${code}`);
+
+/** Send a one-time 6-digit code to the person's own Telegram (adults only). */
+export async function requestUnlockCode(actor: Actor): Promise<{ sent: true; expiresInSec: number }> {
+  if (!isAdult(actor.role)) throw forbidden('Maxfiy chat faqat kattalar uchun');
+  const [tg] = await db.select({ chatId: telegramIdentities.chatId }).from(telegramIdentities).where(eq(telegramIdentities.userId, actor.id)).limit(1);
+  if (!tg) throw new AppError(409, 'telegram_required', 'Kod Telegram orqali keladi — avval Telegram’ni ulang (Profil → Telegram)');
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  const expires = new Date(Date.now() + UNLOCK_CODE_MS);
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(chatUnlocks)
+      .values({ userId: actor.id, codeHash: codeHash(actor.id, code), codeExpiresAt: expires, attempts: 0, updatedAt: new Date() })
+      .onConflictDoUpdate({ target: chatUnlocks.userId, set: { codeHash: codeHash(actor.id, code), codeExpiresAt: expires, attempts: 0, updatedAt: new Date() } });
+    await queueBotMessage(tx, 'account', tg.chatId, `🔐 Maxfiy chatlarni ochish kodi: <b>${code}</b>\n5 daqiqa ichida, bir marta ishlaydi. Uni hech kimga bermang.`);
+    await audit(tx, actor.id, 'chat.hidden.code', 'user', actor.id, {});
+  });
+  return { sent: true, expiresInSec: Math.round(UNLOCK_CODE_MS / 1000) };
+}
+
+/** A right code (once, in time, within a few tries) opens the person's hidden chats for a short while. */
+export async function unlockHidden(actor: Actor, code: string): Promise<{ until: Date }> {
+  if (!isAdult(actor.role)) throw forbidden('Maxfiy chat faqat kattalar uchun');
+  const clean = String(code ?? '').replace(/\D/g, '');
+  const [row] = await db.select().from(chatUnlocks).where(eq(chatUnlocks.userId, actor.id)).limit(1);
+  if (!row?.codeHash || !row.codeExpiresAt || row.codeExpiresAt.getTime() < Date.now()) throw badRequest('Kod eskirgan yoki so‘ralmagan — yangi kod so‘rang', 'code_expired');
+  if (row.attempts >= UNLOCK_TRIES) throw new AppError(429, 'too_many_attempts', 'Urinishlar tugadi — yangi kod so‘rang');
+  if (clean.length !== 6 || codeHash(actor.id, clean) !== row.codeHash) {
+    await db
+      .update(chatUnlocks)
+      .set({ attempts: row.attempts + 1, updatedAt: new Date() })
+      .where(eq(chatUnlocks.userId, actor.id));
+    throw badRequest(`Kod noto‘g‘ri (${UNLOCK_TRIES - row.attempts - 1} ta urinish qoldi)`, 'code_wrong');
+  }
+  const until = new Date(Date.now() + UNLOCK_WINDOW_MS);
+  await db.update(chatUnlocks).set({ codeHash: null, codeExpiresAt: null, attempts: 0, unlockedUntil: until, updatedAt: new Date() }).where(eq(chatUnlocks.userId, actor.id));
+  return { until };
+}
+
+/** Close hidden chats again at once. */
+export async function lockHidden(actor: Actor): Promise<void> {
+  await db.update(chatUnlocks).set({ unlockedUntil: null, updatedAt: new Date() }).where(eq(chatUnlocks.userId, actor.id));
+}
+
+export async function hiddenState(actor: Actor) {
+  const [u] = await db.select({ until: chatUnlocks.unlockedUntil }).from(chatUnlocks).where(eq(chatUnlocks.userId, actor.id)).limit(1);
+  const [n] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(chatParticipants)
+    .where(and(eq(chatParticipants.userId, actor.id), isNotNull(chatParticipants.hiddenAt), isNull(chatParticipants.leftAt)));
+  return { available: isAdult(actor.role), open: Boolean(u?.until && u.until.getTime() > Date.now()), until: u?.until ?? null, count: n?.n ?? 0 };
+}
+
+/** May the actor read this stored chat file? (null — not a chat file; file-access.ts asks.) */
+export async function canReadChatFile(actor: Actor, fileId: string): Promise<boolean | null> {
+  const rows = await db.select({ conversationId: chatMessages.conversationId, deletedAt: chatMessages.deletedAt }).from(chatMessages).where(eq(chatMessages.fileId, fileId)).limit(20);
+  if (!rows.length) return null;
+  for (const r of rows) {
+    if (r.deletedAt) continue;
+    try {
+      await access(actor, r.conversationId);
+      return true;
+    } catch {
+      // not in this conversation — the file may be forwarded to another one the actor is in
+    }
+  }
+  return false;
+}
+
+/** The pupils' class chat id for a class (or null), e.g. for a link from the class page. */
+export async function classChatId(classId: string): Promise<string | null> {
+  const [c] = await db.select({ id: chatConversations.id }).from(chatConversations).where(eq(chatConversations.classId, classId)).limit(1);
+  return c?.id ?? null;
 }

@@ -52,7 +52,9 @@ async function showConversation(ctx: BotContext, conversationId: string) {
   const lines = [`💬 <b>${esc(name)}</b> · ${ROLE_NAME[c.other?.role ?? ''] ?? ''}${c.about ? `\n<i>${esc(c.about)}</i>` : ''}`, ''];
   if (!c.messages.length) lines.push('Suhbat hozircha bo‘sh.');
   for (const m of c.messages) {
-    const text = m.deleted ? '<i>Xabar o‘chirildi</i>' : esc(clip(m.text ?? '', 600));
+    // Pictures, files, voice messages and round videos are opened on the website or in the app; here — their kind.
+    const label = { image: '🖼 Rasm', file: '📎 Fayl', voice: '🎤 Ovozli xabar', video: '🎬 Video', video_note: '⏺ Dumaloq video' }[m.kind as string];
+    const text = m.deleted ? '<i>Xabar o‘chirildi</i>' : `${label ? `<i>${label}</i>${m.text ? ' ' : ''}` : ''}${esc(clip(m.text ?? '', 600))}`;
     lines.push(`${m.mine ? '🟦 <b>Siz</b>' : `⬜️ <b>${esc(name.split(' ')[1] ?? name)}</b>`} · ${hm(m.createdAt)}\n${text}`);
   }
   if (!c.canWrite) lines.push('', '🔒 Bu suhbatga endi yozib bo‘lmaydi (bog‘lanish yoki hisob holati o‘zgargan).');

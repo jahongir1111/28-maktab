@@ -70,12 +70,22 @@ export function useLiveEvents(enabled) {
       } catch {}
     });
     // A chat message, a read receipt or a deleted message: the lists, the badge and the open conversation refresh.
+    // «… yozmoqda» (t) only tells the open conversation; a new message also says «received» (the sender's second tick).
+    let deliveredTimer = null;
     es.addEventListener('chat', (e) => {
       try {
         const d = JSON.parse(e.data);
+        if (d.t) {
+          window.dispatchEvent(new CustomEvent('m28-chat-typing', { detail: d }));
+          return;
+        }
         void qc.invalidateQueries({ queryKey: ['chat', 'list'] });
         void qc.invalidateQueries({ queryKey: ['chat', 'unread'] });
         if (typeof d.c === 'string') void qc.invalidateQueries({ queryKey: ['chat', 'conversation', d.c] });
+        if (!d.r && !d.d) {
+          clearTimeout(deliveredTimer);
+          deliveredTimer = setTimeout(() => void fetch('/api/chat/delivered', { method: 'POST', headers: { 'x-m28-csrf': '1' } }).catch(() => undefined), 1200);
+        }
       } catch {}
     });
     // A support ticket changed (a new message, an answer, a status, «read»): its lists, thread and badges ask again.

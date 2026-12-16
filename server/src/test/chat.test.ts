@@ -6,8 +6,9 @@ import { auditLogs, chatMessages, chatParticipants, classes, notifications, pare
 import { type Client, json, makeApp, resetData, userClient } from './helpers.js';
 
 /**
- * Chat: a parent writes to the teachers of their child's class and to the administration; teachers to the
- * parents of their pupils; staff among themselves. Nobody else reads a conversation. TEST-ONLY accounts.
+ * Chat (the original rules, still in force): a parent writes to their child, the teachers of the child's class and
+ * the administration; teachers to the parents of their pupils; staff among themselves. Nobody else reads a
+ * conversation. Pupils, groups, class chats, media and moderation: chat-v2.test.ts. TEST-ONLY accounts.
  */
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -38,19 +39,23 @@ async function school() {
 const start = (c: Client, userId: string) => c.post('/api/chat/conversations', { userId });
 
 describe('chat', () => {
-  it('a parent sees and reaches only their child’s teachers and the administration; pupils have no chat', async () => {
-    const { admin, teacher, stranger, student, parent } = await school();
+  it('a parent sees and reaches their child, the child’s teachers and the administration — nobody else', async () => {
+    const { admin, teacher, stranger, student, parent, parent2 } = await school();
     const contacts = json(await parent.client.get('/api/chat/contacts')).items as { id: string; about: string }[];
-    expect(contacts.map((c) => c.id).sort()).toEqual([admin.user.id, teacher.user.id].sort());
+    expect(contacts.map((c) => c.id).sort()).toEqual([admin.user.id, teacher.user.id, student.user.id].sort());
     expect(contacts.find((c) => c.id === teacher.user.id)?.about).toContain('Matematika');
+    expect(contacts.find((c) => c.id === student.user.id)?.about).toBe('Farzandingiz (7-A)');
     expect((await start(parent.client, teacher.user.id)).statusCode).toBe(200);
-    // A teacher of another class, another parent, a pupil: refused.
+    expect((await start(parent.client, student.user.id)).statusCode).toBe(200);
+    // A teacher of another class, another parent: refused.
     expect((await start(parent.client, stranger.user.id)).statusCode).toBe(403);
-    expect((await start(parent.client, student.user.id)).statusCode).toBe(403);
-    for (const url of ['/api/chat/conversations', '/api/chat/contacts', '/api/chat/unread']) expect((await student.client.get(url)).statusCode).toBe(403);
-    // The teacher's own list: the parent (with the child's name) and the administration.
+    expect((await start(parent.client, parent2.user.id)).statusCode).toBe(403);
+    // Pupils have chat since 2026-12-16 (their rules: chat-v2.test.ts).
+    for (const url of ['/api/chat/conversations', '/api/chat/contacts', '/api/chat/unread']) expect((await student.client.get(url)).statusCode).toBe(200);
+    // The teacher's own list: the parent (with the child's name), the pupil and the administration.
     const tc = json(await teacher.client.get('/api/chat/contacts')).items as { id: string; about: string }[];
     expect(tc.find((c) => c.id === parent.user.id)?.about).toContain('Aliyev Vali (7-A)');
+    expect(tc.find((c) => c.id === student.user.id)?.about).toBe('O‘quvchi (7-A)');
     expect(json(await stranger.client.get('/api/chat/contacts')).items.some((c: { id: string }) => c.id === parent.user.id)).toBe(false);
     // Searching by name.
     expect(json(await admin.client.get('/api/chat/contacts?q=Sobir')).items.map((c: { fullName: string }) => c.fullName)).toEqual(['Sobirova Nodira']);

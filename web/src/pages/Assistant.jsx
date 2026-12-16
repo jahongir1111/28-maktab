@@ -131,6 +131,8 @@ function Chat({ status }) {
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
+    // The welcome screen (no messages yet) stays at its top; a conversation follows its newest text.
+    if (messages.length === 0 && !live) return;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 220) el.scrollTop = el.scrollHeight;
   }, [live?.text, messages.length, live?.pendingUser]);
 

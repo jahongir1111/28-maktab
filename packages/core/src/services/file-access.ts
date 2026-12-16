@@ -4,11 +4,12 @@
  */
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
+import { canReadChatFile } from './chat.js';
 import { canReadExamImage } from './exams.js';
 import { canReadLibraryFile } from './library.js';
 import { canReadLessonFile } from './online-lessons.js';
 import { canReadReceipt } from './payment-requests.js';
-import { certificates, files, homeworkSubmissions, submissionFiles, topicMaterials, topics } from '../db/schema.js';
+import { certificates, files, homeworkSubmissions, submissionFiles, topicMaterials, topics, users } from '../db/schema.js';
 import { forbidden, notFound } from '../lib/errors.js';
 import type { Actor } from './access.js';
 import { canViewCertificatesOf } from './certificates.js';
@@ -60,6 +61,21 @@ export async function readableFile(actor: Actor, fileId: string) {
   const examImage = await canReadExamImage(actor, fileId);
   if (examImage === true) return file;
   if (examImage === false) throw notFound('Fayl topilmadi');
+  // A chat picture, file, voice message or video: the conversation's people (and a parent's read-only view of their
+  // child's conversation with staff) — services/chat.ts; a deleted message's file is closed.
+  const chatFile = await canReadChatFile(actor, fileId);
+  if (chatFile === true) return file;
+  if (chatFile === false) throw notFound('Fayl topilmadi');
+  // A profile photo: the people of the same school (row level security already keeps other schools out).
+  if (file.kind === 'avatar') {
+    const [owner] = await db
+      .select({ avatar: users.avatarFileId })
+      .from(users)
+      .where(eq(users.id, file.ownerId ?? '00000000-0000-0000-0000-000000000000'))
+      .limit(1);
+    if (owner?.avatar === file.id) return file;
+    throw notFound('Fayl topilmadi');
+  }
   // Unreferenced file (should not exist): nobody may read it.
   throw notFound('Fayl topilmadi');
 }

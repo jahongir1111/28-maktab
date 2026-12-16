@@ -344,6 +344,20 @@
       "when": 1797338446836,
       "tag": "0048_platform_payment_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797396384701,
+      "tag": "0049_chat_v2",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797410487734,
+      "tag": "0050_chat_video",
+      "breakpoints": true
     }
   ]
 }

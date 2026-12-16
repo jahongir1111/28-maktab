@@ -10,7 +10,23 @@ import { type Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { env, PROJECT_ROOT } from '../config.js';
 import { AppError, badRequest } from './errors.js';
-import { detectMime, detectOffice, detectVideo, DOCX, isImage, MIME_EXT, PPTX, pdfPageCount, pdfRisk, stripImageMetadata, type StoredMime, type VideoMime, XLSX } from './filetype.js';
+import {
+  type AudioMime,
+  detectAudio,
+  detectMime,
+  detectOffice,
+  detectVideo,
+  DOCX,
+  isImage,
+  MIME_EXT,
+  PPTX,
+  pdfPageCount,
+  pdfRisk,
+  stripImageMetadata,
+  type StoredMime,
+  type VideoMime,
+  XLSX,
+} from './filetype.js';
 import { safeFileName } from './text.js';
 
 export const UPLOAD_ROOT = resolve(PROJECT_ROOT, env.UPLOAD_DIR);
@@ -21,7 +37,7 @@ export type UploadInput = { buffer: Buffer; originalName: string };
 
 export type PreparedFile = {
   buffer: Buffer;
-  mime: StoredMime;
+  mime: StoredMime | VideoMime | AudioMime;
   sha256: string;
   size: number;
   pageCount: number | null;
@@ -43,6 +59,70 @@ const TYPE_HINT = (allowed: StoredMime[]) =>
       : 'Faqat PDF yoki rasm (JPG, PNG, WEBP) qabul qilinadi.';
 
 /** Validates the bytes (type by content, size, active PDF content) and removes image metadata. */
+/** What a chat attachment is sent as (services/chat.ts): the kind decides which types and sizes are accepted. */
+export type ChatUploadKind = 'image' | 'file' | 'voice' | 'video' | 'video_note';
+const MB = 1024 * 1024;
+/** Per kind, never above the server's MAX_UPLOAD_MB: pictures and voice are small, videos and files use the full limit. */
+export const CHAT_UPLOAD_LIMIT: Record<ChatUploadKind, number> = {
+  image: Math.min(10 * MB, MAX_UPLOAD_BYTES),
+  voice: Math.min(10 * MB, MAX_UPLOAD_BYTES),
+  file: MAX_UPLOAD_BYTES,
+  video: MAX_UPLOAD_BYTES,
+  video_note: MAX_UPLOAD_BYTES,
+};
+const CHAT_TYPE_HINT: Record<ChatUploadKind, string> = {
+  image: 'Rasm sifatida faqat JPG, PNG, WEBP yoki GIF yuboriladi.',
+  file: 'Fayl sifatida PDF, Word (DOCX), PowerPoint (PPTX) yoki Excel (XLSX) yuboriladi.',
+  voice: 'Ovozli xabar WebM, OGG, M4A yoki MP3 bo‘lishi kerak.',
+  video: 'Video MP4 yoki WebM bo‘lishi kerak.',
+  video_note: 'Dumaloq video MP4 yoki WebM bo‘lishi kerak.',
+};
+
+/**
+ * A chat attachment checked by its content (never by its name or the browser's word): the type must suit the kind
+ * the person chose, the size its limit; pictures lose their metadata (place, camera), PDFs with active content and
+ * Office files with macros are refused.
+ */
+export function prepareChatUpload(input: UploadInput, kind: ChatUploadKind): PreparedFile {
+  if (input.buffer.length === 0) throw badRequest('Fayl bo‘sh.', 'file_empty');
+  const limit = CHAT_UPLOAD_LIMIT[kind];
+  if (input.buffer.length > limit) throw badRequest(`Fayl juda katta. Eng ko‘pi ${Math.floor(limit / MB)} MB.`, 'file_too_large');
+  const head = input.buffer.subarray(0, 4096);
+  let mime: StoredMime | VideoMime | AudioMime | null = null;
+  if (kind === 'image') {
+    const m = detectMime(input.buffer);
+    mime = m && m !== 'application/pdf' ? m : null;
+  } else if (kind === 'file') {
+    const m = detectMime(input.buffer);
+    const office = m ? null : detectOffice(input.buffer);
+    if (office === 'macro') throw badRequest('Faylda makros (dastur kodi) bor — xavfsizlik uchun qabul qilinmaydi.', 'file_unsafe');
+    mime = m === 'application/pdf' ? m : office;
+  } else if (kind === 'voice') {
+    mime = detectAudio(head);
+  } else {
+    mime = detectVideo(head);
+  }
+  if (!mime) throw badRequest(CHAT_TYPE_HINT[kind], 'file_type');
+  let buffer = input.buffer;
+  let pageCount: number | null = null;
+  if (mime === 'application/pdf') {
+    const risk = pdfRisk(buffer);
+    if (risk) throw badRequest(risk, 'file_unsafe');
+    pageCount = pdfPageCount(buffer);
+  } else if (isImage(mime) && mime !== 'image/gif') {
+    buffer = stripImageMetadata(buffer, mime as StoredMime);
+  }
+  const fallback = { image: 'rasm', file: 'fayl', voice: 'ovozli-xabar', video: 'video', video_note: 'dumaloq-video' }[kind];
+  return {
+    buffer,
+    mime,
+    size: buffer.length,
+    sha256: createHash('sha256').update(buffer).digest('hex'),
+    pageCount,
+    originalName: safeFileName(input.originalName || fallback, MIME_EXT[mime]),
+  };
+}
+
 export function prepareUpload(input: UploadInput, allowed: StoredMime[]): PreparedFile {
   if (input.buffer.length === 0) throw badRequest('Fayl bo‘sh.', 'file_empty');
   if (input.buffer.length > MAX_UPLOAD_BYTES) throw badRequest(`Fayl juda katta. Eng ko‘pi ${env.MAX_UPLOAD_MB} MB.`, 'file_too_large');

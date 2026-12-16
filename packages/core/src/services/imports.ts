@@ -153,7 +153,8 @@ export async function startImport(actor: Actor, input: { buffer: Buffer; fileNam
   if (buffer.length === 0) throw badRequest('Fayl bo‘sh.', 'file_empty');
   const sha = createHash('sha256').update(buffer).digest('hex');
   const sheet = detectSpreadsheet(buffer);
-  const mime = sheet ? null : detectMime(buffer);
+  const detected = sheet ? null : detectMime(buffer);
+  const mime = detected === 'image/gif' ? null : detected;
   const fileName = safeFileName(input.fileName || 'import', (input.fileName.split('.').pop() ?? 'dat').slice(0, 5).toLowerCase() || 'dat');
 
   if (mime) {

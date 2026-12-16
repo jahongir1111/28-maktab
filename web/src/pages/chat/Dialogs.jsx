@@ -1,0 +1,523 @@
+import { useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Camera, Check, Crown, LogOut, MessageCircle, Search, Shield, Trash2, UserMinus, UserPlus, UserX } from 'lucide-react';
+import { Button, Field, Modal, errorText } from '../../components/ui';
+import { api, qs } from '../../lib/api';
+import { useToast } from '../../lib/toast';
+import { Avatar, chatKeys, ROLE_NAME, seenText } from './util';
+
+function useRun() {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const run = async (fn, ok) => {
+    setBusy(true);
+    try {
+      const r = await fn();
+      if (ok) toast(ok);
+      void qc.invalidateQueries({ queryKey: ['chat'] });
+      return r;
+    } catch (e) {
+      toast(errorText(e), 'error');
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { run, busy };
+}
+
+function ContactPicker({ value, onChange, multiple, exclude = [] }) {
+  const [q, setQ] = useState('');
+  const contacts = useQuery({ queryKey: chatKeys.contacts(q.trim()), queryFn: () => api.get(`/api/chat/contacts${qs({ q: q.trim() || undefined })}`), staleTime: 20_000 });
+  const items = (contacts.data?.items ?? []).filter((c) => !exclude.includes(c.id));
+  return (
+    <div className="chat-picker">
+      <label className="chat-search">
+        <Search size={16} aria-hidden />
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ism yoki @username" aria-label="Kontakt qidirish" />
+      </label>
+      <ul className="chat-picker-list">
+        {items.map((c) => {
+          const on = value.includes(c.id);
+          return (
+            <li key={c.id}>
+              <button
+                type="button"
+                className={`chat-picker-item ${on ? 'on' : ''}`}
+                onClick={() => onChange(multiple ? (on ? value.filter((x) => x !== c.id) : [...value, c.id]) : [c.id])}
+                aria-pressed={on}
+              >
+                <Avatar name={c.fullName} seed={c.id} fileId={c.avatarFileId} size={38} />
+                <span>
+                  <b>{c.fullName}</b>
+                  <small>{[c.username ? `@${c.username}` : null, c.about ?? ROLE_NAME[c.role]].filter(Boolean).join(' · ')}</small>
+                </span>
+                {multiple && <span className="chat-check">{on && <Check size={16} />}</span>}
+              </button>
+            </li>
+          );
+        })}
+        {!contacts.isLoading && items.length === 0 && <li className="muted small">Hech kim topilmadi.</li>}
+      </ul>
+    </div>
+  );
+}
+
+export function NewChatDialog({ onClose, onOpened }) {
+  const [mode, setMode] = useState('direct');
+  const [picked, setPicked] = useState([]);
+  const [title, setTitle] = useState('');
+  const { run, busy } = useRun();
+  const start = async (ids) => {
+    const r = await run(() => api.post('/api/chat/conversations', { userId: ids[0] }));
+    if (r?.id) onOpened(r.id);
+  };
+  const create = async () => {
+    const r = await run(() => api.post('/api/chat/groups', { title: title.trim(), memberIds: picked }), 'Guruh yaratildi');
+    if (r?.id) onOpened(r.id);
+  };
+  return (
+    <Modal
+      title={mode === 'direct' ? 'Yangi suhbat' : 'Yangi guruh'}
+      onClose={onClose}
+      footer={
+        mode === 'group' ? (
+          <Button variant="primary" loading={busy} disabled={!title.trim() || picked.length === 0} onClick={create}>
+            Guruh yaratish ({picked.length + 1} kishi)
+          </Button>
+        ) : null
+      }
+    >
+      <div className="chat-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'direct'}
+          onClick={() => {
+            setMode('direct');
+            setPicked([]);
+          }}
+        >
+          <MessageCircle size={16} /> Shaxsiy
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'group'}
+          onClick={() => {
+            setMode('group');
+            setPicked([]);
+          }}
+        >
+          <UserPlus size={16} /> Guruh
+        </button>
+      </div>
+      {mode === 'group' && (
+        <Field label="Guruh nomi" htmlFor="grp-title">
+          <input id="grp-title" className="input" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Masalan: 7-A olimpiada guruhi" />
+        </Field>
+      )}
+      <ContactPicker multiple={mode === 'group'} value={picked} onChange={(ids) => (mode === 'direct' ? void start(ids) : setPicked(ids))} />
+    </Modal>
+  );
+}
+
+export function GroupInfoDialog({ conv, me, onClose, onOpenUser }) {
+  const members = useQuery({ queryKey: chatKeys.members(conv.id), queryFn: () => api.get(`/api/chat/conversations/${conv.id}/members`) });
+  const [adding, setAdding] = useState(false);
+  const [picked, setPicked] = useState([]);
+  const [title, setTitle] = useState(conv.title);
+  const { run, busy } = useRun();
+  const myRole = members.data?.myRole;
+  const manage = conv.kind === 'group' && (myRole === 'owner' || myRole === 'admin');
+  const ids = (members.data?.items ?? []).map((m) => m.id);
+  return (
+    <Modal title={conv.kind === 'class' ? 'Sinf chati' : 'Guruh ma’lumoti'} onClose={onClose}>
+      <div className="chat-info-head">
+        <Avatar name={conv.title} seed={conv.id} size={64} />
+        {manage ? (
+          <form
+            className="chat-rename"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(() => api.patch(`/api/chat/conversations/${conv.id}`, { title }), 'Nomi o‘zgartirildi');
+            }}
+          >
+            <input className="input" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Guruh nomi" />
+            <Button size="sm" type="submit" loading={busy} disabled={!title.trim() || title === conv.title}>
+              Saqlash
+            </Button>
+          </form>
+        ) : (
+          <div>
+            <h3>{conv.title}</h3>
+            <p className="muted small">{conv.kind === 'class' ? 'Sinf o‘quvchilari va o‘qituvchilari — maktab ro‘yxatidan avtomatik' : `${conv.membersCount} a’zo`}</p>
+          </div>
+        )}
+      </div>
+      {conv.about && <p className="chat-bio small">{conv.about}</p>}
+      {manage && !adding && (
+        <Button size="sm" icon={<UserPlus size={16} />} onClick={() => setAdding(true)}>
+          A’zo qo‘shish
+        </Button>
+      )}
+      {adding && (
+        <div className="stack" style={{ gap: 8 }}>
+          <ContactPicker multiple value={picked} onChange={setPicked} exclude={ids} />
+          <div className="row" style={{ gap: 8 }}>
+            <Button
+              size="sm"
+              onClick={() => {
+                setAdding(false);
+                setPicked([]);
+              }}
+            >
+              Bekor qilish
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              loading={busy}
+              disabled={!picked.length}
+              onClick={async () => {
+                await run(() => api.post(`/api/chat/conversations/${conv.id}/members`, { userIds: picked }), 'Qo‘shildi');
+                setAdding(false);
+                setPicked([]);
+              }}
+            >
+              Qo‘shish ({picked.length})
+            </Button>
+          </div>
+        </div>
+      )}
+      <ul className="chat-members">
+        {(members.data?.items ?? []).map((m) => (
+          <li key={m.id}>
+            <button type="button" className="chat-member" onClick={() => m.id !== me.id && onOpenUser(m.id)}>
+              <Avatar name={m.fullName} seed={m.id} fileId={m.avatarFileId} size={36} online={m.online} />
+              <span>
+                <b>
+                  {m.fullName}
+                  {m.id === me.id && ' (siz)'}
+                </b>
+                <small>
+                  {ROLE_NAME[m.role]} · {seenText(m)}
+                </small>
+              </span>
+              {m.chatRole !== 'member' && (
+                <span className="chat-role-tag">
+                  {m.chatRole === 'owner' ? <Crown size={12} /> : <Shield size={12} />} {m.chatRole === 'owner' ? 'egasi' : 'admin'}
+                </span>
+              )}
+            </button>
+            {manage && m.id !== me.id && m.chatRole !== 'owner' && (myRole === 'owner' || m.chatRole === 'member') && (
+              <span className="chat-member-actions">
+                {myRole === 'owner' && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon btn-xs"
+                    onClick={() => void run(() => api.put(`/api/chat/conversations/${conv.id}/members/${m.id}/role`, { role: m.chatRole === 'admin' ? 'member' : 'admin' }), 'Rol o‘zgartirildi')}
+                    aria-label={m.chatRole === 'admin' ? 'Adminlikdan olish' : 'Admin qilish'}
+                    title={m.chatRole === 'admin' ? 'Adminlikdan olish' : 'Admin qilish'}
+                  >
+                    <Shield size={15} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon btn-xs"
+                  onClick={() => void run(() => api.del(`/api/chat/conversations/${conv.id}/members/${m.id}`), 'Guruhdan chiqarildi')}
+                  aria-label="Guruhdan chiqarish"
+                  title="Guruhdan chiqarish"
+                >
+                  <UserMinus size={15} />
+                </button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {conv.kind === 'group' && (
+        <Button
+          variant="danger"
+          icon={<LogOut size={16} />}
+          onClick={async () => {
+            await run(() => api.del(`/api/chat/conversations/${conv.id}/members/${me.id}`), 'Guruhdan chiqdingiz');
+            onClose(true);
+          }}
+        >
+          Guruhdan chiqish
+        </Button>
+      )}
+    </Modal>
+  );
+}
+
+export function ForwardDialog({ message, conversations, onClose }) {
+  const [picked, setPicked] = useState([]);
+  const { run, busy } = useRun();
+  const targets = conversations.filter((c) => !c.readOnly);
+  return (
+    <Modal
+      title="Xabarni uzatish"
+      onClose={onClose}
+      footer={
+        <Button
+          variant="primary"
+          loading={busy}
+          disabled={!picked.length}
+          onClick={async () => {
+            const r = await run(() => api.post(`/api/chat/messages/${message.id}/forward`, { conversationIds: picked }), 'Uzatildi');
+            if (r) onClose();
+          }}
+        >
+          Uzatish ({picked.length})
+        </Button>
+      }
+    >
+      <ul className="chat-picker-list">
+        {targets.map((c) => {
+          const on = picked.includes(c.id);
+          return (
+            <li key={c.id}>
+              <button
+                type="button"
+                className={`chat-picker-item ${on ? 'on' : ''}`}
+                aria-pressed={on}
+                onClick={() => setPicked(on ? picked.filter((x) => x !== c.id) : picked.length < 10 ? [...picked, c.id] : picked)}
+              >
+                <Avatar name={c.title} seed={c.id} fileId={c.kind === 'direct' ? c.other?.avatarFileId : null} size={36} />
+                <span>
+                  <b>{c.title}</b>
+                  <small>{c.kind === 'direct' ? ROLE_NAME[c.other?.role] : c.kind === 'class' ? 'Sinf chati' : 'Guruh'}</small>
+                </span>
+                <span className="chat-check">{on && <Check size={16} />}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Modal>
+  );
+}
+
+export function ProfileDialog({ onClose }) {
+  const profile = useQuery({ queryKey: chatKeys.profile, queryFn: () => api.get('/api/chat/profile') });
+  const [form, setForm] = useState(null);
+  const file = useRef(null);
+  const { run, busy } = useRun();
+  const p = profile.data;
+  const f = form ?? (p ? { username: p.username ?? '', bio: p.bio ?? '' } : null);
+  return (
+    <Modal
+      title="Mening profilim"
+      onClose={onClose}
+      footer={
+        f && (
+          <Button variant="primary" loading={busy} onClick={() => void run(() => api.put('/api/chat/profile', { username: f.username.trim() || null, bio: f.bio.trim() || null }), 'Profil saqlandi')}>
+            Saqlash
+          </Button>
+        )
+      }
+    >
+      {p && f && (
+        <div className="stack" style={{ gap: 14 }}>
+          <div className="chat-info-head">
+            <Avatar name={p.fullName} seed={p.id} fileId={p.avatarFileId} size={72} />
+            <div className="stack" style={{ gap: 6 }}>
+              <h3>{p.fullName}</h3>
+              <p className="muted small">
+                {p.roleLabel}
+                {p.className ? ` · ${p.className}` : ''}
+                {p.schoolName ? ` · ${p.schoolName}` : ''}
+              </p>
+              <div className="row" style={{ gap: 8 }}>
+                <Button size="sm" icon={<Camera size={15} />} onClick={() => file.current?.click()} loading={busy}>
+                  Rasm qo‘yish
+                </Button>
+                {p.avatarFileId && (
+                  <Button size="sm" variant="ghost" icon={<Trash2 size={15} />} onClick={() => void run(() => api.del('/api/chat/profile/avatar'), 'Rasm olib tashlandi')}>
+                    Olib tashlash
+                  </Button>
+                )}
+              </div>
+              <input
+                ref={file}
+                type="file"
+                hidden
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  const img = e.target.files?.[0];
+                  if (!img) return;
+                  const form = new FormData();
+                  form.append('file', img, img.name);
+                  void run(() => api.upload('/api/chat/profile/avatar', form), 'Profil rasmi yangilandi');
+                  e.target.value = '';
+                }}
+              />
+            </div>
+          </div>
+          <Field label="Username (ixtiyoriy)" hint="4–32 belgi: a–z, 0–9 va _; lotin harfi bilan boshlanadi" htmlFor="cp-username">
+            <div className="chat-at">
+              <span>@</span>
+              <input id="cp-username" className="input" maxLength={32} value={f.username} onChange={(e) => setForm({ ...f, username: e.target.value.toLowerCase() })} />
+            </div>
+          </Field>
+          <Field label="Bio (ixtiyoriy)" hint={`${f.bio.length}/140`} htmlFor="cp-bio">
+            <textarea id="cp-bio" className="input" rows={3} maxLength={140} value={f.bio} onChange={(e) => setForm({ ...f, bio: e.target.value })} />
+          </Field>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+export function UserCardDialog({ userId, onClose, onOpened }) {
+  const card = useQuery({ queryKey: chatKeys.user(userId), queryFn: () => api.get(`/api/chat/users/${userId}`) });
+  const { run, busy } = useRun();
+  const c = card.data;
+  return (
+    <Modal title="Profil" onClose={onClose}>
+      {c && (
+        <div className="chat-card">
+          <Avatar name={c.fullName} seed={c.id} fileId={c.avatarFileId} size={96} online={c.online} />
+          <h3>{c.fullName}</h3>
+          <p className={`small ${c.online ? 'chat-online-text' : 'muted'}`}>{seenText(c)}</p>
+          {c.username && <p className="chat-username">@{c.username}</p>}
+          {c.bio && <p className="chat-bio">{c.bio}</p>}
+          <p className="muted small">
+            {c.roleLabel}
+            {c.className ? ` · ${c.className}` : ''}
+          </p>
+          <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
+            {c.canMessage && (
+              <Button
+                variant="primary"
+                icon={<MessageCircle size={16} />}
+                loading={busy}
+                onClick={async () => {
+                  const r = c.conversationId ? { id: c.conversationId } : await run(() => api.post('/api/chat/conversations', { userId: c.id }));
+                  if (r?.id) onOpened(r.id);
+                }}
+              >
+                Xabar yozish
+              </Button>
+            )}
+            {c.blocked ? (
+              <Button icon={<UserX size={16} />} loading={busy} onClick={() => void run(() => api.del(`/api/chat/blocks/${c.id}`), 'Blokdan chiqarildi')}>
+                Blokdan chiqarish
+              </Button>
+            ) : (
+              <Button variant="danger" icon={<UserX size={16} />} loading={busy} onClick={() => void run(() => api.put(`/api/chat/blocks/${c.id}`, {}), 'Bloklandi — endi sizga yoza olmaydi')}>
+                Bloklash
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+export function HiddenDialog({ state, onClose }) {
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false);
+  const { run, busy } = useRun();
+  return (
+    <Modal title="Maxfiy chatlar" onClose={onClose}>
+      <div className="stack" style={{ gap: 12 }}>
+        <p className="small">
+          Maxfiy chatlar oddiy ro‘yxatda ko‘rinmaydi. Ularni ochish uchun Telegram’ingizga <b>bir martalik kod</b> keladi: 5 daqiqa amal qiladi, 5 ta urinish. Ochilgan chatlar 15 daqiqadan keyin yana
+          yopiladi.
+        </p>
+        <p className="muted small">
+          Qoidalar: faqat kattalar (o‘qituvchi, ma’muriyat, ota-ona) uchun; o‘quvchi qatnashgan suhbat maxfiy bo‘lmaydi. Chat serverdan o‘chirilmaydi — shikoyat bo‘lsa, moderatorlar shu xabarni
+          ko‘radi.
+        </p>
+        <p className="small">Maxfiy chatlar: {state?.count ?? 0} ta.</p>
+        {!sent ? (
+          <Button variant="primary" loading={busy} onClick={async () => (await run(() => api.post('/api/chat/hidden/code', {}), 'Kod Telegram’ga yuborildi')) && setSent(true)}>
+            Kodni Telegram’ga yuborish
+          </Button>
+        ) : (
+          <form
+            className="row"
+            style={{ gap: 8 }}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await run(() => api.post('/api/chat/hidden/unlock', { code }), 'Maxfiy chatlar ochildi')) onClose();
+            }}
+          >
+            <input
+              className="input chat-code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              placeholder="6 xonali kod"
+              aria-label="Kod"
+            />
+            <Button type="submit" variant="primary" loading={busy} disabled={code.length !== 6}>
+              Ochish
+            </Button>
+          </form>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export function ReportDialog({ message, onClose }) {
+  const [reason, setReason] = useState('');
+  const { run, busy } = useRun();
+  return (
+    <Modal
+      title="Xabar ustidan shikoyat"
+      onClose={onClose}
+      footer={
+        <Button
+          variant="danger"
+          loading={busy}
+          onClick={async () => {
+            if (await run(() => api.post(`/api/chat/messages/${message.id}/report`, { reason: reason.trim() || undefined }), 'Shikoyat yuborildi — maktab ma’muriyati ko‘rib chiqadi')) onClose();
+          }}
+        >
+          Shikoyat yuborish
+        </Button>
+      }
+    >
+      <p className="small">Maktab ma’muriyati va platforma moderatori faqat shu xabarni ko‘radi (butun suhbatni emas).</p>
+      <Field label="Sabab (ixtiyoriy)" htmlFor="rep-reason">
+        <textarea id="rep-reason" className="input" rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Masalan: haqorat, tahdid, spam" />
+      </Field>
+    </Modal>
+  );
+}
+
+export function BlockedDialog({ onClose }) {
+  const list = useQuery({ queryKey: chatKeys.blocks, queryFn: () => api.get('/api/chat/blocks') });
+  const { run } = useRun();
+  return (
+    <Modal title="Bloklanganlar" onClose={onClose}>
+      <ul className="chat-members">
+        {(list.data?.items ?? []).map((u) => (
+          <li key={u.id}>
+            <span className="chat-member">
+              <Avatar name={u.fullName} seed={u.id} fileId={u.avatarFileId} size={36} />
+              <span>
+                <b>{u.fullName}</b>
+                <small>{ROLE_NAME[u.role]}</small>
+              </span>
+            </span>
+            <Button size="sm" onClick={() => void run(() => api.del(`/api/chat/blocks/${u.id}`), 'Blokdan chiqarildi')}>
+              Blokdan chiqarish
+            </Button>
+          </li>
+        ))}
+        {list.data && list.data.items.length === 0 && <li className="muted small">Hech kim bloklanmagan.</li>}
+      </ul>
+    </Modal>
+  );
+}

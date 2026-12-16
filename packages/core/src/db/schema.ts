@@ -58,7 +58,20 @@ export const linkRequestStatusEnum = pgEnum('link_request_status', ['pending', '
 export const onlineLessonStatusEnum = pgEnum('online_lesson_status', ['scheduled', 'live', 'ended', 'cancelled']);
 export const audienceEnum = pgEnum('announcement_audience', ['all', 'students', 'parents', 'teachers', 'class']);
 export const aiRoleEnum = pgEnum('ai_message_role', ['user', 'assistant']);
-export const fileKindEnum = pgEnum('file_kind', ['material', 'submission', 'certificate', 'library', 'receipt', 'lesson_video', 'lesson_material', 'exam_image', 'live_recording', 'support']);
+export const fileKindEnum = pgEnum('file_kind', [
+  'material',
+  'submission',
+  'certificate',
+  'library',
+  'receipt',
+  'lesson_video',
+  'lesson_material',
+  'exam_image',
+  'live_recording',
+  'support',
+  'chat',
+  'avatar',
+]);
 export const submissionStatusEnum = pgEnum('submission_status', ['submitted', 'reviewed', 'returned']);
 export const certificateStatusEnum = pgEnum('certificate_status', ['pending', 'verified', 'rejected']);
 export const importKindEnum = pgEnum('import_kind', ['students', 'teachers', 'parents', 'timetable', 'topics']);
@@ -216,11 +229,23 @@ export const users = pgTable(
      * it; null or a language the school turned off → O‘zbekcha (lotin).
      */
     language: text('language'),
+    /**
+     * Chat profile (services/chat-profile.ts): an optional @username (lower-case, unique on the platform), a short
+     * bio and a photo (a stored `avatar` file of this person). The photo is readable by people of the same school.
+     */
+    username: text('username'),
+    bio: text('bio'),
+    avatarFileId: uuid('avatar_file_id'),
+    /** When the person's last open page or app closed (realtime.ts): «oxirgi marta … da edi». Null — never/unknown. */
+    lastSeenAt: ts('last_seen_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex('users_login_uq').on(t.login),
+    uniqueIndex('users_username_uq').on(t.username),
+    check('users_username_chk', sql`${t.username} is null or ${t.username} ~ '^[a-z][a-z0-9_]{3,31}$'`),
+    check('users_bio_chk', sql`${t.bio} is null or char_length(${t.bio}) between 1 and 140`),
     index('users_role_idx').on(t.role),
     index('users_school_idx').on(t.schoolId),
     // The platform owner belongs to no school; everyone else to exactly one. (Compared as text: a fresh
@@ -829,7 +854,7 @@ export const files = pgTable(
     // Types are detected from the bytes (lib/filetype.ts); videos only as online-lesson recordings.
     check(
       'files_mime_chk',
-      sql`${t.mime} in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')`,
+      sql`${t.mime} in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')`,
     ),
   ],
 );
@@ -2481,31 +2506,46 @@ export const telegramBotProfiles = pgTable(
 );
 
 /**
- * Chat (services/chat.ts): private one-to-one conversations inside a school — a parent and the teachers of
- * their child's class, the administration, staff among themselves. One conversation per pair; only its two
- * participants read it (the administration and the platform owner do not), a participant may report a message.
+ * Chat (services/chat.ts) inside a school: `direct` — one-to-one (one conversation per pair, `user_a < user_b`);
+ * `group` — made by people, with owner/admins; `class` — one per class, its pupils and teachers (kept in step with
+ * the class by the service). Only participants read a conversation; a pupil's private conversation with staff is
+ * also readable by the pupil's linked parents (read-only). The administration and the platform owner see only
+ * reported messages. Row level security keeps every school's conversations apart.
  */
 export const chatConversations = pgTable(
   'chat_conversations',
   {
     schoolId: tenantId(),
     id: uuid('id').primaryKey().defaultRandom(),
-    /** The two people, the smaller id first, so a pair has exactly one conversation. */
-    userA: uuid('user_a')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    userB: uuid('user_b')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    /** direct · group · class */
+    kind: text('kind').notNull().default('direct'),
+    /** A direct conversation's two people, the smaller id first (null for groups and class chats). */
+    userA: uuid('user_a').references(() => users.id, { onDelete: 'cascade' }),
+    userB: uuid('user_b').references(() => users.id, { onDelete: 'cascade' }),
+    /** Group / class chat name and description. */
+    title: text('title'),
+    about: text('about'),
+    classId: uuid('class_id').references(() => classes.id, { onDelete: 'cascade' }),
+    /** The one pinned message (shown on top of the conversation). */
+    pinnedMessageId: uuid('pinned_message_id'),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     lastMessageAt: ts('last_message_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex('chat_conversations_pair_uq').on(t.schoolId, t.userA, t.userB),
+    uniqueIndex('chat_conversations_class_uq').on(t.classId),
     index('chat_conversations_a_idx').on(t.userA, t.lastMessageAt),
     index('chat_conversations_b_idx').on(t.userB, t.lastMessageAt),
     check('chat_conversations_pair_chk', sql`${t.userA} < ${t.userB}`),
+    check('chat_conversations_kind_chk', sql`${t.kind} in ('direct', 'group', 'class')`),
+    check(
+      'chat_conversations_shape_chk',
+      sql`(${t.kind} = 'direct' and ${t.userA} is not null and ${t.userB} is not null) or (${t.kind} <> 'direct' and ${t.userA} is null and ${t.userB} is null and ${t.title} is not null)`,
+    ),
+    check('chat_conversations_class_chk', sql`(${t.kind} = 'class') = (${t.classId} is not null)`),
+    check('chat_conversations_title_chk', sql`${t.title} is null or char_length(${t.title}) between 1 and 80`),
+    check('chat_conversations_about_chk', sql`${t.about} is null or char_length(${t.about}) between 1 and 300`),
   ],
 );
 
@@ -2521,11 +2561,26 @@ export const chatParticipants = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     lastReadAt: ts('last_read_at'),
+    /** Until when this person's app or page has received the messages (the second tick). */
+    lastDeliveredAt: ts('last_delivered_at'),
     muted: boolean('muted').notNull().default(false),
     /** Last Telegram alert for this conversation: one alert per quiet spell, not one per message. */
     notifiedAt: ts('notified_at'),
+    /** owner · admin · member (groups and class chats; a direct conversation's two people are members). */
+    role: text('role').notNull().default('member'),
+    /** Pinned to the top of this person's list / moved to their archive. */
+    pinnedAt: ts('pinned_at'),
+    archivedAt: ts('archived_at'),
+    joinedAt: ts('joined_at').notNull().defaultNow(),
+    /** Left the group or was removed (a class chat: no longer in the class); null — a member now. */
+    leftAt: ts('left_at'),
+    /**
+     * «Maxfiy chat» (adults only, never a conversation with a pupil): out of this person's normal list until they
+     * unlock hidden chats with a one-time code (chat_unlocks). Only hidden from view — nothing is deleted.
+     */
+    hiddenAt: ts('hidden_at'),
   },
-  (t) => [primaryKey({ columns: [t.conversationId, t.userId] }), index('chat_participants_user_idx').on(t.userId)],
+  (t) => [primaryKey({ columns: [t.conversationId, t.userId] }), index('chat_participants_user_idx').on(t.userId), check('chat_participants_role_chk', sql`${t.role} in ('owner', 'admin', 'member')`)],
 );
 
 export const chatMessages = pgTable(
@@ -2537,13 +2592,148 @@ export const chatMessages = pgTable(
       .notNull()
       .references(() => chatConversations.id, { onDelete: 'cascade' }),
     senderId: uuid('sender_id').references(() => users.id, { onDelete: 'set null' }),
-    /** Null once the sender deleted it (the row stays, so the thread keeps its shape). */
+    /** text · image · file · voice · video_note · system (group events, written by the service). */
+    kind: text('kind').notNull().default('text'),
+    /** The text, or a picture's/file's caption. Null once deleted (the row stays, so the thread keeps its shape). */
     body: text('body'),
+    /** The picture, file, voice message or round video (a stored `chat` file). */
+    fileId: uuid('file_id').references(() => files.id, { onDelete: 'set null' }),
+    /** Voice message / round video length, seconds (as the recording device measured it). */
+    durationSec: smallint('duration_sec'),
+    replyToId: uuid('reply_to_id').references((): AnyPgColumn => chatMessages.id, { onDelete: 'set null' }),
+    /** A forwarded message: the original sender's name as it was then (the original itself is not linked). */
+    forwardedFrom: text('forwarded_from'),
+    editedAt: ts('edited_at'),
+    /** Earlier texts of an edited message (kept for a report's review; never shown to the other people). */
+    editHistory: jsonb('edit_history').$type<{ body: string; at: string }[]>(),
     createdAt: ts('created_at').notNull().defaultNow(),
     deletedAt: ts('deleted_at'),
     reportedAt: ts('reported_at'),
   },
-  (t) => [index('chat_messages_conversation_idx').on(t.conversationId, t.createdAt), check('chat_messages_body_chk', sql`${t.body} is null or char_length(${t.body}) between 1 and 2000`)],
+  (t) => [
+    index('chat_messages_conversation_idx').on(t.conversationId, t.createdAt),
+    index('chat_messages_sender_idx').on(t.senderId, t.createdAt),
+    check('chat_messages_body_chk', sql`${t.body} is null or char_length(${t.body}) between 1 and 2000`),
+    check('chat_messages_kind_chk', sql`${t.kind} in ('text', 'image', 'file', 'voice', 'video', 'video_note', 'system')`),
+    check('chat_messages_duration_chk', sql`${t.durationSec} is null or ${t.durationSec} between 0 and 3600`),
+    check('chat_messages_forwarded_chk', sql`${t.forwardedFrom} is null or char_length(${t.forwardedFrom}) between 1 and 120`),
+  ],
+);
+
+/** One reaction per person per message (services/chat.ts CHAT_REACTIONS). */
+export const chatReactions = pgTable(
+  'chat_reactions',
+  {
+    schoolId: tenantId(),
+    messageId: uuid('message_id')
+      .notNull()
+      .references(() => chatMessages.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    emoji: text('emoji').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.userId] }), check('chat_reactions_emoji_chk', sql`char_length(${t.emoji}) between 1 and 8`)],
+);
+
+/** «Faqat men uchun o‘chirish»: a message this person no longer sees (the others still do). */
+export const chatHiddenMessages = pgTable(
+  'chat_hidden_messages',
+  {
+    schoolId: tenantId(),
+    messageId: uuid('message_id')
+      .notNull()
+      .references(() => chatMessages.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.userId] })],
+);
+
+/** A person blocked another: no direct messages either way, no adding to groups. */
+export const chatBlocks = pgTable(
+  'chat_blocks',
+  {
+    schoolId: tenantId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blockedId: uuid('blocked_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.blockedId] }), index('chat_blocks_blocked_idx').on(t.blockedId), check('chat_blocks_self_chk', sql`${t.userId} <> ${t.blockedId}`)],
+);
+
+/**
+ * A report about one message: the school's administration and the platform owner review it (services/chat-moderation.ts)
+ * — they see that message only, never the rest of the conversation.
+ */
+export const chatReports = pgTable(
+  'chat_reports',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    messageId: uuid('message_id')
+      .notNull()
+      .references(() => chatMessages.id, { onDelete: 'cascade' }),
+    reporterId: uuid('reporter_id').references(() => users.id, { onDelete: 'set null' }),
+    reason: text('reason'),
+    /** open · resolved · dismissed */
+    status: text('status').notNull().default('open'),
+    /** What was done: hidden (deleted for everyone) · banned (the sender may not write for some days) · none. */
+    action: text('action'),
+    resolvedBy: uuid('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+    resolvedAt: ts('resolved_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('chat_reports_message_reporter_uq').on(t.messageId, t.reporterId),
+    index('chat_reports_status_idx').on(t.status, t.createdAt),
+    check('chat_reports_status_chk', sql`${t.status} in ('open', 'resolved', 'dismissed')`),
+    check('chat_reports_action_chk', sql`${t.action} is null or ${t.action} in ('hidden', 'banned', 'none')`),
+    check('chat_reports_reason_chk', sql`${t.reason} is null or char_length(${t.reason}) <= 300`),
+  ],
+);
+
+/**
+ * «Maxfiy chat» unlock: a one-time 6-digit code (only its salted hash is kept) sent to the person's own Telegram,
+ * valid for a few minutes and a few tries; a right code shows their hidden chats for a short while. One row per person.
+ */
+export const chatUnlocks = pgTable(
+  'chat_unlocks',
+  {
+    schoolId: tenantId(),
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash'),
+    codeExpiresAt: ts('code_expires_at'),
+    attempts: smallint('attempts').notNull().default(0),
+    unlockedUntil: ts('unlocked_until'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('chat_unlocks_attempts_chk', sql`${t.attempts} between 0 and 20`)],
+);
+
+/** A moderator's ban: the person may read but not write in chat until `until`. */
+export const chatBans = pgTable(
+  'chat_bans',
+  {
+    schoolId: tenantId(),
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    until: ts('until').notNull(),
+    reason: text('reason'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [check('chat_bans_reason_chk', sql`${t.reason} is null or char_length(${t.reason}) <= 300`)],
 );
 
 /**

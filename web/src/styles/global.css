@@ -756,7 +756,9 @@ p {
 
 /* ---------- Page entrance ---------- */
 .enter {
-  animation: enter var(--dur-3) var(--ease-out) both;
+  /* backwards, not both: a held end state keeps an identity transform, which would pin position:fixed children
+     (drawers, sheets) to this box instead of the screen. */
+  animation: enter var(--dur-3) var(--ease-out) backwards;
 }
 .enter-1 {
   animation-delay: 60ms;

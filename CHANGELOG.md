@@ -4,6 +4,62 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-16 (kech) — Telegram darajasidagi chat: o‘quvchilar, guruhlar, sinf chatlari, media, «Maxfiy chat», moderatsiya; AI sahifasi dizayni tuzatildi
+
+- **O‘quvchilar endi chatda** — faqat o‘z maktabida, qoidalar serverda har so‘rovda: o‘quvchi ↔ o‘quvchi (shaxsiy va
+  guruh; sinfdoshlar ro‘yxat boshida), o‘quvchi ↔ o‘z ota-onasi, o‘quvchi ↔ o‘z sinfida dars beradigan o‘qituvchi yoki
+  sinf rahbari, o‘quvchi ↔ ma’muriyat. Boshqa sinf o‘qituvchisi va begona ota-ona — yo‘q.
+- **Ota-ona farzandining xodim (o‘qituvchi, ma’muriyat) bilan shaxsiy yozishmasini o‘qiy oladi — faqat o‘qish**;
+  ikkala tomonda «Bu yozishmani o‘quvchining ota-onasi ko‘ra oladi.» yozuvi turadi. Bitta xodim + bitta o‘quvchidan
+  iborat «guruh» ochilmaydi (bu shaxsiy suhbat — ota-onaga ochiq); guruh shunday ikki kishiga qolsa, yozish to‘xtaydi.
+- **Sinf chatlari** — har sinf uchun avtomatik: sinf o‘quvchilari va shu sinfda dars beradigan o‘qituvchilar, sinf
+  rahbari — administrator. Sinfga qo‘shilgan yoki boshqa sinfga ko‘chgan o‘quvchi darhol kiradi/chiqadi.
+- **Guruhlar** (≤ 200 kishi): nomi va tavsifi, a’zo qo‘shish/chiqarish, administrator qilish, chiqib ketish (egasi
+  chiqsa — boshqasiga o‘tadi). Kim qo‘shilishi — yaratuvchi yoza oladigan odamlar (serverda).
+- **Xabarlar**: javob (reply), 8 ta reaksiya, tahrirlash (24 soat; oldingi matn faqat moderator uchun saqlanadi),
+  o‘chirish «Faqat men uchun» yoki «Hamma uchun» (o‘zi — 15 daqiqa, guruh admini — istalgan vaqt), xabarni qadash,
+  uzatish (≤ 10 suhbatga, muallif nomi bilan), suhbat ichida va hamma suhbatlardan qidirish, «yozmoqda…», onlayn /
+  «oxirgi marta …», belgilar: yuborildi ✓ / yetkazildi ✓✓ / o‘qildi (ko‘k ✓✓).
+- **Media**: rasm va GIF, video, dumaloq video (≤ 90 s), ovozli xabar, fayl (PDF, Word, Excel, PowerPoint). Turi
+  fayl nomidan emas, **mazmunidan** aniqlanadi; makrosli Office va skriptli PDF rad etiladi; rasmdagi joylashuv va
+  kamera ma’lumoti olib tashlanadi. Faylni faqat suhbat ishtirokchilari ochadi; «hamma uchun» o‘chirilgan xabar fayli
+  yopiladi.
+- **Ro‘yxat**: papkalar (Hammasi, Shaxsiy, Guruhlar, Sinflar; o‘qituvchida «O‘quvchilar» va «Ustozlar», ota-onada
+  «Farzandim»), har papkada o‘qilmaganlar soni, yuqoriga qadash (≤ 5), ovozsiz, arxiv (yangi xabar kelsa qaytadi),
+  bloklash (ikki tomonga yozish to‘xtaydi, kontaktlardan chiqadi).
+- **Profil**: rasm (JPG, PNG, WEBP), @username (platformada yagona), qisqa bio; boshqa odam kartasi — sinfi, onlayn
+  holati, «Yozish», «Bloklash».
+- **«Maxfiy chat»** (KI-86 qarori yangilandi) — **faqat kattalar** (o‘qituvchi, ma’muriyat, ota-ona); o‘quvchi
+  qatnashgan suhbat va sinf chati **hech qachon** yashirilmaydi. Suhbat oddiy ro‘yxatdan olinadi (o‘chirilmaydi) →
+  lupa → Telegram’ga **bir martalik 6 xonali kod** (hisob boti; 5 daqiqa, 5 urinish, bazada faqat tuzli xesh) → 15
+  daqiqaga ochiladi, «Yopish» bilan darhol yopiladi. Yashirin suhbatdan bildirishnoma kelmaydi. Telegram ulanmagan
+  bo‘lsa — nima qilish kerakligi aytiladi.
+- **Moderatsiya**: shikoyat → maktab ma’muriyati **«Chat shikoyatlari»** va platforma egasi **«Chat moderatsiyasi»**
+  (barcha maktablar, maktab nomi bilan). Faqat shikoyat qilingan xabar (oldingi tahrirlari bilan) va uning fayli
+  (alohida yo‘l, auditga yoziladi) ko‘rinadi — butun suhbat emas. Qaror: «Hamma uchun o‘chirish», «O‘chirish va
+  yozishni 1–30 kunga cheklash» yoki «Rad etish» — auditda.
+- **Dizayn**: AI sahifasi qisqa oynada (masalan 894×495 — Chrome yon paneli ochiq) buzilardi: suhbatlar tarixi paneli
+  10 px chiqib turardi va pastgacha yetmasdi, yozish maydoni pastki menyu ostida qolardi. Sabab — kirish animatsiyasi
+  (`animation-fill-mode: both` — tugagandan keyin ham `transform` qolib, `position: fixed` panelni o‘ziga bog‘lardi) va
+  qattiq minimal balandliklar (520/560 px). Tuzatildi: `.enter` → `backwards` (global), balandlik ekranga moslashadi,
+  past ekranda bo‘sh holat ixchamlashadi; chat sahifasi ham shu qoidada.
+- Telegram bot: chatdagi media xabarlar «🖼 Rasm», «📎 Fayl», «🎤 Ovozli xabar», «🎬 Video», «⏺ Dumaloq video» deb
+  ko‘rsatiladi.
+- Mobil ilova: eski chat ekranlari ishlashda davom etadi (API orqaga mos); yangi imkoniyatlar ilovada — keyingi bosqich
+  (KI-92).
+- Baza (faqat qo‘shuvchi): `0049_chat_v2` — `users` (username, bio, avatar, last_seen), suhbat turi (direct/group/
+  class), a’zo roli va holatlari (qadash, arxiv, yashirin, yetkazildi), xabar turi, fayl, javob, uzatish, tahrir
+  tarixi; yangi jadvallar `chat_reactions`, `chat_hidden_messages`, `chat_blocks`, `chat_reports`, `chat_bans`,
+  `chat_unlocks` (RLS + FORCE + platforma siyosati); fayl turlari `chat`, `avatar`, GIF va audio MIME. `0050_chat_video`
+  — video xabar turi (0049 tekshiruvida tushib qolgan edi; saytga chiqishdan oldin topildi).
+- API: `/api/chat/*` (ro‘yxat `?all=1`, kontaktlar, qidiruv, profil, avatar, foydalanuvchi kartasi, bloklar, maxfiy
+  chat kodi, guruhlar, a’zolar, holat, qadash, o‘qildi/yetkazildi, yozmoqda, xabar, media, tahrir, o‘chirish, reaksiya,
+  uzatish, shikoyat), `/api/admin/chat/reports*`, `/api/platform/chat/reports*`. Eski yo‘llar va javob shakllari
+  saqlangan (bot va ilova uchun).
+- Qolganlar (KNOWN_ISSUES): Stories (KI-89), maktablararo direktorlar guruhlari (KI-90), GIF qidiruvi — kalit kerak
+  (KI-91), ilovada yangi chat ekranlari (KI-92), iPhone’da webm ovozli xabar (KI-93).
+
+
 ## 2026-12-16 — Premium, to‘lovlar va AI provayderlari faqat platforma egasida (SUPER_ADMIN); karta xatosi tuzatildi
 
 - **«Karta raqami noto‘g‘ri yuboriladi yoki yo‘qoladi» — sababi topildi va tuzatildi.** Karta har maktabning o‘z

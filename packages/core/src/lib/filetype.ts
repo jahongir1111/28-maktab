@@ -5,7 +5,7 @@ import { inflateSync } from 'node:zlib';
  */
 
 /** PDF and pictures — what most uploads (and the AI import) accept. */
-export type MediaMime = 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
+export type MediaMime = 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
 /** Word, PowerPoint and Excel (Office Open XML) — accepted only as online-lesson materials. */
 export type OfficeMime =
   | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -14,22 +14,29 @@ export type OfficeMime =
 export type StoredMime = MediaMime | OfficeMime;
 /** Online-lesson recordings (stored by streaming, never kept in memory: lib/storage.ts). */
 export type VideoMime = 'video/mp4' | 'video/webm';
+/** Chat voice messages and audio files (services/chat.ts): what browsers and phones record, plus MP3. */
+export type AudioMime = 'audio/webm' | 'audio/ogg' | 'audio/mp4' | 'audio/mpeg';
 
 export const DOCX: OfficeMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 export const PPTX: OfficeMime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 export const XLSX: OfficeMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-export const MIME_EXT: Record<StoredMime | VideoMime, string> = {
+export const MIME_EXT: Record<StoredMime | VideoMime | AudioMime, string> = {
   'application/pdf': 'pdf',
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
+  'image/gif': 'gif',
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/mp4': 'm4a',
+  'audio/mpeg': 'mp3',
   [DOCX]: 'docx',
   [PPTX]: 'pptx',
   [XLSX]: 'xlsx',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
-} as Record<StoredMime | VideoMime, string>;
+} as Record<StoredMime | VideoMime | AudioMime, string>;
 
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -38,6 +45,7 @@ export function detectMime(buf: Buffer): MediaMime | null {
   if (buf.length >= 8 && buf.subarray(0, 8).equals(PNG_SIG)) return 'image/png';
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
   if (buf.length >= 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  if (buf.length >= 6 && (buf.toString('latin1', 0, 6) === 'GIF87a' || buf.toString('latin1', 0, 6) === 'GIF89a')) return 'image/gif';
   // The PDF header may be preceded by a few bytes of garbage; readers accept it within 1 KB.
   const head = buf.subarray(0, 1024).toString('latin1');
   if (head.includes('%PDF-')) return 'application/pdf';
@@ -72,6 +80,23 @@ export function detectVideo(head: Buffer): VideoMime | null {
 }
 
 /** Spreadsheet sniffing for imports: XLSX is a ZIP container, legacy XLS is an OLE2 compound file. */
+/** MP4 brands of audio-only files (iPhone and Safari voice recordings, M4A). */
+const M4A_BRANDS = new Set(['M4A ', 'M4B ', 'mp42', 'isom', 'iso5', 'iso6', 'mp41', 'dash']);
+
+/**
+ * A voice message or audio file by its first bytes: WebM/Matroska (Chrome, Firefox, Android), Ogg (Firefox),
+ * MP4/M4A (Safari, iPhone) or MP3. The container says nothing about whether it holds sound only, so a recording is
+ * taken as the kind the person chose (voice) — its size and length are limited by the chat.
+ */
+export function detectAudio(head: Buffer): AudioMime | null {
+  if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return 'audio/webm';
+  if (head.length >= 4 && head.toString('latin1', 0, 4) === 'OggS') return 'audio/ogg';
+  if (head.length >= 12 && head.toString('latin1', 4, 8) === 'ftyp' && M4A_BRANDS.has(head.toString('latin1', 8, 12))) return 'audio/mp4';
+  if (head.length >= 3 && head.toString('latin1', 0, 3) === 'ID3') return 'audio/mpeg';
+  if (head.length >= 2 && head[0] === 0xff && (head[1]! & 0xe0) === 0xe0 && (head[1]! & 0x06) !== 0) return 'audio/mpeg';
+  return null;
+}
+
 export function detectSpreadsheet(buf: Buffer): 'xlsx' | 'xls' | null {
   if (buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04) return 'xlsx';
   if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))) return 'xls';

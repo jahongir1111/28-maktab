@@ -256,6 +256,10 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | Har maktabga alohida ochiq sayt / domen | NOT IMPLEMENTED | ochiq sayt — 28-MAKTAB’niki (`docs/MULTI_SCHOOL.md`, «Cheklovlar») |
 | Guruh arxivi (§11) | NOT IMPLEMENTED | — |
 | Chat (2026-11-25): ota-ona ↔ farzandining o‘qituvchisi, xodimlar o‘zaro, ma’muriyat ↔ hamma (o‘quvchida yo‘q); kim kimga yoza olishi serverda har so‘rovda; real vaqt, o‘qildi belgilari, 15 daqiqada o‘chirish, shikoyat (ma’muriyat faqat shu xabarni ko‘radi), Telegram ogohlantirishi va botdan javob, ilovada 3 ekran | VERIFIED | `server chat.test.ts` (5), `bot chat-bot.test.ts` (2), `e2e:chat` 40/40 |
+| Chat v2 (2026-12-16): o‘quvchilar (o‘z maktabida: o‘quvchi ↔ o‘quvchi, o‘z ota-onasi, o‘z sinfi o‘qituvchisi, ma’muriyat); ota-ona farzandining xodim bilan yozishmasini faqat o‘qiydi (ikkala tomonga yozuv); guruhlar (egasi/admin, a’zolar, chiqish); sinf chatlari (avtomatik, sinf o‘zgarsa darhol); javob, reaksiya, tahrir (tarix saqlanadi), «men uchun / hamma uchun» o‘chirish, qadash, uzatish, qidiruv, yozmoqda, onlayn/oxirgi marta, yuborildi/yetkazildi/o‘qildi; papkalar, arxiv, ovozsiz, qadash, bloklash; profil (rasm, @username, bio) | VERIFIED | `server chat-v2.test.ts` (10), `chat.test.ts` (5), `e2e:chat` 79/0 |
+| Chat media: rasm, GIF, video, dumaloq video, ovozli xabar, PDF/Word/Excel/PowerPoint — mazmuni bo‘yicha tekshiruv, makros/skript rad, joylashuv ma’lumoti olib tashlanadi; faylni faqat suhbat ishtirokchilari ochadi | VERIFIED (rasm, GIF, ovoz — unit; rasm — brauzerda) · TESTED (video, dumaloq video — kod yo‘li, haqiqiy kamera qo‘lda) | `chat-v2.test.ts`, `e2e:chat` |
+| «Maxfiy chat» (faqat kattalar; o‘quvchi suhbati va sinf chati — hech qachon): lupa → Telegram’ga bir martalik kod (5 daqiqa, 5 urinish, tuzli xesh) → 15 daqiqa; yashirin suhbatdan bildirishnoma yo‘q | VERIFIED (kod Telegram navbatiga yoziladi) · BLOCKED (haqiqiy Telegram yetkazish — shu muhitda yo‘q) | `chat-v2.test.ts`, `e2e:chat` (lupa, Telegram’siz xabar) |
+| Chat moderatsiyasi: maktab ma’muriyati «Chat shikoyatlari», platforma egasi «Chat moderatsiyasi» (barcha maktablar); faqat shikoyat qilingan xabar va uning fayli (auditli); o‘chirish / yozishni 1–30 kun cheklash / rad etish | VERIFIED | `chat-v2.test.ts`, `e2e:chat` |
 | Push-bildirishnomalar, ovozli AI | NOT IMPLEMENTED | — |
 | Face ID davomat | NOT IMPLEMENTED (ataylab) | faqat hujjatda; biometrik kuzatuv standart o‘chiq |
 
@@ -266,7 +270,7 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | Web platforma, PostgreSQL, yagona backend, ko‘p maktab (§1–5) | DONE | yuqoridagi jadvallar; mamlakat sozlamalari (kod, telefon kodi, vaqt zonasi, valyuta) — PARTIAL (standart Asia/Tashkent, UZS) |
 | Tillar (§6) | PARTIAL | uz-Latn va uz-Cyrl to‘liq; boshqa tillar qisman tarjima foizi bilan yoqiladi — PDF «Tez orada» qoidasidan farq, egasi qarori kerak |
 | Jonli efir, server yozuvlari, majlis (§12–14) | DONE · BLOCKED (telefon/noutbukda) | haqiqiy LiveKit + Chromium; TURN/TLS — yo‘q (KI-52) |
-| Chat (§15) | PARTIAL | sinf/fan/guruh/maktab chatlari, o‘quvchi chatlari, fayl biriktirish — yo‘q |
+| Chat (§15) | PARTIAL (2026-12-16) | qilindi: sinf chatlari, guruhlar, o‘quvchi chatlari, media, maxfiy chat, moderatsiya; yo‘q: Stories (KI-89), maktablararo direktor guruhlari (KI-90), GIF qidiruvi (KI-91), ilovada yangi ekranlar (KI-92) |
 | Bog‘lash (§16), bildirishnoma/deep link (§17) | DONE · PARTIAL | push — yo‘q (Firebase kaliti kerak) |
 | Joylashuv, geofence, sinf rahbari HA/YO‘Q, batareya (§18–21) | DONE · BLOCKED (telefon) | 2026-12-01 bosqichi; poligon — yo‘q |
 | Ziyo AI (§22), Premium (§23), ikki bot (§24) | DONE · BLOCKED (haqiqiy kalit/Telegram bu muhitda) | lokal o‘rinbosarlarda to‘liq |

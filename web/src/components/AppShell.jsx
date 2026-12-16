@@ -120,6 +120,7 @@ const PlatformTranslations = lazy(() => import('../pages/platform/Translations')
 // The assistant (chat UI + Markdown renderer) is only downloaded when opened.
 const Assistant = lazy(() => import('../pages/Assistant'));
 const Chat = lazy(() => import('../pages/Chat'));
+const ChatReports = lazy(() => import('../pages/ChatReports'));
 
 const AI_ITEM = { to: '/app/assistant', key: 'nav.ai', icon: <Sparkles size={20} />, ai: true };
 
@@ -143,6 +144,7 @@ const NAV = {
     { to: '/app/reports', key: 'nav.reports', icon: <BarChart3 size={20} /> },
     { to: '/app/announcements', key: 'nav.announcements', icon: <Megaphone size={20} /> },
     { to: '/app/chat', key: 'nav.chat', icon: <MessageCircle size={20} />, chat: true },
+    { to: '/app/chat-reports', key: 'nav.chatReports', icon: <ShieldAlert size={20} /> },
     { to: '/app/link-requests', key: 'nav.linkRequests', icon: <Link2 size={20} /> },
     { to: '/app/school', key: 'nav.school', icon: <Building2 size={20} /> },
     { to: '/app/ai-settings', key: 'nav.aiRules', icon: <Cpu size={20} /> },
@@ -176,6 +178,7 @@ const NAV = {
     { to: '/app/schedule', key: 'nav.schedule', icon: <CalendarDays size={20} />, primary: true },
     { to: '/app/homework', key: 'nav.homework', icon: <NotebookPen size={20} />, primary: true },
     { to: '/app/grades', key: 'nav.grades', icon: <Star size={20} />, primary: true },
+    { to: '/app/chat', key: 'nav.chat', icon: <MessageCircle size={20} />, chat: true },
     { to: '/app/exams', key: 'nav.exams', icon: <FileQuestion size={20} /> },
     { to: '/app/attendance', key: 'nav.attendance', icon: <ClipboardList size={20} /> },
     { to: '/app/lessons', key: 'nav.lessons', icon: <Video size={20} /> },
@@ -215,6 +218,7 @@ const NAV = {
     { to: '/app/ai-providers', key: 'nav.aiProviders', icon: <Cpu size={20} /> },
     { to: '/app/health', key: 'nav.health', icon: <Activity size={20} />, primary: true },
     { to: '/app/security', key: 'nav.security', icon: <ShieldAlert size={20} /> },
+    { to: '/app/chat-moderation', key: 'nav.chatModeration', icon: <MessageCircle size={20} /> },
     { to: '/app/translations', key: 'nav.translations', icon: <Languages size={20} /> },
   ],
 };
@@ -256,7 +260,7 @@ function BellLink({ unread }) {
 }
 
 /** Roles with chat (services/chat.ts): pupils and the platform owner have none. */
-const CHAT_ROLES = new Set(['admin', 'teacher', 'parent']);
+const CHAT_ROLES = new Set(['admin', 'teacher', 'parent', 'student']);
 
 function RoleRoutes({ role }) {
   const chat = (
@@ -305,6 +309,14 @@ function RoleRoutes({ role }) {
         <Route path="curriculum" element={<AdminCurriculum />} />
         <Route path="schedule" element={<AdminSchedule />} />
         <Route path="audit" element={<AdminAudit />} />
+        <Route
+          path="chat-reports"
+          element={
+            <Suspense fallback={<ListSkeleton rows={4} />}>
+              <ChatReports />
+            </Suspense>
+          }
+        />
         <Route path="school" element={<AdminSchool />} />
         <Route path="import" element={<AdminImport />} />
         <Route path="certificates" element={<AdminCertificates />} />
@@ -396,6 +408,14 @@ function RoleRoutes({ role }) {
         <Route path="payments" element={<AdminPayments />} />
         <Route path="ai-providers" element={<AdminAiSettings />} />
         <Route path="security" element={<PlatformSecurity />} />
+        <Route
+          path="chat-moderation"
+          element={
+            <Suspense fallback={<ListSkeleton rows={4} />}>
+              <ChatReports platform />
+            </Suspense>
+          }
+        />
         <Route path="translations" element={<PlatformTranslations />} />
         <Route path="health" element={<PlatformHealth />} />
         <Route path="notifications" element={<Notifications />} />

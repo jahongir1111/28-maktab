@@ -530,6 +530,29 @@ async function main() {
     await inspect(phone, 'assistant-mobile-dark');
   });
 
+  await step('short laptop window (894×495 — Chrome with its side panel open): the question box and the history drawer fit', async () => {
+    modes('ok', 'ok', 'ok');
+    const short = await newPage('desktop', 'light');
+    await short.setViewportSize({ width: 894, height: 495 });
+    await login(short);
+    await short.goto(`${base}/app/assistant`);
+    await settle(short);
+    const nav = (await short.locator('.bottomnav').isVisible()) ? await short.locator('.bottomnav').boundingBox() : null;
+    const limit = nav ? nav.y : 495;
+    const input = await short.locator('.as-input').boundingBox();
+    assert(input && input.y >= 0 && input.y + input.height <= limit + 1, `question box ${JSON.stringify(input)} must be above ${limit}`);
+    // Closed, the history drawer is entirely off screen (it used to peek out and stop short of the bottom).
+    const drawer = await short.locator('.as-history').boundingBox();
+    assert(!drawer || drawer.x + drawer.width <= 1, `drawer hidden: ${JSON.stringify(drawer)}`);
+    await short.getByRole('button', { name: 'Suhbatlar tarixi' }).click();
+    await short.waitForTimeout(500);
+    const opened = await short.locator('.as-history').boundingBox();
+    assert(opened && opened.x >= -1 && Math.abs(opened.height - 495) <= 2, `drawer open, whole and full height: ${JSON.stringify(opened)}`);
+    await short.getByRole('button', { name: 'Tarixni yopish' }).click();
+    await inspect(short, 'assistant-short-894x495');
+    await short.context().close();
+  });
+
   console.log('\n4) «Ziyo» by role: tests for teachers, results for parents (only their own child)');
   const TEST_REPLY = JSON.stringify({
     title: 'Kasrlar — test',
