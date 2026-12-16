@@ -1160,6 +1160,27 @@ export const platformBranding = pgTable(
   (t) => [check('platform_branding_single_row', sql`${t.id} = 1`)],
 );
 
+/**
+ * The platform's card for Premium transfers — one for every school (migration 0048 moved here the card that was
+ * kept in school 28's settings). Only SUPER_ADMIN changes it (website «To‘lovlar» and @super_adminuz_bot read
+ * and write this same row); buyers see the full number only in their order. `school_settings.payment_card_*` are
+ * no longer read (kept, nothing dropped).
+ */
+export const platformPaymentSettings = pgTable(
+  'platform_payment_settings',
+  {
+    id: smallint('id').primaryKey().default(1),
+    manualPaymentsEnabled: boolean('manual_payments_enabled').notNull().default(false),
+    paymentCardNumber: text('payment_card_number'),
+    paymentCardHolder: text('payment_card_holder'),
+    paymentCardBank: text('payment_card_bank'),
+    paymentInstructions: text('payment_instructions'),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('platform_payment_settings_single_row', sql`${t.id} = 1`), check('platform_payment_settings_card_chk', sql`${t.paymentCardNumber} IS NULL OR ${t.paymentCardNumber} ~ '^[0-9]{16}$'`)],
+);
+
 export type AiRoleRule = { allowed: boolean; dailyLimit: number };
 export type AiRoleRules = Record<'student' | 'teacher' | 'parent' | 'admin', AiRoleRule>;
 
@@ -1422,7 +1443,7 @@ export const premiumEvents = pgTable(
     schoolId: tenantId(),
     id: uuid('id').primaryKey().defaultRandom(),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
-    /** PAID · ADMIN_GRANTED · EXTENDED · CHANGED · CANCELLED */
+    /** PAID · ADMIN_GRANTED · EXTENDED · CHANGED · CANCELLED · REFUNDED */
     action: text('action').notNull(),
     paid: boolean('paid').notNull().default(false),
     actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),

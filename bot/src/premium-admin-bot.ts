@@ -13,9 +13,8 @@
  */
 import { randomBytes } from 'node:crypto';
 import { type Bot, type Context, InlineKeyboard } from 'grammy';
-import { withSchool } from '@m28/core/db/index.js';
-import { DEFAULT_SCHOOL_ID } from '@m28/core/db/schema.js';
-import { manualPaymentSettings as schoolCard, reviewQueue, updateManualPaymentSettings as saveSchoolCard } from '@m28/core/services/payment-requests.js';
+import { asPlatform } from '@m28/core/db/index.js';
+import { manualPaymentSettings as platformCard, reviewQueue, updateManualPaymentSettings as savePlatformCard } from '@m28/core/services/payment-requests.js';
 import {
   activePremiumList,
   adminCancelPremium,
@@ -40,10 +39,10 @@ import { listPlans, updatePlan } from '@m28/core/services/subscriptions.js';
 import { esc } from './format.js';
 import { sendOrderTo } from './premium-bot.js';
 
-// The card in this menu is 28-Global maktabs (the platform's own school): each school keeps its own card in its
-// settings, and the owner works in platform mode, so the school is named here (docs/MULTI_SCHOOL.md).
-const manualPaymentSettings = () => withSchool(DEFAULT_SCHOOL_ID, () => schoolCard());
-const updateManualPaymentSettings = (...args: Parameters<typeof saveSchoolCard>) => withSchool(DEFAULT_SCHOOL_ID, () => saveSchoolCard(...args));
+// The card in this menu is the platform's own (one for every school — platform_payment_settings): the website's
+// «To‘lovlar» page shows and changes the same row, and every school's buyers see it in their order.
+const manualPaymentSettings = () => asPlatform(() => platformCard());
+const updateManualPaymentSettings = (...args: Parameters<typeof savePlatformCard>) => asPlatform(() => savePlatformCard(...args));
 
 type Owner = { id: string; fullName: string };
 type Ctx = Context & { owner?: Owner };

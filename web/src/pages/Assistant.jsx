@@ -50,18 +50,20 @@ function Disabled() {
     <section className="card as-disabled enter">
       <Mascot size={120} float />
       <h1>AI yordamchi hali yoqilmagan</h1>
-      {user?.role === 'admin' ? (
+      {user?.role === 'super_admin' ? (
         <>
           <p className="muted">
-            Yordamchini bepul ulash mumkin: «AI sozlamalari»da Groq yoki Gemini’dan bepul kalit oling va qo‘ying — 3 qadam, server haqiqiy javob bilan tekshiradi. Kalit faqat serverda saqlanadi —
+            Yordamchini bepul ulash mumkin: «AI provayderlari»da Groq yoki Gemini’dan bepul kalit oling va qo‘ying — 3 qadam, server haqiqiy javob bilan tekshiradi. Kalit faqat serverda saqlanadi —
             brauzerga, ilovaga va botga hech qachon yuborilmaydi.
           </p>
           <p>
-            <Link to="/app/ai-settings" className="btn btn-primary">
+            <Link to="/app/ai-providers" className="btn btn-primary">
               Ziyo’ni bepul ulash
             </Link>
           </p>
         </>
+      ) : user?.role === 'admin' ? (
+        <p className="muted">AI xizmatlarini platforma ma’muriyati ulaydi. Ulangandan so‘ng yordamchi shu yerda ishlaydi; maktabingizda kim va qancha foydalanishini «AI qoidalari»da belgilaysiz.</p>
       ) : (
         <p className="muted">Maktab ma’muriyati yordamchini yoqqanidan so‘ng u shu yerda ishlaydi: darslarni tushuntiradi, reja tuzishga va matn yozishga yordam beradi.</p>
       )}

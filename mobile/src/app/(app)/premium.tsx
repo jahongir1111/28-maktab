@@ -419,7 +419,7 @@ function Orders({ items }: { items: PaymentRequest[] }) {
                   </Txt>
                 ) : null}
               </View>
-              <Badge text={r.statusLabel} tone={STATUS_TONE[r.statusCode] ?? 'neutral'} />
+              <Badge text={r.statusLabel} tone={r.refunded ? 'red' : (STATUS_TONE[r.statusCode] ?? 'neutral')} />
             </View>
           ))
         )}

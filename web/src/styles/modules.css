@@ -240,6 +240,19 @@
   object-fit: contain;
   background: var(--surface-2);
 }
+/* The owner marks a card transfer as given back: a calm warning panel above the dialog's buttons. */
+.refund-box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--danger, #d93a3a) 30%, transparent);
+  background: var(--danger-soft);
+}
+.refund-box input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
 .card-number {
   display: grid;
   gap: 4px;

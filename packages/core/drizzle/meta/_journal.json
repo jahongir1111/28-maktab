@@ -337,6 +337,13 @@
       "when": 1797330160490,
       "tag": "0047_application_country",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797338446836,
+      "tag": "0048_platform_payment_settings",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq, sql } from 'drizzle-orm';
 import { asPlatform, db, pool, tenantIsolation, withSchool } from '@m28/core/db/index.js';
-import { auditLogs, classes, DEFAULT_SCHOOL_ID, notifications, schools, sessions, users } from '@m28/core/db/schema.js';
+import { auditLogs, classes, DEFAULT_SCHOOL_ID, notifications, schools, sessions, telegramIdentities, users } from '@m28/core/db/schema.js';
+import { createBotOrder, premiumBotUser } from '@m28/core/services/payment-requests.js';
+import { createUser } from '@m28/core/services/users.js';
 import { applyPlatformOwner } from '@m28/core/services/platform-owner.js';
 import { Client, json, makeApp, resetData, userClient } from './helpers.js';
 
@@ -137,12 +139,29 @@ describe('several schools on one platform', () => {
     expect((await b.admin.patch(`/api/admin/classes/${aClass.id}`, { name: '5-B' })).statusCode).toBe(404);
     expect((await a.client.get(`/api/students/${bStudent.id}/overview`)).statusCode).toBe(404);
 
-    // The AI providers are the platform's (shared keys): only 28-Global maktabs administration changes them.
-    expect(json(await a.client.get('/api/admin/ai')).canManage).toBe(true);
-    const bAi = json(await b.admin.get('/api/admin/ai'));
-    expect(bAi.canManage).toBe(false);
-    expect((await b.admin.put('/api/admin/ai/settings', { providers: bAi.providers.map((p: { name: string }) => ({ name: p.name, enabled: false })) })).statusCode).toBe(403);
-    expect((await b.admin.post('/api/admin/ai/check', {})).statusCode).toBe(403);
+    // AI providers, Premium, tariffs and the card are the platform's: only the owner — no school's director (not even
+    // 28-Global maktab's) sees or changes them (2026-12-15).
+    const aiProviders = json(await owner.client.get('/api/platform/ai')).providers as { name: string }[];
+    for (const director of [a.client, b.admin]) {
+      expect((await director.get('/api/platform/ai')).statusCode).toBe(403);
+      expect((await director.put('/api/platform/ai/settings', { providers: aiProviders.map((p) => ({ name: p.name, enabled: false })) })).statusCode).toBe(403);
+      expect((await director.post('/api/platform/ai/check', {})).statusCode).toBe(403);
+      expect((await director.get('/api/platform/payment-requests')).statusCode).toBe(403);
+      expect((await director.get('/api/platform/premium/search?q=a')).statusCode).toBe(403);
+    }
+
+    // One card for every school: the card the owner saves is the one a pupil of the second school is shown in the bot
+    // (before: each school had its own, so a card set for school 28 was missing in school B).
+    expect((await owner.client.put('/api/platform/payment-settings', { enabled: true, cardNumber: '8600 0000 1111 2222', cardHolder: 'TEST ONLY' })).statusCode).toBe(200);
+    const bPupil = await withSchool(b.schoolId, async () => {
+      const { user } = await createUser(null, { role: 'student', login: 'b.pupil', fullName: 'B maktab o‘quvchisi', password: 'TestOnly-Pupil-2026' });
+      await db.insert(telegramIdentities).values({ userId: user.id, telegramUserId: 7_600_001, chatId: 7_600_001, telegramUsername: 'test_only_b_pupil' });
+      const who = await premiumBotUser(7_600_001);
+      if (!who.ok) throw new Error('the bot did not recognise the pupil');
+      return createBotOrder(who.user, 7_600_001, '1m');
+    });
+    expect(bPupil.card).toMatchObject({ number: '8600 0000 1111 2222', holder: 'TEST ONLY' });
+    expect(json(await owner.client.get('/api/platform/payment-requests')).items[0]).toMatchObject({ schoolName: '12-maktab', status: 'waiting_for_receipt' });
 
     // An announcement for «all» reaches only its own school.
     expect((await b.admin.post('/api/announcements', { title: 'B maktab yig‘ilishi', body: 'Ertaga soat 9 da', audience: 'all' })).statusCode).toBe(201);

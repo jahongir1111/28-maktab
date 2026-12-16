@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Update, UserFromGetMe } from 'grammy/types';
 import { eq } from 'drizzle-orm';
-import { db, pool } from '@m28/core/db/index.js';
+import { asPlatform, db, pool } from '@m28/core/db/index.js';
 import { paymentRequests, telegramIdentities, users } from '@m28/core/db/schema.js';
 import { updateManualPaymentSettings } from '@m28/core/services/payment-requests.js';
+import { applyPlatformOwner } from '@m28/core/services/platform-owner.js';
+import { issueTelegramCode } from '@m28/core/services/linking.js';
 import { hasPremium } from '@m28/core/services/subscriptions.js';
 import { resetData } from '@m28/core/testing/db.js';
 import { TEST_JPEG } from '@m28/core/testing/fixtures.js';
@@ -97,10 +99,21 @@ async function linkedAccount(role: 'student' | 'parent' | 'admin' | 'teacher', l
   return a;
 }
 
+/** The platform owner, linked to this bot in the owner chat (as the owner does it: /start <code>). Decides payments. */
+async function linkedOwner(p: ReturnType<typeof premiumBot>) {
+  const applied = await applyPlatformOwner({ login: 'platforma', password: 'TestOnly-Owner-2026', fullName: 'Platforma egasi' });
+  if (applied.status !== 'created') throw new Error(`owner not created: ${applied.status}`);
+  const { code } = await asPlatform(() => issueTelegramCode(applied.userId, 'super_admin'));
+  await p.say(OWNER_CHAT, `/start ${code}`);
+  expect(p.last(OWNER_CHAT)).toContain('Ulandi');
+  return applied.userId;
+}
+
 describe('Premium bot', () => {
-  it('plan → order with the card → receipt → administrator approves after a second «Ha» → Premium on, the payer told', async () => {
+  it('plan → order with the card → receipt → the platform owner approves after a second «Ha» → Premium on, the payer told', async () => {
     const p = premiumBot();
     const admin = await linkedAccount('admin', 'admin1', ADMIN);
+    await linkedOwner(p);
     await updateManualPaymentSettings(admin.user.id, { enabled: true, cardNumber: '8600 1234 5678 9012', cardHolder: 'TEST-ONLY MAKTAB' });
     const student = await linkedAccount('student', 'student1', STU);
 
@@ -129,19 +142,19 @@ describe('Premium bot', () => {
 
     await p.photo(STU, TEST_JPEG);
     expect(p.last(STU)).toContain('Chek qabul qilindi');
-    // The administrator gets the receipt, protected from forwarding, with the decision buttons.
-    const [toAdmin] = p.sent(ADMIN, ['sendPhoto']);
-    expect(toAdmin?.payload.protect_content).toBe(true);
-    expect(String(toAdmin?.payload.caption)).toContain('Test student1');
-    // …and so does the platform owner's chat.
-    expect(p.sent(OWNER_CHAT, ['sendPhoto'])).toHaveLength(1);
+    // The platform owner's chat gets the receipt, protected from forwarding, with the decision buttons; the school's
+    // administrator no longer does (only the owner decides on Premium payments).
+    const [toOwner] = p.sent(OWNER_CHAT, ['sendPhoto']);
+    expect(toOwner?.payload.protect_content).toBe(true);
+    expect(String(toOwner?.payload.caption)).toContain('Test student1');
+    expect(p.sent(ADMIN, ['sendPhoto'])).toHaveLength(0);
     expect(await hasPremium(student.user.id)).toBe(false);
 
-    await p.tap(ADMIN, '✅ To‘lovni tasdiqlash');
-    expect(p.last(ADMIN)).toContain('Pul kartaga tushganini bankda tekshirdingizmi?');
+    await p.tap(OWNER_CHAT, '✅ To‘lovni tasdiqlash');
+    expect(p.last(OWNER_CHAT)).toContain('Pul kartaga tushganini bankda tekshirdingizmi?');
     expect(await hasPremium(student.user.id)).toBe(false);
-    await p.tap(ADMIN, 'Ha, tasdiqlayman');
-    expect(p.last(ADMIN)).toContain('tasdiqlandi');
+    await p.tap(OWNER_CHAT, 'Ha, tasdiqlayman');
+    expect(p.last(OWNER_CHAT)).toContain('tasdiqlandi');
     expect(await hasPremium(student.user.id)).toBe(true);
     const [row] = await db.select().from(paymentRequests);
     expect(row!.status).toBe('approved');
@@ -150,13 +163,14 @@ describe('Premium bot', () => {
     expect(await flushOutbox('premium', p.bot.api)).toBe(1);
     expect(p.last(STU)).toContain('To‘lov tasdiqlandi');
     // Pressing «Ha» again changes nothing.
-    await p.forge(ADMIN, `pp:OK:${row!.id}`);
+    await p.forge(OWNER_CHAT, `pp:OK:${row!.id}`);
     expect(p.toasts().at(-1)).toContain('allaqachon ko‘rib chiqilgan');
   });
 
-  it('rejection needs a reason, which the payer gets; only administrators may decide', async () => {
+  it('rejection needs a reason, which the payer gets; only the platform owner may decide', async () => {
     const p = premiumBot();
     const admin = await linkedAccount('admin', 'admin1', ADMIN);
+    await linkedOwner(p);
     await updateManualPaymentSettings(admin.user.id, { enabled: true, cardNumber: '8600123456789012' });
     await linkedAccount('parent', 'parent1', PAR);
     await linkedAccount('teacher', 'teacher1', TEACHER);
@@ -167,17 +181,18 @@ describe('Premium bot', () => {
     const [row] = await db.select().from(paymentRequests);
     expect(row!.status).toBe('receipt_submitted');
 
-    // A teacher (or the payer) cannot decide, whatever they send.
+    // A teacher, the payer or a school's administrator cannot decide, whatever they send.
     await p.forge(TEACHER, `pp:OK:${row!.id}`);
     await p.forge(PAR, `pp:OK:${row!.id}`);
-    expect(p.toasts().filter((t) => t.startsWith('Ruxsat yo‘q'))).toHaveLength(2);
+    await p.forge(ADMIN, `pp:OK:${row!.id}`);
+    expect(p.toasts().filter((t) => t.startsWith('Ruxsat yo‘q'))).toHaveLength(3);
 
-    await p.tap(ADMIN, '❌ Rad etish');
-    expect(p.last(ADMIN)).toContain('Rad etish sababini yozing');
-    await p.say(ADMIN, 'ok');
-    expect(p.last(ADMIN)).toContain('kamida 3 belgi');
-    await p.say(ADMIN, 'Summa kartaga tushmagan');
-    expect(p.last(ADMIN)).toContain('rad etildi');
+    await p.tap(OWNER_CHAT, '❌ Rad etish');
+    expect(p.last(OWNER_CHAT)).toContain('Rad etish sababini yozing');
+    await p.say(OWNER_CHAT, 'ok');
+    expect(p.last(OWNER_CHAT)).toContain('kamida 3 belgi');
+    await p.say(OWNER_CHAT, 'Summa kartaga tushmagan');
+    expect(p.last(OWNER_CHAT)).toContain('rad etildi');
     const [rejected] = await db.select().from(paymentRequests);
     expect(rejected).toMatchObject({ status: 'rejected', reviewNote: 'Summa kartaga tushmagan' });
     await flushOutbox('premium', p.bot.api);
@@ -201,7 +216,7 @@ describe('Premium bot', () => {
     await p.doc(STU, Buffer.from('MZ TEST-ONLY'), 'chek.exe', 'application/octet-stream');
     expect(p.last(STU)).toContain('Faqat JPG, JPEG, PNG yoki PDF');
     await p.say(ADMIN, '/start');
-    expect(p.last(ADMIN)).toContain('Premium sizga bepul');
+    expect(p.last(ADMIN)).toContain('Premium o‘qituvchilar va maktab ma’muriyati uchun bepul');
     await linkedAccount('teacher', 'teacher1', TEACHER);
     await p.say(TEACHER, '/start');
     expect(p.last(TEACHER)).toContain('bepul');

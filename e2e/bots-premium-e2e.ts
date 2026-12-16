@@ -363,9 +363,12 @@ async function main() {
     classId = cls.body.item.id;
     studentToken = await firstLogin('qa.oquvchi', s.body.temporaryPassword);
     parentToken = await firstLogin('qa.otaona', p.body.temporaryPassword);
-    const card = await api('PUT', '/api/admin/payment-settings', { token: adminToken, body: { enabled: true, cardNumber: CARD, cardHolder: 'TEST ONLY MAKTAB', cardBank: 'TEST bank' } });
-    assert(card.status === 200, `payment settings → ${card.status}`);
     ownerCookie = await webLogin('platforma', OWNER_PASSWORD);
+    // The card is the platform's (one for every school): only the owner sets it; a school's director is refused.
+    const refused = await api('PUT', '/api/platform/payment-settings', { token: adminToken, body: { enabled: true, cardNumber: CARD } });
+    assert(refused.status === 403, `a director setting the card → ${refused.status}`);
+    const card = await api('PUT', '/api/platform/payment-settings', { cookie: ownerCookie, body: { enabled: true, cardNumber: CARD, cardHolder: 'TEST ONLY MAKTAB', cardBank: 'TEST bank' } });
+    assert(card.status === 200, `payment settings → ${card.status}`);
   });
 
   console.log('\n@user28_cod_bot — one-time verification codes');
@@ -433,7 +436,8 @@ async function main() {
       `Ichki ID: <code>${parentId}</code>`,
       `Telegram ID: <code>${PARENT_TG}</code>`,
       'Rol: Ota-ona',
-      'Maktab: 28-Global maktab',
+      // The person's own school (since 0042 school 28 is «28-Maktab»; «28-Global maktab» is the platform's name).
+      'Maktab: 28-Maktab',
       'Akkaunt: 🟢 Faol',
       'Premium: ❌ yo‘q',
     ])

@@ -293,20 +293,24 @@ try {
   }, `/api/library/${items.items[0].id}/file`);
   check(pdf.status === 200 && pdf.head === '%PDF-', 'student: the PDF opens', `${pdf.status} ${pdf.type}`);
 
-  // ======================================================== Premium: the school's card (buying is only in @super_adminuz_bot — e2e/premium.mjs)
-  await admin.goto(`${BASE}/app/payment-requests`);
-  await settle(admin);
-  await admin.getByRole('button', { name: 'O‘zgartirish' }).click();
-  await admin.getByLabel('Karta orqali to‘lov yoqilgan').check();
-  await admin.fill('#cs-n', '8600 1234 5678 9012');
-  await admin.fill('#cs-h', 'TEST-ONLY MAKTAB');
-  await admin.fill('#cs-b', 'Test bank');
-  await admin.getByRole('button', { name: 'Saqlash' }).click();
-  check(await toastText(admin, 'Karta ma’lumotlari saqlandi'), 'administrator: the school’s card saved');
-  check(await toastText(admin, '•••• •••• •••• 9012'), 'administrator: after saving only the last 4 digits are shown');
-  const cardSettings = await must(admin, 'GET', '/api/admin/payment-settings');
+  // ======================================================== Premium: the platform's card (only the owner sets it — 2026-12-15; buying is only in @super_adminuz_bot — e2e/premium.mjs)
+  check((await api(admin, 'GET', '/api/platform/payment-settings')).status === 403, 'director: the card is not the school’s any more (refused)');
+  const cardOwner = await newPage('desktop', 'light');
+  await login(cardOwner, OWNER_LOGIN, OWNER_PASSWORD);
+  await cardOwner.goto(`${BASE}/app/payment-requests`);
+  await settle(cardOwner);
+  await cardOwner.getByRole('button', { name: 'O‘zgartirish' }).click();
+  await cardOwner.getByLabel('Karta orqali to‘lov yoqilgan').check();
+  await cardOwner.fill('#cs-n', '8600 1234 5678 9012');
+  await cardOwner.fill('#cs-h', 'TEST-ONLY MAKTAB');
+  await cardOwner.fill('#cs-b', 'Test bank');
+  await cardOwner.getByRole('button', { name: 'Saqlash' }).click();
+  check(await toastText(cardOwner, 'Karta ma’lumotlari saqlandi'), 'owner: the platform’s card saved');
+  check(await toastText(cardOwner, '•••• •••• •••• 9012'), 'owner: after saving only the last 4 digits are shown');
+  const cardSettings = await must(cardOwner, 'GET', '/api/platform/payment-settings');
   check(cardSettings.cardLast4 === '9012' && !JSON.stringify(cardSettings).includes('8600123456789012'), 'the full card number never reaches the website', JSON.stringify(cardSettings));
-  await layout(admin, 'payment-requests-admin-desktop');
+  await layout(cardOwner, 'payment-requests-owner-desktop');
+  await cardOwner.close();
   await stu.goto(`${BASE}/app/premium`);
   await settle(stu);
   check(await toastText(stu, 'Telegram akkauntini bog‘lash'), 'student: Premium asks to link Telegram first (the purchase is in the bot)');
@@ -795,15 +799,20 @@ try {
   anon.__expect4xx = false;
 
   // ======================================================== tariff editing (§20.1) and exports (§10.4)
-  await admin.goto(`${BASE}/app/payments`);
-  await settle(admin);
-  await admin.getByRole('tab', { name: 'Tariflar' }).click();
-  await settle(admin);
-  await admin.getByRole('button', { name: '1 oy tarifini tahrirlash' }).click();
-  await admin.fill('#pl-features', '3 oylik baho va davomat tarixi\nZiyo AI bilan ko‘proq savol');
-  await admin.locator('.modal').getByRole('button', { name: 'Saqlash' }).click();
-  check(await toastText(admin, 'Tarif saqlandi'), 'administrator: tariff features saved');
-  await layout(admin, 'plans-admin-desktop');
+  // Tariffs are the platform's: only its owner edits them (since 2026-12-16); the director has no such page.
+  check((await api(admin, 'PATCH', '/api/platform/plans/1m', { features: ['TEST'] })).status === 403, 'administrator: tariffs cannot be changed');
+  const planOwner = await newPage('desktop', 'light');
+  await login(planOwner, OWNER_LOGIN, OWNER_PASSWORD);
+  await planOwner.goto(`${BASE}/app/payments`);
+  await settle(planOwner);
+  await planOwner.getByRole('tab', { name: 'Tariflar' }).click();
+  await settle(planOwner);
+  await planOwner.getByRole('button', { name: '1 oy tarifini tahrirlash' }).click();
+  await planOwner.fill('#pl-features', '3 oylik baho va davomat tarixi\nZiyo AI bilan ko‘proq savol');
+  await planOwner.locator('.modal').getByRole('button', { name: 'Saqlash' }).click();
+  check(await toastText(planOwner, 'Tarif saqlandi'), 'owner: tariff features saved');
+  await layout(planOwner, 'plans-owner-desktop');
+  await planOwner.close();
   const pricing = await newPage('mobile');
   await pricing.goto(`${BASE}/pricing`);
   await settle(pricing);

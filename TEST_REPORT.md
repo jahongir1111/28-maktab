@@ -924,3 +924,23 @@ Yurgizilmagan: Telegram’ga yetkazish (bot jarayoni bu e2e’da yo‘q); haqiqi
 Yurgizilmagan: haqiqiy telefon (GPS — KI-80), haqiqiy Telegram, `e2e:modules`, `e2e:premium`, `e2e:mobile`
 (o‘zgarmagan modullar).
 
+## 46. Premium, to‘lovlar va AI provayderlari faqat platforma egasida; karta xatosi; pulni qaytarish (2026-12-16)
+
+| Tekshiruv | Natija |
+|---|---|
+| `server/src/test/payments.test.ts` (yangilangan, 14) | **14/14**: tasdiqlovchi — faqat egasi, faqat egasining chatida; o‘chirilgan egasi tasdiqlay olmaydi; karta faqat `/api/platform` orqali, niqoblangan; direktor rad (403), eski yo‘l 404; chek haqida xabar egasiga, direktorga emas; **yangi:** pulni qaytarish — faqat egasi (direktor va to‘lovchi 403), sabab majburiy (400), Premium darhol to‘xtaydi, to‘lov `refunded`, obuna bekor, to‘lovchida va egasining ro‘yxatida «Pul qaytarilgan», sayt xabari va Premium boti xabari, tarixda `REFUNDED` (oldingi/keyingi tugash), audit egasi nomidan, ikkinchi marta `already_refunded`, tasdiqlanmagan buyurtma `not_approved` |
+| `multi-school.test.ts` (5) | **5/5**: hech bir direktor (28-maktabniki ham) platformaning AI/to‘lov/Premium yo‘llariga kira olmaydi; **egasi saqlagan karta ikkinchi maktab o‘quvchisining bot buyurtmasida aynan chiqadi**; egasining ro‘yxatida maktab nomi |
+| `modules.test.ts` (10) · `ai-admin.test.ts` (16) · `ai-policy.test.ts` (5) · `exam-notices-premium-web.test.ts` (4) · `route-security.test.ts` | **10/10 · 16/16 · 5/5 · 4/4 · o‘tdi**: karta va tasdiqlash egasida, chek egasining yo‘li orqali (direktor `/api/files` — 404); AI kalitlari, tartib va tekshiruv — egasida, direktor va o‘qituvchi 403; limit xabari egasiga (`/app/ai-providers`); Premium boshqaruvi — egasida, direktor/o‘qituvchi/o‘quvchi 403 |
+| `bot/src/test/premium-bot.test.ts` (3) | **3/3**: chek egasiga keladi, egasi o‘z chatida tasdiqlaydi/rad etadi; direktorga chek kelmaydi, uning tugmalariga «Ruxsat yo‘q»; xodimga «Premium … bepul — sotib olishingiz shart emas» |
+| `npm test` (RLS) va forced rejim — pulni qaytarishdan **oldin** | core **180**, server **320**, bot **68**, web **9**, ilova yordamchisi **1** — 0 xato · forced: **319 + 1 o‘tkazildi (320)** |
+| Pulni qaytarishdan keyin: `payments` (RLS) · `payments` + `modules` + `multi-school` (forced) | **14/14** · **29/29** |
+| `npm run build` · `typecheck` · `lint` (644 fayl) · `mobile` `tsc` | PASS · PASS · PASS · PASS |
+| `e2e:premium` | **146/0**: direktor menyusida to‘lov sahifalari yo‘q, «AI qoidalari» bor, `/api/platform/payment-settings` — 403; karta, navbat, tasdiqlash va rad etish — egasining sahifasida (maktab nomi bilan); tariflar, to‘lovlar, obunalar, botlar, Premium boshqaruvi (kompyuter va telefon) — egasida; **pulni qaytarish brauzerda**: sabab va belgisiz tugma o‘chiq, «Qaytarildi deb belgilandi», qatorda «Pul qaytarilgan», Premium botiga xabar, ota-onada Premium o‘chdi va tarixda «Pul qaytarilgan», ota-ona va direktor API’si 403; olib tashlangan yo‘llar 404 |
+| `e2e:ai` | **22/22**: AI provayderlari sahifasi egasida (kompyuter va telefon), direktor `/api/platform/ai` — 403, eski yo‘l — 404; tartib va «Hammasini tekshirish» egasida; chat va bosh sahifa jadvali direktorda. Birinchi yurgizishda 21/22: test kutgan «Gemini → ChatGPT» tartibi eskirgan — bu to‘plam oxirgi marta yurgizilgandan keyin qo‘shilgan qoida bo‘yicha Gemini «server band» xatosida avval o‘zining zaxira bepul modelini bir marta so‘raydi; kutilgan tartib «Gemini → Gemini (zaxira) → ChatGPT» deb yangilandi |
+| `e2e:all-bots` | **16/0**: karta egasi tomonidan (direktor 403), egasi botda tasdiqlaydi. Birinchi yurgizishda 12/4: kartochkadagi «Maktab: 28-Global maktab» kutilishi 0042-migratsiyadan beri eskirgan (maktabning o‘z nomi «28-Maktab», «28-Global maktab» — platforma nomi); qolgan 3 tasi shundan kelib chiqqan |
+| `e2e:location` | **43/0** (Premium egasi tomonidan beriladi) |
+| `e2e:stack-suites` smoke · mobile · live · modules | **PASS (108)** · **223/0** · **99/0** · **232/0**. Birinchi yurgizishda: live 98/1 — 28-bosqichdan beri ota-ona panelida «Telefon olgan vaqt» (eski matn «Oxirgi yangilanish» kutilgan edi; tuzatildi); modules — tariflarni tahrirlash qadami hali direktor sahifasida edi (egasiga ko‘chirildi; direktorga 403 tekshiruvi qo‘shildi); keyingi yurgizishda bir marta «Hozir onlayn» raqami 8 soniya ichida 4 ga yetmadi (API o‘sha paytda 4 ni ko‘rsatdi — vaqt bilan bog‘liq), qayta yurgizishda **232/0** |
+| Skrinshotlar (`e2e/shots/premium/`) | ko‘rib chiqildi: pulni qaytarish oynasi — ogohlantirish, sabab, «kartaga qaytarildi» belgisi, tugmalar |
+
+Yurgizilmagan: haqiqiy Telegram va haqiqiy saytdagi to‘lov (soxta to‘lov qilinmaydi), haqiqiy telefon.
+

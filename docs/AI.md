@@ -23,28 +23,31 @@ pullik kalitni `.env` ga o‘zingiz yozgan yoki `AI_PROVIDER`/`AI_FALLBACK` da a
 Panel orqali kiritilgan pullik kalit esa faqat tasdiqdan keyin ishlatiladi. Namunalar (`.env.example`) endi bepul
 tariflarni birinchi qo‘yadi: `AI_PROVIDER=gemini`, `AI_FALLBACK=groq`.
 
-## 2. Kalitlar: `.env` yoki ma’muriyat paneli
+## 2. Kalitlar: `.env` yoki platforma egasining paneli
 
 - **`.env`** (serverda): `GEMINI_API_KEY=…`, `GROQ_API_KEY=…` (yoki `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), keyin sayt
   qayta ishga tushiriladi. Kompyuterda `./kalit.sh` yordam beradi.
-- **Panel** — «AI sozlamalari» → provayder kartasi → «Yangi kalit» → «Saqlash va tekshirish». Kalit serverda
+- **Panel** — platforma egasi (SUPER_ADMIN) → «AI provayderlari» (`/app/ai-providers`) → provayder kartasi → «Yangi
+  kalit» → «Saqlash va tekshirish». Kalit serverda
   **shifrlanadi** (AES-256-GCM, kalit `SECRETS_KEY` — bazadan tashqarida; o‘rnatuvchi yaratadi) va bazaga faqat shifrlangan
   holda yoziladi; darhol bitta kichik savol bilan tekshiriladi — provayder kalitni rad etsa (401), u saqlanmaydi. Panelda
   keyin faqat oxirgi 4 belgisi («…ab12») va manbasi («panelda» / «.env») ko‘rinadi. Paneldagi kalit `.env` dagidan ustun;
-  «O‘chirish» — `.env` dagisiga qaytadi. Kalitlarni faqat platformaning o‘z maktabi ma’muriyati boshqaradi.
+  «O‘chirish» — `.env` dagisiga qaytadi. Kalitlar, provayderlar tartibi va tekshiruv — **faqat platforma egasida**
+  (2026-12-16 dan; API `/api/platform/ai…`). Maktab direktori (ADMIN) ularni ko‘rmaydi va o‘zgartira olmaydi — unda faqat
+  o‘z maktabining «AI qoidalari» (4-bo‘lim).
 - Muhim: bazani boshqa serverga tiklasangiz, o‘sha `SECRETS_KEY` ham kerak — aks holda paneldagi kalitlarni qayta kiriting.
 
 ## 3. Limit tugasa
 
-Provayderlar tartibi (asosiy → zaxira) «AI sozlamalari»da. Asosiy provayderning limiti tugasa (masalan, Gemini’ning
-kunlik bepul limiti), savol **o‘zi keyingi sozlangan provayderga** o‘tadi (masalan, Groq) va ma’muriyatga kuniga bir marta
+Provayderlar tartibi (asosiy → zaxira) «AI provayderlari»da. Asosiy provayderning limiti tugasa (masalan, Gemini’ning
+kunlik bepul limiti), savol **o‘zi keyingi sozlangan provayderga** o‘tadi (masalan, Groq) va platforma egasiga kuniga bir marta
 xabar boradi: «AI: Gemini limiti tugadi — savollarga endi Groq javob beryapti». Boshqa ishlaydigan provayder bo‘lmasa,
-foydalanuvchi ochiq xabar oladi («AI xizmatining limiti tugadi … birozdan so‘ng yoki ertaga»), ma’muriyatga esa yangi bepul
+foydalanuvchi ochiq xabar oladi («AI xizmatining limiti tugadi … birozdan so‘ng yoki ertaga»), platforma egasiga esa yangi bepul
 provayder kalitini qo‘shish taklifi boradi. Hech qachon soxta javob berilmaydi.
 
 ## 4. Maktab qoidalari va 1 oylik sinov
 
-«AI sozlamalari» sahifasining yuqori qismi — **har maktabning o‘z ma’muriyati** uchun:
+«AI qoidalari» sahifasi (`/app/ai-settings`) — **har maktabning o‘z ma’muriyati** uchun:
 
 - **AI yoqilgan/o‘chirilgan** (butun maktab uchun).
 - **Rollar**: o‘quvchi (tushuntirish), o‘qituvchi (darsga tayyorlanish, test va material), ota-ona (farzandi haqida ruxsat

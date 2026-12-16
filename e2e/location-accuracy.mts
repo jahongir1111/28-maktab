@@ -40,6 +40,8 @@ const OUT = process.env.E2E_OUT ?? join(ROOT, 'e2e/shots/location-accuracy');
 const DB = process.env.E2E_DATABASE_URL ?? 'postgres://postgres@localhost:5432/maktab28_location_e2e';
 if (!/e2e/.test(new URL(DB).pathname)) throw new Error('E2E_DATABASE_URL: the database name must contain "e2e" (it is wiped)');
 const DIRECTOR = { login: 'qa-direktor', password: 'TEST-ONLY-Location-Direktor1' };
+/** The platform owner (created by the server from its protected settings): gives Premium (only the owner does). */
+const OWNER = { login: 'qa-egasi', password: 'TEST-ONLY-Location-Egasi1', name: 'Platforma Egasi' };
 const NEW_PASSWORD = 'TestOnly-Location-Yangi7';
 /** Amir Temur square; then Mustaqillik square (1.7 km away); a coarse guess far off. */
 const A = { latitude: 41.311081, longitude: 69.240562, accuracy: 12 };
@@ -88,6 +90,9 @@ const env: Record<string, string> = {
   LIVEKIT_URL: '',
   LIVEKIT_API_KEY: '',
   LIVEKIT_API_SECRET: '',
+  SUPER_ADMIN_LOGIN: OWNER.login,
+  SUPER_ADMIN_PASSWORD: OWNER.password,
+  SUPER_ADMIN_NAME: OWNER.name,
 };
 const migrate = spawnSync(process.execPath, ['packages/core/dist/scripts/migrate.js'], { cwd: ROOT, env, encoding: 'utf8' });
 if (migrate.status !== 0) throw new Error(`migrations: ${migrate.stdout}${migrate.stderr}`);
@@ -259,8 +264,12 @@ try {
   const sid = student.user.id as string;
   // TEST-ONLY: the accounts count as verified by SMS (the SMS step itself is covered by e2e/live.mjs).
   await sql.query(`update users set phone_verified_at = now(), verified_phone = '998900000000' where id = any($1)`, [[sid, parentAcc.user.id, stranger.user.id]]);
-  await must(director, 'POST', `/api/admin/premium/users/${parentAcc.user.id}/grant`, { duration: { months: 1 }, reason: 'E2E: joylashuv aniqligi', opKey: randomUUID(), foundBy: 'user_id' });
-  await must(director, 'POST', `/api/admin/premium/users/${stranger.user.id}/grant`, { duration: { months: 1 }, reason: 'E2E: begona ota-ona', opKey: randomUUID(), foundBy: 'user_id' });
+  // Premium (needed for the location) is given by the platform owner — the only one who manages it.
+  const owner = await newPage('desktop', 'owner');
+  await login(owner, OWNER.login, OWNER.password);
+  await must(owner, 'POST', `/api/platform/premium/users/${parentAcc.user.id}/grant`, { duration: { months: 1 }, reason: 'E2E: joylashuv aniqligi', opKey: randomUUID(), foundBy: 'user_id' });
+  await must(owner, 'POST', `/api/platform/premium/users/${stranger.user.id}/grant`, { duration: { months: 1 }, reason: 'E2E: begona ota-ona', opKey: randomUUID(), foundBy: 'user_id' });
+  await owner.close();
   const { code } = await must(director, 'POST', `/api/admin/students/${sid}/parent-code`);
 
   const parent = await newPage('desktop', 'parent');

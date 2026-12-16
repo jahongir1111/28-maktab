@@ -106,17 +106,11 @@ async function notLinked(ctx: Context, why: string) {
 }
 
 async function home(ctx: Context, user: PremiumBotUser, planHint?: string | null) {
-  if (user.role === 'admin') {
-    const queue = await reviewQueue(50);
-    const kb = new InlineKeyboard().text(`📥 Tekshiriladigan to‘lovlar (${queue.length})`, 'pb:queue');
-    await ctx.reply(`Assalomu alaykum, ${esc(user.fullName)}! Siz administratorsiz — Premium sizga bepul.\nYangi cheklar shu yerga keladi; tasdiqlash yoki rad etish (sabab bilan) mumkin.`, {
-      parse_mode: 'HTML',
-      reply_markup: kb,
-    });
-    return;
-  }
   if (user.role !== 'student' && user.role !== 'parent') {
-    await ctx.reply(`Assalomu alaykum, ${esc(user.fullName)}! Premium o‘qituvchi va ma’muriyat uchun bepul — sotib olish shart emas.`, { parse_mode: 'HTML' });
+    // Teachers and school administration: free. Payments are checked by the platform (SUPER_ADMIN), not by schools.
+    await ctx.reply(`Assalomu alaykum, ${esc(user.fullName)}! Premium o‘qituvchilar va maktab ma’muriyati uchun bepul — sotib olishingiz shart emas.`, {
+      parse_mode: 'HTML',
+    });
     return;
   }
   const status = await premiumStatus(user.id);

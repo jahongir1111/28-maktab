@@ -268,7 +268,7 @@ OPENAI_API_KEY=sk-...
 
 Kalitlar faqat serverda qoladi: brauzer, ilova va bot ularni ko‘rmaydi; botdagi «🤖 Ziyo AI» savollariga ham sayt serveri
 javob beradi. Asosiy va zaxira xizmat, modellar, haqiqiy ulanish tekshiruvi, xatolar va sarflangan tokenlar — saytda:
-Ma’muriyat → **«AI sozlamalari»**. Boshqa nomlar ham tushuniladi (`AI_API_KEY` + `AI_PROVIDER`, `CLAUDE_API_KEY`,
+platforma egasi (SUPER_ADMIN) → **«AI provayderlari»** (maktab direktorida — faqat o‘z maktabining «AI qoidalari»). Boshqa nomlar ham tushuniladi (`AI_API_KEY` + `AI_PROVIDER`, `CLAUDE_API_KEY`,
 `GOOGLE_API_KEY`, `BOT_TOKEN`), token yoki kalit «noto‘g‘ri» faylga yozilgan bo‘lsa ham `npm run dev` uni topib, to‘g‘ri
 dasturga uzatadi va qayerga ko‘chirish kerakligini aytadi.
 
@@ -1007,7 +1007,7 @@ birinchi ishga tushirishda chiqqan xabarni yuboring.
   O‘z kompyuteringizda: `npm run tekshir` tokenni Telegram’ning o‘zida tekshiradi, keyin botga `/start`.
 - «Ziyo» — Claude, ChatGPT va Gemini (uchalasi ulangan; asosiy va zaxira tartibi saytda tanlanadi). Testlarda uchala
   API’ning formatini aynan gapiradigan lokal o‘rinbosar ishlatilgan. Haqiqiy kalitlar bilan: `npm run tekshir` va
-  saytda «AI sozlamalari» → «Hammasini tekshirish» (har biriga bitta kichik savol).
+  saytda platforma egasi → «AI provayderlari» → «Hammasini tekshirish» (har biriga bitta kichik savol).
 - PDF/rasm importini AI orqali o‘qish — Claude, ChatGPT va Gemini (zaxira bilan). Testlarda uchala API formatini aynan
   gapiradigan lokal o‘rinbosar ishlatilgan; bu muhitda haqiqiy kalit yo‘q (OpenAI va Google manzillari bu muhitdan
   yopiq ham). Haqiqiy kalitlar bilan: `npm run tekshir:pdf -- hujjat.pdf`, keyin saytda Import.

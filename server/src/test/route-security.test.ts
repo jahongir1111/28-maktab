@@ -115,7 +115,6 @@ describe('route permissions', () => {
     clients.owner = owner;
     // Who may get past the permission check of each area (anything else must be 401/403/404).
     const AREAS: [RegExp, string[]][] = [
-      [/^\/api\/admin\/premium\//, ['admin', 'owner']],
       [/^\/api\/admin\//, ['admin']],
       [/^\/api\/platform\//, ['owner']],
       [/^\/api\/teacher\//, ['teacher', 'admin']],

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, CreditCard, Eye, FileImage, Link2, Search, UserPlus, XCircle } from 'lucide-react';
+import { CheckCircle2, CreditCard, Eye, FileImage, Link2, Search, Undo2, UserPlus, XCircle } from 'lucide-react';
 import { Async, Button, Empty, Field, Modal, PageHeader, errorText } from '../components/ui';
 import { api, qs } from '../lib/api';
 import { fmtDateTime, fmtSom } from '../lib/format';
@@ -26,10 +26,14 @@ const PAY_STATUS = {
   rejected: ['Rad etildi', 'badge-red'],
   cancelled: ['Bekor qilindi', 'badge'],
   expired: ['Muddati o‘tdi', 'badge'],
+  refunded: ['Pul qaytarilgan', 'badge-red'],
 };
+/** An approved order whose money the owner gave back shows as «Pul qaytarilgan». */
+const payState = (r) => (r.refunded ? 'refunded' : r.status);
 const LINK_STATUS = { pending: ['Yangi', 'badge-blue'], approved: ['Bog‘landi', 'badge-green'], rejected: ['Rad etildi', 'badge-red'], cancelled: ['Bekor qilindi', 'badge'] };
 const Badge = ({ map, s }) => <span className={`badge ${map[s]?.[1] ?? 'badge'}`}>{map[s]?.[0] ?? s}</span>;
-const receiptUrl = (file) => `/api/files/${file.id}`;
+// Through its order: the platform owner reads receipts of every school (not through schools' /api/files).
+const receiptUrl = (r) => `/api/platform/payment-requests/${r.id}/receipt`;
 
 function StatusFilter({ value, onChange, map }) {
   return (
@@ -50,7 +54,7 @@ function StatusFilter({ value, onChange, map }) {
 
 export function AdminPaymentRequests() {
   const [status, setStatus] = useState('review');
-  const list = useQuery({ queryKey: ['payment-requests', status], queryFn: () => api.get(`/api/admin/payment-requests${qs({ status: status || undefined, limit: 50 })}`) });
+  const list = useQuery({ queryKey: ['payment-requests', status], queryFn: () => api.get(`/api/platform/payment-requests${qs({ status: status || undefined, limit: 50 })}`) });
   const [open, setOpen] = useState(null);
   return (
     <>
@@ -100,7 +104,7 @@ export function AdminPaymentRequests() {
                           {fmtSom(r.amountSom)}
                         </td>
                         <td data-label="Holat">
-                          <Badge map={PAY_STATUS} s={r.status} />
+                          <Badge map={PAY_STATUS} s={payState(r)} />
                         </td>
                         <td>
                           <Button size="sm" variant={REVIEWABLE.includes(r.status) ? 'gold' : 'ghost'} icon={<Eye size={14} />} onClick={() => setOpen(r)}>
@@ -123,18 +127,28 @@ export function AdminPaymentRequests() {
 
 function PaymentReview({ r, onClose }) {
   const [note, setNote] = useState('');
+  // Refund: the owner gives the card transfer back himself, then marks it here (a reason and a tick are required).
+  const [refunding, setRefunding] = useState(false);
+  const [returned, setReturned] = useState(false);
   const qc = useQueryClient();
   const toast = useToast();
   const act = useMutation({
-    mutationFn: (action) => api.post(`/api/admin/payment-requests/${r.id}/${action}`, action === 'review' ? {} : { note: note.trim() || undefined }),
+    mutationFn: (action) => api.post(`/api/platform/payment-requests/${r.id}/${action}`, action === 'review' ? {} : { note: note.trim() || undefined }),
     onSuccess: (_d, action) => {
       void qc.invalidateQueries({ queryKey: ['payment-requests'] });
-      toast(action === 'approve' ? 'Tasdiqlandi — Premium faollashdi, foydalanuvchiga xabar yuborildi' : action === 'reject' ? 'Rad etildi — sababi foydalanuvchiga yuborildi' : 'Tekshiruvga olindi');
+      toast(
+        {
+          approve: 'Tasdiqlandi — Premium faollashdi, foydalanuvchiga xabar yuborildi',
+          reject: 'Rad etildi — sababi foydalanuvchiga yuborildi',
+          refund: 'Qaytarildi deb belgilandi — shu to‘lov bo‘yicha Premium to‘xtatildi, foydalanuvchiga xabar yuborildi',
+        }[action] ?? 'Tekshiruvga olindi',
+      );
       if (action !== 'review') onClose();
     },
     onError: (e) => toast(errorText(e), 'error'),
   });
   const open = REVIEWABLE.includes(r.status);
+  const refundable = r.status === 'approved' && !r.refunded;
   return (
     <Modal
       wide
@@ -160,6 +174,25 @@ function PaymentReview({ r, onClose }) {
               Pul tushdi — tasdiqlash
             </Button>
           </>
+        ) : refundable ? (
+          <>
+            <Button onClick={onClose}>Yopish</Button>
+            {refunding ? (
+              <Button
+                variant="danger"
+                icon={<Undo2 size={16} />}
+                disabled={note.trim().length < 3 || !returned}
+                loading={act.isPending && act.variables === 'refund'}
+                onClick={() => act.mutate('refund')}
+              >
+                Qaytarildi deb belgilash
+              </Button>
+            ) : (
+              <Button variant="ghost" icon={<Undo2 size={16} />} onClick={() => setRefunding(true)}>
+                Pulni qaytarish
+              </Button>
+            )}
+          </>
         ) : (
           <Button onClick={onClose}>Yopish</Button>
         )
@@ -171,12 +204,18 @@ function PaymentReview({ r, onClose }) {
           <strong>
             {r.payerName} <span className="tiny muted">{r.payerLogin}</span>
           </strong>
+          {r.schoolName && (
+            <>
+              <span className="small muted">Maktab</span>
+              <span>{r.schoolName}</span>
+            </>
+          )}
           <span className="small muted">Tarif va summa</span>
           <strong>
             {r.planTitle} · {fmtSom(r.amountSom)}
           </strong>
           <span className="small muted">Holat</span>
-          <Badge map={PAY_STATUS} s={r.status} />
+          <Badge map={PAY_STATUS} s={payState(r)} />
           <span className="small muted">Buyurtma</span>
           <span className="small">
             {r.source === 'bot' ? 'Telegram bot orqali' : 'Sayt orqali (eski)'} · {fmtDateTime(r.createdAt)}
@@ -190,7 +229,7 @@ function PaymentReview({ r, onClose }) {
           )}
           {r.reviewNote && (
             <>
-              <span className="small muted">Ma’muriyat izohi</span>
+              <span className="small muted">Platforma izohi</span>
               <span>{r.reviewNote}</span>
             </>
           )}
@@ -199,12 +238,12 @@ function PaymentReview({ r, onClose }) {
           <span className="small muted">Chek</span>
           {r.receipt ? (
             r.receipt.mime === 'application/pdf' ? (
-              <a className="btn" href={receiptUrl(r.receipt)} target="_blank" rel="noreferrer">
+              <a className="btn" href={receiptUrl(r)} target="_blank" rel="noreferrer">
                 <FileImage size={16} aria-hidden /> Chekni ochish (PDF)
               </a>
             ) : (
-              <a href={receiptUrl(r.receipt)} target="_blank" rel="noreferrer">
-                <img src={receiptUrl(r.receipt)} alt="To‘lov cheki" className="receipt-img" />
+              <a href={receiptUrl(r)} target="_blank" rel="noreferrer">
+                <img src={receiptUrl(r)} alt="To‘lov cheki" className="receipt-img" />
               </a>
             )
           ) : (
@@ -217,18 +256,33 @@ function PaymentReview({ r, onClose }) {
           <textarea id="pr-note" className="input" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
       )}
+      {refundable && refunding && (
+        <div className="stack refund-box" style={{ gap: 10 }}>
+          <p className="small">
+            Pulni foydalanuvchining kartasiga <strong>o‘zingiz</strong> (bank ilovasi orqali) qaytaring, so‘ng shu yerda belgilang. Belgilangach shu to‘lov bo‘yicha Premium darhol to‘xtaydi va
+            foydalanuvchiga saytda hamda Telegram’da xabar boradi.
+          </p>
+          <Field label="Qaytarish sababi (foydalanuvchiga yuboriladi)" htmlFor="pr-refund-note">
+            <textarea id="pr-refund-note" className="input" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          <label className="row small" style={{ gap: 8 }}>
+            <input type="checkbox" checked={returned} onChange={(e) => setReturned(e.target.checked)} />
+            {fmtSom(r.amountSom)} kartaga qaytarildi — bank ilovasida tekshirdim
+          </label>
+        </div>
+      )}
     </Modal>
   );
 }
 
 function CardSettings() {
-  const q = useQuery({ queryKey: ['payment-settings'], queryFn: () => api.get('/api/admin/payment-settings') });
+  const q = useQuery({ queryKey: ['payment-settings'], queryFn: () => api.get('/api/platform/payment-settings') });
   const [form, setForm] = useState(null);
   const qc = useQueryClient();
   const toast = useToast();
   const save = useMutation({
     mutationFn: () =>
-      api.put('/api/admin/payment-settings', {
+      api.put('/api/platform/payment-settings', {
         enabled: form.enabled,
         // Empty = keep the saved card (the website never receives the full number).
         ...(form.cardNumber.trim() ? { cardNumber: form.cardNumber } : {}),

@@ -5,7 +5,7 @@ import { db, pool } from '@m28/core/db/index.js';
 import { auditLogs, exams, notifications, payments, premiumEvents } from '@m28/core/db/schema.js';
 import { schoolClock } from '@m28/core/lib/time.js';
 import { closingLeadMs, sendExamNotices } from '@m28/core/services/exams.js';
-import { json, makeApp, resetData, userClient } from './helpers.js';
+import { json, makeApp, resetData, userClient, ownerClient } from './helpers.js';
 
 /**
  * 1-bosqich of the ULTIMATE prompt: the administrator's standard test length, «Test boshlandi» and the
@@ -127,44 +127,45 @@ describe('«Test boshlandi» and the reminder before a test closes', () => {
   });
 });
 
-describe('Premium managed on the website by the school’s administration', () => {
+describe('Premium managed on the website by the platform owner only', () => {
   it('find → card → give → extend (once) → change the end → cancel, with history and audit', async () => {
     const s = await school();
     const key = (k: string) => `test-${k}-0001`;
-    expect((await s.teacher.client.get('/api/admin/premium/search?q=Aliyev')).statusCode).toBe(403);
-    expect((await s.student.client.get('/api/admin/premium/search?q=Aliyev')).statusCode).toBe(403);
+    const owner = await ownerClient(app);
+    // The school's own director no longer manages Premium (2026-12-15) — nor do a teacher or a pupil.
+    for (const c of [s.admin.client, s.teacher.client, s.student.client]) expect((await c.get('/api/platform/premium/search?q=Aliyev')).statusCode).toBe(403);
 
-    const found = json(await s.admin.client.get('/api/admin/premium/search?q=Aliyev'));
+    const found = json(await owner.client.get('/api/platform/premium/search?q=Aliyev'));
     expect(found.foundBy).toBe('name');
     expect(found.users.map((u: { fullName: string }) => u.fullName).sort()).toEqual(['Aliyev Vali', 'Aliyeva Malika']);
-    const byId = json(await s.admin.client.get(`/api/admin/premium/search?q=${s.student.user.id}`));
+    const byId = json(await owner.client.get(`/api/platform/premium/search?q=${s.student.user.id}`));
     expect(byId).toMatchObject({ foundBy: 'user_id', users: [{ id: s.student.user.id }] });
-    expect(json(await s.admin.client.get('/api/admin/premium/search?q=teacher1')).users).toHaveLength(0); // teachers have Premium by role
+    expect(json(await owner.client.get('/api/platform/premium/search?q=teacher1')).users).toHaveLength(0); // teachers have Premium by role
 
-    const card = json(await s.admin.client.get(`/api/admin/premium/users/${s.student.user.id}`));
+    const card = json(await owner.client.get(`/api/platform/premium/users/${s.student.user.id}`));
     expect(card.user).toMatchObject({ fullName: 'Aliyev Vali', role: 'student', eligible: true, premium: { active: false } });
 
-    const url = (a: string) => `/api/admin/premium/users/${s.student.user.id}/${a}`;
-    expect((await s.admin.client.post(url('grant'), { duration: { months: 1 }, reason: 'x', opKey: key('g') })).statusCode).toBe(400); // reason too short
+    const url = (a: string) => `/api/platform/premium/users/${s.student.user.id}/${a}`;
+    expect((await owner.client.post(url('grant'), { duration: { months: 1 }, reason: 'x', opKey: key('g') })).statusCode).toBe(400); // reason too short
     expect((await s.teacher.client.post(url('grant'), { duration: { months: 1 }, reason: 'Faol o‘quvchi', opKey: key('g') })).statusCode).toBe(403);
-    const granted = json(await s.admin.client.post(url('grant'), { duration: { months: 1 }, reason: 'Faol o‘quvchi', opKey: key('g') }));
+    const granted = json(await owner.client.post(url('grant'), { duration: { months: 1 }, reason: 'Faol o‘quvchi', opKey: key('g') }));
     expect(granted.result).toMatchObject({ already: false, action: 'ADMIN_GRANTED' });
     expect(granted.user.premium).toMatchObject({ active: true, source: 'free' });
-    const again = json(await s.admin.client.post(url('grant'), { duration: { months: 1 }, reason: 'Faol o‘quvchi', opKey: key('g') }));
+    const again = json(await owner.client.post(url('grant'), { duration: { months: 1 }, reason: 'Faol o‘quvchi', opKey: key('g') }));
     expect(again.result.already).toBe(true);
 
-    const extended = json(await s.admin.client.post(url('extend'), { duration: { days: 10 }, reason: 'Olimpiada g‘olibi', opKey: key('e') }));
+    const extended = json(await owner.client.post(url('extend'), { duration: { days: 10 }, reason: 'Olimpiada g‘olibi', opKey: key('e') }));
     expect(new Date(extended.result.newUntil).getTime() - new Date(extended.result.prevUntil).getTime()).toBe(10 * 86_400_000);
-    const twice = json(await s.admin.client.post(url('extend'), { duration: { days: 10 }, reason: 'Olimpiada g‘olibi', opKey: key('e') }));
+    const twice = json(await owner.client.post(url('extend'), { duration: { days: 10 }, reason: 'Olimpiada g‘olibi', opKey: key('e') }));
     expect(twice.result.already).toBe(true);
     expect(twice.user.premium.until).toBe(extended.user.premium.until);
 
     const soon = schoolClock(new Date(Date.now() + 5 * 86_400_000)).date;
-    const changed = json(await s.admin.client.post(url('change'), { until: soon, reason: 'Xato kiritilgan muddat', opKey: key('c') }));
+    const changed = json(await owner.client.post(url('change'), { until: soon, reason: 'Xato kiritilgan muddat', opKey: key('c') }));
     expect(changed.result).toMatchObject({ action: 'CHANGED', shortened: true });
     expect(schoolClock(new Date(changed.user.premium.until)).date).toBe(soon);
 
-    const cancelled = json(await s.admin.client.post(url('cancel'), { reason: 'Ota-ona iltimosi', opKey: key('x') }));
+    const cancelled = json(await owner.client.post(url('cancel'), { reason: 'Ota-ona iltimosi', opKey: key('x') }));
     expect(cancelled.result.action).toBe('CANCELLED');
     expect(cancelled.user.premium.active).toBe(false);
     expect(json(await s.student.client.get('/api/me/subscription')).premium.active).toBe(false);
@@ -174,14 +175,14 @@ describe('Premium managed on the website by the school’s administration', () =
       .from(premiumEvents)
       .where(eq(premiumEvents.userId, s.student.user.id));
     expect(events.map((e) => e.action).sort()).toEqual(['ADMIN_GRANTED', 'CANCELLED', 'CHANGED', 'EXTENDED']);
-    expect(events.every((e) => e.foundBy === 'name' && e.actorId === s.admin.user.id)).toBe(true);
+    expect(events.every((e) => e.foundBy === 'name' && e.actorId === owner.user.id)).toBe(true);
     expect(await db.select().from(payments)).toHaveLength(0); // a free Premium is not a payment
-    const history = json(await s.admin.client.get(`/api/admin/premium/users/${s.student.user.id}`)).history;
+    const history = json(await owner.client.get(`/api/platform/premium/users/${s.student.user.id}`)).history;
     expect(history.events[0]).toMatchObject({ label: 'Bekor qilindi', reason: 'Ota-ona iltimosi' });
     expect(await noticesOf(s.student.user.id, 'premium.granted')).toHaveLength(1);
 
     // A teacher's Premium comes with the role: it cannot be given or taken here.
-    const t = json(await s.admin.client.post(`/api/admin/premium/users/${s.teacher.user.id}/grant`, { duration: { months: 1 }, reason: 'Sinov uchun', opKey: key('t') }));
+    const t = json(await owner.client.post(`/api/platform/premium/users/${s.teacher.user.id}/grant`, { duration: { months: 1 }, reason: 'Sinov uchun', opKey: key('t') }));
     expect(t.error.code).toBe('not_premium_role');
   });
 });

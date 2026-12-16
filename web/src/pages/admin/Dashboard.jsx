@@ -206,7 +206,7 @@ export default function AdminDashboard() {
               </div>
               <div className="row">
                 <Link to="/app/ai-settings" className="btn btn-sm">
-                  <Cpu size={16} aria-hidden /> AI sozlamalari va tekshiruv
+                  <Cpu size={16} aria-hidden /> AI qoidalari
                 </Link>
                 <Link to="/app/monitoring" className="btn btn-sm">
                   <Activity size={16} aria-hidden /> Tizim monitoringi

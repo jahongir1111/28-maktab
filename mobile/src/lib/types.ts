@@ -553,6 +553,8 @@ export type PaymentRequest = {
   status: PaymentRequestStatus;
   statusCode: PaymentRequestCode;
   statusLabel: string;
+  /** The owner gave this card transfer's money back: its Premium ended («Pul qaytarilgan»). */
+  refunded?: boolean;
   source: 'bot' | 'web';
   payerNote: string | null;
   reviewNote: string | null;

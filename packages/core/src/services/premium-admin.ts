@@ -32,6 +32,7 @@ export const PREMIUM_ACTION_LABEL = {
   EXTENDED: 'Uzaytirildi',
   CHANGED: 'Tugash sanasi o‘zgartirildi',
   CANCELLED: 'Bekor qilindi',
+  REFUNDED: 'To‘lov qaytarildi (Premium to‘xtatildi)',
 } as const;
 export type PremiumAction = keyof typeof PREMIUM_ACTION_LABEL;
 export type FoundBy = 'user_id' | 'telegram_id' | 'name';
@@ -254,6 +255,31 @@ async function chainEnd(tx: Tx, userId: string, now: Date) {
     .from(subscriptions)
     .where(and(eq(subscriptions.userId, userId), isNull(subscriptions.cancelledAt), gt(subscriptions.endsAt, now)));
   return r?.text ? { text: r.text, at: new Date(r.at!) } : null;
+}
+
+/** The end of the person's Premium now (null: none) — before and after a refund. */
+export async function premiumChainEnd(tx: Tx, userId: string): Promise<Date | null> {
+  return (await chainEnd(tx, userId, new Date()))?.at ?? null;
+}
+
+/** A card payment the platform owner gave back: one history entry (who, why, the end before and after). */
+export async function recordRefundedPremium(tx: Tx, e: { userId: string; actorId: string; paymentRequestId: string; paymentId: string; months: number; reason: string; prevUntil: Date | null }) {
+  await tx
+    .insert(premiumEvents)
+    .values({
+      userId: e.userId,
+      action: 'REFUNDED',
+      paid: true,
+      actorId: e.actorId,
+      paymentRequestId: e.paymentRequestId,
+      paymentId: e.paymentId,
+      months: e.months,
+      prevUntil: e.prevUntil,
+      newUntil: await premiumChainEnd(tx, e.userId),
+      reason: e.reason,
+      opKey: `refund:${e.paymentRequestId}`,
+    })
+    .onConflictDoNothing();
 }
 
 /** Notification (website, app) and a message from the Premium bot to the person's linked Telegram. */

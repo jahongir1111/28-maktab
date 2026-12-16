@@ -80,7 +80,7 @@ import AdminSchool from '../pages/admin/School';
 import AdminImport from '../pages/admin/Import';
 import AdminCertificates from '../pages/admin/Certificates';
 import AdminReports from '../pages/admin/Reports';
-import AdminAiSettings from '../pages/admin/AiSettings';
+import AdminAiSettings, { SchoolAiRules } from '../pages/admin/AiSettings';
 import AdminPayments from '../pages/admin/Payments';
 import PremiumManage from '../pages/admin/PremiumManage';
 import AdminMonitoring from '../pages/admin/Monitoring';
@@ -144,11 +144,8 @@ const NAV = {
     { to: '/app/announcements', key: 'nav.announcements', icon: <Megaphone size={20} /> },
     { to: '/app/chat', key: 'nav.chat', icon: <MessageCircle size={20} />, chat: true },
     { to: '/app/link-requests', key: 'nav.linkRequests', icon: <Link2 size={20} /> },
-    { to: '/app/payment-requests', key: 'nav.paymentRequests', icon: <CreditCard size={20} /> },
-    { to: '/app/payments', key: 'nav.payments', icon: <Crown size={20} /> },
-    { to: '/app/premium-manage', key: 'nav.premiumManage', icon: <Gift size={20} /> },
     { to: '/app/school', key: 'nav.school', icon: <Building2 size={20} /> },
-    { to: '/app/ai-settings', key: 'nav.aiSettings', icon: <Cpu size={20} /> },
+    { to: '/app/ai-settings', key: 'nav.aiRules', icon: <Cpu size={20} /> },
     { to: '/app/audit', key: 'nav.audit', icon: <History size={20} /> },
     { to: '/app/monitoring', key: 'nav.monitoring', icon: <Activity size={20} /> },
     { to: '/app/support', key: 'nav.support', icon: <LifeBuoy size={20} />, support: true },
@@ -212,7 +209,10 @@ const NAV = {
     { to: '/app/platform-brand', key: 'nav.platformBrand', icon: <Palette size={20} /> },
     { to: '/app/platform-ai', key: 'nav.platformAi', icon: <Sparkles size={20} />, primary: true },
     { to: '/app/support-center', key: 'nav.supportCenter', icon: <Headset size={20} />, support: true },
+    { to: '/app/payment-requests', key: 'nav.paymentRequests', icon: <CreditCard size={20} /> },
     { to: '/app/premium-manage', key: 'nav.premiumManage', icon: <Gift size={20} /> },
+    { to: '/app/payments', key: 'nav.payments', icon: <Crown size={20} /> },
+    { to: '/app/ai-providers', key: 'nav.aiProviders', icon: <Cpu size={20} /> },
     { to: '/app/health', key: 'nav.health', icon: <Activity size={20} />, primary: true },
     { to: '/app/security', key: 'nav.security', icon: <ShieldAlert size={20} /> },
     { to: '/app/translations', key: 'nav.translations', icon: <Languages size={20} /> },
@@ -309,9 +309,7 @@ function RoleRoutes({ role }) {
         <Route path="import" element={<AdminImport />} />
         <Route path="certificates" element={<AdminCertificates />} />
         <Route path="reports" element={<AdminReports />} />
-        <Route path="ai-settings" element={<AdminAiSettings />} />
-        <Route path="payments" element={<AdminPayments />} />
-        <Route path="premium-manage" element={<PremiumManage />} />
+        <Route path="ai-settings" element={<SchoolAiRules />} />
         <Route path="monitoring" element={<AdminMonitoring />} />
         <Route path="topics" element={<TopicsPage eyebrow="Ma’muriyat" />} />
         <Route path="exams" element={<TeacherExams />} />
@@ -323,7 +321,6 @@ function RoleRoutes({ role }) {
         <Route path="lessons/:id" element={<LessonPage />} />
         <Route path="meetings" element={<MeetingsPage />} />
         <Route path="meetings/:id" element={<MeetingPage />} />
-        <Route path="payment-requests" element={<AdminPaymentRequests />} />
         <Route path="link-requests" element={<AdminLinkRequests />} />
         {common}
       </Routes>
@@ -395,6 +392,9 @@ function RoleRoutes({ role }) {
         />
         <Route path="support" element={<Navigate to="/app/support-center" replace />} />
         <Route path="premium-manage" element={<PremiumManage />} />
+        <Route path="payment-requests" element={<AdminPaymentRequests />} />
+        <Route path="payments" element={<AdminPayments />} />
+        <Route path="ai-providers" element={<AdminAiSettings />} />
         <Route path="security" element={<PlatformSecurity />} />
         <Route path="translations" element={<PlatformTranslations />} />
         <Route path="health" element={<PlatformHealth />} />

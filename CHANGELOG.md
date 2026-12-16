@@ -4,6 +4,41 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-16 — Premium, to‘lovlar va AI provayderlari faqat platforma egasida (SUPER_ADMIN); karta xatosi tuzatildi
+
+- **«Karta raqami noto‘g‘ri yuboriladi yoki yo‘qoladi» — sababi topildi va tuzatildi.** Karta har maktabning o‘z
+  sozlamasida (`school_settings`) turardi, @super_adminuz_bot esa har doim 28-maktab kartasini yozardi: boshqa maktab
+  o‘quvchisi botda yo «karta yoqilmagan» xatosini, yo o‘z direktorining eski kartasini olardi; saytdagi direktor
+  sahifasi boshqa karta qo‘ya olardi. Endi karta **bitta — platformaniki** (`platform_payment_settings`, migratsiya
+  0048): bot, sayt va buyurtma bir joydan o‘qiydi; mavjud 28-maktab kartasi (16 xonali bo‘lsa) o‘zi ko‘chiriladi.
+  Ikkinchi maktab o‘quvchisi buyurtmasida aynan egasining kartasi — testda tekshirildi.
+- **Faqat platforma egasida** (direktor menyusidan olib tashlandi, server 403 beradi): karta orqali to‘lov arizalari
+  (ko‘rish, tekshiruvga olish, tasdiqlash, rad etish), chekni ochish, to‘lov kartasi, tariflar, to‘lovlar, obunalar,
+  integratsiyalar, Premium boshqaruvi (berish, uzaytirish, bekor qilish), AI provayderlari, kalitlari, tartibi va
+  tekshiruvi. Yangi chek haqida xabar — egasiga (sayt va @super_adminuz_bot), direktorga emas; botda tasdiqlash ham
+  faqat egasining chatida. AI limiti tugagani haqidagi xabar ham egasiga. Direktorda qoladi — o‘z maktabining
+  **«AI qoidalari»** (yoqish, rollar, limitlar, sinov).
+- **Pulni qaytarish** (karta orqali to‘lovlar): egasi «To‘lov so‘rovlari» → tasdiqlangan buyurtma → «Pulni qaytarish»
+  → sabab va «kartaga qaytarildi» belgisi → «Qaytarildi deb belgilash». To‘lov `refunded` bo‘ladi, shu to‘lov
+  bo‘yicha Premium darhol to‘xtaydi (keyingi davrlar oldinga suriladi), to‘lovchiga saytda va Premium botida sabab
+  bilan xabar boradi; Premium tarixida «To‘lov qaytarildi», auditda — egasining nomidan. Ikki marta qaytarilmaydi;
+  tasdiqlanmagan buyurtma qaytarilmaydi. Payme/Click (eski) — faqat to‘lov tizimining o‘zida.
+- Xabarlar matni muloyimroq: karta yoqilmaganda «Iltimos, birozdan keyin qayta urinib ko‘ring», rad etilganda
+  «saytdagi yoki ilovadagi «Murojaat» bo‘limi orqali yozishingiz mumkin»; Premium botida xodimga «Premium o‘qituvchilar
+  va maktab ma’muriyati uchun bepul — sotib olishingiz shart emas».
+- API: `/api/admin/payment-requests*`, `/api/admin/payment-settings`, `/api/admin/plans*`, `/api/admin/payments`,
+  `/api/admin/subscriptions`, `/api/admin/integrations*`, `/api/admin/premium/*`, `/api/admin/ai` (kalitlar, tartib,
+  tekshiruv) → `/api/platform/…` (faqat SUPER_ADMIN; eski yo‘llar — 404). Yangi:
+  `GET /api/platform/payment-requests/:id/receipt`, `POST /api/platform/payment-requests/:id/refund`.
+  Maktabning `/api/admin/ai/policy*` — direktorda.
+- Ichki: egasining so‘rovlari platforma rejimida ishlaydi — buyurtma o‘z maktabida o‘zgartiriladi (`inOrderSchool`);
+  egasiga xabarlar platforma rejimida yoziladi; egasi tekshirgan AI xatosi endi sababi bilan saqlanadi (maktabsiz
+  so‘rov `ai_requests`ga yozilmaydi, holat yangilanadi).
+- Testlar: egasi uchun `ownerClient` (server testlari), e2e harness’da `owner`; `payments`, `modules`, `multi-school`,
+  `ai-admin`, `ai-policy`, `exam-notices-premium-web`, bot `premium-bot` testlari va `e2e:premium`, `e2e:modules`,
+  `e2e:mobile`, `e2e:live`, `e2e:location`, `e2e:ai`, `e2e:all-bots` egasi orqali qayta yozildi; pulni qaytarish —
+  yangi test va e2e qadami.
+
 ## 2026-12-15 (kech) — GPS aniqligi, arizada barcha davlatlar, GLOBAL MAKTAB to‘liq auditi
 
 - **Ota-ona xaritasida joy endi telefonning haqiqiy GPS nuqtasi.** Topilgan sabablar va tuzatishlar: Android’da fon

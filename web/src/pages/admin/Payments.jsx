@@ -67,7 +67,7 @@ function PaymentsTab() {
   const [q, setQ] = useState('');
   const list = useQuery({
     queryKey: ['admin-payments', page, status, q],
-    queryFn: () => api.get(`/api/admin/payments${qs({ limit: PAGE, offset: page * PAGE, status, q })}`),
+    queryFn: () => api.get(`/api/platform/payments${qs({ limit: PAGE, offset: page * PAGE, status, q })}`),
     placeholderData: keepPreviousData,
   });
   const reset = (fn) => (e) => {
@@ -179,7 +179,7 @@ function SubscriptionsTab() {
   const [active, setActive] = useState(true);
   const list = useQuery({
     queryKey: ['admin-subscriptions', page, active],
-    queryFn: () => api.get(`/api/admin/subscriptions${qs({ limit: PAGE, offset: page * PAGE, active: active ? 'true' : undefined })}`),
+    queryFn: () => api.get(`/api/platform/subscriptions${qs({ limit: PAGE, offset: page * PAGE, active: active ? 'true' : undefined })}`),
     placeholderData: keepPreviousData,
   });
   const now = Date.now();
@@ -255,7 +255,7 @@ function SubscriptionsTab() {
 }
 
 function PlansTab() {
-  const q = useQuery({ queryKey: ['admin-plans'], queryFn: () => api.get('/api/admin/plans').then((r) => r.items) });
+  const q = useQuery({ queryKey: ['admin-plans'], queryFn: () => api.get('/api/platform/plans').then((r) => r.items) });
   return (
     <section className="card stack">
       <p className="small" style={{ margin: 0 }}>
@@ -293,7 +293,7 @@ function PlanRow({ plan }) {
   const toast = useToast();
   const [price, setPrice] = useState(String(plan.priceSom));
   const save = useMutation({
-    mutationFn: (body) => api.patch(`/api/admin/plans/${plan.id}`, body),
+    mutationFn: (body) => api.patch(`/api/platform/plans/${plan.id}`, body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin-plans'] });
       void qc.invalidateQueries({ queryKey: ['plans'] });
@@ -349,7 +349,7 @@ function PlanEditor({ plan, onClose }) {
   const [features, setFeatures] = useState((plan.features ?? []).join('\n'));
   const save = useMutation({
     mutationFn: () =>
-      api.patch(`/api/admin/plans/${plan.id}`, {
+      api.patch(`/api/platform/plans/${plan.id}`, {
         title,
         months: Number(months),
         features: features
@@ -465,8 +465,8 @@ function BotCard({ title, bot, purpose, envName, expected }) {
 
 function IntegrationsTab() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['integrations'], queryFn: () => api.get('/api/admin/integrations') });
-  const check = useMutation({ mutationFn: () => api.post('/api/admin/integrations/sms/check'), onSettled: () => void qc.invalidateQueries({ queryKey: ['integrations'] }) });
+  const q = useQuery({ queryKey: ['integrations'], queryFn: () => api.get('/api/platform/integrations') });
+  const check = useMutation({ mutationFn: () => api.post('/api/platform/integrations/sms/check'), onSettled: () => void qc.invalidateQueries({ queryKey: ['integrations'] }) });
   return (
     <Async q={q}>
       {(s) => (

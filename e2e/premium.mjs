@@ -10,12 +10,13 @@
  * Checks: the four tariffs at the exact prices; the Premium page asks to link Telegram first and shows
  * no card number, no upload and no payment gateway; the one-time deep link to the Premium bot (used
  * once, only by the same Telegram account); the bot's order (number, amount; the card only there);
- * the receipt → «Chek yuborildi»; one open order at a time; the administrator approves on the website
- * (Premium on, the bot's message to the payer queued) and rejects with a reason (the payer sees it);
- * free 3 days vs 3 months of grades; a parent with Premium sees the child's 2 months and asks for the
- * location; the director's payments (real income, the review count, both bots' honest state) with no
- * gateway words and no «mark paid»; the removed gateway routes answer 404; desktop and phone layouts;
- * console errors and unexpected 4xx/5xx.
+ * the receipt → «Chek yuborildi»; one open order at a time; the platform owner (SUPER_ADMIN — since 2026-12-15 the
+ * only one who sets the card, decides on receipts, manages Premium and tariffs) approves on the website (Premium on,
+ * the bot's message to the payer queued) and rejects with a reason (the payer sees it); the director has none of
+ * these pages any more; free 3 days vs 3 months of grades; a parent with Premium sees the child's 2 months and asks
+ * for the location; the owner's payments (real income, the review count, both bots' honest state) with no gateway
+ * words and no «mark paid»; the removed gateway routes answer 404; desktop and phone layouts; console errors and
+ * unexpected 4xx/5xx.
  */
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -159,19 +160,30 @@ try {
   await must(admin, 'POST', '/api/teacher/grades', { assignmentId: ta.id, gradedOn: daysAgo(45), entries: [{ studentId: student.user.id, value: 3, comment: 'qirq besh kun oldin' }] });
   const { code: parentCode } = await must(admin, 'POST', `/api/admin/students/${student.user.id}/parent-code`);
 
-  // ---------------- the administrator sets the school's card (never shown in full again) ----------------
-  await admin.goto(`${h.BASE}/app/payment-requests`);
-  await h.settle(admin);
-  await admin.getByRole('button', { name: 'O‘zgartirish' }).click();
-  await admin.getByLabel('Karta orqali to‘lov yoqilgan').check();
-  await admin.fill('#cs-n', CARD);
-  await admin.fill('#cs-h', 'TEST-ONLY MAKTAB');
-  await admin.fill('#cs-b', 'Test bank');
-  await admin.getByRole('button', { name: 'Saqlash' }).click();
-  h.check(await seen(admin, '•••• •••• •••• 9012'), 'administrator: the card is saved and shown masked (last 4 digits)');
-  const settings = await must(admin, 'GET', '/api/admin/payment-settings');
+  // ---------------- the director has no Premium, payment or AI-provider pages any more ----------------
+  const nav = flat(await admin.locator('nav').first().innerText());
+  h.check(
+    !/Karta to‘lovlari|Premium boshqaruvi|Obunalar va tariflar|AI provayderlari/.test(nav) && nav.includes('AI qoidalari'),
+    'director: only the school’s «AI qoidalari», no Premium or payment pages',
+    nav.slice(0, 400),
+  );
+  h.check((await call(admin, 'GET', '/api/platform/payment-settings', undefined, true)).status === 403, 'director: the card API is refused');
+
+  // ---------------- the platform owner sets the card (one for every school; never shown in full again) ----------------
+  const own = await h.newPage('desktop', 'light');
+  await h.ownerLogin(own);
+  await own.goto(`${h.BASE}/app/payment-requests`);
+  await h.settle(own);
+  await own.getByRole('button', { name: 'O‘zgartirish' }).click();
+  await own.getByLabel('Karta orqali to‘lov yoqilgan').check();
+  await own.fill('#cs-n', CARD);
+  await own.fill('#cs-h', 'TEST-ONLY MAKTAB');
+  await own.fill('#cs-b', 'Test bank');
+  await own.getByRole('button', { name: 'Saqlash' }).click();
+  h.check(await seen(own, '•••• •••• •••• 9012'), 'owner: the card is saved and shown masked (last 4 digits)');
+  const settings = await must(own, 'GET', '/api/platform/payment-settings');
   h.check(settings.cardLast4 === '9012' && !JSON.stringify(settings).includes('8600123456789012'), 'the website API never returns the full card number', JSON.stringify(settings));
-  await h.inspect(admin, 'premium-admin-card-desktop');
+  await h.inspect(own, 'premium-owner-card-desktop');
 
   // ---------------- student: free 3 days, Premium needs Telegram first ----------------
   const st = await h.newPage('desktop', 'light');
@@ -237,12 +249,13 @@ try {
   h.check((await must(st, 'GET', '/api/me/subscription')).premium.active === false, 'a receipt is not a payment: Premium is still off');
   await h.inspect(st, 'premium-receipt-sent-desktop');
 
-  // ---------------- the administrator checks the bank and approves on the website ----------------
-  await admin.goto(`${h.BASE}/app/payment-requests`);
-  await h.settle(admin);
-  h.check(await h.visible(orderRow(admin, order1.number)), 'administrator: the bot’s order is in «Tekshirish kerak»');
-  await h.inspect(admin, 'premium-admin-queue-desktop');
-  h.check(await review(admin, order1.number, 'approve'), 'administrator: «Pul tushdi — tasdiqlash» → Premium on');
+  // ---------------- the platform owner checks the bank and approves on the website ----------------
+  await own.goto(`${h.BASE}/app/payment-requests`);
+  await h.settle(own);
+  h.check(await h.visible(orderRow(own, order1.number)), 'owner: the bot’s order is in «Tekshirish kerak»');
+  h.check(await seen(own, 'Maktab'), 'owner: the order shows its school');
+  await h.inspect(own, 'premium-owner-queue-desktop');
+  h.check(await review(own, order1.number, 'approve'), 'owner: «Pul tushdi — tasdiqlash» → Premium on');
   h.check(await outboxFor(TG.student, /tasdiqlandi/i), 'the Premium bot’s message to the payer is queued (approved)');
   await st.goto(`${h.BASE}/app/premium`);
   await h.settle(st);
@@ -274,7 +287,7 @@ try {
   const orderP = await pay.createBotOrder(whoP.user, TG.parent, whoP.planId);
   h.check(flat(orderP.amountText) === '45 000 so‘m', 'parent: the bot order for 2 months is 45 000 so‘m', orderP.amountText);
   await pay.submitBotReceipt(whoP.user, await receiptOf(par));
-  h.check(await review(admin, orderP.number, 'reject', 'Summa kartaga tushmagan (TEST)'), 'administrator: rejects with a reason');
+  h.check(await review(own, orderP.number, 'reject', 'Summa kartaga tushmagan (TEST)'), 'owner: rejects with a reason');
   h.check(await outboxFor(TG.parent, /rad etildi/i), 'the Premium bot’s message to the payer is queued (rejected, with the reason)');
   await par.goto(`${h.BASE}/app/premium`);
   await h.settle(par);
@@ -284,7 +297,7 @@ try {
   await h.inspect(par, 'premium-rejected-mobile-dark');
   const orderP2 = await pay.createBotOrder(whoP.user, TG.parent, whoP.planId);
   await pay.submitBotReceipt(whoP.user, await receiptOf(par));
-  h.check(await review(admin, orderP2.number, 'approve'), 'administrator: the second receipt is approved');
+  h.check(await review(own, orderP2.number, 'approve'), 'owner: the second receipt is approved');
   await par.goto(`${h.BASE}/app/premium`);
   await h.settle(par);
   h.check(flat(await par.locator('section[aria-labelledby="sub-title"]').innerText()).includes('2 oy'), 'parent: Premium 2 oy is active');
@@ -393,36 +406,36 @@ try {
   h.check(await seen(par, 'Ulashish qayta yoqildi'), 'parent: resumed');
   h.check((await must(st, 'GET', '/api/me/location')).share?.persistent === true, 'server: the sharing is on again');
 
-  // ---------------- the director: payments, subscriptions, bots — no gateway, no «mark paid» ----------------
-  await admin.goto(`${h.BASE}/app/payments`);
-  await h.settle(admin);
-  const income = flat(await admin.locator('.total', { hasText: 'Tushum' }).textContent());
-  h.check(income.includes('70 000'), 'director: real income 70 000 so‘m (25 000 + 45 000)', income);
-  h.check(await seen(admin, 'QP Oquvchi Sinov'), 'director: who paid');
-  h.check(await seen(admin, `№${order1.number}`), 'director: the bot order number next to the payment');
-  h.check((await admin.getByRole('button', { name: /to‘landi|qo‘lda/i }).count()) === 0, 'director: no button marks a payment paid');
-  const payText = [await bodyText(admin)];
-  await h.inspect(admin, 'premium-admin-payments-desktop');
-  await admin.getByRole('tab', { name: 'Obunalar' }).click();
-  await h.settle(admin);
-  h.check(await seen(admin, 'Premium foydalanuvchilar: 2'), 'director: two Premium users');
-  payText.push(await bodyText(admin));
-  await admin.getByRole('tab', { name: 'Botlar', exact: true }).click();
-  await h.settle(admin);
-  const bots = flat(await bodyText(admin));
-  h.check(bots.includes('@test_only_premium_bot') && bots.includes('@test_only_cod_bot'), 'director: both bots by name', bots.slice(0, 300));
-  h.check(!(await h.visible(admin.locator('.integration .badge-green'), 1500)), 'no bot process runs here — nothing is shown as «ishlayapti»');
+  // ---------------- the owner: payments, subscriptions, bots — no gateway, no «mark paid» ----------------
+  await own.goto(`${h.BASE}/app/payments`);
+  await h.settle(own);
+  const income = flat(await own.locator('.total', { hasText: 'Tushum' }).textContent());
+  h.check(income.includes('70 000'), 'owner: real income 70 000 so‘m (25 000 + 45 000)', income);
+  h.check(await seen(own, 'QP Oquvchi Sinov'), 'owner: who paid');
+  h.check(await seen(own, `№${order1.number}`), 'owner: the bot order number next to the payment');
+  h.check((await own.getByRole('button', { name: /to‘landi|qo‘lda/i }).count()) === 0, 'owner: no button marks a payment paid');
+  const payText = [await bodyText(own)];
+  await h.inspect(own, 'premium-owner-payments-desktop');
+  await own.getByRole('tab', { name: 'Obunalar' }).click();
+  await h.settle(own);
+  h.check(await seen(own, 'Premium foydalanuvchilar: 2'), 'owner: two Premium users');
+  payText.push(await bodyText(own));
+  await own.getByRole('tab', { name: 'Botlar', exact: true }).click();
+  await h.settle(own);
+  const bots = flat(await bodyText(own));
+  h.check(bots.includes('@test_only_premium_bot') && bots.includes('@test_only_cod_bot'), 'owner: both bots by name', bots.slice(0, 300));
+  h.check(!(await h.visible(own.locator('.integration .badge-green'), 1500)), 'no bot process runs here — nothing is shown as «ishlayapti»');
   payText.push(bots);
-  await h.inspect(admin, 'premium-admin-bots-desktop');
-  await admin.getByRole('tab', { name: 'Tariflar' }).click();
-  await h.settle(admin);
-  payText.push(await bodyText(admin));
+  await h.inspect(own, 'premium-owner-bots-desktop');
+  await own.getByRole('tab', { name: 'Tariflar' }).click();
+  await h.settle(own);
+  payText.push(await bodyText(own));
   const hit = payText.join('\n').match(GATEWAYS);
-  h.check(!hit, 'director’s payment pages: no Payme / Click / Uzcard / Humo / merchant / callback / «Hali sozlanmagan»', hit?.[0] ?? '');
+  h.check(!hit, 'owner’s payment pages: no Payme / Click / Uzcard / Humo / merchant / callback / «Hali sozlanmagan»', hit?.[0] ?? '');
 
   // ---------------- Premium given free by the platform owner (as @super_adminuz_bot does it) ----------------
   const premiumAdmin = await core('services/premium-admin.js');
-  const me = await must(admin, 'GET', '/api/auth/me');
+  const me = await must(own, 'GET', '/api/auth/me');
   // The student's paid month is cancelled (the payment stays), then a free month is given: the page says so honestly.
   await premiumAdmin.adminCancelPremium(me.user.id, { userId: student.user.id, reason: 'E2E — TEST', opKey: 'e2e-web-cancel' });
   await premiumAdmin.adminGrantPremium(me.user.id, { userId: student.user.id, duration: { months: 1 }, reason: 'E2E — TEST', opKey: 'e2e-web-free', kind: 'grant' });
@@ -435,43 +448,43 @@ try {
     freeText,
   );
   h.check(
-    (await must(admin, 'GET', '/api/admin/payments?limit=50')).items.some((x) => x.requestNumber === order1.number && x.userId === student.user.id),
+    (await must(own, 'GET', '/api/platform/payments?limit=50')).items.some((x) => x.requestNumber === order1.number && x.userId === student.user.id),
     'the cancelled paid month keeps its payment',
   );
   await h.inspect(st, 'premium-free-desktop');
 
-  // ---------------- the school's administration manages Premium on the website ----------------
-  await admin.goto(`${h.BASE}/app/premium-manage`);
-  await h.settle(admin);
-  h.check(await seen(admin, 'Premium boshqaruvi'), 'admin: «Premium boshqaruvi» page');
-  await admin.getByLabel('Ism, login, ichki ID yoki Telegram ID').fill('qp-student');
-  await admin.getByRole('button', { name: 'Qidirish' }).click();
-  await admin.getByRole('button', { name: /QP Oquvchi Sinov/ }).click();
-  h.check((await admin.getByTestId('pm-user-id').innerText()).trim() === student.user.id, 'admin: the card shows the person’s internal ID');
-  const beforeUntil = (await must(admin, 'GET', `/api/admin/premium/users/${student.user.id}`)).user.premium.until;
-  await admin.getByRole('button', { name: 'Uzaytirish', exact: true }).click();
-  const dlg = admin.getByRole('dialog');
+  // ---------------- the platform owner manages Premium on the website ----------------
+  await own.goto(`${h.BASE}/app/premium-manage`);
+  await h.settle(own);
+  h.check(await seen(own, 'Premium boshqaruvi'), 'owner: «Premium boshqaruvi» page');
+  await own.getByLabel('Ism, login, ichki ID yoki Telegram ID').fill('qp-student');
+  await own.getByRole('button', { name: 'Qidirish' }).click();
+  await own.getByRole('button', { name: /QP Oquvchi Sinov/ }).click();
+  h.check((await own.getByTestId('pm-user-id').innerText()).trim() === student.user.id, 'owner: the card shows the person’s internal ID');
+  const beforeUntil = (await must(own, 'GET', `/api/platform/premium/users/${student.user.id}`)).user.premium.until;
+  await own.getByRole('button', { name: 'Uzaytirish', exact: true }).click();
+  const dlg = own.getByRole('dialog');
   await dlg.getByLabel('Muddat').selectOption('custom');
   await dlg.getByLabel('Necha').fill('10');
   await dlg.getByLabel('Sabab (majburiy)').fill('Olimpiada g‘olibi — E2E');
   await dlg.getByRole('button', { name: 'Davom etish' }).click();
-  h.check(await h.visible(dlg.getByText('10 kun qo‘shiladi', { exact: false })), 'admin: the final confirmation says what will happen');
-  await h.inspect(admin, 'premium-manage-confirm-desktop');
+  h.check(await h.visible(dlg.getByText('10 kun qo‘shiladi', { exact: false })), 'owner: the final confirmation says what will happen');
+  await h.inspect(own, 'premium-manage-confirm-desktop');
   await dlg.getByRole('button', { name: 'Ha, tasdiqlayman' }).click();
-  h.check(await seen(admin, 'Premium uzaytirildi'), 'admin: «Premium uzaytirildi»');
-  const afterUntil = (await must(admin, 'GET', `/api/admin/premium/users/${student.user.id}`)).user.premium.until;
-  h.check(new Date(afterUntil).getTime() - new Date(beforeUntil).getTime() === 10 * 86_400_000, 'admin: 10 days added to the current end', `${beforeUntil} → ${afterUntil}`);
-  h.check(await h.visible(admin.locator('.pm-history').getByText('sabab: Olimpiada g‘olibi — E2E', { exact: false })), 'admin: the history shows the change with its reason');
-  h.check((await call(st, 'GET', '/api/admin/premium/search?q=qp', undefined, true)).status === 403, 'student: the management API is refused');
-  await h.inspect(admin, 'premium-manage-desktop');
+  h.check(await seen(own, 'Premium uzaytirildi'), 'owner: «Premium uzaytirildi»');
+  const afterUntil = (await must(own, 'GET', `/api/platform/premium/users/${student.user.id}`)).user.premium.until;
+  h.check(new Date(afterUntil).getTime() - new Date(beforeUntil).getTime() === 10 * 86_400_000, 'owner: 10 days added to the current end', `${beforeUntil} → ${afterUntil}`);
+  h.check(await h.visible(own.locator('.pm-history').getByText('sabab: Olimpiada g‘olibi — E2E', { exact: false })), 'owner: the history shows the change with its reason');
+  h.check((await call(st, 'GET', '/api/platform/premium/search?q=qp', undefined, true)).status === 403, 'student: the management API is refused');
+  await h.inspect(own, 'premium-manage-desktop');
   const adminPhone = await h.newPage('mobile', 'dark');
-  await h.login(adminPhone, 'direktor', PW);
+  await h.ownerLogin(adminPhone);
   await adminPhone.goto(`${h.BASE}/app/premium-manage`);
   await h.settle(adminPhone);
   await adminPhone.getByLabel('Ism, login, ichki ID yoki Telegram ID').fill('QP Oquvchi');
   await adminPhone.getByRole('button', { name: 'Qidirish' }).click();
   await adminPhone.getByRole('button', { name: /QP Oquvchi Sinov/ }).click();
-  h.check(await h.visible(adminPhone.locator('.pm-history')), 'admin (phone): card and history open');
+  h.check(await h.visible(adminPhone.locator('.pm-history')), 'owner (phone): card and history open');
   await h.inspect(adminPhone, 'premium-manage-mobile-dark');
   await adminPhone.close();
 
@@ -494,10 +507,40 @@ try {
   await h.inspect(visitor, 'register-mobile');
   await visitor.close();
 
+  // ---------------- a card transfer given back: only the owner, with a reason and a tick; its Premium ends ----------------
+  await own.goto(`${h.BASE}/app/payment-requests`);
+  await h.settle(own);
+  await own.getByRole('group', { name: 'Holat bo‘yicha' }).getByRole('button', { name: 'Tasdiqlandi', exact: true }).click();
+  await orderRow(own, orderP2.number).getByRole('button', { name: 'Ko‘rish' }).click();
+  const rmodal = own.locator('.modal');
+  await rmodal.getByText(`Buyurtma №${orderP2.number}`).waitFor({ timeout: 10_000 });
+  await rmodal.getByRole('button', { name: 'Pulni qaytarish' }).click();
+  const markBtn = rmodal.getByRole('button', { name: 'Qaytarildi deb belgilash' });
+  h.check(await markBtn.isDisabled(), 'owner: «Qaytarildi deb belgilash» waits for a reason and the tick');
+  await rmodal.getByLabel('Qaytarish sababi (foydalanuvchiga yuboriladi)').fill('Ikki marta to‘langan (TEST)');
+  h.check(await markBtn.isDisabled(), 'owner: … and for the tick «kartaga qaytarildi»');
+  await rmodal.getByRole('checkbox').check();
+  await h.inspect(own, 'premium-owner-refund-desktop');
+  await markBtn.click();
+  h.check(await seen(own, 'Qaytarildi deb belgilandi'), 'owner: the card transfer is marked as given back');
+  h.check(await h.visible(orderRow(own, orderP2.number).getByText('Pul qaytarilgan')), 'owner: the order shows «Pul qaytarilgan»');
+  h.check(await outboxFor(TG.parent, /qaytarildi/i), 'the Premium bot’s message to the payer is queued (refunded, with the reason)');
+  h.check((await must(par, 'GET', '/api/me/subscription')).premium.active === false, 'parent: the Premium the transfer bought has ended');
+  await par.goto(`${h.BASE}/app/premium`);
+  await h.settle(par);
+  h.check(flat(await par.locator('section[aria-labelledby="orders-title"]').innerText()).includes('Pul qaytarilgan'), 'parent: «Pul qaytarilgan» in the order history');
+  for (const [who2, name] of [
+    [par, 'parent'],
+    [admin, 'director'],
+  ]) {
+    const r = await call(who2, 'POST', `/api/platform/payment-requests/${orderP2.id}/refund`, { note: 'TEST' }, true);
+    h.check(r.status === 403, `${name}: the refund API is refused`, String(r.status));
+  }
+
   // ---------------- removed routes stay removed ----------------
-  const pid = (await must(admin, 'GET', '/api/admin/payments?limit=1')).items[0].id;
+  const pid = (await must(own, 'GET', '/api/platform/payments?limit=1')).items[0].id;
   for (const [method, url, who2] of [
-    ['POST', `/api/admin/payments/${pid}/paid`, admin],
+    ['POST', `/api/platform/payments/${pid}/paid`, own],
     ['POST', '/api/payments/callback/payme', admin],
     ['POST', '/api/payments/callback/click/prepare', admin],
     ['POST', '/api/me/subscription/orders', st],

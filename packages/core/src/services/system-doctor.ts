@@ -634,8 +634,8 @@ async function configChecks(): Promise<Check[]> {
     area: 'config',
     status: free ? 'ok' : 'info',
     title: free ? 'Bepul AI ulangan — AI tushuntirishlar yoqilgan' : 'Bepul AI ulanmagan',
-    detail: free ? 'Groq yoki Gemini bepul kaliti ishlayapti.' : 'AI System Doctor qoidalar asosida ishlaydi; matnli tushuntirish uchun «AI sozlamalari»da Groq yoki Gemini bepul kalitini qo‘shing.',
-    link: '/app/ai-settings',
+    detail: free ? 'Groq yoki Gemini bepul kaliti ishlayapti.' : 'AI System Doctor qoidalar asosida ishlaydi; matnli tushuntirish uchun «AI provayderlari»da Groq yoki Gemini bepul kalitini qo‘shing.',
+    link: '/app/ai-providers',
   });
   if (secretKeySource() === 'file')
     out.push({

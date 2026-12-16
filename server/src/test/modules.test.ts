@@ -7,7 +7,7 @@ import { createBotOrder, premiumBotUser, submitBotReceipt } from '@m28/core/serv
 import { hasPremium } from '@m28/core/services/subscriptions.js';
 import { applyPlatformOwner } from '@m28/core/services/platform-owner.js';
 import { telegramAllowed } from '@m28/core/services/preferences.js';
-import { Client, json, makeApp, markVerified, PASSWORD, resetData, TEST_JPEG, TEST_PDF, userClient } from './helpers.js';
+import { Client, json, makeApp, markVerified, PASSWORD, resetData, TEST_JPEG, TEST_PDF, userClient, ownerClient } from './helpers.js';
 
 /**
  * The modules of the ULTIMATE prompt end to end through the API: exams, library, card payments checked
@@ -196,7 +196,7 @@ describe('library', () => {
   });
 });
 
-describe('Premium by card transfer, checked by the administrator', () => {
+describe('Premium by card transfer, checked by the platform owner', () => {
   it('bought only in the Premium bot: a receipt is not a payment, approval works once, a rejection is told why', async () => {
     const s = await school();
     // The Premium bot knows people only by their linked Telegram account (TEST-ONLY ids).
@@ -208,10 +208,13 @@ describe('Premium by card transfer, checked by the administrator', () => {
     const stu = await premiumBotUser(7_400_001);
     const par = await premiumBotUser(7_400_002);
     if (!stu.ok || !par.ok) throw new Error('the bot did not recognise the linked accounts');
-    // Card payments are off until the administrator saves a card: the bot takes no order.
+    // Card payments are off until the platform owner saves the card: the bot takes no order.
     await expect(createBotOrder(stu.user, 7_400_001, '1m')).rejects.toMatchObject({ statusCode: 503 });
-    expect((await s.admin.client.put('/api/admin/payment-settings', { enabled: true, cardNumber: '8600 12' })).statusCode).toBe(400);
-    const set = json(await s.admin.client.put('/api/admin/payment-settings', { enabled: true, cardNumber: '8600 1234 5678 9012', cardHolder: 'MAKTAB 28', cardBank: 'Test bank' }));
+    const owner = await ownerClient(app);
+    // A school's director no longer sets a card (one card for the platform, the owner's).
+    expect((await s.admin.client.put('/api/platform/payment-settings', { enabled: true, cardNumber: '8600 1234 5678 9012' })).statusCode).toBe(403);
+    expect((await owner.client.put('/api/platform/payment-settings', { enabled: true, cardNumber: '8600 12' })).statusCode).toBe(400);
+    const set = json(await owner.client.put('/api/platform/payment-settings', { enabled: true, cardNumber: '8600 1234 5678 9012', cardHolder: 'MAKTAB 28', cardBank: 'Test bank' }));
     expect(set).toMatchObject({ enabled: true, cardNumberSet: true, cardLast4: '9012' });
     const info = json(await s.student.client.get('/api/me/payment-requests'));
     expect(info).toMatchObject({ canBuy: true, cardPaymentsOn: true, telegramLinked: true });
@@ -227,22 +230,29 @@ describe('Premium by card transfer, checked by the administrator', () => {
     expect(order.card.number).toBe('8600 1234 5678 9012');
     const sent = await submitBotReceipt(stu.user, { buffer: TEST_JPEG, originalName: 'chek.jpg' });
     expect(sent).toMatchObject({ status: 'receipt_submitted', statusCode: 'RECEIPT_SUBMITTED', amountSom: 25000 });
-    expect(await notes(s.admin.user.id, 'payment_request.new')).toHaveLength(1);
+    // The owner is told (with the school's name and the page); the school's director is not — they do not decide.
+    const told = await notes(owner.user.id, 'payment_request.new');
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ link: '/app/payment-requests' });
+    expect(await notes(s.admin.user.id, 'payment_request.new')).toHaveLength(0);
     // One open order at a time.
     await expect(createBotOrder(stu.user, 7_400_001, '2m')).rejects.toMatchObject({ statusCode: 409 });
-    // The receipt: its payer and administrators only.
-    const req = json(await s.admin.client.get('/api/admin/payment-requests?status=review')).items[0];
-    expect(req).toMatchObject({ id: sent.id, source: 'bot' });
-    expect((await s.admin.client.get(`/api/files/${req.receipt.id}`)).statusCode).toBe(200);
+    // The receipt: its payer and the platform owner only (the owner through the order, not the school's files).
+    expect((await s.admin.client.get('/api/platform/payment-requests?status=review')).statusCode).toBe(403);
+    const req = json(await owner.client.get('/api/platform/payment-requests?status=review')).items[0];
+    expect(req).toMatchObject({ id: sent.id, source: 'bot', schoolName: expect.any(String) });
+    const receipt = await owner.client.get(`/api/platform/payment-requests/${req.id}/receipt`);
+    expect([receipt.statusCode, receipt.headers['content-type']]).toEqual([200, 'image/jpeg']);
     expect((await s.student.client.get(`/api/files/${req.receipt.id}`)).statusCode).toBe(200);
+    expect((await s.admin.client.get(`/api/files/${req.receipt.id}`)).statusCode).toBe(404);
     expect((await s.stranger.client.get(`/api/files/${req.receipt.id}`)).statusCode).toBe(404);
     expect(await db.select().from(subscriptions)).toHaveLength(0);
 
-    expect((await s.student.client.post(`/api/admin/payment-requests/${req.id}/approve`)).statusCode).toBe(403);
-    expect((await s.admin.client.post(`/api/admin/payment-requests/${req.id}/review`)).statusCode).toBe(200);
-    expect((await s.admin.client.post(`/api/admin/payment-requests/${req.id}/approve`, { note: 'Bankda tekshirildi' })).statusCode).toBe(200);
+    for (const c of [s.student.client, s.admin.client]) expect((await c.post(`/api/platform/payment-requests/${req.id}/approve`)).statusCode).toBe(403);
+    expect((await owner.client.post(`/api/platform/payment-requests/${req.id}/review`)).statusCode).toBe(200);
+    expect((await owner.client.post(`/api/platform/payment-requests/${req.id}/approve`, { note: 'Bankda tekshirildi' })).statusCode).toBe(200);
     // Approving twice is refused (one payment, one subscription).
-    expect((await s.admin.client.post(`/api/admin/payment-requests/${req.id}/approve`)).statusCode).toBe(409);
+    expect((await owner.client.post(`/api/platform/payment-requests/${req.id}/approve`)).statusCode).toBe(409);
     const pays = await db.select().from(payments).where(eq(payments.userId, s.student.user.id));
     expect(pays).toHaveLength(1);
     expect(pays[0]).toMatchObject({ provider: 'manual', method: 'card', status: 'paid', amountTiyin: 2_500_000 });
@@ -253,15 +263,16 @@ describe('Premium by card transfer, checked by the administrator', () => {
     // Rejection needs a reason, which the payer gets.
     await createBotOrder(par.user, 7_400_002, '1y');
     const parentReq = await submitBotReceipt(par.user, { buffer: TEST_PDF, originalName: 'c.pdf' });
-    expect((await s.admin.client.post(`/api/admin/payment-requests/${parentReq.id}/reject`, { note: '' })).statusCode).toBe(400);
-    expect((await s.admin.client.post(`/api/admin/payment-requests/${parentReq.id}/reject`, { note: 'Bankda bunday o‘tkazma topilmadi' })).statusCode).toBe(200);
+    expect((await owner.client.post(`/api/platform/payment-requests/${parentReq.id}/reject`, { note: '' })).statusCode).toBe(400);
+    expect((await owner.client.post(`/api/platform/payment-requests/${parentReq.id}/reject`, { note: 'Bankda bunday o‘tkazma topilmadi' })).statusCode).toBe(200);
     expect((await notes(s.parent.user.id, 'payment_request.rejected'))[0]?.body).toContain('topilmadi');
     expect(
-      json(await s.admin.client.get('/api/admin/payment-requests'))
+      json(await owner.client.get('/api/platform/payment-requests'))
         .items.map((r: { status: string }) => r.status)
         .sort(),
     ).toEqual(['approved', 'rejected']);
-    const logged = await db.select().from(auditLogs).where(eq(auditLogs.action, 'payment_settings.update'));
+    const logged = await asPlatform(() => db.select().from(auditLogs).where(eq(auditLogs.action, 'payment_settings.update')));
+    expect(logged).toHaveLength(1);
     expect(JSON.stringify(logged)).not.toContain('8600123456789012');
   });
 });
@@ -442,17 +453,19 @@ describe('certificate verification (QR), tariffs, exports', () => {
     expect((await anon.get('/robots.txt')).body).toContain('Disallow: /verify/');
   });
 
-  it('the administration edits a tariff’s title, length and features; checked on the server; others cannot', async () => {
+  it('the platform owner edits a tariff’s title, length and features; checked on the server; others cannot', async () => {
     const s = await school();
-    expect((await s.teacher.client.patch('/api/admin/plans/1m', { months: 2 })).statusCode).toBe(403);
-    expect((await s.admin.client.patch('/api/admin/plans/1m', { months: 0 })).statusCode).toBe(400);
-    expect((await s.admin.client.patch('/api/admin/plans/1m', { title: 'x' })).statusCode).toBe(400);
-    expect((await s.admin.client.patch('/api/admin/plans/1m', { features: Array.from({ length: 9 }, (_, i) => `Imkoniyat ${i + 1}`) })).statusCode).toBe(400);
-    const ok = await s.admin.client.patch('/api/admin/plans/1m', { title: 'Oylik', months: 1, features: ['3 oylik baho va davomat tarixi', '  Ziyo AI   ko‘proq  ', ''] });
+    const owner = await ownerClient(app);
+    // Tariffs are the platform's: a teacher and a school's director are refused.
+    for (const c of [s.teacher.client, s.admin.client]) expect((await c.patch('/api/platform/plans/1m', { months: 2 })).statusCode).toBe(403);
+    expect((await owner.client.patch('/api/platform/plans/1m', { months: 0 })).statusCode).toBe(400);
+    expect((await owner.client.patch('/api/platform/plans/1m', { title: 'x' })).statusCode).toBe(400);
+    expect((await owner.client.patch('/api/platform/plans/1m', { features: Array.from({ length: 9 }, (_, i) => `Imkoniyat ${i + 1}`) })).statusCode).toBe(400);
+    const ok = await owner.client.patch('/api/platform/plans/1m', { title: 'Oylik', months: 1, features: ['3 oylik baho va davomat tarixi', '  Ziyo AI   ko‘proq  ', ''] });
     expect(ok.statusCode, ok.body).toBe(200);
     const pub = json(await new Client(app).get('/api/public/plans'));
     expect(pub.items[0]).toMatchObject({ id: '1m', title: 'Oylik', months: 1, priceSom: 25_000, features: ['3 oylik baho va davomat tarixi', 'Ziyo AI ko‘proq'] });
-    const [log] = await db.select().from(auditLogs).where(eq(auditLogs.action, 'plan.update'));
+    const [log] = await asPlatform(() => db.select().from(auditLogs).where(eq(auditLogs.action, 'plan.update')));
     expect(log?.meta).toMatchObject({ title: { from: '1 oy', to: 'Oylik' }, features: 2 });
   });
 

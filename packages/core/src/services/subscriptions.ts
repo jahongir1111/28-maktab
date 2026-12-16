@@ -349,8 +349,11 @@ export async function activatePaidOrder(tx: Tx, paymentId: string, paidAt: Date)
   return { subscriptionId: sub!.id, notificationIds, startsAt: sub!.startsAt, endsAt: sub!.endsAt, prevUntil: chain?.endsAt ? sub!.startsAt : null };
 }
 
-/** The payment system took the money back: the period ends at once. */
-export async function refundPaidOrder(tx: Tx, paymentId: string, reason: string) {
+/**
+ * The money went back (the payment system, or the platform owner for a card transfer — `actorId`): the period ends
+ * at once.
+ */
+export async function refundPaidOrder(tx: Tx, paymentId: string, reason: string, actorId: string | null = null) {
   const [p] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for('update');
   if (!p) throw notFound('Buyurtma topilmadi');
   const now = new Date();
@@ -372,7 +375,7 @@ export async function refundPaidOrder(tx: Tx, paymentId: string, reason: string)
       }
     }
   }
-  await audit(tx, null, 'payment.refunded', 'payment', p.id, { provider: p.provider, amount: som(p.amountTiyin), reason });
+  await audit(tx, actorId, 'payment.refunded', 'payment', p.id, { provider: p.provider, amount: som(p.amountTiyin), reason });
   return p.userId
     ? createNotifications(tx, [
         {

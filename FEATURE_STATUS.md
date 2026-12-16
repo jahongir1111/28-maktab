@@ -93,7 +93,7 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | «Ziyo»: xuddi shu tuzatish mobil ilovada | TESTED (kod) · BLOCKED (qurilma) | `tsc`; telefon yo‘q |
 | AI kalitlari panel orqali (shifrlangan, darhol tekshiriladi, rad etilgani saqlanmaydi; faqat «…ab12») | VERIFIED (lokal o‘rinbosar) | `ai-policy.test.ts` |
 | Pullik provayder faqat ma’muriyat tasdig‘i bilan (`paid_confirm_required`) | VERIFIED | `ai-policy.test.ts` |
-| Limit tugasa — keyingi provayder javob beradi, ma’muriyatga kuniga bir xabar | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Gemini/Groq kaliti yo‘q) | `ai-policy.test.ts` |
+| Limit tugasa — keyingi provayder javob beradi, platforma egasiga kuniga bir xabar (2026-12-16 gacha — 28-maktab direktoriga) | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Gemini/Groq kaliti yo‘q) | `ai-policy.test.ts` |
 | Maktab AI qoidalari: yoqish/o‘chirish, rollar, kunlik limitlar (sayt, ilova, Telegram — serverda) | VERIFIED | `ai-policy.test.ts`, bot `ai-jobs` |
 | AI 1 oylik sinov, qatnashchilar, hisobot (jurnaldan), 👍/👎 | VERIFIED | `ai-policy.test.ts` |
 | Qaror A/B — faqat sinovdan keyin, tasdiq bilan; B: Premium yoki ma’muriyat bergan AI ruxsati; avtomatik to‘lov yo‘q | VERIFIED | `ai-policy.test.ts` |
@@ -102,12 +102,12 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | Ilova Wi-Fi’dagi kompyuter-serverni o‘zi topadi (manzil o‘zgarsa qayta) | IMPLEMENTED (tsc, JS to‘plami) · BLOCKED (haqiqiy telefon) | `docs/ILOVA.md` |
 | Ilova o‘zini yangilaydi: APK serverga qo‘yiladi, ilova taklif qiladi, Android o‘rnatadi (bitta bosish) | VERIFIED (server) · BLOCKED (haqiqiy telefon) | `app-release.test.ts` |
 | Telegram orqali tasdiqlash (@user28_cod_bot): bir martalik havola, login/telefon, 6 xonali kod, uzish/almashtirish parol bilan | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `telegram-identity.test.ts`, `account-verify.test.ts`, `e2e:telegram`, `e2e:mobile` |
-| Premium faqat @super_adminuz_bot orqali: buyurtma, karta (faqat botda), chek, ADMIN tasdig‘i / sababli rad; shlyuzlar olib tashlangan | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `payments.test.ts`, `premium-bot.test.ts`, `modules.test.ts`, `e2e:premium`, `e2e:modules`, `e2e:mobile` |
+| Premium faqat @super_adminuz_bot orqali: buyurtma, karta (faqat botda), chek, platforma egasi tasdig‘i / sababli rad (2026-12-16 gacha — ADMIN); shlyuzlar olib tashlangan | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `payments.test.ts`, `premium-bot.test.ts`, `modules.test.ts`, `e2e:premium`, `e2e:modules`, `e2e:mobile` |
 | Ota-ona uchun jonli joylashuv (rozilik bilan; 2026-11-17 dan sessiya bilan — pastdagi «Jonli efir…» bo‘limi) | VERIFIED | `location.test.ts`, `e2e:premium`, `e2e:live`, `e2e:mobile` |
 | Super Admin paneli (@super_adminuz_bot): foydalanuvchini ichki ID yoki Telegram ID orqali topish (username qabul qilinmaydi), karta, bepul Premium (`ADMIN_GRANTED`), uzaytirish, muddatni o‘zgartirish, sababli bekor qilish, tarix va audit, obunalar, to‘lov arizalari, cheklar, statistika, tariflar, karta, botlar holati | VERIFIED (lokal o‘rinbosar) · BLOCKED (haqiqiy Telegram) | `premium-admin.test.ts`, `premium-admin-bot.test.ts`, `platform-bot.test.ts`, `e2e:all-bots` |
 | Premium amallari ikki marta bajarilmaydi (bir martalik tasdiq kaliti, qulf, to‘lovni qayta tasdiqlab bo‘lmaydi); har amaldan keyin odamga sayt/ilova va Telegram xabari; sayt va ilova bir xil holat | VERIFIED (lokal o‘rinbosar) | `premium-admin.test.ts` (ketma-ket va bir vaqtda), `e2e:all-bots` |
 | Sayt va ilovada «Sizning ID raqamingiz» (nusxalash), bepul Premium «administrator bergan» deb, to‘lov summasisiz | VERIFIED | `e2e:premium`, `e2e:mobile`, `e2e:all-bots` (API) |
-| ADMIN (va platforma egasi) saytda Premium boshqaradi: topish (ism, login, ichki ID, Telegram ID), berish, uzaytirish, muddatni o‘zgartirish, bekor qilish, tarix; har biri sabab va tasdiq bilan, bir marta | VERIFIED | `exam-notices-premium-web.test.ts`, `e2e:premium` (kompyuter va telefon) |
+| Platforma egasi saytda Premium boshqaradi (2026-12-16 dan faqat u; direktor — 403): topish (ism, login, ichki ID, Telegram ID), berish, uzaytirish, muddatni o‘zgartirish, bekor qilish, tarix; har biri sabab va tasdiq bilan, bir marta | VERIFIED | `exam-notices-premium-web.test.ts`, `e2e:premium` (kompyuter va telefon) |
 | Ikki bot modeli: @user28_cod_bot (kodlar + hamma rollar) va @super_adminuz_bot; holat har joyda to‘g‘ri | VERIFIED (lokal o‘rinbosar) | `e2e:all-bots` (7a–7c), `npm run dev` ikki bot bilan (`TEST_REPORT.md` §12) |
 | Ro‘yxatdan o‘tish sahifasi (`/register`) — haqiqiy yo‘llarga olib boradi | VERIFIED | `e2e:premium` |
 | Barcha 6 bot bitta jarayonda; har birining holati alohida (`/health`, `npm run dev` xulosasi, «🤖 Botlar holati»); tokeni yo‘q bot «o‘chiq» | VERIFIED (lokal o‘rinbosar) | `e2e:all-bots`, `npm run dev` hayot sikli sinovi (`TEST_REPORT.md`) |
@@ -206,6 +206,17 @@ U kodning to‘g‘ri so‘rov yuborishi va javobni to‘g‘ri o‘qishini teks
 | AI chat (bepul AI yoki qoidalar, shaxsiy ma’lumotsiz) | VERIFIED | `control-center.test.ts`, `e2e:control-center` |
 | Sahifa tezligi o‘lchovi (brauzer → «Sekin sahifalar») | VERIFIED | `control-center.test.ts`, `e2e:control-center` (204) |
 | Maktab rangi (sayt kabineti) · mobil ilova va PDF’da | VERIFIED · PARTIAL | `branding.test.ts`, `e2e:control-center` · KI-70 |
+
+## Premium, to‘lovlar va AI provayderlari — faqat platforma egasida (29-bosqich, 2026-12-16)
+
+| Funksiya | Holat | Dalil |
+|---|---|---|
+| Bitta platforma kartasi (`platform_payment_settings`, 0048): bot, sayt va buyurtma bir joydan o‘qiydi; har maktab o‘quvchisi botda egasining kartasini ko‘radi; 28-maktab kartasi o‘zi ko‘chiriladi | VERIFIED (lokal) · saytda — v29 joylangach | `multi-school.test.ts`, `payments.test.ts`, `e2e:premium`, `e2e:modules`, `e2e:all-bots` |
+| To‘lov arizalari, chek, karta, tariflar, to‘lovlar, obunalar, integratsiyalar, Premium boshqaruvi, AI provayderlari va kalitlari — faqat SUPER_ADMIN; direktor menyusida yo‘q, server 403 | VERIFIED | `route-security.test.ts`, `multi-school.test.ts`, `ai-admin.test.ts`, `exam-notices-premium-web.test.ts`, `e2e:premium`, `e2e:ai` |
+| Yangi chek haqida xabar va botdagi tasdiqlash — faqat egasiga (direktorga emas) | VERIFIED (Telegram — lokal o‘rinbosar) | `payments.test.ts`, `premium-bot.test.ts`, `e2e:all-bots` |
+| Direktorda — maktabning o‘z «AI qoidalari» (yoqish, rollar, limitlar, sinov) | VERIFIED | `ai-policy.test.ts`, `e2e:premium` |
+| Pulni qaytarish (karta orqali to‘lov): sabab + «kartaga qaytarildi» belgisi, Premium darhol to‘xtaydi, to‘lovchiga sayt va bot xabari, tarix va audit, bir marta | VERIFIED (saytda) · NOT IMPLEMENTED (botda tugma — KI-88) | `payments.test.ts`, `e2e:premium` |
+| Payme/Click pulini qaytarish | atayin yo‘q — to‘lov tizimining o‘zida (KI-88) | — |
 
 ## ULTIMATE prompt modullari (2026-11-12)
 

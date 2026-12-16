@@ -1,4 +1,5 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { applyPlatformOwner } from '@m28/core/services/platform-owner.js';
 import { createUser } from '@m28/core/services/users.js';
 import type { Role } from '@m28/core/db/schema.js';
 import { PASSWORD } from '@m28/core/testing/db.js';
@@ -77,3 +78,19 @@ export async function userClient(app: FastifyInstance, role: Role, login: string
 }
 
 export const json = <T = any>(res: LightMyRequestResponse) => res.json() as T;
+
+/**
+ * The platform owner (SUPER_ADMIN), signed in — created on first use (applyPlatformOwner keeps one owner; the same
+ * login and password are «unchanged» afterwards). TEST-ONLY password. Premium, payments, tariffs and AI providers
+ * are the owner's since 2026-12-15.
+ */
+export const OWNER_PASSWORD = 'TestOnly-Owner-2026';
+export async function ownerClient(app: FastifyInstance, login = 'platforma') {
+  const applied = await applyPlatformOwner({ login, password: OWNER_PASSWORD, fullName: 'Platforma egasi' });
+  if (applied.status !== 'created' && applied.status !== 'unchanged') throw new Error(`owner: ${applied.status}`);
+  const c = new Client(app);
+  const res = await c.post('/api/auth/login', { login, password: OWNER_PASSWORD });
+  if (res.statusCode !== 200) throw new Error(`owner login failed: ${res.body}`);
+  const me = json(await c.get('/api/auth/me')).user as { id: string };
+  return { client: c, user: me };
+}

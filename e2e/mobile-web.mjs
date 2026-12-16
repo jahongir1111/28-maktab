@@ -221,6 +221,10 @@ try {
   // ======================================================== the school prepares (API, as on the website)
   const admin = await signIn(ADMIN.login, ADMIN.password);
   const A = (m, p, b, f) => call(admin.token, m, p, b, f);
+  // The card and the decision on receipts are the platform owner's (2026-12-15), not the school's.
+  if (!OWNER.login || !OWNER.password) throw new Error('Set E2E_OWNER_LOGIN and E2E_OWNER_PASSWORD (the platform owner sets the card and approves Premium)');
+  const ownerSession = await signIn(OWNER.login, OWNER.password);
+  const O = (m, p, b, f) => call(ownerSession.token, m, p, b, f);
   const cls = (await A('POST', '/api/admin/classes', { name: '9-B', gradeLevel: 9 })).item;
   const subj = (await A('POST', '/api/admin/subjects', { name: 'Kimyo' })).item;
   const mk = (role, login, fullName, extra = {}) => A('POST', '/api/admin/users', { role, login, fullName, ...extra });
@@ -296,7 +300,7 @@ try {
   for (const [k, v] of Object.entries({ title: 'Kimyo 9-sinf darsligi', author: 'I. Asqarov', kind: 'textbook', audience: 'all', gradeLevel: '9' })) lib.append(k, v);
   lib.append('file', new Blob([TEST_PDF], { type: 'application/pdf' }), 'kimyo-9.pdf');
   const book = (await A('POST', '/api/library', undefined, lib)).item;
-  await A('PUT', '/api/admin/payment-settings', {
+  await O('PUT', '/api/platform/payment-settings', {
     enabled: true,
     cardNumber: '8600 1234 5678 9012',
     cardHolder: 'TEST-ONLY MAKTAB',
@@ -554,12 +558,12 @@ try {
   check(await seen(stu, `Ochiq buyurtma №${order.number}`), 'app follows the bot: the open order is shown');
   await pay.submitBotReceipt(who.user, { buffer: TEST_JPEG, originalName: 'chek.jpg' });
   const sub1 = await call(student.token, 'GET', '/api/me/subscription');
-  check(sub1.premium.active === false, 'student: Premium is not on before the administrator checks');
+  check(sub1.premium.active === false, 'student: Premium is not on before the platform owner checks');
   await go(stu, '/premium');
   check(await seen(stu, 'Chek yuborildi'), 'app: «Chek yuborildi» in the payment history');
   await shot(stu, 'm-premium-card');
-  const reqs = await A('GET', '/api/admin/payment-requests?status=review');
-  await A('POST', `/api/admin/payment-requests/${reqs.items[0].id}/approve`, {});
+  const reqs = await O('GET', '/api/platform/payment-requests?status=review');
+  await O('POST', `/api/platform/payment-requests/${reqs.items[0].id}/approve`, {});
   await go(stu, '/premium');
   const sub2 = await call(student.token, 'GET', '/api/me/subscription');
   check(sub2.premium.active === true && (await seen(stu, 'Tasdiqlandi')), 'student: approved → Premium on, the order shows «Tasdiqlandi»');

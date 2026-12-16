@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { and, eq } from 'drizzle-orm';
-import { db, pool } from '@m28/core/db/index.js';
+import { asPlatform, db, pool } from '@m28/core/db/index.js';
 import { aiJobs, aiMessages, aiProviderStatus, aiRequests, auditLogs } from '@m28/core/db/schema.js';
 import { setAiProviderForTests } from '@m28/core/ai/provider.js';
 import { processAiJobs, queueAiQuestion, waitForAiJob } from '@m28/core/services/ai-jobs.js';
 import { clearAiSettingsCache } from '@m28/core/services/ai-monitor.js';
 import { type FakeAi, startFakeAi } from '@m28/core/testing/fake-ai.js';
-import { json, makeApp, resetData, userClient } from './helpers.js';
+import { json, makeApp, ownerClient, resetData, userClient } from './helpers.js';
 
 /**
  * The three AI providers end to end through the API server, against a local stand-in that speaks
@@ -45,10 +45,10 @@ function sseEvents(res: LightMyRequestResponse): { event: string; data: any }[] 
 }
 const answerOf = (res: LightMyRequestResponse) => sseEvents(res).find((e) => e.event === 'done')?.data.message.content as string | undefined;
 
-describe('AI settings (admin)', () => {
+describe('AI providers (the platform owner only)', () => {
   it('shows providers with masked keys only, in the configured order; others are refused', async () => {
-    const { client: admin } = await userClient(app, 'admin', 'direktor');
-    const res = await admin.get('/api/admin/ai');
+    const { client: admin } = await ownerClient(app);
+    const res = await admin.get('/api/platform/ai');
     expect(res.statusCode).toBe(200);
     // The keys themselves never leave the server.
     for (const secret of ['sk-ant-test-only-key-0001', 'sk-test-only-key-0002', 'AIza-test-only-key-0003', 'gsk_test-only-key-0004']) expect(res.body).not.toContain(secret);
@@ -63,14 +63,21 @@ describe('AI settings (admin)', () => {
     expect(d.providers.find((p: any) => p.name === 'groq')).toMatchObject({ keyPage: 'https://console.groq.com/keys', freeTier: expect.stringMatching(/gpt-oss-120b/) });
     expect(d.providers.find((p: any) => p.name === 'gemini')).toMatchObject({ keyPage: 'https://aistudio.google.com/apikey', terms: expect.stringMatching(/18 yosh/) });
     expect(d.providers.find((p: any) => p.name === 'anthropic').freeTier).toBeNull();
-    const { client: teacher } = await userClient(app, 'teacher', 'oqituvchi');
-    expect((await teacher.get('/api/admin/ai')).statusCode).toBe(403);
-    expect((await teacher.post('/api/admin/ai/check', {})).statusCode).toBe(403);
+    // Only the platform's owner: a teacher and a school's director (even school 28's) are refused.
+    for (const [role, login] of [
+      ['teacher', 'oqituvchi'],
+      ['admin', 'direktor'],
+    ] as const) {
+      const { client } = await userClient(app, role, login);
+      expect((await client.get('/api/platform/ai')).statusCode).toBe(403);
+      expect((await client.post('/api/platform/ai/check', {})).statusCode).toBe(403);
+      expect((await client.put('/api/platform/ai/settings', { providers: [{ name: 'groq', enabled: true }] })).statusCode).toBe(403);
+    }
   });
 
   it('saves order, switches a provider off and overrides a model (audited); bad input is refused', async () => {
-    const { client: admin, user } = await userClient(app, 'admin', 'direktor');
-    const res = await admin.put('/api/admin/ai/settings', {
+    const { client: admin, user } = await ownerClient(app);
+    const res = await admin.put('/api/platform/ai/settings', {
       providers: [
         { name: 'gemini', enabled: true, model: 'gemini-3.6-flash' },
         { name: 'anthropic', enabled: true, model: null },
@@ -85,19 +92,22 @@ describe('AI settings (admin)', () => {
       // Not in the saved list (e.g. a provider added in a later version): kept, at the end.
       ['groq', 'fallback', 'openai/gpt-oss-120b'],
     ]);
-    const audit = await db
-      .select()
-      .from(auditLogs)
-      .where(and(eq(auditLogs.action, 'ai.settings'), eq(auditLogs.actorId, user.id)));
+    // A platform event (the owner has no school): read in platform mode.
+    const audit = await asPlatform(() =>
+      db
+        .select()
+        .from(auditLogs)
+        .where(and(eq(auditLogs.action, 'ai.settings'), eq(auditLogs.actorId, user.id))),
+    );
     expect(audit).toHaveLength(1);
-    expect((await admin.put('/api/admin/ai/settings', { providers: [{ name: 'mistral', enabled: true }] })).statusCode).toBe(400);
-    expect((await admin.put('/api/admin/ai/settings', { providers: [{ name: 'openai', enabled: true, model: 'bad model; drop' }] })).statusCode).toBe(400);
+    expect((await admin.put('/api/platform/ai/settings', { providers: [{ name: 'mistral', enabled: true }] })).statusCode).toBe(400);
+    expect((await admin.put('/api/platform/ai/settings', { providers: [{ name: 'openai', enabled: true, model: 'bad model; drop' }] })).statusCode).toBe(400);
   });
 
   it('connection check sends one real request through the same code path and records the outcome', async () => {
-    const { client: admin } = await userClient(app, 'admin', 'direktor');
+    const { client: admin } = await ownerClient(app);
     fake.mode.openai = 'quota';
-    const res = await admin.post('/api/admin/ai/check', {});
+    const res = await admin.post('/api/platform/ai/check', {});
     expect(res.statusCode).toBe(200);
     const results = Object.fromEntries(json(res).results.map((r: any) => [r.provider, r]));
     expect(results.anthropic).toMatchObject({ ok: true, reply: 'Ishlayapman (Claude)', model: 'claude-haiku-5-5' });
@@ -113,7 +123,7 @@ describe('AI settings (admin)', () => {
     const log = await db.select().from(aiRequests);
     expect(log.every((r) => r.channel === 'check')).toBe(true);
     // The admin page shows the cause in Uzbek.
-    const overview = json(await admin.get('/api/admin/ai'));
+    const overview = json(await admin.get('/api/platform/ai'));
     expect(overview.providers.find((p: any) => p.name === 'openai').status.lastErrorHint).toMatch(/mablag‘/);
   });
 });
@@ -135,8 +145,8 @@ describe('answers with fallback', () => {
   });
 
   it('the order chosen in the admin panel is followed (Gemini first)', async () => {
-    const { client: admin } = await userClient(app, 'admin', 'direktor');
-    await admin.put('/api/admin/ai/settings', {
+    const { client: admin } = await ownerClient(app);
+    await admin.put('/api/platform/ai/settings', {
       providers: [
         { name: 'gemini', enabled: true },
         { name: 'openai', enabled: true },
@@ -170,8 +180,8 @@ describe('answers with fallback', () => {
 
 describe('free keys only (Gemini from Google AI Studio, Groq)', () => {
   async function freeKeysOnly() {
-    const { client: admin } = await userClient(app, 'admin', 'direktor');
-    const res = await admin.put('/api/admin/ai/settings', {
+    const { client: admin } = await ownerClient(app);
+    const res = await admin.put('/api/platform/ai/settings', {
       providers: [
         { name: 'gemini', enabled: true },
         { name: 'groq', enabled: true },
@@ -217,7 +227,7 @@ describe('free keys only (Gemini from Google AI Studio, Groq)', () => {
     expect(events.some((e) => e.event === 'delta')).toBe(false);
     // Nothing was answered, so the reply does not count against the user's daily limit.
     expect(json(await client.get('/api/ai/status')).usedToday).toBe(0);
-    const overview = json(await admin.get('/api/admin/ai'));
+    const overview = json(await admin.get('/api/platform/ai'));
     const errors = overview.recentErrors.map((e: any) => [e.provider, e.kind, e.hint]);
     expect(errors).toContainEqual(['groq', 'rate_limit', expect.stringMatching(/^Bepul tarif limiti \(kunlik\) tugadi/)]);
     expect(errors).toContainEqual(['gemini', 'rate_limit', expect.stringMatching(/^Bepul tarif limiti \(kunlik\) tugadi/)]);
@@ -227,7 +237,7 @@ describe('free keys only (Gemini from Google AI Studio, Groq)', () => {
     const admin = await freeKeysOnly();
     fake.freeLimit['gemini-3.8-flash'] = 'minute';
     fake.mode.groq = 'free-day';
-    const results = Object.fromEntries(json(await admin.post('/api/admin/ai/check', {})).results.map((r: any) => [r.provider, r]));
+    const results = Object.fromEntries(json(await admin.post('/api/platform/ai/check', {})).results.map((r: any) => [r.provider, r]));
     expect(results.gemini).toMatchObject({ ok: true, reply: 'Ishlayapman (Gemini)', model: 'gemini-3.8-flash' });
     expect(results.gemini.message).toMatch(
       /^Ulandi — javob zaxira bepul modeldan keldi \(gemini-3\.5-flash-lite, [\d.]+ s\): gemini-3\.8-flash hozircha javob bermadi \(bepul limiti tugagan yoki model band\)$/,
@@ -237,8 +247,8 @@ describe('free keys only (Gemini from Google AI Studio, Groq)', () => {
   });
 
   it('a long conversation on Groq’s free tier is still answered: the oldest turns are left out', async () => {
-    const { client: admin } = await userClient(app, 'admin', 'direktor');
-    await admin.put('/api/admin/ai/settings', {
+    const { client: admin } = await ownerClient(app);
+    await admin.put('/api/platform/ai/settings', {
       providers: [
         { name: 'groq', enabled: true },
         { name: 'gemini', enabled: false },
@@ -305,6 +315,7 @@ describe('«Ziyo» for the Telegram bot through the website server', () => {
 describe('system status', () => {
   it('reports AI providers from real outcomes (never "connected" on its own)', async () => {
     const { client: admin } = await userClient(app, 'admin', 'direktor');
+    const { client: owner } = await ownerClient(app);
     let sys = json(await admin.get('/api/admin/system'));
     expect(sys.ai.providers.map((p: any) => [p.name, p.configured, p.lastOkAt])).toEqual([
       ['anthropic', true, null],
@@ -312,7 +323,7 @@ describe('system status', () => {
       ['gemini', true, null],
       ['groq', true, null],
     ]);
-    await admin.post('/api/admin/ai/check', { provider: 'gemini' });
+    await owner.post('/api/platform/ai/check', { provider: 'gemini' });
     sys = json(await admin.get('/api/admin/system'));
     expect(sys.ai.providers.find((p: any) => p.name === 'gemini').lastCheckOk).toBe(true);
     expect(sys.ai.providers.find((p: any) => p.name === 'openai').lastCheckOk).toBeNull();

@@ -52,7 +52,11 @@ Holat: **ishlaydi** (ULTIMATE prompt §5, §24–26; §35 bo‘yicha 3-bosqich, 
      Bildirishnomani Telegram’ga yetkazish, AI savollar navbati, zaxira nusxa — platforma rejimida (har AI savoli o‘z
      maktabida javoblanadi).
    - Platforma rejimidagi kod biror maktab hisobini o‘zgartirsa (Premium berish, to‘lovni tasdiqlash), o‘zgarish **o‘sha
-     odamning maktabida** bajariladi (`inPersonSchool`, `inApproverSchool`). Maktab ADMIN’i faqat o‘z maktabida ishlaydi.
+     odamning maktabida** bajariladi (`inPersonSchool`, `inOrderSchool`). Maktab ADMIN’i faqat o‘z maktabida ishlaydi.
+   - **Faqat platforma egasida (2026-12-16 dan):** Premium (berish, uzaytirish, bekor qilish), karta orqali to‘lov
+     arizalari (tasdiqlash, rad etish, pulni qaytarish), to‘lov kartasi, tariflar, to‘lovlar va obunalar, AI provayderlari
+     va kalitlari. Karta — bitta, platformaniki (`platform_payment_settings`, 0048): har maktab o‘quvchisi botda shu
+     kartani ko‘radi; chek egasiga keladi (direktorga emas). Maktab direktorida — maktabning o‘z «AI qoidalari».
 5. **Maktab bo‘yicha noyob:** sinf nomi, fan nomi, qo‘ng‘iroq jadvali, `school_settings` (maktabga bitta qator, kalit —
    `school_id`). **Platformada noyob:** login (avtomatik login boshqa maktab loginlarini ham hisobga oladi; import boshqa
    maktab loginini na qayta ishlatadi, na yangilaydi), Telegram akkaunti har bot uchun bitta hisobga.
@@ -85,7 +89,7 @@ Holat: **ishlaydi** (ULTIMATE prompt §5, §24–26; §35 bo‘yicha 3-bosqich, 
   darhol «Faollashtirish» oynasi ochiladi. Ikkalasida ham **«Shu maktab sozlamalaridan nusxa»** — manba: istalgan faol
   maktab (standart 28-Maktab): fanlar, qo‘ng‘iroq jadvali, sozlamalar (test vaqti, yozuvlar muddati, login ko‘rinishi,
   tillar, hudud soatlari — joyi emas), Ziyo AI qoidalari, ixtiyoriy sinflar ro‘yxati (nomi, sinf, smena).
-- **Ko‘chirilmaydi**: o‘quvchi, o‘qituvchi, ota-ona, baho va boshqa shaxsiy yozuvlar, to‘lov kartasi, logotip, maktab
+- **Ko‘chirilmaydi**: o‘quvchi, o‘qituvchi, ota-ona, baho va boshqa shaxsiy yozuvlar (to‘lov kartasi — platformaniki), logotip, maktab
   matnlari, o‘quvchilarning umumiy paroli, sinf rahbari, xona. Nusxa faqat qo‘shadi (bor narsa ustidan yozilmaydi);
   sozlamalar va AI qoidalari faqat hali faollashtirilmagan maktabga. Bitta maktab rejimida (RLS yo‘q) yopiq.
 - API: `POST /api/platform/schools` (`parts`, `copyFrom`, ixtiyoriy `activate`), `POST /api/platform/schools/:id/prepare`.
@@ -102,8 +106,8 @@ Holat: **ishlaydi** (ULTIMATE prompt §5, §24–26; §35 bo‘yicha 3-bosqich, 
 
 - `/app/platform-ai`: haqiqiy holat → qat’iy qoidalar bilan topilmalar (AI’siz ham to‘g‘ri) → **faqat bepul AI**
   (Groq yoki Gemini; zanjirda Claude/ChatGPT kaliti bo‘lsa ham ular ishlatilmaydi) oddiy so‘zlarda hisobot beradi,
-  savollarga javob beradi va «Mening nomimdan javob» qoralamasini yozadi (arizaga ham). Bepul kalit: 28-Maktab
-  ma’muriyati → «AI sozlamalari» → «Ziyo’ni bepul ulash».
+  savollarga javob beradi va «Mening nomimdan javob» qoralamasini yozadi (arizaga ham). Bepul kalit: platforma egasi →
+  «AI provayderlari» → «Ziyo’ni bepul ulash».
 - AI’ga faqat jami sonlar, maktab nomlari, rollar va qisqartirilgan xato matnlari boradi — login, ism, IP, parol,
   token yo‘q. AI hech narsani o‘zi bajarmaydi: amallar ro‘yxati qat’iy (`close_sessions`, `resolve_stale_errors`) va
   faqat egasi tasdiqlab bosganda. Qoralamalarni egasi o‘zi yuboradi (nusxa, Telegram, SMS, email).

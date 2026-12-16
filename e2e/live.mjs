@@ -27,8 +27,17 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = process.env.E2E_BASE ?? 'http://localhost:4000';
 const OUT = process.env.E2E_OUT ?? 'e2e/shots/live';
-const { E2E_ADMIN_LOGIN: ADMIN_LOGIN, E2E_ADMIN_PASSWORD: ADMIN_PASSWORD, E2E_SMS_STANDIN: SMS, E2E_LIVEKIT_STANDIN: LK } = process.env;
-if (!ADMIN_LOGIN || !ADMIN_PASSWORD || !SMS || !LK) throw new Error('Set E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD, E2E_SMS_STANDIN, E2E_LIVEKIT_STANDIN');
+const {
+  E2E_ADMIN_LOGIN: ADMIN_LOGIN,
+  E2E_ADMIN_PASSWORD: ADMIN_PASSWORD,
+  E2E_OWNER_LOGIN: OWNER_LOGIN,
+  E2E_OWNER_PASSWORD: OWNER_PASSWORD,
+  E2E_SMS_STANDIN: SMS,
+  E2E_LIVEKIT_STANDIN: LK,
+} = process.env;
+// The platform owner gives the parent Premium for the location part (only the owner manages Premium — 2026-12-15).
+if (!ADMIN_LOGIN || !ADMIN_PASSWORD || !OWNER_LOGIN || !OWNER_PASSWORD || !SMS || !LK)
+  throw new Error('Set E2E_ADMIN_LOGIN, E2E_ADMIN_PASSWORD, E2E_OWNER_LOGIN, E2E_OWNER_PASSWORD, E2E_SMS_STANDIN, E2E_LIVEKIT_STANDIN');
 mkdirSync(OUT, { recursive: true });
 
 const NEW_PASSWORD = 'QaEfir-Yangi-2026';
@@ -433,7 +442,10 @@ try {
   check((await must(par, 'GET', `/api/meetings/${liveId}`)).status === 'ended', 'the meeting ended');
 
   // ======================================================== location sharing: request, consent (starts it), always visible, only a parent stops it
-  await must(admin, 'POST', `/api/admin/premium/users/${parent.user.id}/grant`, { duration: { months: 1 }, reason: 'E2E: joylashuv sinovi', opKey: randomUUID(), foundBy: 'user_id' });
+  const premiumOwner = await newPage('desktop');
+  await login(premiumOwner, OWNER_LOGIN, OWNER_PASSWORD);
+  await must(premiumOwner, 'POST', `/api/platform/premium/users/${parent.user.id}/grant`, { duration: { months: 1 }, reason: 'E2E: joylashuv sinovi', opKey: randomUUID(), foundBy: 'user_id' });
+  await premiumOwner.close();
   await par.goto(`${BASE}/app/child/${student.user.id}`);
   await settle(par);
   await par.getByRole('tab', { name: 'Joylashuv' }).click();
@@ -466,7 +478,8 @@ try {
   await par.goto(`${BASE}/app/child/${student.user.id}`);
   await settle(par);
   await par.getByRole('tab', { name: 'Joylashuv' }).click();
-  check(await seen(par, 'Oxirgi yangilanish'), 'parent: sees the point with its time');
+  // Since 2026-12-15 the time is the phone's own fix time («Telefon olgan vaqt»), not when the server got it.
+  check(await seen(par, 'Telefon olgan vaqt'), 'parent: sees the point with its time');
   await shot(par, 'location-parent-mobile');
   check((await stu.getByRole('button', { name: 'To‘xtatish', exact: true }).count()) === 0, 'student: no «To‘xtatish» for the child (parent control)');
   await par.getByRole('button', { name: 'Ulashishni to‘xtatish' }).click();

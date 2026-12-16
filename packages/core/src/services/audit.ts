@@ -140,6 +140,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'payment_request.review': 'To‘lov cheki ko‘rib chiqilmoqda',
   'payment_request.approve': 'To‘lov tasdiqlandi — Premium yoqildi',
   'payment_request.reject': 'To‘lov rad etildi',
+  'payment_request.refund': 'To‘lov qaytarildi (karta orqali)',
   'payment_request.cancel': 'Premium buyurtmasi bekor qilindi',
   'payment_request.expire': 'Premium buyurtmasi muddati o‘tdi',
   'payment_settings.update': 'To‘lov kartasi ma’lumotlari o‘zgartirildi',

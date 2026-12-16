@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { and, eq } from 'drizzle-orm';
-import { db, pool } from '@m28/core/db/index.js';
+import { asPlatform, db, pool } from '@m28/core/db/index.js';
 import { aiKeys, aiMessages, aiPolicies, aiRequests, auditLogs, notifications, payments, subscriptions } from '@m28/core/db/schema.js';
 import { setAiProviderForTests } from '@m28/core/ai/provider.js';
 import { setPanelAiKey } from '@m28/core/config.js';
 import { loadAiKeys } from '@m28/core/services/ai-keys.js';
 import { clearAiSettingsCache } from '@m28/core/services/ai-monitor.js';
 import { type FakeAi, startFakeAi } from '@m28/core/testing/fake-ai.js';
-import { type Client, json, makeApp, resetData, userClient } from './helpers.js';
+import { type Client, json, makeApp, resetData, userClient, ownerClient } from './helpers.js';
 
 /**
  * AI keys entered in the panel, paid providers only with the administrator's «yes», a school's AI rules, the
@@ -59,9 +59,9 @@ const policy = (over: Record<string, unknown> = {}) => ({ enabled: true, roles: 
 
 describe('AI keys in the admin panel', () => {
   it('sealed in the database, never sent back; a key the provider rejects is not kept; audited without the key', async () => {
-    const { client: admin, user } = await userClient(app, 'admin', 'direktor');
-    expect(json(await admin.put('/api/admin/ai/keys/groq', { key: 'mening parolim 12345' })).error.code).toBe('bad_key_shape');
-    const ok = await admin.put('/api/admin/ai/keys/groq', { key: GROQ_KEY });
+    const { client: admin, user } = await ownerClient(app);
+    expect(json(await admin.put('/api/platform/ai/keys/groq', { key: 'mening parolim 12345' })).error.code).toBe('bad_key_shape');
+    const ok = await admin.put('/api/platform/ai/keys/groq', { key: GROQ_KEY });
     expect(ok.statusCode).toBe(200);
     expect(json(ok)).toMatchObject({ saved: true, hint: '…WXYZ', check: { ok: true } });
     expect(ok.body).not.toContain(GROQ_KEY);
@@ -69,7 +69,7 @@ describe('AI keys in the admin panel', () => {
     expect(row!.sealed.startsWith('sb1:')).toBe(true);
     expect(row!.sealed).not.toContain(GROQ_KEY.slice(4, 20));
     // The panel's key is the one used now; the overview says where it comes from — never what it is.
-    const view = await admin.get('/api/admin/ai');
+    const view = await admin.get('/api/platform/ai');
     expect(view.body).not.toContain(GROQ_KEY);
     expect(json(view).providers.find((p: { name: string }) => p.name === 'groq')).toMatchObject({ keySource: 'panel', keyMasked: 'gsk_…WXYZ', paid: false });
     expect(json(view).keys.groq).toMatchObject({ source: 'panel', hint: '…WXYZ' });
@@ -77,46 +77,51 @@ describe('AI keys in the admin panel', () => {
     // Another process (the restarted server) reads it back from the database with the server's key.
     setPanelAiKey('groq', null);
     await loadAiKeys();
-    expect(json(await admin.get('/api/admin/ai')).keys.groq.source).toBe('panel');
-    const logs = await db
-      .select()
-      .from(auditLogs)
-      .where(and(eq(auditLogs.actorId, user.id), eq(auditLogs.action, 'ai.key_set')));
+    expect(json(await admin.get('/api/platform/ai')).keys.groq.source).toBe('panel');
+    const logs = await asPlatform(() =>
+      db
+        .select()
+        .from(auditLogs)
+        .where(and(eq(auditLogs.actorId, user.id), eq(auditLogs.action, 'ai.key_set'))),
+    );
     expect(logs).toHaveLength(1);
     expect(JSON.stringify(logs[0]!.meta)).not.toContain(GROQ_KEY);
     // A key the provider refuses (401) is not kept.
     fake.mode.groq = 'auth';
-    const bad = json(await admin.put('/api/admin/ai/keys/groq', { key: 'gsk_TESTONLYrevokedKey000000000000000000' }));
+    const bad = json(await admin.put('/api/platform/ai/keys/groq', { key: 'gsk_TESTONLYrevokedKey000000000000000000' }));
     expect(bad).toMatchObject({ saved: false, check: { ok: false, kind: 'auth' } });
     expect(await db.select().from(aiKeys)).toEqual([]);
     expect(bad.keys.groq.source).toBe('env');
     // Removing the panel's key falls back to .env.
     fake.mode.groq = 'ok';
-    await admin.put('/api/admin/ai/keys/groq', { key: GROQ_KEY });
-    expect(json(await admin.del('/api/admin/ai/keys/groq')).keys.groq.source).toBe('env');
-    // Only an administrator.
+    await admin.put('/api/platform/ai/keys/groq', { key: GROQ_KEY });
+    expect(json(await admin.del('/api/platform/ai/keys/groq')).keys.groq.source).toBe('env');
+    // Only the platform's owner — not a teacher, not a school's director.
     const { client: teacher } = await userClient(app, 'teacher', 'ustoz1');
-    expect((await teacher.put('/api/admin/ai/keys/groq', { key: GROQ_KEY })).statusCode).toBe(403);
+    const { client: director } = await userClient(app, 'admin', 'direktor');
+    for (const c of [teacher, director]) expect((await c.put('/api/platform/ai/keys/groq', { key: GROQ_KEY })).statusCode).toBe(403);
   });
 
-  it('a paid provider is switched on only with the administrator’s explicit «yes»', async () => {
-    const { client: admin, user } = await userClient(app, 'admin', 'direktor');
+  it('a paid provider is switched on only with the platform owner’s explicit «yes»', async () => {
+    const { client: admin, user } = await ownerClient(app);
     const order = (anthropic: boolean) => [
       { name: 'gemini', enabled: true },
       { name: 'groq', enabled: true },
       { name: 'anthropic', enabled: anthropic },
       { name: 'openai', enabled: false },
     ];
-    expect((await admin.put('/api/admin/ai/settings', { providers: order(false) })).statusCode).toBe(200);
-    const refused = await admin.put('/api/admin/ai/settings', { providers: order(true) });
+    expect((await admin.put('/api/platform/ai/settings', { providers: order(false) })).statusCode).toBe(200);
+    const refused = await admin.put('/api/platform/ai/settings', { providers: order(true) });
     expect([refused.statusCode, json(refused).error.code]).toEqual([400, 'paid_confirm_required']);
     expect(json(refused).error.message).toMatch(/pullik/);
-    const yes = await admin.put('/api/admin/ai/settings', { providers: order(true), paidConfirmed: true });
+    const yes = await admin.put('/api/platform/ai/settings', { providers: order(true), paidConfirmed: true });
     expect(json(yes).providers.find((p: { name: string }) => p.name === 'anthropic')).toMatchObject({ enabled: true, paid: true });
-    const logs = await db
-      .select()
-      .from(auditLogs)
-      .where(and(eq(auditLogs.actorId, user.id), eq(auditLogs.action, 'ai.settings')));
+    const logs = await asPlatform(() =>
+      db
+        .select()
+        .from(auditLogs)
+        .where(and(eq(auditLogs.actorId, user.id), eq(auditLogs.action, 'ai.settings'))),
+    );
     expect(logs.some((l) => JSON.stringify(l.meta).includes('paidApproved'))).toBe(true);
   });
 });
@@ -221,10 +226,10 @@ describe('a school’s AI rules, the trial and the decision', () => {
     expect(audit.map((a) => (a.meta as { decision: string }).decision)).toEqual(expect.arrayContaining(['premium_students', 'all']));
   });
 
-  it('a provider’s limit runs out → the next one answers and the administration is told once a day', async () => {
-    const { client: admin, user: adminUser } = await userClient(app, 'admin', 'direktor');
+  it('a provider’s limit runs out → the next one answers and the platform owner is told once a day', async () => {
+    const { client: admin, user: adminUser } = await ownerClient(app);
     const { client: teacher } = await userClient(app, 'teacher', 'ustoz1');
-    await admin.put('/api/admin/ai/settings', {
+    await admin.put('/api/platform/ai/settings', {
       providers: [
         { name: 'openai', enabled: true },
         { name: 'groq', enabled: true },
@@ -239,16 +244,18 @@ describe('a school’s AI rules, the trial and the decision', () => {
     let notes: (typeof notifications.$inferSelect)[] = [];
     for (let i = 0; i < 40 && notes.length === 0; i++) {
       await new Promise((res) => setTimeout(res, 50));
-      notes = await db
-        .select()
-        .from(notifications)
-        .where(and(eq(notifications.userId, adminUser.id), eq(notifications.kind, 'ai.quota')));
+      notes = await asPlatform(() =>
+        db
+          .select()
+          .from(notifications)
+          .where(and(eq(notifications.userId, adminUser.id), eq(notifications.kind, 'ai.quota'))),
+      );
     }
     expect(notes).toHaveLength(1);
-    expect(notes[0]).toMatchObject({ title: 'AI: ChatGPT (OpenAI) limiti tugadi', link: '/app/ai-settings' });
+    expect(notes[0]).toMatchObject({ title: 'AI: ChatGPT (OpenAI) limiti tugadi', link: '/app/ai-providers' });
     expect(notes[0]!.body).toMatch(/Groq/);
     // A free tier's daily limit (Gemini «…PerDay…FreeTier», its spare free model too) is told the same way.
-    await admin.put('/api/admin/ai/settings', {
+    await admin.put('/api/platform/ai/settings', {
       providers: [
         { name: 'gemini', enabled: true },
         { name: 'groq', enabled: true },
@@ -261,10 +268,12 @@ describe('a school’s AI rules, the trial and the decision', () => {
     let gem: (typeof notifications.$inferSelect)[] = [];
     for (let i = 0; i < 40 && gem.length === 0; i++) {
       await new Promise((res) => setTimeout(res, 50));
-      gem = await db
-        .select()
-        .from(notifications)
-        .where(and(eq(notifications.userId, adminUser.id), eq(notifications.title, 'AI: Gemini (Google) limiti tugadi')));
+      gem = await asPlatform(() =>
+        db
+          .select()
+          .from(notifications)
+          .where(and(eq(notifications.userId, adminUser.id), eq(notifications.title, 'AI: Gemini (Google) limiti tugadi'))),
+      );
     }
     expect(gem).toHaveLength(1);
   });

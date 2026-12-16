@@ -7,20 +7,12 @@ import { aiOverview, checkAiProvider, saveAiSettings } from '@m28/core/services/
 import { deletePanelKey, panelKeyInfo, savePanelKey } from '@m28/core/services/ai-keys.js';
 import { AI_ROLES, aiTrialReport, decideAi, getAiPolicy, grantAi, listAiGrants, revokeAi, saveAiPolicy, trialPeople } from '@m28/core/services/ai-policy.js';
 import { aiKey } from '@m28/core/config.js';
-import { DEFAULT_SCHOOL_ID } from '@m28/core/db/schema.js';
-import { forbidden } from '@m28/core/lib/errors.js';
-import type { SessionUser } from '@m28/core/services/access.js';
 
 /**
- * The providers, their order and the connection checks are shared by every school (the keys are the
- * platform's): changed only by 28-Global maktabs administration, the platform's own school — another school's
- * administrator sees the state and their own school's usage (docs/MULTI_SCHOOL.md).
+ * The providers, their order, the keys and the connection checks are the platform's (every school uses them):
+ * only SUPER_ADMIN sees and changes them (/api/platform/ai…). A school's administration keeps its own school's
+ * AI rules — who may use AI, limits, the trial and permissions (/api/admin/ai/policy…).
  */
-const canManage = (me: SessionUser) => me.schoolId === DEFAULT_SCHOOL_ID;
-const mayManage = (me: SessionUser) => {
-  if (!canManage(me)) throw forbidden('AI xizmatlari butun platforma uchun umumiy — ularni platforma (28-Global maktab ma’muriyati) sozlaydi');
-};
-
 const provider = z.enum(AI_PROVIDERS);
 const SettingsBody = z.object({
   providers: z
@@ -55,14 +47,13 @@ const PolicyBody = z.object({
  * fallbacks, models, real connection checks, usage and recent errors.
  */
 export async function aiAdminRoutes(app: FastifyInstance) {
-  app.get('/api/admin/ai', async (request) => {
-    const me = requireRole(request, 'admin');
-    return { ...(await aiOverview()), keys: canManage(me) ? await panelKeyInfo() : null, canManage: canManage(me) };
+  app.get('/api/platform/ai', async (request) => {
+    requireRole(request, 'super_admin');
+    return { ...(await aiOverview()), keys: await panelKeyInfo(), canManage: true };
   });
 
-  app.put('/api/admin/ai/settings', async (request) => {
-    const me = requireRole(request, 'admin');
-    mayManage(me);
+  app.put('/api/platform/ai/settings', async (request) => {
+    const me = requireRole(request, 'super_admin');
     const body = parse(SettingsBody, request.body);
     await saveAiSettings(
       me.id,
@@ -74,9 +65,8 @@ export async function aiAdminRoutes(app: FastifyInstance) {
 
   // ---- keys entered in the panel (sealed in the database; never sent back — only «…ab12»)
   // A new key is tried at once with one tiny real question; a key the provider rejects is not kept.
-  app.put('/api/admin/ai/keys/:provider', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request) => {
-    const me = requireRole(request, 'admin');
-    mayManage(me);
+  app.put('/api/platform/ai/keys/:provider', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request) => {
+    const me = requireRole(request, 'super_admin');
     const { provider: name } = parse(z.object({ provider }), request.params);
     const body = parse(z.object({ key: z.string().trim().min(10).max(400) }), request.body);
     const before = await panelKeyInfo();
@@ -89,9 +79,8 @@ export async function aiAdminRoutes(app: FastifyInstance) {
     }
     return { saved: true, hint: saved.hint, check, ...(await aiOverview()), keys: await panelKeyInfo(), canManage: true };
   });
-  app.delete('/api/admin/ai/keys/:provider', async (request) => {
-    const me = requireRole(request, 'admin');
-    mayManage(me);
+  app.delete('/api/platform/ai/keys/:provider', async (request) => {
+    const me = requireRole(request, 'super_admin');
     const { provider: name } = parse(z.object({ provider }), request.params);
     await deletePanelKey(me.id, name);
     return { ...(await aiOverview()), keys: await panelKeyInfo(), canManage: true };
@@ -131,9 +120,8 @@ export async function aiAdminRoutes(app: FastifyInstance) {
   });
 
   // Each check costs a few tokens: a handful per minute is plenty.
-  app.post('/api/admin/ai/check', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request) => {
-    const me = requireRole(request, 'admin');
-    mayManage(me);
+  app.post('/api/platform/ai/check', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request) => {
+    const me = requireRole(request, 'super_admin');
     const body = parse(z.object({ provider: provider.optional() }), request.body ?? {});
     const names = body.provider ? [body.provider] : AI_PROVIDERS.filter((p) => aiKey(p));
     const results = await Promise.all(names.map((name) => checkAiProvider(name, me.id)));

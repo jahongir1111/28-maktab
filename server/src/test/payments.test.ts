@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { asPlatform, db, pool } from '@m28/core/db/index.js';
 import { applyPlatformOwner } from '@m28/core/services/platform-owner.js';
-import { auditLogs, notifications, paymentRequests, payments, subscriptions, telegramAccounts, telegramIdentities, telegramOutbox, users } from '@m28/core/db/schema.js';
+import { auditLogs, notifications, paymentRequests, payments, premiumEvents, subscriptions, telegramAccounts, telegramIdentities, telegramOutbox, users } from '@m28/core/db/schema.js';
 import { addDays, addMonths, schoolToday } from '@m28/core/lib/time.js';
 import {
   approvePaymentRequest,
@@ -20,7 +20,7 @@ import {
 } from '@m28/core/services/payment-requests.js';
 import { hasPremium, sendSubscriptionReminders } from '@m28/core/services/subscriptions.js';
 import { saveBotProfile } from '@m28/core/services/telegram-identity.js';
-import { json, makeApp, markVerified, resetData, TEST_JPEG, TEST_PDF, userClient } from './helpers.js';
+import { json, makeApp, markVerified, resetData, TEST_JPEG, TEST_PDF, userClient, ownerClient } from './helpers.js';
 
 /**
  * Premium: four tariffs, bought only in the Premium bot (@super_adminuz_bot) by card transfer and
@@ -138,9 +138,12 @@ describe('an order in the Premium bot', () => {
     expect(JSON.stringify(mine)).not.toContain(CARD.slice(4, 12));
     expect((await approvePaymentRequest(admin.user.id, o.id).catch((e: Error) => e)) as Error).toHaveProperty('message', 'Bu buyurtmaga hali chek yuborilmagan');
 
+    const owner = await ownerClient(app);
     const after = await submitBotReceipt(s.who, { buffer: TEST_PDF, originalName: 'chek.pdf' });
     expect(after).toMatchObject({ statusCode: 'RECEIPT_SUBMITTED', statusLabel: 'Chek yuborildi', receipt: { mime: 'application/pdf' } });
-    expect(await db.select({ k: notifications.kind }).from(notifications).where(eq(notifications.userId, admin.user.id))).toEqual([{ k: 'payment_request.new' }]);
+    // The platform owner is told (a platform notice); the school's director is not — they no longer decide.
+    expect(await asPlatform(() => db.select({ k: notifications.kind }).from(notifications).where(eq(notifications.userId, owner.user.id)))).toEqual([{ k: 'payment_request.new' }]);
+    expect(await db.select({ k: notifications.kind }).from(notifications).where(eq(notifications.userId, admin.user.id))).toEqual([]);
     // A second receipt for the same order is refused.
     await expect(submitBotReceipt(s.who, { buffer: TEST_JPEG, originalName: 'chek.jpg' })).rejects.toThrow(/Ochiq buyurtma yo‘q/);
 
@@ -159,6 +162,47 @@ describe('an order in the Premium bot', () => {
     expect(out.map((r) => [r.chatId, r.text.split('\n')[0]])).toEqual([[s.tg, '✅ <b>To‘lov tasdiqlandi.</b>']]);
     const actions = (await db.select({ a: auditLogs.action }).from(auditLogs)).map((r) => r.a);
     expect(actions).toEqual(expect.arrayContaining(['payment_request.create', 'payment_request.receipt', 'payment_request.approve']));
+  });
+
+  it('the owner gives a card transfer back: Premium ends at once and the payer is told; once, only approved orders, only the owner', async () => {
+    const admin = await adminWithCard();
+    const owner = await ownerClient(app);
+    const s = await linked('student', 'student1');
+    const o = await buyPremium(admin.user.id, s.who, s.tg, '1m');
+    expect(await hasPremium(s.user.id)).toBe(true);
+    const url = `/api/platform/payment-requests/${o.id}/refund`;
+    // Only the platform owner: the school's director and the payer are refused; a reason is required.
+    expect((await admin.client.post(url, { note: 'Xato to‘lov' })).statusCode).toBe(403);
+    expect((await s.client.post(url, { note: 'Xato to‘lov' })).statusCode).toBe(403);
+    expect((await owner.client.post(url, { note: ' ' })).statusCode).toBe(400);
+    expect((await owner.client.post(url, { note: 'Ikki marta to‘langan' })).statusCode).toBe(200);
+    expect(await hasPremium(s.user.id)).toBe(false);
+    expect(await db.select({ status: payments.status, reason: payments.cancelReason }).from(payments)).toEqual([{ status: 'refunded', reason: 'Ikki marta to‘langan' }]);
+    expect((await db.select().from(subscriptions))[0]!.cancelledAt).not.toBeNull();
+    // «Pul qaytarilgan» for the payer and in the owner's list (the order itself stays approved).
+    const mine = json(await s.client.get('/api/me/payment-requests'));
+    expect(mine.status.active).toBe(false);
+    expect(mine.requests[0]).toMatchObject({ status: 'approved', refunded: true, statusLabel: 'Pul qaytarilgan' });
+    const list = json(await owner.client.get('/api/platform/payment-requests?status=approved'));
+    expect(list.items.map((r: { id: string; refunded: boolean }) => [r.id, r.refunded])).toEqual([[o.id, true]]);
+    // Told on the website and by the Premium bot; in the Premium history and the audit log — as the owner's doing.
+    expect((await db.select({ k: notifications.kind }).from(notifications).where(eq(notifications.userId, s.user.id))).map((n) => n.k)).toContain('premium.refunded');
+    const out = await db.select().from(telegramOutbox).where(eq(telegramOutbox.bot, 'premium'));
+    expect(out.map((r) => [r.chatId, r.text.split('\n')[0]])).toContainEqual([s.tg, '↩️ <b>To‘lov qaytarildi.</b>']);
+    const [ev] = await db.select().from(premiumEvents).where(eq(premiumEvents.action, 'REFUNDED'));
+    expect(ev).toMatchObject({ userId: s.user.id, actorId: owner.user.id, paymentRequestId: o.id, paid: true, newUntil: null, reason: 'Ikki marta to‘langan' });
+    expect(ev!.prevUntil).not.toBeNull();
+    const audits = await db
+      .select({ a: auditLogs.action, actor: auditLogs.actorId })
+      .from(auditLogs)
+      .where(inArray(auditLogs.action, ['payment.refunded', 'payment_request.refund']));
+    expect(audits).toHaveLength(2);
+    expect(audits.every((r) => r.actor === owner.user.id)).toBe(true);
+    // Only once; an order that was not approved cannot be given back.
+    expect(json(await owner.client.post(url, { note: 'Yana bir bor' }))).toMatchObject({ error: { code: 'already_refunded' } });
+    const p = await linked('parent', 'parent1');
+    const open = await createBotOrder(p.who, p.tg, '1m');
+    expect(json(await owner.client.post(`/api/platform/payment-requests/${open.id}/refund`, { note: 'Xato to‘lov' }))).toMatchObject({ error: { code: 'not_approved' } });
   });
 
   it('a new plan replaces an order without a receipt; an order under review blocks a new one; rejection needs a reason', async () => {
@@ -209,10 +253,11 @@ describe('an order in the Premium bot', () => {
 });
 
 describe('who decides on payments in the Premium bot', () => {
-  it('a school administrator with linked Telegram, or the platform owner in the owner chat — nobody else', async () => {
+  it('only the platform owner in the owner chat — not a school administrator (2026-12-15), nobody else', async () => {
     const admin = await linked('admin', 'admin1');
     const teacher = await linked('teacher', 'teacher1');
-    expect(await premiumApprover(admin.tg, admin.tg, OWNER_CHAT)).toMatchObject({ id: admin.user.id, role: 'admin' });
+    // A school's director with linked Telegram no longer decides on Premium payments.
+    expect(await premiumApprover(admin.tg, admin.tg, OWNER_CHAT)).toBeNull();
     expect(await premiumApprover(teacher.tg, teacher.tg, OWNER_CHAT)).toBeNull();
     expect(await premiumApprover(555, 555, OWNER_CHAT)).toBeNull();
     // The platform owner comes from its settings and belongs to no school (its Telegram link neither).
@@ -222,25 +267,34 @@ describe('who decides on payments in the Premium bot', () => {
     expect(await premiumApprover(9_100_001, OWNER_CHAT, OWNER_CHAT)).toMatchObject({ role: 'super_admin' });
     // The owner's account outside the owner chat decides nothing.
     expect(await premiumApprover(9_100_001, 9_100_001, OWNER_CHAT)).toBeNull();
-    expect((await approverChats(OWNER_CHAT)).sort()).toEqual([admin.tg, OWNER_CHAT].sort());
-    // Deactivated administrators lose it at once.
-    await db.update(users).set({ isActive: false }).where(eq(users.id, admin.user.id));
-    expect(await premiumApprover(admin.tg, admin.tg, OWNER_CHAT)).toBeNull();
+    // A new receipt is announced only in the owner chat (no owner chat configured: nowhere).
+    expect(await approverChats(OWNER_CHAT)).toEqual([OWNER_CHAT]);
+    expect(await approverChats(null)).toEqual([]);
+    // A deactivated owner loses it at once.
+    await asPlatform(() => db.update(users).set({ isActive: false }).where(eq(users.id, owner.userId)));
+    expect(await premiumApprover(9_100_001, OWNER_CHAT, OWNER_CHAT)).toBeNull();
   });
 
-  it('the website shows administrators only the last 4 digits of the card', async () => {
-    const admin = await adminWithCard();
-    const s = json(await admin.client.get('/api/admin/payment-settings'));
+  it('the website shows the platform owner only the last 4 digits of the card; schools cannot see or change it', async () => {
+    await adminWithCard();
+    const admin = await ownerClient(app);
+    const s = json(await admin.client.get('/api/platform/payment-settings'));
     expect(s).toMatchObject({ enabled: true, cardNumberSet: true, cardLast4: '1234', cardHolder: 'TEST ONLY' });
     expect(JSON.stringify(s)).not.toContain(CARD);
     // Saving without a card number keeps the saved card; the answer is masked too.
-    const saved = await admin.client.req('PUT', '/api/admin/payment-settings', { enabled: true, cardHolder: 'TEST ONLY 2' });
+    const saved = await admin.client.req('PUT', '/api/platform/payment-settings', { enabled: true, cardHolder: 'TEST ONLY 2' });
     expect(saved.statusCode).toBe(200);
     expect(json(saved)).toMatchObject({ cardNumberSet: true, cardLast4: '1234' });
     expect(saved.body).not.toContain(CARD.replace(/\s/g, '').slice(0, 12));
-    expect(json(await admin.client.get('/api/admin/payment-settings'))).toMatchObject({ cardLast4: '1234', cardHolder: 'TEST ONLY 2' });
+    expect(json(await admin.client.get('/api/platform/payment-settings'))).toMatchObject({ cardLast4: '1234', cardHolder: 'TEST ONLY 2' });
     const student = await userClient(app, 'student', 'student1');
-    expect((await student.client.get('/api/admin/payment-settings')).statusCode).toBe(403);
+    const director = await userClient(app, 'admin', 'admin2');
+    for (const c of [student.client, director.client]) {
+      expect((await c.get('/api/platform/payment-settings')).statusCode).toBe(403);
+      expect((await c.put('/api/platform/payment-settings', { enabled: false })).statusCode).toBe(403);
+    }
+    // The old school-level route is gone.
+    expect((await director.client.get('/api/admin/payment-settings')).statusCode).toBe(404);
   });
 });
 
@@ -322,46 +376,49 @@ describe('history: the last 3 days free, up to 3 months with Premium', () => {
   });
 });
 
-describe('director: tariffs, payments, subscriptions', () => {
+describe('the platform owner: tariffs, payments, subscriptions', () => {
   it('edits a tariff (audited); sees payments and subscriptions; cannot mark anything paid by hand', async () => {
-    const admin = await adminWithCard();
+    const school = await adminWithCard();
+    const admin = await ownerClient(app);
     const s = await linked('student', 'student1');
-    const changed = await admin.client.patch('/api/admin/plans/1m', { priceSom: 30_000 });
+    // A school's director has none of this any more.
+    for (const url of ['/api/platform/plans', '/api/platform/payments', '/api/platform/subscriptions', '/api/platform/integrations']) expect((await school.client.get(url)).statusCode, url).toBe(403);
+    const changed = await admin.client.patch('/api/platform/plans/1m', { priceSom: 30_000 });
     expect(json(changed).plan).toMatchObject({ id: '1m', priceSom: 30_000 });
-    expect((await admin.client.patch('/api/admin/plans/1m', { priceSom: 10 })).statusCode).toBe(400);
-    expect((await s.client.patch('/api/admin/plans/1m', { priceSom: 1 })).statusCode).toBe(403);
-    const [log] = await db.select().from(auditLogs).where(eq(auditLogs.action, 'plan.update'));
+    expect((await admin.client.patch('/api/platform/plans/1m', { priceSom: 10 })).statusCode).toBe(400);
+    expect((await s.client.patch('/api/platform/plans/1m', { priceSom: 1 })).statusCode).toBe(403);
+    const [log] = await asPlatform(() => db.select().from(auditLogs).where(eq(auditLogs.action, 'plan.update')));
     expect(log?.meta).toEqual({ from: 25_000, to: 30_000 });
     const o = await buyPremium(admin.user.id, s.who, s.tg, '1m');
     expect(o.amountText).toMatch(/^30\s000 so‘m$/);
-    const list = json(await admin.client.get('/api/admin/payments?status=paid'));
+    const list = json(await admin.client.get('/api/platform/payments?status=paid'));
     expect(list.items).toEqual([expect.objectContaining({ userLogin: 'student1', status: 'paid', amountSom: 30_000 })]);
-    expect(json(await admin.client.get('/api/admin/subscriptions?active=true'))).toMatchObject({ total: 1, activeUsers: 1 });
-    await admin.client.patch('/api/admin/plans/2m', { isActive: false });
+    expect(json(await admin.client.get('/api/platform/subscriptions?active=true'))).toMatchObject({ total: 1, activeUsers: 1 });
+    await admin.client.patch('/api/platform/plans/2m', { isActive: false });
     expect(json(await s.client.get('/api/plans')).items.map((p: { id: string }) => p.id)).toEqual(['1m', '1y', '3y']);
     await expect(createBotOrder(s.who, s.tg, '2m')).rejects.toThrow(/Tarif topilmadi/);
     for (const [method, url] of [
-      ['POST', `/api/admin/payments/${o.id}`],
-      ['PATCH', `/api/admin/payments/${o.id}`],
-      ['POST', `/api/admin/payments/${o.id}/paid`],
-      ['POST', '/api/admin/subscriptions'],
+      ['POST', `/api/platform/payments/${o.id}`],
+      ['PATCH', `/api/platform/payments/${o.id}`],
+      ['POST', `/api/platform/payments/${o.id}/paid`],
+      ['POST', '/api/platform/subscriptions'],
     ] as const) {
       expect((await admin.client.req(method, url, {})).statusCode, `${method} ${url}`).toBe(404);
     }
     // Integrations: the two bots and SMS (account verification); nothing about payment gateways.
-    const integ = json(await admin.client.get('/api/admin/integrations'));
+    const integ = json(await admin.client.get('/api/platform/integrations'));
     expect(Object.keys(integ)).toEqual(['bots', 'sms']);
     expect(JSON.stringify(integ)).not.toMatch(/\bpayme\b|\bclick\b|uzcard|humo|merchant/i);
     // No bot process has reported yet: nothing pretends to run.
     expect(integ.bots).toEqual({ account: { username: null, startedAt: null, state: 'unknown' }, premium: { username: null, startedAt: null, state: 'unknown' } });
     await saveBotProfile('premium', 'test_only_premium_bot');
-    const after = json(await admin.client.get('/api/admin/integrations'));
+    const after = json(await admin.client.get('/api/platform/integrations'));
     // Its username is known (it once started), but without a heartbeat it is "stopped", not "running".
     expect(after.bots.premium).toMatchObject({ username: 'test_only_premium_bot', state: 'stopped' });
     // An account bot whose name was forgotten (it had been the Premium bot's own token): not running, no start time.
     await saveBotProfile('account', null);
-    expect(json(await admin.client.get('/api/admin/integrations')).bots.account).toEqual({ username: null, startedAt: null, state: 'unknown' });
+    expect(json(await admin.client.get('/api/platform/integrations')).bots.account).toEqual({ username: null, startedAt: null, state: 'unknown' });
     await saveBotProfile('account', 'test_only_cod_bot');
-    expect(json(await admin.client.get('/api/admin/integrations')).bots.account).toMatchObject({ username: 'test_only_cod_bot', state: 'stopped' });
+    expect(json(await admin.client.get('/api/platform/integrations')).bots.account).toMatchObject({ username: 'test_only_cod_bot', state: 'stopped' });
   });
 });

@@ -26,7 +26,7 @@ export default function PremiumManage() {
   const [picked, setPicked] = useState(null);
   const search = useQuery({
     queryKey: ['premium-search', term],
-    queryFn: () => api.get(`/api/admin/premium/search?q=${encodeURIComponent(term)}`),
+    queryFn: () => api.get(`/api/platform/premium/search?q=${encodeURIComponent(term)}`),
     enabled: term.length >= 2,
   });
   return (
@@ -88,7 +88,7 @@ export default function PremiumManage() {
 }
 
 function PersonPanel({ id, foundBy }) {
-  const q = useQuery({ queryKey: ['premium-person', id], queryFn: () => api.get(`/api/admin/premium/users/${id}`) });
+  const q = useQuery({ queryKey: ['premium-person', id], queryFn: () => api.get(`/api/platform/premium/users/${id}`) });
   const [action, setAction] = useState(null);
   return (
     <Async q={q}>
@@ -207,7 +207,7 @@ function ActionDialog({ action, user, foundBy, onClose }) {
   const a = ACTIONS[action];
   const qc = useQueryClient();
   const toast = useToast();
-  const presets = useQuery({ queryKey: ['premium-presets'], queryFn: () => api.get('/api/admin/premium/presets').then((r) => r.presets), staleTime: Infinity });
+  const presets = useQuery({ queryKey: ['premium-presets'], queryFn: () => api.get('/api/platform/premium/presets').then((r) => r.presets), staleTime: Infinity });
   const [preset, setPreset] = useState('1m');
   const [customN, setCustomN] = useState('');
   const [customUnit, setCustomUnit] = useState('days');
@@ -231,7 +231,7 @@ function ActionDialog({ action, user, foundBy, onClose }) {
 
   const m = useMutation({
     mutationFn: () =>
-      api.post(`/api/admin/premium/users/${user.id}/${action}`, {
+      api.post(`/api/platform/premium/users/${user.id}/${action}`, {
         reason: reason.trim(),
         opKey,
         foundBy,

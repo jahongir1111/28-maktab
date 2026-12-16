@@ -7,8 +7,8 @@
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
 import { aiDefaultOrder, aiEnvListed, aiKey, aiKeySource, env } from '../config.js';
 import { db } from '../db/index.js';
-import { withSchool } from '../db/tenant.js';
-import { aiProviderStatus, aiRequests, aiSettings, type AiProviderSetting, DEFAULT_SCHOOL_ID, users } from '../db/schema.js';
+import { asPlatform, currentTenant } from '../db/tenant.js';
+import { aiProviderStatus, aiRequests, aiSettings, type AiProviderSetting, users } from '../db/schema.js';
 import { AiProviderError, type AiFailureKind, adminMessage, hintFor, isDailyFreeLimit } from '../ai/errors.js';
 import { type AiAttempt, type AiChainEntry, defaultModel, providerFor, setAiRouterHooks } from '../ai/provider.js';
 import { AI_KEY_PAGE, AI_KEY_VAR, AI_PROVIDER_LABEL, AI_PROVIDERS, AI_TERMS_NOTICE, type AiProviderName, maskSecret } from '../lib/env-files.js';
@@ -114,6 +114,21 @@ export async function recordAiAttempt(a: AiAttempt): Promise<void> {
   const now = new Date();
   const kind = a.error?.kind ?? null;
   const detail = a.error ? (a.error.detail ?? a.error.message).slice(0, 400) : null;
+  // The request log is a school's (its usage, limits and costs): the platform owner's own calls — connection checks
+  // and the AI Doctor in platform mode — have no school and are not logged there; the provider's state below
+  // (shared by every school) is updated in either case. (Before: such an insert failed and the state was lost.)
+  if (currentTenant().schoolId) await logAiRequest(a, kind, detail);
+  const set = a.ok ? { model: a.model, lastOkAt: now, updatedAt: now } : { model: a.model, lastErrorAt: now, lastErrorKind: kind, lastErrorDetail: detail, updatedAt: now };
+  await db
+    .insert(aiProviderStatus)
+    .values({ provider: a.provider, ...set })
+    .onConflictDoUpdate({ target: aiProviderStatus.provider, set });
+  if ((kind === 'quota' || isDailyFreeLimit(kind, detail)) && a.meta.channel !== 'check') {
+    void tellQuota(a.provider as AiProviderName, now).catch((e) => console.warn('[ai] limit xabari yuborilmadi:', e instanceof Error ? e.message.slice(0, 120) : 'xato'));
+  }
+}
+
+async function logAiRequest(a: AiAttempt, kind: string | null, detail: string | null): Promise<void> {
   await db.insert(aiRequests).values({
     userId: a.meta.userId ?? null,
     channel: a.meta.channel,
@@ -127,29 +142,22 @@ export async function recordAiAttempt(a: AiAttempt): Promise<void> {
     latencyMs: a.latencyMs,
     fallback: a.fallback,
   });
-  const set = a.ok ? { model: a.model, lastOkAt: now, updatedAt: now } : { model: a.model, lastErrorAt: now, lastErrorKind: kind, lastErrorDetail: detail, updatedAt: now };
-  await db
-    .insert(aiProviderStatus)
-    .values({ provider: a.provider, ...set })
-    .onConflictDoUpdate({ target: aiProviderStatus.provider, set });
-  if ((kind === 'quota' || isDailyFreeLimit(kind, detail)) && a.meta.channel !== 'check') {
-    void tellQuota(a.provider as AiProviderName, now).catch((e) => console.warn('[ai] limit xabari yuborilmadi:', e instanceof Error ? e.message.slice(0, 120) : 'xato'));
-  }
 }
 
 /**
- * A provider's limit ran out (a free tier's day, or a paid account's money): the platform's administration is
- * told once a day per provider — which providers answer now, or that none does — with the way to add another one.
+ * A provider's limit ran out (a free tier's day, or a paid account's money): the platform's owner (SUPER_ADMIN —
+ * the only one who manages AI providers) is told once a day per provider — which providers answer now, or that
+ * none does — with the way to add another one.
  */
 async function tellQuota(provider: AiProviderName, now = new Date()): Promise<void> {
   const day = now.toISOString().slice(0, 10);
   const others = (await aiChain()).filter((c) => c.name !== provider).map((c) => AI_PROVIDER_LABEL[c.name]);
   const label = AI_PROVIDER_LABEL[provider];
-  const ids = await withSchool(DEFAULT_SCHOOL_ID, async () => {
+  const ids = await asPlatform(async () => {
     const admins = await db
       .select({ id: users.id })
       .from(users)
-      .where(and(eq(users.role, 'admin'), eq(users.isActive, true)))
+      .where(and(eq(users.role, 'super_admin'), eq(users.isActive, true)))
       .limit(20);
     if (!admins.length) return [];
     return db.transaction((tx) =>
@@ -160,10 +168,10 @@ async function tellQuota(provider: AiProviderName, now = new Date()): Promise<vo
           kind: 'ai.quota',
           title: `AI: ${label} limiti tugadi`,
           body: others.length
-            ? `Savollarga endi ${others.join(', ')} javob beryapti. ${label} limiti odatda keyingi kunda tiklanadi. Yana bir bepul provayder qo‘shish — «AI sozlamalari».`
-            : `Ishlaydigan boshqa provayder yo‘q — AI hozir javob bera olmaydi. «AI sozlamalari»da boshqa bepul provayder (Groq yoki Gemini) kalitini kiriting.`,
+            ? `Savollarga endi ${others.join(', ')} javob beryapti. ${label} limiti odatda keyingi kunda tiklanadi. Yana bir bepul provayder qo‘shish — «AI provayderlari».`
+            : `Ishlaydigan boshqa provayder yo‘q — AI hozir javob bera olmaydi. «AI provayderlari»da boshqa bepul provayder (Groq yoki Gemini) kalitini kiriting.`,
           dedupeKey: `ai-quota:${provider}:${day}:${a.id}`,
-          link: '/app/ai-settings',
+          link: '/app/ai-providers',
         })),
       ),
     );

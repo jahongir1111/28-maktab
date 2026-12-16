@@ -53,14 +53,14 @@ export async function paymentRoutes(app: FastifyInstance) {
     return { premium: await startPremiumTrial(me) };
   });
 
-  // ---- Director ----
-  app.get('/api/admin/plans', async (request) => {
-    requireRole(request, 'admin');
+  // ---- The platform owner (SUPER_ADMIN): tariffs and every school's payments (platform mode) ----
+  app.get('/api/platform/plans', async (request) => {
+    requireRole(request, 'super_admin');
     return { items: await listPlans(false) };
   });
 
-  app.patch('/api/admin/plans/:id', async (request) => {
-    const me = requireRole(request, 'admin');
+  app.patch('/api/platform/plans/:id', async (request) => {
+    const me = requireRole(request, 'super_admin');
     const { id } = parse(z.object({ id: z.string().trim().min(1).max(10) }), request.params);
     const body = parse(
       z
@@ -77,8 +77,8 @@ export async function paymentRoutes(app: FastifyInstance) {
     return { plan: await updatePlan(me.id, id, body) };
   });
 
-  app.get('/api/admin/payments', async (request) => {
-    requireRole(request, 'admin');
+  app.get('/api/platform/payments', async (request) => {
+    requireRole(request, 'super_admin');
     const q = parse(
       paging.extend({
         status: z.enum(paymentStatusEnum.enumValues).optional(),
@@ -90,19 +90,19 @@ export async function paymentRoutes(app: FastifyInstance) {
     return adminPayments({ ...q, q: q.q || undefined });
   });
 
-  app.get('/api/admin/subscriptions', async (request) => {
-    requireRole(request, 'admin');
+  app.get('/api/platform/subscriptions', async (request) => {
+    requireRole(request, 'super_admin');
     const q = parse(paging.extend({ active: z.enum(['true', 'false']).optional() }), request.query);
     return adminSubscriptions({ limit: q.limit, offset: q.offset, active: q.active === 'true' });
   });
 
-  app.get('/api/admin/integrations', async (request) => {
-    requireRole(request, 'admin');
+  app.get('/api/platform/integrations', async (request) => {
+    requireRole(request, 'super_admin');
     return integrationsStatus();
   });
 
-  app.post('/api/admin/integrations/sms/check', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request) => {
-    requireRole(request, 'admin');
+  app.post('/api/platform/integrations/sms/check', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request) => {
+    requireRole(request, 'super_admin');
     return checkSms();
   });
 }

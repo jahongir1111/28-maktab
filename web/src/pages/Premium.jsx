@@ -309,7 +309,7 @@ function Orders({ items }) {
                 <span className="muted">{fmtDateTime(r.createdAt)}</span>
                 {r.statusCode === 'REJECTED' && r.reviewNote ? <span className="muted"> · sabab: {r.reviewNote}</span> : null}
               </span>
-              <span className={`badge ${STATUS_TONE[r.statusCode] ?? 'badge'}`}>
+              <span className={`badge ${r.refunded ? 'badge-red' : (STATUS_TONE[r.statusCode] ?? 'badge')}`}>
                 {r.statusCode === 'APPROVED' && <CheckCircle2 size={14} aria-hidden />} {r.statusLabel}
               </span>
             </li>

@@ -66,7 +66,13 @@ export async function createHarness({ root, db, out, adminLogin = 'direktor', ad
   const BASE = frontPort ? `https://localhost:${frontPort}` : `http://localhost:${port}`;
   let front = null;
   const uploads = mkdtempSync(join(tmpdir(), 'm28-e2e-uploads-'));
+  // The platform owner (SUPER_ADMIN), created by the server at start (protected settings) — Premium, the card,
+  // receipts, tariffs and AI providers are the owner's (2026-12-15). TEST-ONLY password.
+  const owner = { login: 'qa-egasi', password: 'TEST-ONLY-Owner-Harness1', name: 'Platforma Egasi' };
   const env = {
+    SUPER_ADMIN_LOGIN: owner.login,
+    SUPER_ADMIN_PASSWORD: owner.password,
+    SUPER_ADMIN_NAME: owner.name,
     PATH: process.env.PATH,
     HOME: process.env.HOME,
     ...(process.env.TZ ? { TZ: process.env.TZ } : {}),
@@ -353,6 +359,9 @@ export async function createHarness({ root, db, out, adminLogin = 'direktor', ad
     getJson,
     login,
     firstLogin,
+    owner,
+    /** Signs the platform owner in on this page. */
+    ownerLogin: (page) => login(page, owner.login, owner.password),
     settle,
     inspect,
     visible,

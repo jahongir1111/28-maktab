@@ -15,17 +15,26 @@ const fmtInt = (n) => (n ?? 0).toLocaleString('uz-UZ');
  * state of each (actual answers and connection checks), usage and recent errors. API keys are never
  * sent here — only whether one is set, masked ("sk-ant-…ab12").
  */
-export default function AiSettings() {
-  const q = useQuery({ queryKey: ['admin-ai'], queryFn: () => api.get('/api/admin/ai'), refetchInterval: 30_000 });
+/** The school's own AI rules (its administration): who may use AI, limits, the trial and permissions. */
+export function SchoolAiRules() {
   return (
     <>
       <PageHeader
         eyebrow="Ma’muriyat"
-        title="AI sozlamalari"
-        subtitle="Kim va qancha foydalanadi, 1 oylik sinov va undan keyingi qaror; javoblarni qaysi xizmat beradi — tartib, kalitlar, holat va sarf."
+        title="AI qoidalari"
+        subtitle="Maktabingizda AI’dan kim va qancha foydalanadi, 1 oylik sinov va undan keyingi qaror. AI xizmatlari va kalitlarini platforma ma’muriyati boshqaradi."
       />
       <AiPolicy />
-      <h2 style={{ margin: '28px 0 12px' }}>AI xizmatlari (provayderlar)</h2>
+    </>
+  );
+}
+
+/** The platform's AI providers (SUPER_ADMIN only): order, fallbacks, models, keys (masked), checks, usage. */
+export default function AiSettings() {
+  const q = useQuery({ queryKey: ['platform-ai-providers'], queryFn: () => api.get('/api/platform/ai'), refetchInterval: 30_000 });
+  return (
+    <>
+      <PageHeader eyebrow="Platforma" title="AI provayderlari" subtitle="Javoblarni qaysi xizmat beradi — tartib, zaxira, modellar, kalitlar, haqiqiy holat va sarf. Barcha maktablar uchun umumiy." />
       <Async
         q={q}
         skeleton={
@@ -55,7 +64,7 @@ function Settings({ data }) {
 
   const save = useMutation({
     mutationFn: (paidConfirmed) =>
-      api.put('/api/admin/ai/settings', {
+      api.put('/api/platform/ai/settings', {
         providers: list.map(({ name, enabled, model, priceIn, priceOut }) => ({
           name,
           enabled,
@@ -66,15 +75,15 @@ function Settings({ data }) {
         paidConfirmed,
       }),
     onSuccess: (d) => {
-      qc.setQueryData(['admin-ai'], d);
+      qc.setQueryData(['platform-ai-providers'], d);
       toast('AI sozlamalari saqlandi');
     },
   });
   const check = useMutation({
-    mutationFn: (provider) => api.post('/api/admin/ai/check', provider ? { provider } : {}),
+    mutationFn: (provider) => api.post('/api/platform/ai/check', provider ? { provider } : {}),
     onSuccess: (d) => {
       setChecks((prev) => ({ ...prev, ...Object.fromEntries(d.results.map((r) => [r.provider, r])) }));
-      void qc.invalidateQueries({ queryKey: ['admin-ai'] });
+      void qc.invalidateQueries({ queryKey: ['platform-ai-providers'] });
       const bad = d.results.filter((r) => !r.ok).length;
       toast(bad ? `${bad} ta xizmat ishlamadi — tafsilotlar kartada` : 'Tekshirildi: haqiqiy javob keldi');
     },
@@ -213,11 +222,11 @@ function FreeQuickStart({ providers }) {
   const shapeOk = !shape || shape.test(typed);
   const connect = useMutation({
     mutationFn: async () => {
-      const d = await api.put(`/api/admin/ai/keys/${pick}`, { key: key.trim() });
+      const d = await api.put(`/api/platform/ai/keys/${pick}`, { key: key.trim() });
       const me = d.providers?.find((p) => p.name === pick);
       // The key works but this free service was switched off earlier: switch it on (free — no money involved).
       if (d.saved && d.check?.ok && me && !me.enabled && !me.paid) {
-        const next = await api.put('/api/admin/ai/settings', {
+        const next = await api.put('/api/platform/ai/settings', {
           providers: d.providers.map((p) => ({ name: p.name, enabled: p.name === pick ? true : p.enabled, model: p.modelOverridden ? p.model : null, priceIn: p.priceIn, priceOut: p.priceOut })),
           paidConfirmed: false,
         });
@@ -228,8 +237,8 @@ function FreeQuickStart({ providers }) {
     onSuccess: (d) => {
       setKey('');
       setResult(d);
-      qc.setQueryData(['admin-ai'], (old) => ({ ...old, ...d }));
-      void qc.invalidateQueries({ queryKey: ['admin-ai'] });
+      qc.setQueryData(['platform-ai-providers'], (old) => ({ ...old, ...d }));
+      void qc.invalidateQueries({ queryKey: ['platform-ai-providers'] });
       void qc.invalidateQueries({ queryKey: ['ai-status'] });
       toast(
         d.saved && d.check?.ok ? 'Ziyo ulandi — haqiqiy javob keldi' : d.saved ? 'Kalit saqlandi, lekin tekshiruv o‘tmadi — sababi kartada' : 'Provayder bu kalitni qabul qilmadi — saqlanmadi',
@@ -344,19 +353,19 @@ function KeyForm({ info, keyInfo }) {
   const [result, setResult] = useState(null);
   const id = `ai-key-${info.name}`;
   const save = useMutation({
-    mutationFn: () => api.put(`/api/admin/ai/keys/${info.name}`, { key }),
+    mutationFn: () => api.put(`/api/platform/ai/keys/${info.name}`, { key }),
     onSuccess: (d) => {
       setKey('');
       setResult(d);
-      qc.setQueryData(['admin-ai'], d);
+      qc.setQueryData(['platform-ai-providers'], d);
       toast(d.saved ? 'Kalit saqlandi va tekshirildi' : 'Provayder bu kalitni qabul qilmadi — saqlanmadi', d.saved ? undefined : 'error');
     },
   });
   const remove = useMutation({
-    mutationFn: () => api.del(`/api/admin/ai/keys/${info.name}`),
+    mutationFn: () => api.del(`/api/platform/ai/keys/${info.name}`),
     onSuccess: (d) => {
       setResult(null);
-      qc.setQueryData(['admin-ai'], d);
+      qc.setQueryData(['platform-ai-providers'], d);
       toast('Paneldagi kalit o‘chirildi');
     },
   });

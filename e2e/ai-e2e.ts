@@ -29,6 +29,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DB = process.env.E2E_AI_DB ?? 'postgres://postgres@localhost:5433/maktab28_ai_e2e';
 const OUT = process.env.E2E_OUT ?? join(ROOT, 'e2e/shots/ai');
 const ADMIN_PASSWORD = 'AiE2eDirektor2026'; // throwaway database only
+/** The platform owner — since 2026-12-15 the only one who manages AI providers and keys (TEST-ONLY). */
+const OWNER = { login: 'qa-egasi', password: 'AiE2eEgasi2026', name: 'Platforma Egasi' };
 // TEST-ONLY values: accepted by the local stand-ins only, worthless anywhere else.
 const KEYS = { anthropic: 'sk-ant-e2e-test-only-key-0001', openai: 'sk-e2e-test-only-key-0002', gemini: 'AIza-e2e-test-only-key-0003', groq: 'gsk_e2etestonlykey0004' };
 /** Pasted in the panel's «Ziyo’ni bepul ulash» (TEST-ONLY, Groq-shaped): one the provider refuses, one it accepts. */
@@ -204,6 +206,14 @@ async function login(page: any) {
   await page.waitForURL(/\/app/, { timeout: 15_000 });
 }
 
+async function loginOwner(page: any) {
+  await page.goto(`${base}/login`);
+  await page.fill('#login', OWNER.login);
+  await page.fill('#password', OWNER.password);
+  await page.click('form button[type=submit]');
+  await page.waitForURL(/\/app/, { timeout: 15_000 });
+}
+
 async function settle(page: any) {
   await waitForQuiet(page);
   await page.waitForFunction(() => !document.querySelector('.skeleton, .spinner'), null, { timeout: 15_000 }).catch(() => undefined);
@@ -292,6 +302,9 @@ async function main() {
     GEMINI_BASE_URL: `${fake.url}/gemini`,
     AI_PROVIDER: 'anthropic',
     AI_FALLBACK: 'openai,gemini',
+    SUPER_ADMIN_LOGIN: OWNER.login,
+    SUPER_ADMIN_PASSWORD: OWNER.password,
+    SUPER_ADMIN_NAME: OWNER.name,
   };
   const botEnv: NodeJS.ProcessEnv = {
     ...common,
@@ -303,6 +316,7 @@ async function main() {
     ANTHROPIC_API_KEY: '',
   };
   let token = '';
+  let ownerToken = '';
   let site: Proc | undefined;
 
   console.log('\n1) Website/API with three providers (production build)');
@@ -322,8 +336,14 @@ async function main() {
     const r = await api('POST', '/api/auth/login', { body: { login: 'direktor', password: ADMIN_PASSWORD, client: 'mobile' } });
     assert(r.status === 200, `login → ${r.status}`);
     token = r.body.token;
-    const ai = await api('GET', '/api/admin/ai', { token });
-    assert(ai.status === 200, `GET /api/admin/ai → ${ai.status}`);
+    const o = await api('POST', '/api/auth/login', { body: { login: OWNER.login, password: OWNER.password, client: 'mobile' } });
+    assert(o.status === 200, `owner login → ${o.status}`);
+    ownerToken = o.body.token;
+    // The providers are the platform's: a school's director is refused (403), the owner sees them.
+    assert((await api('GET', '/api/platform/ai', { token })).status === 403, 'a director must not see the AI providers');
+    assert((await api('GET', '/api/admin/ai', { token })).status === 404, 'the old school route is gone');
+    const ai = await api('GET', '/api/platform/ai', { token: ownerToken });
+    assert(ai.status === 200, `GET /api/platform/ai → ${ai.status}`);
     const raw = JSON.stringify(ai.body);
     for (const k of Object.values(KEYS)) assert(!raw.includes(k), 'a key left the server');
     assert(
@@ -339,8 +359,8 @@ async function main() {
     );
     const openai = ai.body.providers.find((p: any) => p.name === 'openai');
     assert(openai.status.lastCheckOk === false && openai.status.lastErrorKind === 'quota', `OpenAI status from the startup check: ${JSON.stringify(openai.status)}`);
-    assert((await api('GET', '/api/admin/ai')).status === 401, 'anonymous GET /api/admin/ai must be refused');
-    assert((await api('POST', '/api/admin/ai/check', { body: {} })).status === 401, 'anonymous check must be refused');
+    assert((await api('GET', '/api/platform/ai')).status === 401, 'anonymous GET /api/platform/ai must be refused');
+    assert((await api('POST', '/api/platform/ai/check', { body: {} })).status === 401, 'anonymous check must be refused');
   });
 
   console.log('\n2) «Ziyo» in Telegram — the bot asks the website server through the database');
@@ -394,43 +414,46 @@ async function main() {
   console.log('\n3) Browser: «AI sozlamalari», dashboard and the chat');
   browser = await chromium.launch();
   const page = await newPage('desktop', 'light');
+  // The providers' page is the platform owner's («AI provayderlari»); the chat and the dashboard stay the school's.
+  const opage = await newPage('desktop', 'light');
   await step('settings page: three providers with masked keys, roles and the real last outcome', async () => {
     modes('ok', 'quota', 'ok');
     await login(page);
-    await page.goto(`${base}/app/ai-settings`);
-    await settle(page);
-    for (const label of ['Claude (Anthropic)', 'ChatGPT (OpenAI)', 'Gemini (Google)']) assert(await card(page, label).count(), `card ${label}`);
-    const html = await page.content();
+    await loginOwner(opage);
+    await opage.goto(`${base}/app/ai-providers`);
+    await settle(opage);
+    for (const label of ['Claude (Anthropic)', 'ChatGPT (OpenAI)', 'Gemini (Google)']) assert(await card(opage, label).count(), `card ${label}`);
+    const html = await opage.content();
     for (const k of Object.values(KEYS)) assert(!html.includes(k), 'a key reached the browser');
     for (const masked of ['sk-ant-…0001', 'sk-…0002', 'AIza…0003']) assert(html.includes(masked), `masked key ${masked} shown`);
-    assert((await page.getByTestId('ai-order').innerText()).includes('Asosiy: Claude (Anthropic) → Zaxira 1: ChatGPT (OpenAI) → Zaxira 2: Gemini (Google)'), 'order line');
-    await inspect(page, 'ai-settings-desktop-light');
+    assert((await opage.getByTestId('ai-order').innerText()).includes('Asosiy: Claude (Anthropic) → Zaxira 1: ChatGPT (OpenAI) → Zaxira 2: Gemini (Google)'), 'order line');
+    await inspect(opage, 'ai-settings-desktop-light');
   });
 
   await step('«Hammasini tekshirish»: real answers from Claude and Gemini, the no-money cause for ChatGPT', async () => {
     const before = fake.requests.length;
-    await page.getByRole('button', { name: 'Hammasini tekshirish', exact: true }).click();
-    await page.getByText('ta xizmat ishlamadi', { exact: false }).first().waitFor({ timeout: 20_000 });
+    await opage.getByRole('button', { name: 'Hammasini tekshirish', exact: true }).click();
+    await opage.getByText('ta xizmat ishlamadi', { exact: false }).first().waitFor({ timeout: 20_000 });
     assert(fake.requests.length === before + 3, `three check requests, got ${fake.requests.length - before}`);
-    const claude = await card(page, 'Claude (Anthropic)').innerText();
-    const openai = await card(page, 'ChatGPT (OpenAI)').innerText();
-    const gemini = await card(page, 'Gemini (Google)').innerText();
+    const claude = await card(opage, 'Claude (Anthropic)').innerText();
+    const openai = await card(opage, 'ChatGPT (OpenAI)').innerText();
+    const gemini = await card(opage, 'Gemini (Google)').innerText();
     assert(claude.includes('Ulandi — haqiqiy javob keldi') && claude.includes('Ishlayapman (Claude)'), claude);
     assert(gemini.includes('Ulandi — haqiqiy javob keldi') && gemini.includes('Ishlayapman (Gemini)'), gemini);
     assert(openai.includes('Hisobda mablag‘') && openai.includes('insufficient_quota'), openai);
   });
 
   await step('order changed in the browser (Gemini first, Claude off) is saved, audited and kept after reload', async () => {
-    await page.getByRole('button', { name: 'Gemini (Google) — yuqoriga', exact: true }).click();
-    await page.getByRole('button', { name: 'Gemini (Google) — yuqoriga', exact: true }).click();
-    await card(page, 'Claude (Anthropic)').getByRole('checkbox').uncheck();
-    await page.getByRole('button', { name: 'Saqlash', exact: true }).click();
-    await page.getByText('AI sozlamalari saqlandi').first().waitFor({ timeout: 10_000 });
-    await page.reload();
-    await settle(page);
-    const order = await page.getByTestId('ai-order').innerText();
+    await opage.getByRole('button', { name: 'Gemini (Google) — yuqoriga', exact: true }).click();
+    await opage.getByRole('button', { name: 'Gemini (Google) — yuqoriga', exact: true }).click();
+    await card(opage, 'Claude (Anthropic)').getByRole('checkbox').uncheck();
+    await opage.getByRole('button', { name: 'Saqlash', exact: true }).click();
+    await opage.getByText('AI sozlamalari saqlandi').first().waitFor({ timeout: 10_000 });
+    await opage.reload();
+    await settle(opage);
+    const order = await opage.getByTestId('ai-order').innerText();
     assert(order.includes('Asosiy: Gemini (Google) → Zaxira 1: ChatGPT (OpenAI)') && !order.includes('Claude'), `order after reload: ${order}`);
-    const first = await page.locator('article h3').first().innerText();
+    const first = await opage.locator('article h3').first().innerText();
     assert(first === 'Gemini (Google)', `first card after reload: ${first}`);
     const audit = await query<{ n: number }>("select count(*)::int as n from audit_logs where action = 'ai.settings'");
     assert(audit[0]?.n === 1, `one audit entry, got ${audit[0]?.n}`);
@@ -454,13 +477,9 @@ async function main() {
     before = fake.requests.length;
     text = await ask(page, 'Misol bilan tushuntiring');
     assert(text.includes('Ishlayapman (ChatGPT)'), `fallback answer: ${text.slice(-300)}`);
-    assert(
-      fake.requests
-        .slice(before)
-        .map((r) => r.provider)
-        .join() === 'gemini,openai',
-      'Gemini, then ChatGPT; Claude is switched off',
-    );
+    // A Gemini server error («high demand») is asked once more on Gemini's spare free model, then ChatGPT answers.
+    const asked = fake.requests.slice(before).map((r) => `${r.provider}:${r.body.model ?? ''}`);
+    assert(asked.map((a) => a.split(':')[0]).join() === 'gemini,gemini,openai' && asked[0] !== asked[1], `Gemini, its spare free model, then ChatGPT; Claude is switched off — asked: ${asked.join()}`);
     await inspect(page, 'assistant-desktop-light');
   });
 
@@ -480,16 +499,16 @@ async function main() {
   });
 
   await step('monitoring: recent errors with causes, usage per provider, dashboard status table', async () => {
-    await page.goto(`${base}/app/ai-settings`);
-    await settle(page);
-    const errors = await page.locator('section', { has: page.getByRole('heading', { name: 'So‘nggi xatolar' }) }).innerText();
+    await opage.goto(`${base}/app/ai-providers`);
+    await settle(opage);
+    const errors = await opage.locator('section', { has: opage.getByRole('heading', { name: 'So‘nggi xatolar' }) }).innerText();
     assert(errors.includes('Provayder serverida vaqtinchalik nosozlik') && errors.includes('API kaliti noto‘g‘ri') && errors.includes('Telegram'), errors.slice(0, 600));
-    const gemini = await card(page, 'Gemini (Google)').innerText();
+    const gemini = await card(opage, 'Gemini (Google)').innerText();
     assert(/Bugun: [1-9]\d* so‘rov · [1-9]\d* xato/.test(gemini), `usage numbers: ${gemini}`);
-    const ai = await api('GET', '/api/admin/ai', { token });
+    const ai = await api('GET', '/api/platform/ai', { token: ownerToken });
     const today = Object.fromEntries(ai.body.providers.map((p: any) => [p.name, p.today]));
     assert(today.openai.inputTokens > 0 && today.openai.outputTokens > 0 && today.openai.fallbacks >= 2, `token totals: ${JSON.stringify(today)}`);
-    await inspect(page, 'ai-settings-after-desktop-light');
+    await inspect(opage, 'ai-settings-after-desktop-light');
     await page.goto(`${base}/app`);
     await settle(page);
     const table = await page.locator('table', { has: page.getByText('AI xizmati («Ziyo»)') }).innerText();
@@ -499,9 +518,12 @@ async function main() {
   const phone = await newPage('mobile', 'dark');
   await step('phone, dark theme: settings and chat fit the screen', async () => {
     modes('ok', 'ok', 'ok');
+    const ophone = await newPage('mobile', 'dark');
+    await loginOwner(ophone);
+    await ophone.goto(`${base}/app/ai-providers`);
+    await inspect(ophone, 'ai-settings-mobile-dark');
+    await ophone.close();
     await login(phone);
-    await phone.goto(`${base}/app/ai-settings`);
-    await inspect(phone, 'ai-settings-mobile-dark');
     await phone.goto(`${base}/app/assistant`);
     await settle(phone);
     assert((await ask(phone, 'Qisqa salom yozing')).includes('Ishlayapman (Gemini)'), 'answer on the phone');
@@ -651,13 +673,13 @@ async function main() {
     await new Promise((r) => setTimeout(r, 2000));
     const during = problems.splice(mark);
     problems.push(...during.filter((p) => !/ \/api\/events/.test(p)));
-    await page.goto(`${base}/app/ai-settings`);
-    await settle(page);
-    const quick = page.getByTestId('ai-free-start');
+    await opage.goto(`${base}/app/ai-providers`);
+    await settle(opage);
+    const quick = opage.getByTestId('ai-free-start');
     await quick.waitFor({ timeout: 15_000 });
     const text = await quick.innerText();
     assert(text.includes('console.groq.com/keys') && text.includes('Bepul tarif: openai/gpt-oss-120b') && text.includes('Ulash va tekshirish'), `quick start: ${text}`);
-    await inspect(page, 'ai-free-quick-start');
+    await inspect(opage, 'ai-free-quick-start');
     const input = quick.getByLabel('Groq (GroqCloud) kaliti');
     const connectBtn = quick.getByRole('button', { name: 'Ulash va tekshirish', exact: true });
     // Something that is not a Groq key (a name, a sentence): said at once, nothing is sent.
@@ -668,22 +690,22 @@ async function main() {
     modes('ok', 'ok', 'ok', 'auth');
     await input.fill(PANEL_KEYS.refused);
     await connectBtn.click();
-    await page.getByText('Provayder bu kalitni qabul qilmadi', { exact: false }).first().waitFor({ timeout: 20_000 });
+    await opage.getByText('Provayder bu kalitni qabul qilmadi', { exact: false }).first().waitFor({ timeout: 20_000 });
     assert(await quick.isVisible(), 'the quick start stays after a refused key');
     modes('ok', 'ok', 'ok', 'ok');
     // A working Groq-shaped key (TEST-ONLY): one real question, «Ziyo ulandi», Groq becomes the main service.
     const quickKey = PANEL_KEYS.quick;
     await input.fill(quickKey);
     await connectBtn.click();
-    await page.getByText('Ziyo ulandi — haqiqiy javob keldi', { exact: false }).first().waitFor({ timeout: 20_000 });
-    await page.getByTestId('ai-order').filter({ hasText: 'Asosiy: Groq (GroqCloud)' }).waitFor({ timeout: 15_000 });
-    assert(!(await page.content()).includes(quickKey), 'the key reached the browser');
+    await opage.getByText('Ziyo ulandi — haqiqiy javob keldi', { exact: false }).first().waitFor({ timeout: 20_000 });
+    await opage.getByTestId('ai-order').filter({ hasText: 'Asosiy: Groq (GroqCloud)' }).waitFor({ timeout: 15_000 });
+    assert(!(await opage.content()).includes(quickKey), 'the key reached the browser');
     await page.goto(`${base}/app/assistant`);
     await settle(page);
     const answer = await ask(page, 'Salom, ishlayapsanmi?');
     assert(answer.includes('Ishlayapman (Groq)'), `Groq answer: ${answer.slice(-300)}`);
     // The next steps use keys from the server's .env: the panel key is removed again.
-    const removed = await page.evaluate(() => fetch('/api/admin/ai/keys/groq', { method: 'DELETE', headers: { 'x-m28-csrf': '1' } }).then((r) => r.status));
+    const removed = await opage.evaluate(() => fetch('/api/platform/ai/keys/groq', { method: 'DELETE', headers: { 'x-m28-csrf': '1' } }).then((r) => r.status));
     assert(removed === 200, `panel key removal: ${removed}`);
   });
 
@@ -708,25 +730,25 @@ async function main() {
   });
 
   await step('settings page: where to get a free key, what is free, the providers’ terms; keys masked', async () => {
-    await page.goto(`${base}/app/ai-settings`);
-    await settle(page);
-    const gemini = await card(page, 'Gemini (Google)').innerText();
-    const groq = await card(page, 'Groq (GroqCloud)').innerText();
+    await opage.goto(`${base}/app/ai-providers`);
+    await settle(opage);
+    const gemini = await card(opage, 'Gemini (Google)').innerText();
+    const groq = await card(opage, 'Groq (GroqCloud)').innerText();
     assert(gemini.includes('Bepul tarif: gemini-3.8-flash') && gemini.includes('18 yoshdan'), `Gemini card: ${gemini}`);
     assert(groq.includes('gsk_…0004') && groq.includes('Bepul tarif: openai/gpt-oss-120b'), `Groq card: ${groq}`);
     // No key: where to get one, and the hidden-input script.
-    const claude = await card(page, 'Claude (Anthropic)').innerText();
+    const claude = await card(opage, 'Claude (Anthropic)').innerText();
     assert(claude.includes('./kalit.sh') && claude.includes('platform.claude.com'), `Claude card: ${claude}`);
-    const html = await page.content();
+    const html = await opage.content();
     for (const k of Object.values(KEYS)) assert(!html.includes(k), 'a key reached the browser');
-    await inspect(page, 'ai-settings-free-keys');
+    await inspect(opage, 'ai-settings-free-keys');
   });
 
   await step('check: Gemini’s free limit used up → its spare free model answers, and the card says so', async () => {
     fake.freeLimit = { 'gemini-3.8-flash': 'minute' };
-    await page.getByRole('button', { name: 'Hammasini tekshirish', exact: true }).click();
-    await card(page, 'Gemini (Google)').getByText('zaxira bepul modeldan', { exact: false }).waitFor({ timeout: 20_000 });
-    const gemini = await card(page, 'Gemini (Google)').innerText();
+    await opage.getByRole('button', { name: 'Hammasini tekshirish', exact: true }).click();
+    await card(opage, 'Gemini (Google)').getByText('zaxira bepul modeldan', { exact: false }).waitFor({ timeout: 20_000 });
+    const gemini = await card(opage, 'Gemini (Google)').innerText();
     assert(gemini.includes('gemini-3.5-flash-lite') && gemini.includes('Ishlayapman (Gemini)'), `Gemini check: ${gemini}`);
   });
 

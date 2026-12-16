@@ -3,6 +3,37 @@
 Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tushirildi va natijasi. Rejalar —
 `IMPLEMENTATION_PLAN.md`, holatlar — `AUDIT.md`.
 
+## CHECKPOINT — 2026-12-16, 29-bosqich: Premium, to‘lovlar va AI provayderlari faqat SUPER_ADMIN’da; karta xatosi; pulni qaytarish — TESTED (shu muhit; saytga v29 — keyingi qadam)
+
+- So‘rov (egasi, 2026-12-15 17:33): ikki topshiriq — «28-MAKTAB GLOBAL — ULTIMATE AI, TELEGRAM DARAJASIDAGI CHAT VA
+  SUPER_ADMIN PLATFORMASI» va «28-MAKTAB — GLOBAL SUPER_ADMIN, AI VOICE, PREMIUM VA GLOBAL CHAT INTEGRATSIYASI»
+  («avval audit, qayta yozma, dublikat modul qilma, bajarilmaganni tayyor dema») + Telegram chat ro‘yxati skrinshoti
+  (faqat dizayn namunasi).
+- Reja (bosqichma-bosqich, har biri test va joylash bilan): **29** — SUPER_ADMIN: Premium, to‘lov, karta, AI
+  provayderlari (shu checkpoint); **30** — muloyim bot matnlari (zona misoli), «Platformani kim yaratgan?» javobi faqat
+  egasi tasdiqlagan matn bilan, AI ko‘rsatmalari; **31** — AI’ga rasm va fayllar (PDF, DOCX, XLSX, PPTX, rasm, kamera;
+  serverda tekshiruv); **32** — Telegram darajasidagi chat (profil, sinf chatlari, guruhlar, media, reaksiya, tahrir,
+  pin, qidiruv, arxiv); **33** — ovoz (server TTS, ovoz kutubxonasi, ovozli rejim; rozilik bilan klonlash) — kalit
+  kerak (KI-87).
+- Qilindi (CHANGELOG «2026-12-16»): bitta platforma kartasi (0048) — «karta noto‘g‘ri yuboriladi / yo‘qoladi» sababi
+  (har maktabda alohida karta, bot faqat 28-maktabnikini yozardi) yo‘qotildi; to‘lov arizalari, chek, karta, tariflar,
+  to‘lovlar, obunalar, integratsiyalar, Premium boshqaruvi, AI provayderlari/kalitlari → `/api/platform/…` (faqat
+  SUPER_ADMIN), direktor menyusidan olib tashlandi (server 403); chek xabari va botdagi tasdiq — faqat egasiga;
+  direktorda — «AI qoidalari»; **pulni qaytarish** (karta to‘lovi; sabab, Premium to‘xtaydi, sayt va bot xabari,
+  tarix, audit); xabar matnlari muloyimroq; mobil ilovada qaytarilgan buyurtma qizil belgida.
+- Holat:
+  - **TESTED** (TEST_REPORT 46): unit (RLS va forced), `e2e:premium` 146/0, `e2e:ai` 22/22, `e2e:all-bots` 16/0,
+    `e2e:location` 43/0, smoke 108, `e2e:mobile` 223/0, `e2e:live` 99/0, `e2e:modules` 232/0. Uchta eskirgan e2e
+    kutilishi tuzatildi (Gemini zaxira modeli, maktab nomi «28-Maktab», «Telefon olgan vaqt») — kod xatosi emas.
+  - **Saytda emas**: v27, v28 va v29 serverga joylanmagan — Eskiz’ga egasi o‘zi kirishi kerak (parolni men kiritmayman).
+  - **Qarorlar**: «Maxfiy chat» (lupa → kod → yashirin suhbatlar) — qilinmaydi, bolalar xavfsizligi (KI-86); nom —
+    egasi tanlaydi (KI-85); server ovozi — kalit kerak (KI-87); botda «Qaytarish» tugmasi yo‘q (KI-88).
+- Next exact task: o‘zgarishlar git’ga (`claude/ilova-22`; mobil o‘zgarish — APK yig‘iladi) → `m28-yangilanish-29.zip`
+  (runtime fayllar `git diff 96a9a61..HEAD`, testsiz) va `m28-deploy29.sh` → `sayt-yangilanish` → egasi «kirdim» desa:
+  cPanel (Eskiz SSO) → yuklash → `nohup bash ~/m28-deploy29.sh` → `~/m28-deploy29.log`da TAMOM (NEW_SCHEMA t,
+  PLATFORM_CARD set/on, PAYSET_OWNER 401, AI_OWNER 401, INDEX = DIST) → saytda egasining «To‘lov so‘rovlari» va karta →
+  30-bosqich.
+
 ## CHECKPOINT — 2026-12-15 (kech), 28-bosqich: GPS aniqligi, arizada barcha davlatlar, GLOBAL MAKTAB to‘liq auditi — TESTED (shu muhit; haqiqiy telefon va saytga v28 — keyingi qadam)
 
 - So‘rov (egasi, 11:00 va 15:19 da bir xil): «GLOBAL MAKTAB» master prompti («HOZIRCHA KOD YOZISHNI BOSHLAMA… avval
