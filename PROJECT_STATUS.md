@@ -1,12 +1,13 @@
 # PROJECT_STATUS — holat (oxirgi yangilanish: 2026-12-17)
 
 ## Saytdagi versiya
-- **v30** — 2026-12-16 14:22 joylangan (Telegram darajasidagi chat, AI sahifasi dizayni). Baza: 51 migratsiya
-  (0000–0050). Zaxira: `m28-before30-20261216-142148`.
-- **Hozir saytga hech narsa joylanmaydi** — egasi (2026-12-16 14:31): «barcha ishlarni yakunla, testla, ZIP tayyorla va
-  mening ruxsatimni kut».
+- **v31** — 2026-12-17 ~15:00 joylangan (31/31b: chat ULTIMATE, emoji, o‘quvchi maxfiy papkasi, raqamli kod,
+  joylashuv qatori). Baza: 54 migratsiya (0000–0053). Deploy: `sayt-yangilanish` dd4c1cf, `m28-deploy31.sh`.
+  Tekshiruv (deploy log): build 0000, NEW_SCHEMA t, SITE 200, EMOJI_INDEX 200, BOT 200, xatolik 0. Zaxira serverda
+  `m28-before31-*` (fayl + baza, FORCE RLS).
+- **v30** — 2026-12-16 14:22 (Telegram darajasidagi chat, AI sahifasi dizayni).
 
-## Lokal, saytga chiqmagan (31-bosqich, chat ADVANCED) — TESTED
+## v31 ichida (saytda, 2026-12-17) — 31-bosqich, chat ADVANCED
 - Maxfiy papka: lupani 3 s bosib turish (tugmasiz), o‘zi qo‘ygan raqamli kod (4–8 raqam, scrypt; har safar so‘raladi), faqat shu qurilmada ochiladi, avto-qulf
   (1/5/15/30 daq.), 3 xato → SUPER_ADMIN va hisob egasiga ogohlantirish, har 5 xato → 15 daq. / 1 / 6 / 24 soat qulf, tiklash (Telegram kodi
   yoki hisob paroli); kattalar va o‘quvchilar (o‘quvchida — faqat o‘quvchilar o‘zaro suhbati, D-38).
@@ -16,7 +17,7 @@
 - Migratsiyalar 0051_chat_privacy, 0052_chat_folder_session. Testlar: unit RLS (core 180, server 336, bot 68, web 9,
   ilova 1) va forced (335 + 1) — 0 xato; build, lint, typecheck — PASS; `e2e:chat` 96/0; `e2e:ai` 23/23, smoke 108, modules 232/0, mobile 223/0, live 99/0.
 
-## Lokal, saytga chiqmagan (31b + E: chat ULTIMATE bo‘shliqlari, emoji) — TESTED
+## v31 ichida (saytda, 2026-12-17) — 31b + E (chat ULTIMATE, emoji) + o‘quvchi papkasi + raqamli kod + joylashuv qatori
 - «Yangi maxfiy chat» (kattalar — kattalar bilan, o‘quvchi — o‘quvchilar bilan), chiqqanda papka qulfi, «Yangi chat» menyusi, login/guruh qidiruvi.
 - Guruh rasmi, ruxsatlari, taklif havolalari; aralash yosh — direktor ruxsati bilan.
 - Rozilik bilan xavfsizlik surati, SUPER_ADMIN «Xavfsizlik markazi»; emoji — Apple’da native, boshqalarida Fluent 3D.

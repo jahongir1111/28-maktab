@@ -4,6 +4,12 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-17 — v31 saytga joylandi (~15:00)
+
+- 31/31b: chat ULTIMATE, emoji (Fluent 3D/Apple native), o‘quvchi maxfiy papkasi, raqamli kod, ixcham joylashuv qatori.
+- Migratsiyalar 0051–0053 (qo‘shuvchi) bajarildi. Deploy log: build 0000, NEW_SCHEMA t, SITE 200, EMOJI_INDEX 200, BOT 200.
+- Zaxira: `m28-before31-*` (fayl + baza). Deploy branch `sayt-yangilanish` dd4c1cf.
+
 ## 2026-12-17 — Chat ULTIMATE bo‘shliqlari (31b) va emoji (saytga chiqmagan)
 
 - Maxfiy papkada «Yangi maxfiy chat»; papka sahifadan chiqqanda yopiladi; «Yangi chat» menyusi; login/@username va

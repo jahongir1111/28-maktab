@@ -29,7 +29,7 @@ Belgilar: [ ] qilinmagan · [~] qisman · [x] bajarilgan (lokal).
       kodni unutganda. Har 5 xato → papka 15 daq., keyin 1 / 6 / 24 soat yopiladi (D-37)
 - [x] Barcha profillar: direktor/ADMIN, o‘qituvchi, ota-ona (SUPER_ADMIN’da maktab chati yo‘q) va o‘quvchi (13:37–13:38):
       o‘quvchi papkasida faqat o‘quvchilar o‘zaro suhbati; kim kim bilan — faqat SUPER_ADMIN’ga (matn emas); kamera yo‘q (D-38)
-- [ ] Saytda ko‘rinishi uchun — joylash (egasining ruxsati bilan)
+- [x] Saytga joylandi — v31 (2026-12-17 ~15:00)
 
 ## E — emoji (D-20) — [~] web chat bajarildi (2026-12-17)
 - [x] `@lobehub/fluent-emoji-3d` → `web/public/emoji/*.webp` (3372 ta, 64 px, 6,2 MB), litsenziya matni; Apple qurilmasida native

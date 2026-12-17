@@ -5,6 +5,18 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
 
 Eski checkpointlar (28-bosqich va undan oldingilari) — `docs/archive/PROGRESS_ARCHIVE.md`. Joriy holat — `PROJECT_STATUS.md`, keyingi ishlar — `NEXT_TASKS.md`.
 
+## CHECKPOINT — 2026-12-17 ~15:00, v31 SAYTGA JOYLANDI — VERIFIED
+
+- Egasi (2026-12-17 14:44–14:54): «ha, hammasini joyla», «hammasini tekshiribolgan bolsen qiliber».
+- Deploy: `sayt-yangilanish` (dd4c1cf) — `m28-yangilanish-31.zip` (3426 fayl, v30→v31) + `m28-deploy31.sh` (SHA tekshirildi,
+  CHECKSUM-OK). cPanel host9906 Terminal’da (egasi kirgan brauzer, Eskiz SSO; parol kiritilmadi).
+- Natija (deploy log): CORE/SERVER/BOT/WEB exit 0000; NEW_SCHEMA t (0051–0053: chat_invites, chat_security_events,
+  chat_group_requests, photo_file_id/settings/password_hash/unlocked_session/chat_settings, file_kind='security_photo');
+  SITE 200, EMOJI_INDEX 200, SECURITY_EVENTS 401, PUPIL_FOLDERS 401, BOT 200; FAILS 0. Zaxira `m28-before31-*` (fayl+baza).
+- Qamrab olingan ishlar: 31b chat ULTIMATE bo‘shliqlari, E emoji, o‘quvchi maxfiy papkasi (D-38), raqamli kod (D-37),
+  joylashuv qatori ixcham (D-39).
+- Qolgani: mobil ilova qismi (32), bildirishnoma/profil emoji (40).
+
 ## CHECKPOINT — 2026-12-17, 31b-bosqich: chat ULTIMATE bo‘shliqlari + E (emoji) — TESTED (lokal; saytga joylanmagan, egasining ruxsati kutilmoqda)
 
 - So‘rov (egasi, 2026-12-17 08:44 va 09:09): «NEXT_TASKS 3b ni bajar» (31b deb tushunildi), «ULTIMATE CHAT SYSTEM
