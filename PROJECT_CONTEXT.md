@@ -24,6 +24,9 @@
 - Git: `/home/claude/28-maktab`, branch `claude/ilova-22` (origin `jahongir1111/28-maktab`). O‘zgargan fayllar src28 →
   klonga ko‘chiriladi, commit, push. `mobile/**` o‘zgarsa push APK yig‘adi (`ilova-apk` branch, `.part00/.part01`).
 - Deploy branch `sayt-yangilanish` (mahalliy `/tmp/sayt-branch`): `m28-yangilanish-NN.zip` + `m28-deployNN.sh` + SHA256SUMS.
+- Bu bo‘limdagi va «Lokal test muhiti»dagi yo‘llar (src28, `/tmp/pg16`, `/home/claude/tools/pw`, `/tmp/auditscripts`) shu
+  sessiya muhitiga tegishli. Yangi sessiyada: GitHub’dan `claude/ilova-22` klonlanadi (klonning o‘zi ishchi nusxa),
+  `npm ci`; PostgreSQL va Playwright qayta o‘rnatiladi, buyruqlar — quyidagi «Lokal test muhiti».
 
 ## Lokal test muhiti
 - Postgres 16 (pauzadan keyin to‘xtaydi):
