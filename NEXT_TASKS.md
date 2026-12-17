@@ -24,6 +24,13 @@ Belgilar: [ ] qilinmagan · [~] qisman · [x] bajarilgan (lokal).
       foydalanuvchi/akkaunt ID, qurilma (user agent), vaqt, ko‘rib chiqildi belgisi, audit jurnali
 - [x] O‘quvchilar faqat tasdiqlangan (faol) akkauntlar bilan — qoida tekshiruvi va test
 
+## 31c — egasi (2026-12-17 13:03): «maxfiy chat hamma profillarda; har safar kirganda Telegram kodi emas — o‘zi qo‘ygan raqamli kod» — [x]
+- [x] Kod faqat raqamlar (4–8), oson kodlar (1234, 9876, 0000, 2580…) qabul qilinmaydi, raqam klaviaturasi; Telegram — faqat
+      kodni unutganda. Har 5 xato → papka 15 daq., keyin 1 / 6 / 24 soat yopiladi (D-37)
+- [x] Barcha katta profillar: direktor/ADMIN, o‘qituvchi, ota-ona (SUPER_ADMIN’da maktab chati yo‘q). O‘quvchida — yo‘q
+      (egasining MUHIM qoidasi: o‘quvchi chatlari yashirin nazoratsiz bo‘lmaydi; bolalar xavfsizligi)
+- [ ] Saytda ko‘rinishi uchun — joylash (egasining ruxsati bilan)
+
 ## E — emoji (D-20) — [~] web chat bajarildi (2026-12-17)
 - [x] `@lobehub/fluent-emoji-3d` → `web/public/emoji/*.webp` (3372 ta, 64 px, 6,2 MB), litsenziya matni; Apple qurilmasida native
 - [x] `<Emoji>`/matn renderer: chat xabari (1–3 emoji — katta), reaksiyalar, emoji paneli, ro‘yxat va qidiruv

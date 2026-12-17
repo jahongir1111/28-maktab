@@ -509,25 +509,27 @@ export function UserCardDialog({ userId, onClose, onOpened }) {
 
 const hhmmOf = (iso) => (iso ? new Date(iso).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' }) : '');
 
-/** Two password fields (typed twice) with the server's rule shown up front. */
+/** The folder's code is digits only (4–8), typed on the number pad. */
+const PIN = { type: 'password', inputMode: 'numeric', pattern: '[0-9]*', autoComplete: 'off', maxLength: 8 };
+const digits = (v) => v.replace(/\D/g, '').slice(0, 8);
+
+/** The new code typed twice, with the server's rule shown up front. */
 function NewPasswordFields({ value, onChange, autoFocusFirst = false }) {
   return (
     <>
-      <Field label="Yangi parol" hint="4–64 belgi; oson parol (1234, 0000…) qabul qilinmaydi" htmlFor="pf-new">
+      <Field label="Yangi kod" hint="4–8 ta raqam; oson kod (1234, 0000…) qabul qilinmaydi" htmlFor="pf-new">
         <input
           id="pf-new"
           className="input"
-          type="password"
-          autoComplete="new-password"
-          maxLength={64}
+          {...PIN}
           value={value.password}
-          onChange={(e) => onChange({ ...value, password: e.target.value })}
+          onChange={(e) => onChange({ ...value, password: digits(e.target.value) })}
           // biome-ignore lint/a11y/noAutofocus: the only field of a dialog the person opened on purpose
           autoFocus={autoFocusFirst}
         />
       </Field>
-      <Field label="Parolni takrorlang" htmlFor="pf-confirm">
-        <input id="pf-confirm" className="input" type="password" autoComplete="new-password" maxLength={64} value={value.confirm} onChange={(e) => onChange({ ...value, confirm: e.target.value })} />
+      <Field label="Kodni takrorlang" htmlFor="pf-confirm">
+        <input id="pf-confirm" className="input" {...PIN} value={value.confirm} onChange={(e) => onChange({ ...value, confirm: digits(e.target.value) })} />
       </Field>
     </>
   );
@@ -535,7 +537,7 @@ function NewPasswordFields({ value, onChange, autoFocusFirst = false }) {
 
 /**
  * The private folder («Maxfiy papka»): opened by holding the magnifier for 3 seconds. First time — make its password;
- * then — the password opens it; «Parolni unutdingizmi?» — a Telegram code or the account password; while open —
+ * then — the code (4–8 digits) opens it, every time; «Kodni unutdingizmi?» — a Telegram code or the account password; while open —
  * change the password or close the folder. Pupils never see it (the server refuses them too).
  */
 export function HiddenDialog({ state, onClose }) {
@@ -579,7 +581,7 @@ export function HiddenDialog({ state, onClose }) {
     }
   };
   const locked = state?.lockedUntil && new Date(state.lockedUntil).getTime() > Date.now();
-  const title = { create: 'Maxfiy papka', unlock: 'Maxfiy papka', forgot: 'Parolni tiklash', open: 'Maxfiy papka', change: 'Parolni o‘zgartirish' }[mode];
+  const title = { create: 'Maxfiy papka', unlock: 'Maxfiy papka', forgot: 'Kodni tiklash', open: 'Maxfiy papka', change: 'Kodni o‘zgartirish' }[mode];
   return (
     <Modal title={ask ? 'Xavfsizlik' : title} onClose={onClose}>
       {ask && <SecurityPhotoPrompt onDone={() => setAsk(false)} />}
@@ -589,13 +591,13 @@ export function HiddenDialog({ state, onClose }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (busy) return;
-          if (mode === 'create') void call(() => api.post('/api/chat/hidden/password', fresh), 'Parol yaratildi — maxfiy papka ochildi', onClose);
+          if (mode === 'create') void call(() => api.post('/api/chat/hidden/password', fresh), 'Kod o‘rnatildi — maxfiy papka ochildi', onClose);
           if (mode === 'unlock') void call(() => api.post('/api/chat/hidden/unlock', { password: pw }), 'Maxfiy papka ochildi', onClose).then(afterWrong);
-          if (mode === 'change') void call(() => api.post('/api/chat/hidden/password/change', { current, ...fresh }), 'Parol o‘zgartirildi', onClose).then(afterWrong);
+          if (mode === 'change') void call(() => api.post('/api/chat/hidden/password/change', { current, ...fresh }), 'Kod o‘zgartirildi', onClose).then(afterWrong);
           if (mode === 'forgot')
             void call(
               () => api.post('/api/chat/hidden/reset', { ...(method === 'telegram' ? { code } : { accountPassword: account }), ...fresh }),
-              'Yangi parol saqlandi — maxfiy papka ochildi',
+              'Yangi kod saqlandi — maxfiy papka ochildi',
               onClose,
             ).then(afterWrong);
         }}
@@ -605,26 +607,26 @@ export function HiddenDialog({ state, onClose }) {
         ) : mode === 'create' ? (
           <>
             <p className="small">
-              Maxfiy papka uchun alohida parol yarating. Papkadagi suhbatlar oddiy ro‘yxatda, qidiruvda va bildirishnomalarda ko‘rinmaydi; ularni faqat shu parol bilan ochasiz. O‘quvchi qatnashgan
-              suhbat papkaga qo‘yilmaydi.
+              Maxfiy papka uchun o‘zingiz kod o‘rnating — 4–8 ta raqam. Papkadagi suhbatlar oddiy ro‘yxatda, qidiruvda va bildirishnomalarda ko‘rinmaydi; ularni har safar shu kod bilan ochasiz.
+              O‘quvchi qatnashgan suhbat papkaga qo‘yilmaydi.
             </p>
             <NewPasswordFields value={fresh} onChange={setFresh} autoFocusFirst />
             <Button type="submit" variant="primary" loading={busy} disabled={!fresh.password || !fresh.confirm}>
-              Parol yaratish va ochish
+              Kod o‘rnatish va ochish
             </Button>
           </>
         ) : mode === 'unlock' ? (
           <>
-            <Field label="Maxfiy papka paroli" htmlFor="pf-pw">
+            <Field label="Maxfiy papka kodi" htmlFor="pf-pw">
               {/* biome-ignore lint/a11y/noAutofocus: the only field of a dialog the person opened on purpose */}
-              <input id="pf-pw" className="input" type="password" autoComplete="current-password" maxLength={64} value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+              <input id="pf-pw" className="input" {...PIN} value={pw} onChange={(e) => setPw(digits(e.target.value))} autoFocus />
             </Field>
             <Button type="submit" variant="primary" loading={busy} disabled={!pw}>
               Ochish
             </Button>
             <div className="chat-pw-links">
               <button type="button" onClick={() => setMode('forgot')}>
-                Parolni unutdingizmi?
+                Kodni unutdingizmi?
               </button>
             </div>
           </>
@@ -673,7 +675,7 @@ export function HiddenDialog({ state, onClose }) {
             )}
             <NewPasswordFields value={fresh} onChange={setFresh} />
             <Button type="submit" variant="primary" loading={busy} disabled={!fresh.password || !fresh.confirm || (method === 'telegram' ? code.length !== 6 : !account)}>
-              Yangi parolni saqlash
+              Yangi kodni saqlash
             </Button>
             <div className="chat-pw-links">
               <button type="button" onClick={() => setMode('unlock')}>
@@ -683,8 +685,8 @@ export function HiddenDialog({ state, onClose }) {
           </>
         ) : mode === 'change' ? (
           <>
-            <Field label="Hozirgi parol" htmlFor="pf-current">
-              <input id="pf-current" className="input" type="password" autoComplete="current-password" maxLength={64} value={current} onChange={(e) => setCurrent(e.target.value)} />
+            <Field label="Hozirgi kod" htmlFor="pf-current">
+              <input id="pf-current" className="input" {...PIN} value={current} onChange={(e) => setCurrent(digits(e.target.value))} />
             </Field>
             <NewPasswordFields value={fresh} onChange={setFresh} />
             <Button type="submit" variant="primary" loading={busy} disabled={!current || !fresh.password || !fresh.confirm}>
@@ -699,7 +701,7 @@ export function HiddenDialog({ state, onClose }) {
             </p>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <Button type="button" onClick={() => setMode('change')}>
-                Parolni o‘zgartirish
+                Kodni o‘zgartirish
               </Button>
               <Button type="button" variant="ghost" loading={busy} onClick={() => void call(() => api.post('/api/chat/hidden/lock', {}), 'Maxfiy papka yopildi', onClose)}>
                 Yopish

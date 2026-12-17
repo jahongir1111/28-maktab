@@ -109,6 +109,8 @@ Yurgizilmagan: haqiqiy Telegram orqali tiklash kodi yetkazilishi, haqiqiy iPhone
 | `npm run build` · `typecheck` · `lint` | PASS · PASS · PASS (660 fayl) |
 | `e2e:chat` (service worker yoqiq — saytdagidek) | **128/0**: «Yangi chat» menyusi (o‘quvchida maxfiy yo‘q), «Yangi maxfiy chat», 3 noto‘g‘ri paroldan keyin ochiq so‘rov (kamera faqat «Ruxsat beraman»dan keyin; «Yo‘q» — hech narsa olinmaydi), «faqat egasi va adminlar yozadi», taklif havolasi (bir marta ko‘rsatiladi), boshqa ota-ona qoida bo‘yicha qo‘shilmaydi, sahifadan chiqqanda papka yopiladi, sinf guruhi, SUPER_ADMIN Xavfsizlik markazi, emoji (Fluent rasm, yolg‘iz emoji — katta) |
 | `e2e:ai` · stack smoke · modules · mobile · live | **23/23** · **PASS (108)** · **232/0** · **223/0** · **99/0** |
+| 13:03 qo‘shimcha — raqamli kod (D-37): chat unit testlari (yangi: borgan sari uzoqroq qulf) · forced | **30/30** · **30/30** |
+| … keyin `npm test` (RLS) · `build` · `typecheck` · `lint` · `e2e:chat` | core **180**, server **346**, bot **68**, web **9**, ilova **1** — 0 xato · PASS · PASS · PASS · **128/0** |
 
 Sinov bilan topilgan va tuzatilgan:
 - **«O‘qildi» aylanishi** (30-bosqichdan qolgan): ikki oyna ochiq bo‘lsa, har «o‘qildi» ikkinchi oynada yangisini

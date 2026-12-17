@@ -5,8 +5,9 @@
  * afterwards the password opens the folder for a few minutes (their setting), «Yopish» closes it at once.
  *
  * Wrong passwords are counted and written to the audit log (never the password itself): after 3 the platform owner
- * gets a security alert and the person a warning (bell and Telegram — it may not have been them); after 5 the folder
- * closes for 15 minutes. A forgotten password is reset with a one-time code sent to the person's own Telegram, or with
+ * gets a security alert and the person a warning (bell and Telegram — it may not have been them); every 5th in a row
+ * closes the folder, each time for longer (15 min, 1 h, 6 h, 24 h). The password is a code of 4–8 digits the person
+ * chooses (owner, 2026-12-17: «o‘zi kod qo‘yadi, son orqali»), asked every time the folder opens. A forgotten one is reset with a one-time code sent to the person's own Telegram, or with
  * their account password. Pupils have no folder, and a chat with a pupil never goes into one (chat.ts) — the folder
  * hides a chat from its owner's list only; the chat itself is not deleted and reports still reach the moderators.
  */
@@ -23,13 +24,15 @@ import { createNotifications, dispatchNotifications } from './notifications.js';
 import { queueBotMessage } from './telegram-identity.js';
 
 export const PRIVACY = {
+  /** The folder's code: digits only. */
   minLength: 4,
-  maxLength: 64,
+  maxLength: 8,
   /** Wrong passwords in a row before the platform owner is alerted. */
   alertAfter: 3,
   /** …and before the folder closes for a while. */
   lockAfter: 5,
-  lockMs: 15 * 60_000,
+  /** …for this long, longer each time while the wrong codes go on (a 4-digit code must not be guessable). */
+  lockMinutes: [15, 60, 6 * 60, 24 * 60] as readonly number[],
   /** A reset code by Telegram. */
   codeMs: 5 * 60_000,
   codeTries: 5,
@@ -42,13 +45,19 @@ export const PRIVACY = {
 export type ChatSettings = { lastSeen: 'all' | 'nobody'; autoLockMin: number };
 
 const ROLE: Record<string, string> = { admin: 'ma’muriyat', teacher: 'o‘qituvchi', parent: 'ota-ona', student: 'o‘quvchi' };
-const OBVIOUS = new Set(['1234', '12345', '123456', '1234567', '12345678', '0000', '1111', '4321', 'qwerty', 'parol', 'password', 'maxfiy']);
+const OBVIOUS = new Set(['2580', '0852', '1212', '1122', '112233', '121212', '123123', '1004', '6969']);
+/** 1234, 6789, 8901, 9876, 3210… — every digit one up (or one down) from the one before. */
+const inARow = (p: string) => [1, 9].some((step) => [...p].every((d, i) => i === 0 || Number(d) === (Number(p[i - 1]) + step) % 10));
 const isAdult = (role: string) => role === 'admin' || role === 'teacher' || role === 'parent';
 const adultOnly = (actor: Actor) => {
   if (!isAdult(actor.role)) throw forbidden('Maxfiy papka faqat kattalar uchun');
 };
 const codeHash = (userId: string, code: string) => sha256(`chat-privacy-reset:${userId}:${code}`);
 const minutes = (ms: number) => Math.max(1, Math.ceil(ms / 60_000));
+/** «15 daqiqa», «6 soat» — for the messages. */
+const span = (ms: number) => (minutes(ms) >= 60 ? `${Math.ceil(minutes(ms) / 60)} soat` : `${minutes(ms)} daqiqa`);
+/** How long the n-th wrong code in a row closes the folder (n — a multiple of 5). */
+const lockMsAt = (n: number) => PRIVACY.lockMinutes[Math.min(Math.ceil(n / PRIVACY.lockAfter), PRIVACY.lockMinutes.length) - 1]! * 60_000;
 
 type Folder = typeof chatUnlocks.$inferSelect;
 
@@ -109,15 +118,17 @@ export async function privacyState(actor: Actor) {
 
 function newPassword(password: unknown, confirm: unknown): string {
   const p = String(password ?? '');
-  if (p.length < PRIVACY.minLength || p.length > PRIVACY.maxLength) throw badRequest(`Parol ${PRIVACY.minLength}–${PRIVACY.maxLength} belgi bo‘lsin`, 'password_invalid');
-  if (p !== String(confirm ?? '')) throw badRequest('Parollar bir xil emas — qayta tering', 'password_mismatch');
-  if (/^(.)\1+$/.test(p) || OBVIOUS.has(p.toLowerCase())) throw badRequest('Bu parol juda oson — boshqasini tanlang', 'password_weak');
+  if (!/^\d+$/.test(p) || p.length < PRIVACY.minLength || p.length > PRIVACY.maxLength) {
+    throw badRequest(`Kod faqat raqamlardan bo‘lsin: ${PRIVACY.minLength}–${PRIVACY.maxLength} ta raqam`, 'password_invalid');
+  }
+  if (p !== String(confirm ?? '')) throw badRequest('Kodlar bir xil emas — qayta tering', 'password_mismatch');
+  if (/^(.)\1+$/.test(p) || OBVIOUS.has(p) || inARow(p)) throw badRequest('Bu kod juda oson — boshqasini tanlang', 'password_weak');
   return p;
 }
 
 function assertNotLocked(f: Folder | null) {
   if (f?.lockedUntil && f.lockedUntil.getTime() > Date.now()) {
-    throw new AppError(429, 'privacy_locked', `Juda ko‘p noto‘g‘ri urinish — ${minutes(f.lockedUntil.getTime() - Date.now())} daqiqadan keyin qayta urinib ko‘ring`);
+    throw new AppError(429, 'privacy_locked', `Juda ko‘p noto‘g‘ri urinish — ${span(f.lockedUntil.getTime() - Date.now())}dan keyin qayta urinib ko‘ring`);
   }
 }
 
@@ -156,7 +167,7 @@ async function alertPlatform(actor: Actor, text: string) {
         owners.map((o) => ({
           userId: o.id,
           kind: 'security',
-          title: '🔐 Xavfsizlik: maxfiy papka paroli',
+          title: '🔐 Xavfsizlik: maxfiy papka kodi',
           body: `${me?.fullName ?? 'Foydalanuvchi'} (${ROLE[me?.role ?? ''] ?? me?.role ?? ''}${school ? `, ${school}` : ''}): ${text}.`,
           link: '/app/security',
           dedupeKey: `privacy-owner:${actor.id}:${o.id}:${stamp}`,
@@ -195,13 +206,16 @@ export async function pendingPhotoEvent(actor: Actor): Promise<{ id: string } | 
 /** A wrong password: counted and audited; after 3 — the alerts, after 5 — the folder closes for a while. */
 async function wrongPassword(actor: Actor, f: Folder, kind: 'folder' | 'account'): Promise<never> {
   const n = f.failedCount + 1;
-  const lock = n >= PRIVACY.lockAfter;
+  // Every 5th wrong one in a row closes the folder, each time for longer; the count starts again only with the right code.
+  const lock = n % PRIVACY.lockAfter === 0;
+  const lockMs = lockMsAt(lock ? n : n + PRIVACY.lockAfter - (n % PRIVACY.lockAfter));
   const alert = n === PRIVACY.alertAfter || lock;
+  const noun = kind === 'account' ? 'hisob paroli' : 'kod';
   await db
     .update(chatUnlocks)
     .set({
-      failedCount: lock ? 0 : n,
-      lockedUntil: lock ? new Date(Date.now() + PRIVACY.lockMs) : null,
+      failedCount: n,
+      lockedUntil: lock ? new Date(Date.now() + lockMs) : null,
       // Somebody else may be at the device: an open folder closes too.
       unlockedUntil: null,
       unlockedSession: null,
@@ -212,12 +226,13 @@ async function wrongPassword(actor: Actor, f: Folder, kind: 'folder' | 'account'
   await db.transaction((tx) => audit(tx, actor.id, 'chat.privacy.wrong_password', 'user', actor.id, { attempt: n, locked: lock, kind }));
   await securityEvent(actor, lock ? 'locked' : 'wrong_password', n);
   if (alert) {
-    const what = `maxfiy papka paroli ${n} marta noto‘g‘ri kiritildi${lock ? ` — papka ${minutes(PRIVACY.lockMs)} daqiqaga yopildi` : ''}`;
+    const what = `${kind === 'account' ? 'maxfiy papkani tiklashda hisob paroli' : 'maxfiy papka kodi'} ${n} marta noto‘g‘ri kiritildi${lock ? ` — papka ${span(lockMs)}ga yopildi` : ''}`;
     await tellOwner(actor.id, '🔐 Maxfiy papkangizga kirishga urinish', `${what[0]!.toUpperCase()}${what.slice(1)}. Bu siz bo‘lmasangiz — hisob parolingizni almashtiring.`);
     await alertPlatform(actor, what);
   }
-  if (lock) throw new AppError(429, 'privacy_locked', `${PRIVACY.lockAfter} marta noto‘g‘ri parol — maxfiy papka ${minutes(PRIVACY.lockMs)} daqiqaga yopildi`);
-  throw badRequest(`Parol noto‘g‘ri — yana ${PRIVACY.lockAfter - n} ta urinish, keyin papka ${minutes(PRIVACY.lockMs)} daqiqaga yopiladi`, 'password_wrong');
+  if (lock) throw new AppError(429, 'privacy_locked', `${n} marta noto‘g‘ri ${noun} — maxfiy papka ${span(lockMs)}ga yopildi`);
+  const left = PRIVACY.lockAfter - (n % PRIVACY.lockAfter);
+  throw badRequest(`${noun === 'kod' ? 'Kod' : 'Hisob paroli'} noto‘g‘ri — yana ${left} ta urinish, keyin papka ${span(lockMs)}ga yopiladi`, 'password_wrong');
 }
 
 /** The first time: make the folder's password (typed twice); the folder opens. */
@@ -225,7 +240,7 @@ export async function createPrivacyPassword(actor: Actor, password: string, conf
   adultOnly(actor);
   const p = newPassword(password, confirm);
   const f = await folderOf(actor.id);
-  if (f?.passwordHash) throw new AppError(409, 'password_exists', 'Parol allaqachon yaratilgan — uni kiriting yoki «Parolni unutdingizmi?»');
+  if (f?.passwordHash) throw new AppError(409, 'password_exists', 'Kod allaqachon o‘rnatilgan — uni kiriting yoki «Kodni unutdingizmi?»');
   const hash = await hashPassword(p);
   const until = await openUntil(actor.id);
   await db.transaction(async (tx) => {
@@ -245,7 +260,7 @@ export async function createPrivacyPassword(actor: Actor, password: string, conf
 export async function openPrivacyFolder(actor: Actor, password: string) {
   adultOnly(actor);
   const f = await folderOf(actor.id);
-  if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Avval maxfiy papka uchun parol yarating');
+  if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Avval maxfiy papka uchun kod o‘rnating');
   assertNotLocked(f);
   if (!(await verifyPassword(String(password ?? ''), f.passwordHash))) return wrongPassword(actor, f, 'folder');
   await db
@@ -263,7 +278,7 @@ export async function closePrivacyFolder(actor: Actor) {
 export async function changePrivacyPassword(actor: Actor, current: string, password: string, confirm: string) {
   adultOnly(actor);
   const f = await folderOf(actor.id);
-  if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Avval maxfiy papka uchun parol yarating');
+  if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Avval maxfiy papka uchun kod o‘rnating');
   assertNotLocked(f);
   const p = newPassword(password, confirm);
   if (!(await verifyPassword(String(current ?? ''), f.passwordHash))) return wrongPassword(actor, f, 'folder');
@@ -272,7 +287,7 @@ export async function changePrivacyPassword(actor: Actor, current: string, passw
     await tx.update(chatUnlocks).set({ passwordHash: hash, passwordSetAt: new Date(), failedCount: 0, updatedAt: new Date() }).where(eq(chatUnlocks.userId, actor.id));
     await audit(tx, actor.id, 'chat.privacy.password_change', 'user', actor.id, {});
   });
-  await tellOwner(actor.id, '🔐 Maxfiy papka paroli o‘zgartirildi', 'Maxfiy papka paroli o‘zgartirildi. Bu siz bo‘lmasangiz — hisob parolingizni almashtiring.');
+  await tellOwner(actor.id, '🔐 Maxfiy papka kodi o‘zgartirildi', 'Maxfiy papka kodi o‘zgartirildi. Bu siz bo‘lmasangiz — hisob parolingizni almashtiring.');
   return privacyState(actor);
 }
 
@@ -280,10 +295,10 @@ export async function changePrivacyPassword(actor: Actor, current: string, passw
 export async function sendPrivacyResetCode(actor: Actor) {
   adultOnly(actor);
   const f = await folderOf(actor.id);
-  if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Maxfiy papka paroli hali yaratilmagan');
+  if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Maxfiy papka kodi hali o‘rnatilmagan');
   assertNotLocked(f);
   const [tg] = await db.select({ chatId: telegramIdentities.chatId }).from(telegramIdentities).where(eq(telegramIdentities.userId, actor.id)).limit(1);
-  if (!tg) throw new AppError(409, 'telegram_required', 'Telegram ulanmagan — parolni hisob parolingiz bilan tiklang (yoki Profil → Telegram’ni ulang)');
+  if (!tg) throw new AppError(409, 'telegram_required', 'Telegram ulanmagan — kodni hisob parolingiz bilan tiklang (yoki Profil → Telegram’ni ulang)');
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   await db.transaction(async (tx) => {
     await tx
@@ -294,7 +309,7 @@ export async function sendPrivacyResetCode(actor: Actor) {
       tx,
       'account',
       tg.chatId,
-      `🔐 Maxfiy papka parolini tiklash kodi: <b>${code}</b>\n${minutes(PRIVACY.codeMs)} daqiqa ichida, bir marta ishlaydi. Siz so‘ramagan bo‘lsangiz — kodni hech kimga bermang va hisob parolingizni almashtiring.`,
+      `🔐 Maxfiy papkani tiklash kodi: <b>${code}</b>\n${minutes(PRIVACY.codeMs)} daqiqa ichida, bir marta ishlaydi. Siz so‘ramagan bo‘lsangiz — kodni hech kimga bermang va hisob parolingizni almashtiring.`,
     );
     await audit(tx, actor.id, 'chat.privacy.reset_code', 'user', actor.id, {});
   });
@@ -305,7 +320,7 @@ export async function sendPrivacyResetCode(actor: Actor) {
 export async function resetPrivacyPassword(actor: Actor, input: { code?: string | null; accountPassword?: string | null; password: string; confirm: string }) {
   adultOnly(actor);
   const f = await folderOf(actor.id);
-  if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Maxfiy papka paroli hali yaratilmagan — yangisini yarating');
+  if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Maxfiy papka kodi hali o‘rnatilmagan — yangisini o‘rnating');
   assertNotLocked(f);
   const p = newPassword(input.password, input.confirm);
   let method: 'telegram' | 'account';
@@ -350,6 +365,6 @@ export async function resetPrivacyPassword(actor: Actor, input: { code?: string 
     await audit(tx, actor.id, 'chat.privacy.reset', 'user', actor.id, { method });
   });
   await securityEvent(actor, 'reset', null);
-  await tellOwner(actor.id, '🔐 Maxfiy papka paroli tiklandi', 'Maxfiy papka paroli tiklandi. Bu siz bo‘lmasangiz — hisob parolingizni almashtiring.');
+  await tellOwner(actor.id, '🔐 Maxfiy papka kodi tiklandi', 'Maxfiy papka kodi tiklandi. Bu siz bo‘lmasangiz — hisob parolingizni almashtiring.');
   return privacyState(actor);
 }

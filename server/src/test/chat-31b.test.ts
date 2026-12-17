@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { asPlatform, db, pool } from '@m28/core/db/index.js';
-import { auditLogs, chatInvites, chatParticipants, chatSecurityEvents, classes, parentLinks, subjects, teachingAssignments, users } from '@m28/core/db/schema.js';
+import { auditLogs, chatInvites, chatParticipants, chatSecurityEvents, chatUnlocks, classes, parentLinks, subjects, teachingAssignments, users } from '@m28/core/db/schema.js';
 import { resetClassChatSync } from '@m28/core/services/chat.js';
 import { purgeSecurityPhotos } from '@m28/core/services/chat-security.js';
 import { Client, json, makeApp, ownerClient, PASSWORD, resetData, userClient } from './helpers.js';
@@ -28,7 +28,7 @@ beforeEach(async () => {
 
 // A 1×1 PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-const FOLDER_PW = 'Olma-Gilos-71';
+const FOLDER_PW = '7318';
 type Row = { id: string; [k: string]: any };
 
 /** One school: 7-A (ages 2–7), 9-V (8–11) and 1-A. The teacher teaches 7-A and 9-V; teacher2 — no class here. */
@@ -200,6 +200,40 @@ describe('chat 31b', () => {
     expect(await purgeSecurityPhotos()).toBe(1);
     expect((await owner.client.get(`/api/platform/security/chat-events/${third.id}/photo`)).statusCode).toBe(404);
     expect((json(await owner.client.get('/api/platform/security/chat-events?status=all')).items as Row[]).find((e) => e.id === third.id)).toMatchObject({ hasPhoto: false });
+  });
+
+  it('a 4-digit code cannot be guessed: every 5th wrong one in a row closes the folder, each time for longer', async () => {
+    const s = await school();
+    await s.teacher.client.post('/api/chat/hidden/password', { password: FOLDER_PW, confirm: FOLDER_PW });
+    await s.teacher.client.post('/api/chat/hidden/lock', {});
+    const mine = eq(chatUnlocks.userId, s.teacher.user.id);
+    const wrong = async () => json(await s.teacher.client.post('/api/chat/hidden/unlock', { password: '0001' })).error;
+    const closedFor = async () => {
+      const [f] = await asPlatform(() => db.select({ until: chatUnlocks.lockedUntil }).from(chatUnlocks).where(mine));
+      return Math.round((f!.until!.getTime() - Date.now()) / 60_000);
+    };
+    const timePasses = () =>
+      asPlatform(() =>
+        db
+          .update(chatUnlocks)
+          .set({ lockedUntil: new Date(Date.now() - 1000) })
+          .where(mine),
+      );
+    for (let n = 1; n < 5; n++) expect(await wrong()).toMatchObject({ code: 'password_wrong' });
+    expect(await wrong()).toMatchObject({ code: 'privacy_locked', message: '5 marta noto‘g‘ri kod — maxfiy papka 15 daqiqaga yopildi' });
+    expect(await closedFor()).toBe(15);
+    await timePasses();
+    expect(await wrong()).toMatchObject({ code: 'password_wrong', message: 'Kod noto‘g‘ri — yana 4 ta urinish, keyin papka 1 soatga yopiladi' });
+    for (let n = 7; n < 10; n++) await wrong();
+    expect(await wrong()).toMatchObject({ code: 'privacy_locked', message: '10 marta noto‘g‘ri kod — maxfiy papka 1 soatga yopildi' });
+    expect(await closedFor()).toBe(60);
+    // While it is closed, the right code waits too.
+    expect(json(await s.teacher.client.post('/api/chat/hidden/unlock', { password: FOLDER_PW })).error.code).toBe('privacy_locked');
+    await timePasses();
+    // The right code opens it, and the count starts again.
+    expect(json(await s.teacher.client.post('/api/chat/hidden/unlock', { password: FOLDER_PW }))).toMatchObject({ open: true });
+    const [f] = await asPlatform(() => db.select({ n: chatUnlocks.failedCount }).from(chatUnlocks).where(mine));
+    expect(f!.n).toBe(0);
   });
 
   it('«Yo‘q»: no photo and no second question in that series; the lock and the alerts work the same', async () => {

@@ -7,8 +7,8 @@
   mening ruxsatimni kut».
 
 ## Lokal, saytga chiqmagan (31-bosqich, chat ADVANCED) — TESTED
-- Maxfiy papka: lupani 3 s bosib turish (tugmasiz), o‘z paroli (scrypt), faqat shu qurilmada ochiladi, avto-qulf
-  (1/5/15/30 daq.), 3 xato → SUPER_ADMIN va hisob egasiga ogohlantirish, 5 xato → 15 daq. qulf, tiklash (Telegram kodi
+- Maxfiy papka: lupani 3 s bosib turish (tugmasiz), o‘zi qo‘ygan raqamli kod (4–8 raqam, scrypt; har safar so‘raladi), faqat shu qurilmada ochiladi, avto-qulf
+  (1/5/15/30 daq.), 3 xato → SUPER_ADMIN va hisob egasiga ogohlantirish, har 5 xato → 15 daq. / 1 / 6 / 24 soat qulf, tiklash (Telegram kodi
   yoki hisob paroli), faqat kattalar.
 - Yosh guruhlari 2–7 / 8–11; 1-sinfda tengdosh chati va sinf chati yo‘q; sinf chatlari 2–11.
 - Sinflararo guruh: o‘quvchi so‘raydi → direktor «Chat nazorati → Guruh so‘rovlari»da ruxsat beradi.

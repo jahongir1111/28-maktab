@@ -339,15 +339,20 @@ describe('chat v2', () => {
     expect(json(await s.mother.client.put(`/api/chat/conversations/${id}/state`, { hidden: true })).error.code).toBe('password_required');
     // Making the password: typed twice, not an obvious one.
     const make = (password: string, confirm = password) => s.mother.client.post('/api/chat/hidden/password', { password, confirm });
-    expect(json(await make('Gul2026!', 'Gul2027!')).error.code).toBe('password_mismatch');
+    expect(json(await make('4826', '4827')).error.code).toBe('password_mismatch');
     expect(json(await make('1234')).error.code).toBe('password_weak');
     expect(json(await make('abc')).error.code).toBe('password_invalid');
-    expect(json(await make('Gul2026!'))).toMatchObject({ hasPassword: true, open: true, count: 0 });
-    expect(json(await make('Boshqa2026')).error.code).toBe('password_exists');
+    // Digits only (4–8), and not one in a row.
+    expect(json(await make('482A')).error.code).toBe('password_invalid');
+    expect(json(await make('482613579')).error.code).toBe('password_invalid');
+    expect(json(await make('9876')).error.code).toBe('password_weak');
+    expect(json(await make('7890')).error.code).toBe('password_weak');
+    expect(json(await make('4826'))).toMatchObject({ hasPassword: true, open: true, count: 0 });
+    expect(json(await make('5937')).error.code).toBe('password_exists');
     // Only the hash is kept.
     const [f] = await db.select().from(chatUnlocks).where(eq(chatUnlocks.userId, s.mother.user.id));
     expect(f!.passwordHash).toMatch(/^scrypt\$/);
-    expect(f!.passwordHash).not.toContain('Gul2026!');
+    expect(f!.passwordHash).not.toContain('4826');
     // Open: the chat goes into the folder.
     expect((await s.mother.client.put(`/api/chat/conversations/${id}/state`, { hidden: true })).statusCode).toBe(200);
     expect(await find(s.mother.client, id)).toMatchObject({ hidden: true });
@@ -365,13 +370,13 @@ describe('chat v2', () => {
     expect(await db.$count(notifications, and(eq(notifications.userId, s.mother.user.id), eq(notifications.kind, 'chat.message')))).toBe(0);
     expect(json(await s.mother.client.get('/api/chat/unread')).unread).toBe(0);
     // The password opens it again.
-    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { password: 'Gul2026!' }))).toMatchObject({ open: true, count: 1 });
+    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { password: '4826' }))).toMatchObject({ open: true, count: 1 });
     expect((await thread(s.mother.client, id)).messages.map((m: Msg) => m.text)).toEqual(['Maxfiy savol (TEST-ONLY)', 'Javob (TEST-ONLY)']);
     // Its auto-lock is the person's setting.
     expect(json(await s.mother.client.put('/api/chat/settings', { autoLockMin: 5 }))).toMatchObject({ autoLockMin: 5 });
     expect(json(await s.mother.client.put('/api/chat/settings', { autoLockMin: 7 })).error).toBeDefined();
     await s.mother.client.post('/api/chat/hidden/lock');
-    const opened = json(await s.mother.client.post('/api/chat/hidden/unlock', { password: 'Gul2026!' }));
+    const opened = json(await s.mother.client.post('/api/chat/hidden/unlock', { password: '4826' }));
     expect(new Date(opened.until).getTime() - Date.now()).toBeLessThanOrEqual(5 * 60_000 + 2_000);
     // Open on this device only: the same parent signed in elsewhere sees it closed; opening it there closes it here.
     const phone = new Client(app);
@@ -379,15 +384,15 @@ describe('chat v2', () => {
     expect(json(await phone.get('/api/chat/hidden'))).toMatchObject({ hasPassword: true, open: false });
     expect(await find(phone, id)).toBeUndefined();
     expect((await phone.get(`/api/chat/conversations/${id}`)).statusCode).toBe(423);
-    expect(json(await phone.post('/api/chat/hidden/unlock', { password: 'Gul2026!' }))).toMatchObject({ open: true });
+    expect(json(await phone.post('/api/chat/hidden/unlock', { password: '4826' }))).toMatchObject({ open: true });
     expect(await find(phone, id)).toMatchObject({ hidden: true });
     expect(json(await s.mother.client.get('/api/chat/hidden'))).toMatchObject({ open: false });
     expect((await s.mother.client.get(`/api/chat/conversations/${id}`)).statusCode).toBe(423);
     // Pupils have no folder; a chat with a pupil never goes into one; a class chat neither.
     expect(await state(s.vali.client)).toMatchObject({ available: false });
-    expect((await s.vali.client.post('/api/chat/hidden/password', { password: 'Gul2026!', confirm: 'Gul2026!' })).statusCode).toBe(403);
+    expect((await s.vali.client.post('/api/chat/hidden/password', { password: '4826', confirm: '4826' })).statusCode).toBe(403);
     const withPupil = json(await start(s.teacher.client, s.vali.user.id)).id as string;
-    await s.teacher.client.post('/api/chat/hidden/password', { password: 'Ustoz2026!', confirm: 'Ustoz2026!' });
+    await s.teacher.client.post('/api/chat/hidden/password', { password: '7391', confirm: '7391' });
     expect((await s.teacher.client.put(`/api/chat/conversations/${withPupil}/state`, { hidden: true })).statusCode).toBe(403);
     expect(await db.$count(auditLogs, eq(auditLogs.action, 'chat.privacy.password_create'))).toBe(2);
   });
@@ -396,7 +401,7 @@ describe('chat v2', () => {
     const s = await school();
     const owner = await ownerClient(app);
     await linkTelegram(s.mother.user.id, 7_700_020);
-    await s.mother.client.post('/api/chat/hidden/password', { password: 'Gul2026!', confirm: 'Gul2026!' });
+    await s.mother.client.post('/api/chat/hidden/password', { password: '4826', confirm: '4826' });
     await s.mother.client.post('/api/chat/hidden/lock');
     const tryWith = (password: string) => s.mother.client.post('/api/chat/hidden/unlock', { password });
     for (const left of [4, 3]) expect(json(await tryWith('Noto‘g‘ri1')).error.message).toContain(`yana ${left} ta urinish`);
@@ -411,7 +416,7 @@ describe('chat v2', () => {
     // The 3rd wrong one: the owner's security alert (who, which school — never the password) and the person's warning.
     expect(json(await tryWith('Noto‘g‘ri1')).error.code).toBe('password_wrong');
     const [alert] = await ownerAlerts();
-    expect(alert).toMatchObject({ title: '🔐 Xavfsizlik: maxfiy papka paroli', link: '/app/security' });
+    expect(alert).toMatchObject({ title: '🔐 Xavfsizlik: maxfiy papka kodi', link: '/app/security' });
     expect(alert!.body).toContain('Aliyeva Malika (ota-ona');
     expect(alert!.body).toContain('3 marta noto‘g‘ri');
     expect(alert!.body).not.toContain('Noto‘g‘ri1');
@@ -420,7 +425,7 @@ describe('chat v2', () => {
     expect(json(await tryWith('Noto‘g‘ri1')).error.code).toBe('password_wrong');
     const fifth = await tryWith('Noto‘g‘ri1');
     expect([fifth.statusCode, json(fifth).error.code]).toEqual([429, 'privacy_locked']);
-    expect(json(await tryWith('Gul2026!')).error.code).toBe('privacy_locked');
+    expect(json(await tryWith('4826')).error.code).toBe('privacy_locked');
     expect((await json(await s.mother.client.get('/api/chat/hidden'))).lockedUntil).not.toBeNull();
     expect(await ownerAlerts()).toHaveLength(2);
     const wrongs = await db.select().from(auditLogs).where(eq(auditLogs.action, 'chat.privacy.wrong_password'));
@@ -428,20 +433,20 @@ describe('chat v2', () => {
     expect(JSON.stringify(wrongs)).not.toContain('Noto‘g‘ri1');
     // After the pause the right password works.
     await db.update(chatUnlocks).set({ lockedUntil: sql`now() - interval '1 minute'` }).where(eq(chatUnlocks.userId, s.mother.user.id));
-    expect(json(await tryWith('Gul2026!'))).toMatchObject({ open: true });
+    expect(json(await tryWith('4826'))).toMatchObject({ open: true });
   });
 
   it('a forgotten folder password: a one-time Telegram code or the account password; changing it needs the old one', async () => {
     const s = await school();
-    await s.mother.client.post('/api/chat/hidden/password', { password: 'Gul2026!', confirm: 'Gul2026!' });
+    await s.mother.client.post('/api/chat/hidden/password', { password: '4826', confirm: '4826' });
     await s.mother.client.post('/api/chat/hidden/lock');
     // No Telegram: the code cannot be sent — the account password can.
     expect(json(await s.mother.client.post('/api/chat/hidden/reset/code')).error.code).toBe('telegram_required');
-    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { accountPassword: 'notogri-parol', password: 'Yangi2026!', confirm: 'Yangi2026!' })).error.code).toBe('password_wrong');
-    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { accountPassword: PASSWORD, password: 'Yangi2026!', confirm: 'Yangi2026!' }))).toMatchObject({ open: true });
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { accountPassword: 'notogri-parol', password: '5072', confirm: '5072' })).error.code).toBe('password_wrong');
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { accountPassword: PASSWORD, password: '5072', confirm: '5072' }))).toMatchObject({ open: true });
     await s.mother.client.post('/api/chat/hidden/lock');
-    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { password: 'Gul2026!' })).error.code).toBe('password_wrong');
-    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { password: 'Yangi2026!' }))).toMatchObject({ open: true });
+    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { password: '4826' })).error.code).toBe('password_wrong');
+    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { password: '5072' }))).toMatchObject({ open: true });
     // With Telegram: a 6-digit code to the account bot, once.
     await linkTelegram(s.mother.user.id, 7_700_030);
     expect(json(await s.mother.client.post('/api/chat/hidden/reset/code'))).toMatchObject({ sent: true, expiresInSec: 300 });
@@ -449,12 +454,12 @@ describe('chat v2', () => {
     expect(msg!.bot).toBe('account');
     const code = /<b>(\d{6})<\/b>/.exec(msg!.text)![1]!;
     const wrongCode = code === '000000' ? '111111' : '000000';
-    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { code: wrongCode, password: 'Uchinchi26', confirm: 'Uchinchi26' })).error.code).toBe('code_wrong');
-    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { code, password: 'Uchinchi26', confirm: 'Uchinchi26' }))).toMatchObject({ open: true });
-    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { code, password: 'Tortinchi26', confirm: 'Tortinchi26' })).error.code).toBe('code_expired');
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { code: wrongCode, password: '6183', confirm: '6183' })).error.code).toBe('code_wrong');
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { code, password: '6183', confirm: '6183' }))).toMatchObject({ open: true });
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { code, password: '9264', confirm: '9264' })).error.code).toBe('code_expired');
     // Changing: the current password first.
-    expect(json(await s.mother.client.post('/api/chat/hidden/password/change', { current: 'Yangi2026!', password: 'Beshinchi26', confirm: 'Beshinchi26' })).error.code).toBe('password_wrong');
-    expect((await s.mother.client.post('/api/chat/hidden/password/change', { current: 'Uchinchi26', password: 'Beshinchi26', confirm: 'Beshinchi26' })).statusCode).toBe(200);
+    expect(json(await s.mother.client.post('/api/chat/hidden/password/change', { current: '5072', password: '3857', confirm: '3857' })).error.code).toBe('password_wrong');
+    expect((await s.mother.client.post('/api/chat/hidden/password/change', { current: '6183', password: '3857', confirm: '3857' })).statusCode).toBe(200);
     expect(await db.$count(auditLogs, eq(auditLogs.action, 'chat.privacy.reset'))).toBe(2);
     expect(await db.$count(auditLogs, eq(auditLogs.action, 'chat.privacy.password_change'))).toBe(1);
   });

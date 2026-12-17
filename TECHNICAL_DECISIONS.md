@@ -23,7 +23,7 @@ Format: **ID — qaror** (sana) · sabab · qayerda.
   o‘quvchi «guruhi» ochilmaydi (`use_direct_chat`), shunday qolsa yozish to‘xtaydi.
 - **D-13 — Sinflararo guruh**: o‘quvchi — direktor ruxsati bilan (`chat_group_requests`); xodim o‘zi ochadi (bitta yosh
   guruhi). Yosh guruhlari aralash guruhi — faqat direktor ruxsati bilan (ULTIMATE §5; hali qilinmagan — NEXT_TASKS).
-- **D-14 — Maxfiy papka** (KI-86, egasining ADVANCED/ULTIMATE talabi): tugmasiz, lupani 3 s bosish; o‘z paroli (scrypt);
+- **D-14 — Maxfiy papka** (KI-86, egasining ADVANCED/ULTIMATE talabi): tugmasiz, lupani 3 s bosish; o‘zi qo‘ygan raqamli kod (scrypt, D-37);
   faqat shu sessiyada ochiladi (`chat_unlocks.unlocked_session`); avto-qulf; 3 xato → SUPER_ADMIN + hisob egasi
   ogohlantiriladi, 5 xato → 15 daq.; tiklash — Telegram kodi yoki hisob paroli; **faqat kattalar**, o‘quvchili suhbat va
   sinf chati hech qachon. Hech kim (direktor ham, SUPER_ADMIN ham) maxfiy suhbat mazmunini ko‘rmaydi.
@@ -60,3 +60,7 @@ Format: **ID — qaror** (sana) · sabab · qayerda.
   so‘rovini worker to‘xtaguncha ushlab turadi (sinov bilan isbotlandi, TEST_REPORT 49). Zaxira — serverdagi avto-qulf.
 - **D-36 — Chat xabarlari navbat bilan**: yuborishda maydon darhol bo‘shaydi, xabarlar yuborilgan tartibda ketadi, xato
   bo‘lsa matn qaytadi; «Yuborish» va mikrofon — alohida elementlar (bosish boshqasiga tushmaydi).
+- **D-37 — Maxfiy papka kodi** (egasi, 2026-12-17): o‘zi qo‘yadigan 4–8 raqamli kod, har safar so‘raladi; oson kodlar
+  (bir xil raqamlar, ketma-ket 1234/9876, 2580…) rad etiladi. 4 raqamni taxmin qilib bo‘lmasligi uchun har 5 ketma-ket
+  xato papkani borgan sari uzoqroq yopadi: 15 daq., 1, 6, 24 soat; hisob faqat to‘g‘ri koddan keyin nolga tushadi.
+  Telegram kodi — faqat kodni unutganda. O‘quvchilarda papka yo‘q (o‘zgarmaydi).

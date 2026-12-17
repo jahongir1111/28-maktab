@@ -12,6 +12,7 @@ da.
 - Rozilik bilan xavfsizlik surati va SUPER_ADMIN «Xavfsizlik markazi»; migratsiya `0053_chat_groups_security`.
 - Emoji: Apple qurilmalarida native, boshqalarida Microsoft Fluent Emoji 3D (MIT), o‘z serverimizda.
 - Tuzatildi: «o‘qildi» aylanishi (429), ketma-ket yuborishda xabar yo‘qolishi, worker sahifasida chiqish qulfi.
+- Maxfiy papka kodi — o‘zi qo‘yadigan 4–8 raqam, har safar so‘raladi; har 5 xato — 15 daq., 1, 6, 24 soat qulf.
 
 ## 2026-12-17 — Kontekst tizimi: qisqa indeks fayllari, eski jurnallar arxivda (tokenlarni tejash)
 

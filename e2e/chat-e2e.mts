@@ -293,12 +293,12 @@ try {
   await settle(p);
   check((await p.getByRole('button', { name: /maxfiy/i }).count()) === 0, 'parent: nothing on the screen points to a private folder');
   await holdLupa(p);
-  const folder = p.locator('.modal', { hasText: 'Maxfiy papka uchun alohida parol yarating' });
+  const folder = p.locator('.modal', { hasText: 'Maxfiy papka uchun o‘zingiz kod o‘rnating' });
   check(await visible(folder), 'parent: holding the magnifier opens the password window (first time: make a password)');
   await inspect(p, 'chat-folder-create-mobile-light');
-  await p.locator('#pf-new').fill('Gul2026!');
-  await p.locator('#pf-confirm').fill('Gul2026!');
-  await folder.getByRole('button', { name: 'Parol yaratish va ochish' }).click();
+  await p.locator('#pf-new').fill('4826');
+  await p.locator('#pf-confirm').fill('4826');
+  await folder.getByRole('button', { name: 'Kod o‘rnatish va ochish' }).click();
   check(await visible(p.getByText('Maxfiy papka ochiq')), 'parent: the folder is open');
   await chatItem(p, 'Rahimov Anvar Karimovich').click();
   await p.getByRole('button', { name: 'Suhbat amallari' }).click();
@@ -320,7 +320,7 @@ try {
     'parent: and so is the folder',
   );
   await holdLupa(p);
-  await p.locator('#pf-pw').fill('Gul2026!');
+  await p.locator('#pf-pw').fill('4826');
   await p.locator('.modal').getByRole('button', { name: 'Ochish' }).click();
   check(await visible(p.getByRole('tab', { name: 'Maxfiy' })), 'parent: the password opens it again');
   // Open on this device only: the same parent's other session sees no folder.
@@ -370,7 +370,7 @@ try {
   await holdLupa(p);
   await expecting(p, [400], async () => {
     for (const n of [1, 2, 3]) {
-      await p.locator('#pf-pw').fill(`xato-parol-${n}`);
+      await p.locator('#pf-pw').fill(`${1000 + n * 7}`);
       await Promise.all([p.waitForResponse((r) => r.url().includes('/api/chat/hidden/unlock')), p.locator('.modal').getByRole('button', { name: 'Ochish' }).click()]);
     }
   });
@@ -379,7 +379,7 @@ try {
   await inspect(p, 'chat-security-question-mobile-light');
   await p.getByRole('button', { name: 'Yo‘q' }).click();
   check(await visible(p.locator('#pf-pw')), 'parent: «Yo‘q» — back to the password window, no photo');
-  await p.locator('#pf-pw').fill('Gul2026!');
+  await p.locator('#pf-pw').fill('4826');
   await p.locator('.modal').getByRole('button', { name: 'Ochish' }).click();
   check(await visible(p.getByText('Maxfiy papka ochiq')), 'parent: the right password still opens it');
 

@@ -27,6 +27,8 @@ Eski checkpointlar (28-bosqich va undan oldingilari) — `docs/archive/PROGRESS_
 - Baza: 0053_chat_groups_security (faqat qo‘shuvchi; yangi jadvallar RLS + FORCE).
 - Testlar: unit RLS (core 180, server 345, bot 68, web 9, ilova 1), forced 344 + 1 — 0 xato; build, typecheck, lint —
   PASS; `e2e:chat` 128/0, `e2e:ai` 23/23, stack smoke 108, modules 232/0, mobile 223/0, live 99/0.
+- 13:03 qo‘shimcha (egasi): maxfiy papka kodi — o‘zi qo‘yadigan 4–8 raqam (raqam klaviaturasi), har safar so‘raladi,
+  oson kodlar rad etiladi, har 5 xato — borgan sari uzoqroq qulf (D-37); katta profillarning hammasida, o‘quvchida — yo‘q.
 - Qolgani: ilova qismi (AppState qulfi, menyu, guruh sozlamalari, kamera, emoji) — 32; bildirishnoma va profillarda emoji — 40.
 
 ## CHECKPOINT — 2026-12-17, 31-bosqich: chat ADVANCED (maxfiy papka o‘z paroli bilan, yosh guruhlari, sinflararo guruh ruxsat bilan, Telegram kabi qidiruv) + kontekst tizimi — TESTED (lokal; saytga joylanmagan, egasining ruxsati kutilmoqda)
