@@ -238,6 +238,8 @@ export const users = pgTable(
     avatarFileId: uuid('avatar_file_id'),
     /** When the person's last open page or app closed (realtime.ts): «oxirgi marta … da edi». Null — never/unknown. */
     lastSeenAt: ts('last_seen_at'),
+    /** Chat privacy settings (services/chat.ts `ChatSettings`): who sees «onlayn / oxirgi marta», the private folder's auto-lock. */
+    chatSettings: jsonb('chat_settings').$type<{ lastSeen?: 'all' | 'nobody'; autoLockMin?: number }>(),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
@@ -2701,8 +2703,9 @@ export const chatReports = pgTable(
 );
 
 /**
- * «Maxfiy chat» unlock: a one-time 6-digit code (only its salted hash is kept) sent to the person's own Telegram,
- * valid for a few minutes and a few tries; a right code shows their hidden chats for a short while. One row per person.
+ * The private folder («Maxfiy papka», adults only): its own password (scrypt hash only), wrong tries (an alert to the
+ * platform owner, then a pause), and how long it stays open. `code_*` — a one-time 6-digit code sent to the person's
+ * own Telegram to reset a forgotten password (only its salted hash is kept). One row per person.
  */
 export const chatUnlocks = pgTable(
   'chat_unlocks',
@@ -2715,9 +2718,53 @@ export const chatUnlocks = pgTable(
     codeExpiresAt: ts('code_expires_at'),
     attempts: smallint('attempts').notNull().default(0),
     unlockedUntil: ts('unlocked_until'),
+    /** The folder's password — scrypt (lib/password.ts), never the password itself. */
+    passwordHash: text('password_hash'),
+    passwordSetAt: ts('password_set_at'),
+    /** Wrong passwords in a row (reset by a right one or by the pause). */
+    failedCount: smallint('failed_count').notNull().default(0),
+    /** After too many wrong passwords: no tries until then. */
+    lockedUntil: ts('locked_until'),
+    /** When the platform owner was last alerted about wrong tries for this person (one alert per spell). */
+    alertedAt: ts('alerted_at'),
+    /** The sign-in session (its id, already a hash) the folder was opened in: open on that device only. */
+    unlockedSession: text('unlocked_session'),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
-  (t) => [check('chat_unlocks_attempts_chk', sql`${t.attempts} between 0 and 20`)],
+  (t) => [check('chat_unlocks_attempts_chk', sql`${t.attempts} between 0 and 20`), check('chat_unlocks_failed_chk', sql`${t.failedCount} between 0 and 100`)],
+);
+
+/**
+ * A pupil's request for a group with pupils of other classes («sinflararo guruh»): only with the school
+ * administration's permission. On approval the group is made with the requester as its owner.
+ */
+export const chatGroupRequests = pgTable(
+  'chat_group_requests',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    requestedBy: uuid('requested_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    about: text('about'),
+    memberIds: jsonb('member_ids').$type<string[]>().notNull(),
+    /** pending · approved · rejected · cancelled */
+    status: text('status').notNull().default('pending'),
+    reason: text('reason'),
+    decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: ts('decided_at'),
+    conversationId: uuid('conversation_id').references(() => chatConversations.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('chat_group_requests_status_idx').on(t.status, t.createdAt),
+    index('chat_group_requests_requester_idx').on(t.requestedBy, t.createdAt),
+    check('chat_group_requests_status_chk', sql`${t.status} in ('pending', 'approved', 'rejected', 'cancelled')`),
+    check('chat_group_requests_title_chk', sql`char_length(${t.title}) between 1 and 80`),
+    check('chat_group_requests_about_chk', sql`${t.about} is null or char_length(${t.about}) <= 300`),
+    check('chat_group_requests_reason_chk', sql`${t.reason} is null or char_length(${t.reason}) <= 300`),
+  ],
 );
 
 /** A moderator's ban: the person may read but not write in chat until `until`. */

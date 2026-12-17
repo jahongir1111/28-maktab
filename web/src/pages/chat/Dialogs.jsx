@@ -64,18 +64,34 @@ function ContactPicker({ value, onChange, multiple, exclude = [] }) {
   );
 }
 
-export function NewChatDialog({ onClose, onOpened }) {
+export function NewChatDialog({ onClose, onOpened, role }) {
   const [mode, setMode] = useState('direct');
   const [picked, setPicked] = useState([]);
   const [title, setTitle] = useState('');
+  const [needsPermission, setNeedsPermission] = useState(false);
+  const toast = useToast();
+  const qc = useQueryClient();
   const { run, busy } = useRun();
+  const mine = useQuery({ queryKey: ['chat', 'group-requests'], queryFn: () => api.get('/api/chat/group-requests?status=all'), enabled: role === 'student' && mode === 'group' });
   const start = async (ids) => {
     const r = await run(() => api.post('/api/chat/conversations', { userId: ids[0] }));
     if (r?.id) onOpened(r.id);
   };
   const create = async () => {
-    const r = await run(() => api.post('/api/chat/groups', { title: title.trim(), memberIds: picked }), 'Guruh yaratildi');
-    if (r?.id) onOpened(r.id);
+    try {
+      const r = await api.post('/api/chat/groups', { title: title.trim(), memberIds: picked });
+      toast('Guruh yaratildi');
+      void qc.invalidateQueries({ queryKey: ['chat'] });
+      onOpened(r.id);
+    } catch (e) {
+      // A pupil's group with other classes: only with the administration's permission (a request).
+      if (e?.code === 'needs_permission') setNeedsPermission(true);
+      else toast(errorText(e), 'error');
+    }
+  };
+  const ask = async () => {
+    const r = await run(() => api.post('/api/chat/group-requests', { title: title.trim(), memberIds: picked }), 'So‘rov yuborildi — maktab ma’muriyati ko‘rib chiqadi');
+    if (r) onClose();
   };
   return (
     <Modal
@@ -83,9 +99,15 @@ export function NewChatDialog({ onClose, onOpened }) {
       onClose={onClose}
       footer={
         mode === 'group' ? (
-          <Button variant="primary" loading={busy} disabled={!title.trim() || picked.length === 0} onClick={create}>
-            Guruh yaratish ({picked.length + 1} kishi)
-          </Button>
+          needsPermission ? (
+            <Button variant="primary" loading={busy} disabled={!title.trim() || picked.length === 0} onClick={ask}>
+              Ruxsat so‘rash
+            </Button>
+          ) : (
+            <Button variant="primary" loading={busy} disabled={!title.trim() || picked.length === 0} onClick={create}>
+              Guruh yaratish ({picked.length + 1} kishi)
+            </Button>
+          )
         ) : null
       }
     >
@@ -118,10 +140,42 @@ export function NewChatDialog({ onClose, onOpened }) {
           <input id="grp-title" className="input" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Masalan: 7-A olimpiada guruhi" />
         </Field>
       )}
-      <ContactPicker multiple={mode === 'group'} value={picked} onChange={(ids) => (mode === 'direct' ? void start(ids) : setPicked(ids))} />
+      {needsPermission && mode === 'group' && (
+        <p className="alert small" role="status">
+          Boshqa sinf o‘quvchilari bilan guruh faqat maktab ma’muriyati ruxsati bilan ochiladi. «Ruxsat so‘rash» — so‘rov direktorga boradi; ruxsat berilsa, guruh o‘zi ochiladi va sizga xabar keladi.
+        </p>
+      )}
+      <ContactPicker
+        multiple={mode === 'group'}
+        value={picked}
+        onChange={(ids) => {
+          setNeedsPermission(false);
+          return mode === 'direct' ? void start(ids) : setPicked(ids);
+        }}
+      />
+      {mode === 'group' && (mine.data?.items?.length ?? 0) > 0 && (
+        <div className="stack" style={{ gap: 6, marginTop: 12 }}>
+          <b className="small">Mening so‘rovlarim</b>
+          {mine.data.items.slice(0, 5).map((r) => (
+            <div key={r.id} className="row small" style={{ gap: 8, justifyContent: 'space-between' }}>
+              <span>
+                «{r.title}» — {REQUEST_STATUS[r.status] ?? r.status}
+                {r.reason ? `: ${r.reason}` : ''}
+              </span>
+              {r.status === 'pending' && (
+                <Button size="sm" variant="ghost" onClick={() => void run(() => api.del(`/api/chat/group-requests/${r.id}`), 'So‘rov bekor qilindi')}>
+                  Bekor qilish
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </Modal>
   );
 }
+
+const REQUEST_STATUS = { pending: 'ko‘rib chiqilmoqda', approved: 'ruxsat berildi', rejected: 'rad etildi', cancelled: 'bekor qilingan' };
 
 export function GroupInfoDialog({ conv, me, onClose, onOpenUser }) {
   const members = useQuery({ queryKey: chatKeys.members(conv.id), queryFn: () => api.get(`/api/chat/conversations/${conv.id}/members`) });
@@ -302,6 +356,35 @@ export function ForwardDialog({ message, conversations, onClose }) {
   );
 }
 
+/** «Maxfiylik»: who sees «onlayn / oxirgi marta»; while the private folder is open — how soon it closes by itself. */
+function PrivacySettings({ settings }) {
+  const hidden = useQuery({ queryKey: chatKeys.hidden, queryFn: () => api.get('/api/chat/hidden'), staleTime: 30_000 });
+  const { run } = useRun();
+  const save = (patch, ok) => void run(() => api.put('/api/chat/settings', patch), ok);
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <b>Maxfiylik</b>
+      <Field label="«Onlayn» va «oxirgi marta» kimga ko‘rinadi" htmlFor="cp-seen">
+        <select id="cp-seen" className="input" value={settings?.lastSeen ?? 'all'} onChange={(e) => save({ lastSeen: e.target.value }, 'Saqlandi')}>
+          <option value="all">Hammaga</option>
+          <option value="nobody">Hech kimga</option>
+        </select>
+      </Field>
+      {hidden.data?.open && (
+        <Field label="Maxfiy papka o‘zi yopiladi" htmlFor="cp-lock">
+          <select id="cp-lock" className="input" value={settings?.autoLockMin ?? 15} onChange={(e) => save({ autoLockMin: Number(e.target.value) }, 'Saqlandi')}>
+            {[1, 5, 15, 30].map((m) => (
+              <option key={m} value={m}>
+                {m} daqiqadan keyin
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+    </div>
+  );
+}
+
 export function ProfileDialog({ onClose }) {
   const profile = useQuery({ queryKey: chatKeys.profile, queryFn: () => api.get('/api/chat/profile') });
   const [form, setForm] = useState(null);
@@ -367,6 +450,7 @@ export function ProfileDialog({ onClose }) {
           <Field label="Bio (ixtiyoriy)" hint={`${f.bio.length}/140`} htmlFor="cp-bio">
             <textarea id="cp-bio" className="input" rows={3} maxLength={140} value={f.bio} onChange={(e) => setForm({ ...f, bio: e.target.value })} />
           </Field>
+          <PrivacySettings settings={p.settings} />
         </div>
       )}
     </Modal>
@@ -420,51 +504,199 @@ export function UserCardDialog({ userId, onClose, onOpened }) {
   );
 }
 
-export function HiddenDialog({ state, onClose }) {
-  const [code, setCode] = useState('');
-  const [sent, setSent] = useState(false);
-  const { run, busy } = useRun();
+const hhmmOf = (iso) => (iso ? new Date(iso).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' }) : '');
+
+/** Two password fields (typed twice) with the server's rule shown up front. */
+function NewPasswordFields({ value, onChange, autoFocusFirst = false }) {
   return (
-    <Modal title="Maxfiy chatlar" onClose={onClose}>
-      <div className="stack" style={{ gap: 12 }}>
-        <p className="small">
-          Maxfiy chatlar oddiy ro‘yxatda ko‘rinmaydi. Ularni ochish uchun Telegram’ingizga <b>bir martalik kod</b> keladi: 5 daqiqa amal qiladi, 5 ta urinish. Ochilgan chatlar 15 daqiqadan keyin yana
-          yopiladi.
-        </p>
-        <p className="muted small">
-          Qoidalar: faqat kattalar (o‘qituvchi, ma’muriyat, ota-ona) uchun; o‘quvchi qatnashgan suhbat maxfiy bo‘lmaydi. Chat serverdan o‘chirilmaydi — shikoyat bo‘lsa, moderatorlar shu xabarni
-          ko‘radi.
-        </p>
-        <p className="small">Maxfiy chatlar: {state?.count ?? 0} ta.</p>
-        {!sent ? (
-          <Button variant="primary" loading={busy} onClick={async () => (await run(() => api.post('/api/chat/hidden/code', {}), 'Kod Telegram’ga yuborildi')) && setSent(true)}>
-            Kodni Telegram’ga yuborish
-          </Button>
-        ) : (
-          <form
-            className="row"
-            style={{ gap: 8 }}
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (await run(() => api.post('/api/chat/hidden/unlock', { code }), 'Maxfiy chatlar ochildi')) onClose();
-            }}
-          >
-            <input
-              className="input chat-code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-              placeholder="6 xonali kod"
-              aria-label="Kod"
-            />
-            <Button type="submit" variant="primary" loading={busy} disabled={code.length !== 6}>
+    <>
+      <Field label="Yangi parol" hint="4–64 belgi; oson parol (1234, 0000…) qabul qilinmaydi" htmlFor="pf-new">
+        <input
+          id="pf-new"
+          className="input"
+          type="password"
+          autoComplete="new-password"
+          maxLength={64}
+          value={value.password}
+          onChange={(e) => onChange({ ...value, password: e.target.value })}
+          // biome-ignore lint/a11y/noAutofocus: the only field of a dialog the person opened on purpose
+          autoFocus={autoFocusFirst}
+        />
+      </Field>
+      <Field label="Parolni takrorlang" htmlFor="pf-confirm">
+        <input id="pf-confirm" className="input" type="password" autoComplete="new-password" maxLength={64} value={value.confirm} onChange={(e) => onChange({ ...value, confirm: e.target.value })} />
+      </Field>
+    </>
+  );
+}
+
+/**
+ * The private folder («Maxfiy papka»): opened by holding the magnifier for 3 seconds. First time — make its password;
+ * then — the password opens it; «Parolni unutdingizmi?» — a Telegram code or the account password; while open —
+ * change the password or close the folder. Pupils never see it (the server refuses them too).
+ */
+export function HiddenDialog({ state, onClose }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [mode, setMode] = useState(state?.open ? 'open' : state?.hasPassword ? 'unlock' : 'create');
+  const [pw, setPw] = useState('');
+  const [fresh, setFresh] = useState({ password: '', confirm: '' });
+  const [current, setCurrent] = useState('');
+  const [method, setMethod] = useState('telegram');
+  const [code, setCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [account, setAccount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const call = async (fn, ok, after) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fn();
+      if (ok) toast(ok);
+      void qc.invalidateQueries({ queryKey: ['chat'] });
+      after?.(r);
+      return r;
+    } catch (e) {
+      setError(errorText(e));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const locked = state?.lockedUntil && new Date(state.lockedUntil).getTime() > Date.now();
+  const title = { create: 'Maxfiy papka', unlock: 'Maxfiy papka', forgot: 'Parolni tiklash', open: 'Maxfiy papka', change: 'Parolni o‘zgartirish' }[mode];
+  return (
+    <Modal title={title} onClose={onClose}>
+      <form
+        className="chat-pw"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (busy) return;
+          if (mode === 'create') void call(() => api.post('/api/chat/hidden/password', fresh), 'Parol yaratildi — maxfiy papka ochildi', onClose);
+          if (mode === 'unlock') void call(() => api.post('/api/chat/hidden/unlock', { password: pw }), 'Maxfiy papka ochildi', onClose);
+          if (mode === 'change') void call(() => api.post('/api/chat/hidden/password/change', { current, ...fresh }), 'Parol o‘zgartirildi', onClose);
+          if (mode === 'forgot')
+            void call(
+              () => api.post('/api/chat/hidden/reset', { ...(method === 'telegram' ? { code } : { accountPassword: account }), ...fresh }),
+              'Yangi parol saqlandi — maxfiy papka ochildi',
+              onClose,
+            );
+        }}
+      >
+        {locked && mode !== 'open' ? (
+          <p className="alert alert-error small">Juda ko‘p noto‘g‘ri urinish — maxfiy papka {hhmmOf(state.lockedUntil)} gacha yopiq.</p>
+        ) : mode === 'create' ? (
+          <>
+            <p className="small">
+              Maxfiy papka uchun alohida parol yarating. Papkadagi suhbatlar oddiy ro‘yxatda, qidiruvda va bildirishnomalarda ko‘rinmaydi; ularni faqat shu parol bilan ochasiz. O‘quvchi qatnashgan
+              suhbat papkaga qo‘yilmaydi.
+            </p>
+            <NewPasswordFields value={fresh} onChange={setFresh} autoFocusFirst />
+            <Button type="submit" variant="primary" loading={busy} disabled={!fresh.password || !fresh.confirm}>
+              Parol yaratish va ochish
+            </Button>
+          </>
+        ) : mode === 'unlock' ? (
+          <>
+            <Field label="Maxfiy papka paroli" htmlFor="pf-pw">
+              {/* biome-ignore lint/a11y/noAutofocus: the only field of a dialog the person opened on purpose */}
+              <input id="pf-pw" className="input" type="password" autoComplete="current-password" maxLength={64} value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+            </Field>
+            <Button type="submit" variant="primary" loading={busy} disabled={!pw}>
               Ochish
             </Button>
-          </form>
+            <div className="chat-pw-links">
+              <button type="button" onClick={() => setMode('forgot')}>
+                Parolni unutdingizmi?
+              </button>
+            </div>
+          </>
+        ) : mode === 'forgot' ? (
+          <>
+            <div className="chat-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={method === 'telegram'} onClick={() => setMethod('telegram')}>
+                Telegram kodi
+              </button>
+              <button type="button" role="tab" aria-selected={method === 'account'} onClick={() => setMethod('account')}>
+                Hisob paroli
+              </button>
+            </div>
+            {method === 'telegram' ? (
+              <>
+                <p className="small">Telegram’ingizga bir martalik 6 xonali kod yuboriladi (5 daqiqa amal qiladi).</p>
+                <Button
+                  type="button"
+                  loading={busy && !codeSent}
+                  onClick={() =>
+                    void call(
+                      () => api.post('/api/chat/hidden/reset/code', {}),
+                      'Kod Telegram’ga yuborildi',
+                      () => setCodeSent(true),
+                    )
+                  }
+                >
+                  {codeSent ? 'Kodni qayta yuborish' : 'Kodni Telegram’ga yuborish'}
+                </Button>
+                <Field label="Telegram’dan kelgan kod" htmlFor="pf-code">
+                  <input
+                    id="pf-code"
+                    className="input chat-code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                  />
+                </Field>
+              </>
+            ) : (
+              <Field label="Saytga kiradigan hisob parolingiz" htmlFor="pf-account">
+                <input id="pf-account" className="input" type="password" autoComplete="current-password" value={account} onChange={(e) => setAccount(e.target.value)} />
+              </Field>
+            )}
+            <NewPasswordFields value={fresh} onChange={setFresh} />
+            <Button type="submit" variant="primary" loading={busy} disabled={!fresh.password || !fresh.confirm || (method === 'telegram' ? code.length !== 6 : !account)}>
+              Yangi parolni saqlash
+            </Button>
+            <div className="chat-pw-links">
+              <button type="button" onClick={() => setMode('unlock')}>
+                Orqaga
+              </button>
+            </div>
+          </>
+        ) : mode === 'change' ? (
+          <>
+            <Field label="Hozirgi parol" htmlFor="pf-current">
+              <input id="pf-current" className="input" type="password" autoComplete="current-password" maxLength={64} value={current} onChange={(e) => setCurrent(e.target.value)} />
+            </Field>
+            <NewPasswordFields value={fresh} onChange={setFresh} />
+            <Button type="submit" variant="primary" loading={busy} disabled={!current || !fresh.password || !fresh.confirm}>
+              Saqlash
+            </Button>
+          </>
+        ) : (
+          <>
+            <p className="small">
+              Maxfiy papka ochiq{state?.until ? ` (${hhmmOf(state.until)} gacha)` : ''}. Undagi suhbatlar: {state?.count ?? 0} ta. Suhbatni papkaga qo‘yish — suhbat menyusidagi «Maxfiy papkaga
+              qo‘yish».
+            </p>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <Button type="button" onClick={() => setMode('change')}>
+                Parolni o‘zgartirish
+              </Button>
+              <Button type="button" variant="ghost" loading={busy} onClick={() => void call(() => api.post('/api/chat/hidden/lock', {}), 'Maxfiy papka yopildi', onClose)}>
+                Yopish
+              </Button>
+            </div>
+          </>
         )}
-      </div>
+        {error && (
+          <p className="alert alert-error small" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
     </Modal>
   );
 }

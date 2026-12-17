@@ -9,7 +9,12 @@ import { parentLinks, studentProfiles, teachingAssignments, users, type Role, ty
 import { forbidden, notFound } from '../lib/errors.js';
 
 /** Someone acting inside the school (the platform owner never is). */
-export type Actor = { id: string; role: Role };
+export type Actor = {
+  id: string;
+  role: Role;
+  /** The sign-in session (web/app requests): the chat's private folder is open on one device only. */
+  sessionId?: string | null;
+};
 
 /** A signed-in user as the web API sees it (set by the server's session middleware). */
 export type SessionUser = {

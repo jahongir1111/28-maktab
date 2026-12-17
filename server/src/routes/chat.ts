@@ -5,7 +5,9 @@ import { MAX_UPLOAD_BYTES, streamStored } from '@m28/core/lib/storage.js';
 import { idParam, parse } from '@m28/core/lib/validate.js';
 import * as chat from '@m28/core/services/chat.js';
 import * as moderation from '@m28/core/services/chat-moderation.js';
+import * as privacy from '@m28/core/services/chat-privacy.js';
 import * as profile from '@m28/core/services/chat-profile.js';
+import * as requests from '@m28/core/services/chat-requests.js';
 import { requireRole } from '../auth/session.js';
 import { contentDisposition, readMultipart } from '../http/multipart.js';
 
@@ -28,7 +30,8 @@ function sendReportFile(reply: FastifyReply, file: { mime: string; sizeBytes: nu
  * conversations only, and the original routes keep their shapes.
  */
 export async function chatRoutes(app: FastifyInstance) {
-  const member = (request: Parameters<typeof requireRole>[0]) => requireRole(request, 'admin', 'teacher', 'parent', 'student');
+  // The sign-in session goes with the person: the private folder is open on the device where its password was typed.
+  const member = (request: Parameters<typeof requireRole>[0]) => ({ ...requireRole(request, 'admin', 'teacher', 'parent', 'student'), sessionId: request.sessionId ?? null });
   const uuid = z.string().uuid('Noto‘g‘ri identifikator');
   const userParam = z.object({ id: uuid, userId: uuid });
 
@@ -85,20 +88,69 @@ export async function chatRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  // ---------------------------------------------------------------- «Maxfiy chat» (adults; never with a pupil)
-  app.get('/api/chat/hidden', async (request) => chat.hiddenState(member(request)));
-  app.post('/api/chat/hidden/code', { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (request) => chat.requestUnlockCode(member(request)));
-  app.post('/api/chat/hidden/unlock', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request) => {
+  // ---------------------------------------------------------------- the private folder («Maxfiy papka»: adults; never a pupil's chat)
+  const pw = z.string().max(200);
+  app.get('/api/chat/hidden', async (request) => privacy.privacyState(member(request)));
+  app.post('/api/chat/hidden/password', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request) => {
     const me = member(request);
-    const { code } = parse(z.object({ code: z.string().max(12) }), request.body);
-    return chat.unlockHidden(me, code);
+    const { password, confirm } = parse(z.object({ password: pw, confirm: pw }), request.body);
+    return privacy.createPrivacyPassword(me, password, confirm);
   });
-  app.post('/api/chat/hidden/lock', async (request) => {
-    await chat.lockHidden(member(request));
-    return { ok: true };
+  app.post('/api/chat/hidden/unlock', { config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } }, async (request) => {
+    const me = member(request);
+    const { password } = parse(z.object({ password: pw }), request.body);
+    return privacy.openPrivacyFolder(me, password);
+  });
+  app.post('/api/chat/hidden/lock', async (request) => privacy.closePrivacyFolder(member(request)));
+  app.post('/api/chat/hidden/password/change', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request) => {
+    const me = member(request);
+    const b = parse(z.object({ current: pw, password: pw, confirm: pw }), request.body);
+    return privacy.changePrivacyPassword(me, b.current, b.password, b.confirm);
+  });
+  app.post('/api/chat/hidden/reset/code', { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (request) => privacy.sendPrivacyResetCode(member(request)));
+  app.post('/api/chat/hidden/reset', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request) => {
+    const me = member(request);
+    const b = parse(z.object({ code: z.string().max(12).nullable().optional(), accountPassword: pw.nullable().optional(), password: pw, confirm: pw }), request.body);
+    return privacy.resetPrivacyPassword(me, b);
+  });
+  // Chat privacy settings: «onlayn / oxirgi marta» for others, the folder's auto-lock.
+  app.get('/api/chat/settings', async (request) => privacy.chatSettings(member(request).id));
+  app.put('/api/chat/settings', async (request) => {
+    const me = member(request);
+    const b = parse(z.object({ lastSeen: z.enum(['all', 'nobody']).optional(), autoLockMin: z.coerce.number().int().optional() }), request.body);
+    return privacy.updateChatSettings(me, b);
   });
 
-  // ---------------------------------------------------------------- conversations and groups
+  // ---------------------------------------------------------------- groups with other classes: a pupil asks, the administration decides
+  const requestStatus = z.object({ status: z.enum(['pending', 'approved', 'rejected', 'cancelled', 'all']).optional() });
+  app.post('/api/chat/group-requests', { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (request) => {
+    const me = member(request);
+    const body = parse(z.object({ title: z.string().max(120), about: z.string().max(400).nullable().optional(), memberIds: z.array(uuid).min(1).max(chat.GROUP_MAX_MEMBERS) }), request.body);
+    return requests.requestGroup(me, body);
+  });
+  app.get('/api/chat/group-requests', async (request) => {
+    const me = member(request);
+    const q = parse(requestStatus, request.query);
+    return requests.listGroupRequests(me, q.status ?? 'all');
+  });
+  app.delete('/api/chat/group-requests/:id', async (request) => {
+    const me = member(request);
+    const { id } = parse(idParam, request.params);
+    return requests.cancelGroupRequest(me, id);
+  });
+  app.get('/api/admin/chat/group-requests', async (request) => {
+    const me = requireRole(request, 'admin');
+    const q = parse(requestStatus, request.query);
+    return requests.listGroupRequests(me, q.status ?? 'pending');
+  });
+  app.post('/api/admin/chat/group-requests/:id/decide', async (request) => {
+    const me = requireRole(request, 'admin');
+    const { id } = parse(idParam, request.params);
+    const body = parse(z.object({ approve: z.boolean(), reason: z.string().max(300).nullable().optional() }), request.body);
+    return requests.decideGroupRequest(me, id, { approve: body.approve, reason: body.reason ?? null });
+  });
+
+  // ---------------------------------------------------------------- private conversations and groups
   app.post('/api/chat/conversations', { config: { rateLimit: { max: 60, timeWindow: '1 hour' } } }, async (request) => {
     const me = member(request);
     const { userId } = parse(z.object({ userId: uuid }), request.body);

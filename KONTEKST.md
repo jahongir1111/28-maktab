@@ -1,5 +1,9 @@
 # 28-MAKTAB — yangi chat uchun kontekst
 
+> **2026-12-17:** bu fayl — batafsil, qisman eskirgan tavsif (quyidagi «Holat sanasi» — 2026-11-17). Joriy qisqa
+> kontekst — `PROJECT_CONTEXT.md`, holat — `PROJECT_STATUS.md`, qarorlar — `TECHNICAL_DECISIONS.md`, keyingi ishlar —
+> `NEXT_TASKS.md`. 7-bo‘lim (qoidalar) amalda.
+
 Holat sanasi: **2026-11-17**. Oxirgi commit — **`1a6251b`** (52-commit, `main`). Undan keyingi ish — master prompt
 «TELEGRAM BOTLAR, PREMIUM OBUNA, ONLAYN DARSLAR VA TESTLAR» ning **1–4-bosqichlari** va «PREMIUM OBUNA, FOYDALANUVCHI ID
 ORQALI BOSHQARUV VA BARCHA TELEGRAM BOTLARI» topshirig‘i, «ULTIMATE MASTER PROMPT» ning 1-bosqichi (test xabarlari,

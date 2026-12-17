@@ -54,7 +54,7 @@ const KEYS = {
   'nav.meetings': 'Ota-onalar majlisi',
   'nav.zoneExits': 'Hududdan chiqishlar',
   'nav.chat': 'Chat',
-  'nav.chatReports': 'Chat shikoyatlari',
+  'nav.chatReports': 'Chat nazorati',
   'nav.chatModeration': 'Chat moderatsiyasi',
   'nav.live': 'Jonli efir',
   'nav.broadcasts': 'Maktab efiri',

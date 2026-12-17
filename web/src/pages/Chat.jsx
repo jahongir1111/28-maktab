@@ -51,6 +51,15 @@ export default function Chat() {
           activeId={id}
           onOpen={open}
           onNew={() => setDialog({ type: 'new' })}
+          onPerson={async (person) => {
+            try {
+              const r = await api.post('/api/chat/conversations', { userId: person.id });
+              void qc.invalidateQueries({ queryKey: chatKeys.list });
+              open(r.id);
+            } catch (e) {
+              toast(errorText(e), 'error');
+            }
+          }}
           onProfile={() => setDialog({ type: 'profile' })}
           onBlocked={() => setDialog({ type: 'blocked' })}
           onHidden={() => setDialog({ type: 'hidden' })}
@@ -59,7 +68,7 @@ export default function Chat() {
             try {
               await api.post('/api/chat/hidden/lock', {});
               void qc.invalidateQueries({ queryKey: ['chat'] });
-              toast('Maxfiy chatlar yopildi');
+              toast('Maxfiy papka yopildi');
             } catch (e) {
               toast(errorText(e), 'error');
             }
@@ -71,6 +80,7 @@ export default function Chat() {
           key={id}
           id={id}
           me={user}
+          hiddenOpen={Boolean(hidden.data?.open)}
           jumpTo={jumpTo}
           onJumped={() => setJumpTo(null)}
           onBack={() => nav('/app/chat')}
@@ -86,10 +96,10 @@ export default function Chat() {
           <p className="muted">Chap tomondagi ro‘yxatdan suhbatni oching yoki «Yangi suhbat» tugmasi bilan shaxsiy suhbat yoki guruh boshlang.</p>
         </div>
       )}
-      {dialog?.type === 'new' && <NewChatDialog onClose={close} onOpened={open} />}
+      {dialog?.type === 'new' && <NewChatDialog onClose={close} onOpened={open} role={user.role} />}
       {dialog?.type === 'profile' && <ProfileDialog onClose={close} />}
       {dialog?.type === 'blocked' && <BlockedDialog onClose={close} />}
-      {dialog?.type === 'hidden' && <HiddenDialog state={hidden.data} onClose={close} />}
+      {dialog?.type === 'hidden' && <HiddenDialog key={String(hidden.data?.open)} state={hidden.data} onClose={close} />}
       {dialog?.type === 'user' && <UserCardDialog userId={dialog.userId} onClose={close} onOpened={open} />}
       {dialog?.type === 'info' && (
         <GroupInfoDialog

@@ -16,9 +16,10 @@ import {
   teachingAssignments,
   telegramIdentities,
   telegramOutbox,
+  users,
 } from '@m28/core/db/schema.js';
 import { resetClassChatSync } from '@m28/core/services/chat.js';
-import { type Client, json, makeApp, ownerClient, resetData, userClient } from './helpers.js';
+import { Client, json, makeApp, ownerClient, PASSWORD, resetData, userClient } from './helpers.js';
 
 /**
  * Chat v2 (2026-12-16): pupils in the chat, the parents' read-only view of a pupil's private chat with staff,
@@ -49,23 +50,32 @@ const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x20]), Buffer.from('ftypisom')
 type Item = { id: string; kind: string; [k: string]: any };
 type Msg = { id: string; text: string | null; [k: string]: any };
 
+/**
+ * One school: 7-A and 6-B (the 2–7 age group), 9-V (8–11) and 1-A (1st grade). The teacher teaches 7-A, teacher2
+ * teaches 6-B. Vali, Ali and Kamron are in 7-A, Sardor in 6-B, Aziz in 9-V, Kamola in 1-A.
+ */
 async function school() {
   const admin = await userClient(app, 'admin', 'v2-admin', { fullName: 'Karimova Dilnoza' });
   const teacher = await userClient(app, 'teacher', 'v2-teacher', { fullName: 'Rahimov Anvar' });
   const teacher2 = await userClient(app, 'teacher', 'v2-teacher2', { fullName: 'Soliyev Bekzod' });
   const [a7] = await db.insert(classes).values({ name: '7-A', gradeLevel: 7 }).returning();
-  const [b9] = await db.insert(classes).values({ name: '9-B', gradeLevel: 9 }).returning();
+  const [b9] = await db.insert(classes).values({ name: '6-B', gradeLevel: 6 }).returning();
+  const [v9] = await db.insert(classes).values({ name: '9-V', gradeLevel: 9 }).returning();
+  const [a1] = await db.insert(classes).values({ name: '1-A', gradeLevel: 1 }).returning();
   const [math] = await db.insert(subjects).values({ name: 'Matematika' }).returning();
   await db.insert(teachingAssignments).values({ teacherId: teacher.user.id, classId: a7!.id, subjectId: math!.id });
   await db.insert(teachingAssignments).values({ teacherId: teacher2.user.id, classId: b9!.id, subjectId: math!.id });
   const vali = await userClient(app, 'student', 'v2-vali', { fullName: 'Aliyev Vali', classId: a7!.id });
   const ali = await userClient(app, 'student', 'v2-ali', { fullName: 'Karimov Ali', classId: a7!.id });
+  const kamron = await userClient(app, 'student', 'v2-kamron', { fullName: 'Saidov Kamron', classId: a7!.id });
   const sardor = await userClient(app, 'student', 'v2-sardor', { fullName: 'Toshmatov Sardor', classId: b9!.id });
+  const aziz = await userClient(app, 'student', 'v2-aziz', { fullName: 'Rasulov Aziz', classId: v9!.id });
+  const kamola = await userClient(app, 'student', 'v2-kamola', { fullName: 'Yusupova Kamola', classId: a1!.id });
   const mother = await userClient(app, 'parent', 'v2-mother', { fullName: 'Aliyeva Malika' });
   const other = await userClient(app, 'parent', 'v2-other', { fullName: 'Toshmatova Nigora' });
   await db.insert(parentLinks).values({ parentId: mother.user.id, studentId: vali.user.id, via: 'import' });
   await db.insert(parentLinks).values({ parentId: other.user.id, studentId: sardor.user.id, via: 'import' });
-  return { admin, teacher, teacher2, vali, ali, sardor, mother, other, a7: a7!, b9: b9! };
+  return { admin, teacher, teacher2, vali, ali, kamron, sardor, aziz, kamola, mother, other, a7: a7!, b9: b9!, v9: v9!, a1: a1! };
 }
 
 const start = (c: Client, userId: string) => c.post('/api/chat/conversations', { userId });
@@ -83,14 +93,15 @@ describe('chat v2', () => {
     // Classmates first.
     expect(contacts[0]?.id).toBe(s.ali.user.id);
     expect(about(s.ali.user.id)).toBe('Sinfdosh (7-A)');
-    expect(about(s.sardor.user.id)).toBe('O‘quvchi (9-B)');
+    expect(about(s.sardor.user.id)).toBe('O‘quvchi (6-B)');
     expect(about(s.teacher.user.id)).toBe('Ustoz — Matematika');
     expect(about(s.mother.user.id)).toBe('Ota-onangiz');
     expect(about(s.admin.user.id)).toBe('Ma’muriyat');
-    for (const id of [s.teacher2.user.id, s.other.user.id]) expect(about(id)).toBeUndefined();
+    // Another class's teacher, another child's parent, a pupil of 8–11 and a 1st-grader: not offered.
+    for (const id of [s.teacher2.user.id, s.other.user.id, s.aziz.user.id, s.kamola.user.id]) expect(about(id)).toBeUndefined();
 
     for (const id of [s.ali.user.id, s.sardor.user.id, s.teacher.user.id, s.mother.user.id, s.admin.user.id]) expect((await start(s.vali.client, id)).statusCode).toBe(200);
-    for (const id of [s.teacher2.user.id, s.other.user.id]) expect((await start(s.vali.client, id)).statusCode).toBe(403);
+    for (const id of [s.teacher2.user.id, s.other.user.id, s.aziz.user.id, s.kamola.user.id]) expect((await start(s.vali.client, id)).statusCode).toBe(403);
     // The other way round: a teacher of another class, another child's parent.
     expect((await start(s.teacher2.client, s.vali.user.id)).statusCode).toBe(403);
     expect((await start(s.other.client, s.vali.user.id)).statusCode).toBe(403);
@@ -173,7 +184,7 @@ describe('chat v2', () => {
     expect((await list(s.teacher.client)).items.find((i) => i.kind === 'class')?.id).toBe(cv.id);
     expect((await list(s.sardor.client)).items.find((i) => i.id === cv.id)).toBeUndefined();
     expect((await s.sardor.client.get(`/api/chat/conversations/${cv.id}`)).statusCode).toBe(404);
-    // Sardor moves to 7-A: in its chat at once, out of 9-B's.
+    // Sardor moves to 7-A: in its chat at once, out of 6-B's.
     await db.update(studentProfiles).set({ classId: s.a7.id }).where(eq(studentProfiles.userId, s.sardor.user.id));
     const mine = (await list(s.sardor.client)).items.filter((i) => i.kind === 'class');
     expect(mine.map((i) => i.title)).toEqual(['7-A sinfi']);
@@ -224,9 +235,9 @@ describe('chat v2', () => {
     expect(json(await s.sardor.client.get('/api/chat/search?q=mashq')).items).toEqual([]);
 
     // Forwarding: «Karimov Ali» stays as the author.
-    const g = json(await s.vali.client.post('/api/chat/groups', { title: 'Sinf do‘stlari', memberIds: [s.sardor.user.id, s.ali.user.id] }));
+    const g = json(await s.vali.client.post('/api/chat/groups', { title: 'Sinf do‘stlari', memberIds: [s.kamron.user.id, s.ali.user.id] }));
     expect(json(await s.vali.client.post(`/api/chat/messages/${a.id}/forward`, { conversationIds: [g.id] }))).toEqual({ sent: 1 });
-    expect((await thread(s.sardor.client, g.id)).messages.at(-1)).toMatchObject({ text: '45- va 46-mashq, 3-bet', forwardedFrom: 'Karimov Ali', sender: { fullName: 'Aliyev Vali' } });
+    expect((await thread(s.kamron.client, g.id)).messages.at(-1)).toMatchObject({ text: '45- va 46-mashq, 3-bet', forwardedFrom: 'Karimov Ali', sender: { fullName: 'Aliyev Vali' } });
 
     // Deleting: for me (only my view), for all (the sender, within 15 minutes).
     expect((await s.vali.client.del(`/api/chat/messages/${a.id}?for=me`)).statusCode).toBe(200);
@@ -305,10 +316,10 @@ describe('chat v2', () => {
     expect(note).toMatchObject({ kind: 'video_note', durationSec: 7, file: { mime: 'video/webm' } });
     expect((await find(s.ali.client, id))!.lastMessage.text).toBe('⏺ Dumaloq video');
     // Forwarding a video shares the same file (it is not copied).
-    const g2 = json(await s.vali.client.post('/api/chat/groups', { title: 'Futbol', memberIds: [s.ali.user.id, s.sardor.user.id] }));
+    const g2 = json(await s.vali.client.post('/api/chat/groups', { title: 'Futbol', memberIds: [s.ali.user.id, s.kamron.user.id] }));
     expect(json(await s.vali.client.post(`/api/chat/messages/${vid!.id}/forward`, { conversationIds: [g2.id] }))).toEqual({ sent: 1 });
-    expect((await thread(s.sardor.client, g2.id)).messages.at(-1)).toMatchObject({ kind: 'video', file: { id: vid!.file.id }, forwardedFrom: 'Aliyev Vali' });
-    expect((await s.sardor.client.get(`/api/files/${vid!.file.id}`)).statusCode).toBe(200);
+    expect((await thread(s.kamron.client, g2.id)).messages.at(-1)).toMatchObject({ kind: 'video', file: { id: vid!.file.id }, forwardedFrom: 'Aliyev Vali' });
+    expect((await s.kamron.client.get(`/api/files/${vid!.file.id}`)).statusCode).toBe(200);
     // The conversation's two people open the files; nobody else (not even the administration) does.
     const res = await s.ali.client.get(`/api/files/${p!.file.id}`);
     expect([res.statusCode, res.headers['content-type']]).toEqual([200, 'image/png']);
@@ -318,57 +329,221 @@ describe('chat v2', () => {
     expect((await s.ali.client.get(`/api/files/${p!.file.id}`)).statusCode).toBe(404);
   });
 
-  it('«Maxfiy chat»: an adult hides a chat; only a one-time code sent to their Telegram opens it, for a while', async () => {
+  it('«Maxfiy papka»: its own password (made once, typed twice); hidden chats only while it is open; adults only', async () => {
     const s = await school();
     const { id } = json(await start(s.mother.client, s.teacher.user.id));
     await say(s.mother.client, id, 'Maxfiy savol (TEST-ONLY)');
-    // Without Telegram there is nowhere to send the code: not hidden.
-    expect(json(await s.mother.client.put(`/api/chat/conversations/${id}/state`, { hidden: true })).error.code).toBe('telegram_required');
-    await linkTelegram(s.mother.user.id, 7_700_010);
+    const state = async (c: Client) => json(await c.get('/api/chat/hidden'));
+    expect(await state(s.mother.client)).toMatchObject({ available: true, hasPassword: false, open: false, count: null });
+    // Without a password (and an open folder) nothing goes into it.
+    expect(json(await s.mother.client.put(`/api/chat/conversations/${id}/state`, { hidden: true })).error.code).toBe('password_required');
+    // Making the password: typed twice, not an obvious one.
+    const make = (password: string, confirm = password) => s.mother.client.post('/api/chat/hidden/password', { password, confirm });
+    expect(json(await make('Gul2026!', 'Gul2027!')).error.code).toBe('password_mismatch');
+    expect(json(await make('1234')).error.code).toBe('password_weak');
+    expect(json(await make('abc')).error.code).toBe('password_invalid');
+    expect(json(await make('Gul2026!'))).toMatchObject({ hasPassword: true, open: true, count: 0 });
+    expect(json(await make('Boshqa2026')).error.code).toBe('password_exists');
+    // Only the hash is kept.
+    const [f] = await db.select().from(chatUnlocks).where(eq(chatUnlocks.userId, s.mother.user.id));
+    expect(f!.passwordHash).toMatch(/^scrypt\$/);
+    expect(f!.passwordHash).not.toContain('Gul2026!');
+    // Open: the chat goes into the folder.
     expect((await s.mother.client.put(`/api/chat/conversations/${id}/state`, { hidden: true })).statusCode).toBe(200);
-    // Out of her list and search; the conversation answers «locked»; the other side sees it as usual.
+    expect(await find(s.mother.client, id)).toMatchObject({ hidden: true });
+    expect((await state(s.mother.client)).count).toBe(1);
+    // Closed: out of the list, search and the badge; the chat itself answers «locked»; the other side sees it as usual.
+    expect((await s.mother.client.post('/api/chat/hidden/lock')).statusCode).toBe(200);
+    expect(await state(s.mother.client)).toMatchObject({ open: false, count: null });
     expect(await find(s.mother.client, id)).toBeUndefined();
     expect(json(await s.mother.client.get('/api/chat/search?q=Maxfiy')).items).toEqual([]);
     const locked = await s.mother.client.get(`/api/chat/conversations/${id}`);
     expect([locked.statusCode, json(locked).error.code]).toEqual([423, 'chat_locked']);
     expect(await find(s.teacher.client, id)).toBeDefined();
-    expect(json(await s.mother.client.get('/api/chat/hidden'))).toMatchObject({ available: true, open: false, count: 1 });
-    // No alert from a hidden chat.
     await db.update(chatParticipants).set({ lastReadAt: sql`now() - interval '1 hour'`, notifiedAt: null }).where(eq(chatParticipants.userId, s.mother.user.id));
     await say(s.teacher.client, id, 'Javob (TEST-ONLY)');
     expect(await db.$count(notifications, and(eq(notifications.userId, s.mother.user.id), eq(notifications.kind, 'chat.message')))).toBe(0);
     expect(json(await s.mother.client.get('/api/chat/unread')).unread).toBe(0);
-    // Pupils have no hidden chats at all.
-    expect(json(await s.vali.client.get('/api/chat/hidden'))).toMatchObject({ available: false });
-    expect((await s.vali.client.post('/api/chat/hidden/code')).statusCode).toBe(403);
-
-    // The code goes to her own Telegram through the account bot; only a salted hash is kept.
-    expect(json(await s.mother.client.post('/api/chat/hidden/code'))).toMatchObject({ sent: true, expiresInSec: 300 });
-    const lastCode = async () => {
-      const [m] = await db.select().from(telegramOutbox).where(eq(telegramOutbox.chatId, 7_700_010)).orderBy(desc(telegramOutbox.id)).limit(1);
-      expect(m!.bot).toBe('account');
-      return /<b>(\d{6})<\/b>/.exec(m!.text)![1]!;
-    };
-    const code = await lastCode();
-    const [row] = await db.select().from(chatUnlocks).where(eq(chatUnlocks.userId, s.mother.user.id));
-    expect(row!.codeHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(row!.codeHash).not.toContain(code);
-    const wrong = (c: string) => (c === '000000' ? '111111' : '000000');
-    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { code: wrong(code) })).error.code).toBe('code_wrong');
-    expect((await s.mother.client.post('/api/chat/hidden/unlock', { code })).statusCode).toBe(200);
-    expect(await find(s.mother.client, id)).toMatchObject({ hidden: true });
+    // The password opens it again.
+    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { password: 'Gul2026!' }))).toMatchObject({ open: true, count: 1 });
     expect((await thread(s.mother.client, id)).messages.map((m: Msg) => m.text)).toEqual(['Maxfiy savol (TEST-ONLY)', 'Javob (TEST-ONLY)']);
-    // A code works once.
-    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { code })).error.code).toBe('code_expired');
-    // Closing (or the time running out) locks it again.
-    expect((await s.mother.client.post('/api/chat/hidden/lock')).statusCode).toBe(200);
+    // Its auto-lock is the person's setting.
+    expect(json(await s.mother.client.put('/api/chat/settings', { autoLockMin: 5 }))).toMatchObject({ autoLockMin: 5 });
+    expect(json(await s.mother.client.put('/api/chat/settings', { autoLockMin: 7 })).error).toBeDefined();
+    await s.mother.client.post('/api/chat/hidden/lock');
+    const opened = json(await s.mother.client.post('/api/chat/hidden/unlock', { password: 'Gul2026!' }));
+    expect(new Date(opened.until).getTime() - Date.now()).toBeLessThanOrEqual(5 * 60_000 + 2_000);
+    // Open on this device only: the same parent signed in elsewhere sees it closed; opening it there closes it here.
+    const phone = new Client(app);
+    expect((await phone.post('/api/auth/login', { login: 'v2-mother', password: PASSWORD })).statusCode).toBe(200);
+    expect(json(await phone.get('/api/chat/hidden'))).toMatchObject({ hasPassword: true, open: false });
+    expect(await find(phone, id)).toBeUndefined();
+    expect((await phone.get(`/api/chat/conversations/${id}`)).statusCode).toBe(423);
+    expect(json(await phone.post('/api/chat/hidden/unlock', { password: 'Gul2026!' }))).toMatchObject({ open: true });
+    expect(await find(phone, id)).toMatchObject({ hidden: true });
+    expect(json(await s.mother.client.get('/api/chat/hidden'))).toMatchObject({ open: false });
     expect((await s.mother.client.get(`/api/chat/conversations/${id}`)).statusCode).toBe(423);
-    // Five wrong tries use a code up.
-    await s.mother.client.post('/api/chat/hidden/code');
-    const code2 = await lastCode();
-    for (let i = 0; i < 5; i++) expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { code: wrong(code2) })).error.code).toBe('code_wrong');
-    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { code: code2 })).error.code).toBe('too_many_attempts');
-    expect(await db.$count(auditLogs, eq(auditLogs.action, 'chat.hidden.code'))).toBe(2);
+    // Pupils have no folder; a chat with a pupil never goes into one; a class chat neither.
+    expect(await state(s.vali.client)).toMatchObject({ available: false });
+    expect((await s.vali.client.post('/api/chat/hidden/password', { password: 'Gul2026!', confirm: 'Gul2026!' })).statusCode).toBe(403);
+    const withPupil = json(await start(s.teacher.client, s.vali.user.id)).id as string;
+    await s.teacher.client.post('/api/chat/hidden/password', { password: 'Ustoz2026!', confirm: 'Ustoz2026!' });
+    expect((await s.teacher.client.put(`/api/chat/conversations/${withPupil}/state`, { hidden: true })).statusCode).toBe(403);
+    expect(await db.$count(auditLogs, eq(auditLogs.action, 'chat.privacy.password_create'))).toBe(2);
+  });
+
+  it('wrong folder passwords: counted and audited; 3 — the platform owner and the person are told; 5 — a 15-minute pause', async () => {
+    const s = await school();
+    const owner = await ownerClient(app);
+    await linkTelegram(s.mother.user.id, 7_700_020);
+    await s.mother.client.post('/api/chat/hidden/password', { password: 'Gul2026!', confirm: 'Gul2026!' });
+    await s.mother.client.post('/api/chat/hidden/lock');
+    const tryWith = (password: string) => s.mother.client.post('/api/chat/hidden/unlock', { password });
+    for (const left of [4, 3]) expect(json(await tryWith('Noto‘g‘ri1')).error.message).toContain(`yana ${left} ta urinish`);
+    const ownerAlerts = () =>
+      asPlatform(() =>
+        db
+          .select()
+          .from(notifications)
+          .where(and(eq(notifications.userId, owner.user.id), eq(notifications.kind, 'security'))),
+      );
+    expect(await ownerAlerts()).toHaveLength(0);
+    // The 3rd wrong one: the owner's security alert (who, which school — never the password) and the person's warning.
+    expect(json(await tryWith('Noto‘g‘ri1')).error.code).toBe('password_wrong');
+    const [alert] = await ownerAlerts();
+    expect(alert).toMatchObject({ title: '🔐 Xavfsizlik: maxfiy papka paroli', link: '/app/security' });
+    expect(alert!.body).toContain('Aliyeva Malika (ota-ona');
+    expect(alert!.body).toContain('3 marta noto‘g‘ri');
+    expect(alert!.body).not.toContain('Noto‘g‘ri1');
+    expect(await db.$count(notifications, and(eq(notifications.userId, s.mother.user.id), eq(notifications.kind, 'security')))).toBe(1);
+    // The 5th: closed for 15 minutes — even the right password waits.
+    expect(json(await tryWith('Noto‘g‘ri1')).error.code).toBe('password_wrong');
+    const fifth = await tryWith('Noto‘g‘ri1');
+    expect([fifth.statusCode, json(fifth).error.code]).toEqual([429, 'privacy_locked']);
+    expect(json(await tryWith('Gul2026!')).error.code).toBe('privacy_locked');
+    expect((await json(await s.mother.client.get('/api/chat/hidden'))).lockedUntil).not.toBeNull();
+    expect(await ownerAlerts()).toHaveLength(2);
+    const wrongs = await db.select().from(auditLogs).where(eq(auditLogs.action, 'chat.privacy.wrong_password'));
+    expect(wrongs.map((w) => (w.meta as { attempt: number }).attempt)).toEqual([1, 2, 3, 4, 5]);
+    expect(JSON.stringify(wrongs)).not.toContain('Noto‘g‘ri1');
+    // After the pause the right password works.
+    await db.update(chatUnlocks).set({ lockedUntil: sql`now() - interval '1 minute'` }).where(eq(chatUnlocks.userId, s.mother.user.id));
+    expect(json(await tryWith('Gul2026!'))).toMatchObject({ open: true });
+  });
+
+  it('a forgotten folder password: a one-time Telegram code or the account password; changing it needs the old one', async () => {
+    const s = await school();
+    await s.mother.client.post('/api/chat/hidden/password', { password: 'Gul2026!', confirm: 'Gul2026!' });
+    await s.mother.client.post('/api/chat/hidden/lock');
+    // No Telegram: the code cannot be sent — the account password can.
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset/code')).error.code).toBe('telegram_required');
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { accountPassword: 'notogri-parol', password: 'Yangi2026!', confirm: 'Yangi2026!' })).error.code).toBe('password_wrong');
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { accountPassword: PASSWORD, password: 'Yangi2026!', confirm: 'Yangi2026!' }))).toMatchObject({ open: true });
+    await s.mother.client.post('/api/chat/hidden/lock');
+    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { password: 'Gul2026!' })).error.code).toBe('password_wrong');
+    expect(json(await s.mother.client.post('/api/chat/hidden/unlock', { password: 'Yangi2026!' }))).toMatchObject({ open: true });
+    // With Telegram: a 6-digit code to the account bot, once.
+    await linkTelegram(s.mother.user.id, 7_700_030);
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset/code'))).toMatchObject({ sent: true, expiresInSec: 300 });
+    const [msg] = await db.select().from(telegramOutbox).where(eq(telegramOutbox.chatId, 7_700_030)).orderBy(desc(telegramOutbox.id)).limit(1);
+    expect(msg!.bot).toBe('account');
+    const code = /<b>(\d{6})<\/b>/.exec(msg!.text)![1]!;
+    const wrongCode = code === '000000' ? '111111' : '000000';
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { code: wrongCode, password: 'Uchinchi26', confirm: 'Uchinchi26' })).error.code).toBe('code_wrong');
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { code, password: 'Uchinchi26', confirm: 'Uchinchi26' }))).toMatchObject({ open: true });
+    expect(json(await s.mother.client.post('/api/chat/hidden/reset', { code, password: 'Tortinchi26', confirm: 'Tortinchi26' })).error.code).toBe('code_expired');
+    // Changing: the current password first.
+    expect(json(await s.mother.client.post('/api/chat/hidden/password/change', { current: 'Yangi2026!', password: 'Beshinchi26', confirm: 'Beshinchi26' })).error.code).toBe('password_wrong');
+    expect((await s.mother.client.post('/api/chat/hidden/password/change', { current: 'Uchinchi26', password: 'Beshinchi26', confirm: 'Beshinchi26' })).statusCode).toBe(200);
+    expect(await db.$count(auditLogs, eq(auditLogs.action, 'chat.privacy.reset'))).toBe(2);
+    expect(await db.$count(auditLogs, eq(auditLogs.action, 'chat.privacy.password_change'))).toBe(1);
+  });
+
+  it('ages kept apart: 2–7 and 8–11 do not mix; a 1st-grader has no pupils’ chats and no class chat', async () => {
+    const s = await school();
+    // Vali (7) and Sardor (6): one age group. Aziz (9): another. Kamola (1st grade): none.
+    expect((await start(s.vali.client, s.sardor.user.id)).statusCode).toBe(200);
+    expect((await start(s.aziz.client, s.vali.user.id)).statusCode).toBe(403);
+    expect((await start(s.kamola.client, s.vali.user.id)).statusCode).toBe(403);
+    expect(json(await s.kamola.client.get('/api/chat/contacts')).items.filter((c: { role: string }) => c.role === 'student')).toEqual([]);
+    expect(json(await s.aziz.client.get('/api/chat/contacts')).items.filter((c: { role: string }) => c.role === 'student')).toEqual([]);
+    // Class chats: 2–11 only.
+    expect((await list(s.vali.client)).items.some((i) => i.kind === 'class')).toBe(true);
+    expect((await list(s.aziz.client)).items.some((i) => i.kind === 'class')).toBe(true);
+    expect((await list(s.kamola.client)).items.some((i) => i.kind === 'class')).toBe(false);
+    // A teacher's group with pupils of two age groups: refused; one age group: made (the teacher is the permission).
+    const [both] = await db
+      .insert(teachingAssignments)
+      .values({ teacherId: s.teacher.user.id, classId: s.v9.id, subjectId: (await db.select().from(subjects))[0]!.id })
+      .returning();
+    expect(both).toBeDefined();
+    const mixed = await s.teacher.client.post('/api/chat/groups', { title: 'Aralash', memberIds: [s.vali.user.id, s.aziz.user.id] });
+    expect(mixed.statusCode).toBe(403);
+    await db.insert(teachingAssignments).values({ teacherId: s.teacher.user.id, classId: s.b9.id, subjectId: (await db.select().from(subjects))[0]!.id });
+    expect((await s.teacher.client.post('/api/chat/groups', { title: 'Olimpiada', memberIds: [s.vali.user.id, s.sardor.user.id] })).statusCode).toBe(200);
+  });
+
+  it('a pupil’s group with another class: only with the administration’s permission — request, approve or turn down', async () => {
+    const s = await school();
+    // Classmates: made at once. Another class: needs permission.
+    expect((await s.vali.client.post('/api/chat/groups', { title: 'Sinfdoshlar', memberIds: [s.ali.user.id, s.kamron.user.id] })).statusCode).toBe(200);
+    const cross = await s.vali.client.post('/api/chat/groups', { title: 'Futbol jamoasi', memberIds: [s.ali.user.id, s.sardor.user.id] });
+    expect([cross.statusCode, json(cross).error.code]).toEqual([409, 'needs_permission']);
+    // A request is only for what needs permission; two age groups never.
+    expect(json(await s.vali.client.post('/api/chat/group-requests', { title: 'Sinfdoshlar 2', memberIds: [s.ali.user.id] })).error.code).toBe('no_permission_needed');
+    expect((await s.vali.client.post('/api/chat/group-requests', { title: 'Aralash', memberIds: [s.ali.user.id, s.aziz.user.id] })).statusCode).toBe(403);
+    expect((await s.teacher.client.post('/api/chat/group-requests', { title: 'X', memberIds: [s.vali.user.id, s.ali.user.id] })).statusCode).toBe(403);
+    const req = json(await s.vali.client.post('/api/chat/group-requests', { title: 'Futbol jamoasi', memberIds: [s.ali.user.id, s.sardor.user.id] }));
+    expect(req).toMatchObject({ status: 'pending' });
+    // The administration is told and sees the members with their classes.
+    const [bell] = await db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, s.admin.user.id), eq(notifications.kind, 'chat.group_request')));
+    expect(bell?.link).toBe('/app/chat-reports?tab=requests');
+    const pending = json(await s.admin.client.get('/api/admin/chat/group-requests'));
+    expect(pending.pendingCount).toBe(1);
+    expect(pending.items[0]).toMatchObject({ title: 'Futbol jamoasi', requesterName: 'Aliyev Vali', requesterClass: '7-A' });
+    expect(pending.items[0].members.map((m: { fullName: string; className: string }) => `${m.fullName} (${m.className})`).sort()).toEqual(['Karimov Ali (7-A)', 'Toshmatov Sardor (6-B)']);
+    for (const c of [s.teacher.client, s.vali.client]) expect((await c.get('/api/admin/chat/group-requests')).statusCode).toBe(403);
+    // Approved: the group is made with Vali as its owner and a note who allowed it.
+    const ok = json(await s.admin.client.post(`/api/admin/chat/group-requests/${req.id}/decide`, { approve: true }));
+    const t = await thread(s.sardor.client, ok.conversationId);
+    expect(t).toMatchObject({ kind: 'group', title: 'Futbol jamoasi', membersCount: 3 });
+    expect(t.messages.map((m: Msg) => m.text)).toEqual(['Aliyev Vali «Futbol jamoasi» guruhini yaratdi', 'Maktab ma’muriyati ruxsati bilan (Karimova Dilnoza)']);
+    expect(json(await s.vali.client.get('/api/chat/group-requests')).items[0]).toMatchObject({ status: 'approved', conversationId: ok.conversationId });
+    expect((await s.admin.client.post(`/api/admin/chat/group-requests/${req.id}/decide`, { approve: true })).statusCode).toBe(400);
+    // Turned down: with a reason, the pupil is told. Another one taken back by the pupil.
+    const r2 = json(await s.vali.client.post('/api/chat/group-requests', { title: 'Shaxmat', memberIds: [s.sardor.user.id, s.kamron.user.id] }));
+    expect((await s.admin.client.post(`/api/admin/chat/group-requests/${r2.id}/decide`, { approve: false, reason: 'Avval sinf rahbari bilan gaplashing' })).statusCode).toBe(200);
+    const told = await db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, s.vali.user.id), eq(notifications.kind, 'chat.group_request')));
+    expect(told.map((n) => n.body)).toContain('«Shaxmat»: Avval sinf rahbari bilan gaplashing.');
+    const r3 = json(await s.vali.client.post('/api/chat/group-requests', { title: 'Kitob', memberIds: [s.sardor.user.id, s.ali.user.id] }));
+    expect((await s.vali.client.del(`/api/chat/group-requests/${r3.id}`)).statusCode).toBe(200);
+    expect((await s.ali.client.del(`/api/chat/group-requests/${r3.id}`)).statusCode).toBe(404);
+    // A pupil adding another class's pupil to their own group: also needs permission.
+    const own = json(await s.vali.client.post('/api/chat/groups', { title: 'Uchovlon', memberIds: [s.ali.user.id, s.kamron.user.id] }));
+    expect(json(await s.vali.client.post(`/api/chat/conversations/${own.id}/members`, { userIds: [s.sardor.user.id] })).error.code).toBe('needs_permission');
+    expect(await db.$count(auditLogs, eq(auditLogs.action, 'chat.group_request.approve'))).toBe(1);
+    expect(await db.$count(auditLogs, eq(auditLogs.action, 'chat.group_request.reject'))).toBe(1);
+  });
+
+  it('privacy setting: «onlayn / oxirgi marta» hidden from everybody when the person chooses «Hech kim»', async () => {
+    const s = await school();
+    const { id } = json(await start(s.vali.client, s.ali.user.id));
+    await db
+      .update(users)
+      .set({ lastSeenAt: new Date('2026-12-16T10:00:00Z') })
+      .where(eq(users.id, s.ali.user.id));
+    expect((await thread(s.vali.client, id)).other.lastSeenAt).not.toBeNull();
+    expect(json(await s.ali.client.put('/api/chat/settings', { lastSeen: 'nobody' }))).toMatchObject({ lastSeen: 'nobody' });
+    expect((await thread(s.vali.client, id)).other).toMatchObject({ online: false, lastSeenAt: null });
+    expect((await find(s.vali.client, id))!.other).toMatchObject({ online: false, lastSeenAt: null });
+    expect(json(await s.vali.client.get(`/api/chat/users/${s.ali.user.id}`))).toMatchObject({ online: false, lastSeenAt: null });
+    expect(json(await s.ali.client.get('/api/chat/profile')).settings).toMatchObject({ lastSeen: 'nobody', autoLockMin: 15 });
   });
 
   it('reports go to the school’s administration and to the platform owner: delete, a writing ban or dismiss — audited', async () => {

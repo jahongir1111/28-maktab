@@ -134,6 +134,21 @@
   font: inherit;
   outline: none;
 }
+.chat-search-lupa {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
 .chat-search-clear {
   border: 0;
   background: none;
@@ -190,6 +205,25 @@
   background: var(--primary);
   border-color: var(--primary);
   color: var(--primary-ink);
+}
+.chat-pw {
+  display: grid;
+  gap: 10px;
+}
+.chat-pw-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 14px;
+}
+.chat-pw-links button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--primary-text, var(--primary));
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
 }
 .chat-folder-badge {
   min-width: 20px;

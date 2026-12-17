@@ -1,10 +1,44 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, ArrowLeft, BellOff, Check, CheckCheck, Eye, Lock, MessageSquarePlus, Pin, ScanSearch, Search, UserCircle2, UserX, X } from 'lucide-react';
+import { Archive, ArrowLeft, BellOff, Check, CheckCheck, Eye, Lock, MessageSquarePlus, Pin, Search, UserCircle2, UserX, X } from 'lucide-react';
 import { api, qs } from '../../lib/api';
 import { Avatar, chatKeys, listTime } from './util';
 
-/** Folders as Telegram shows them; each only when it has something in it. */
+/** How long the magnifier must be held to open the private folder's password window (nothing shows it on screen). */
+const HOLD_MS = 3000;
+
+/**
+ * Holding the element for 3 seconds (finger, mouse, or Enter/Space on the keyboard) calls `onHold`. A short press
+ * does what it always did (focus the search). Nothing is drawn while holding.
+ */
+function useHold(onHold, enabled) {
+  const timer = useRef(null);
+  const stop = () => {
+    clearTimeout(timer.current);
+    timer.current = null;
+  };
+  const start = () => {
+    if (!enabled || timer.current) return;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      navigator.vibrate?.(20);
+      onHold();
+    }, HOLD_MS);
+  };
+  if (!enabled) return {};
+  return {
+    onPointerDown: start,
+    onPointerUp: stop,
+    onPointerLeave: stop,
+    onPointerCancel: stop,
+    onContextMenu: (e) => e.preventDefault(),
+    onKeyDown: (e) => (e.key === 'Enter' || e.key === ' ') && start(),
+    onKeyUp: stop,
+    onBlur: stop,
+  };
+}
+
+/** Folders as Telegram shows them; each only when it has something in it. Hidden chats live in «Maxfiy» only. */
 function folders(items, role) {
   const list = [
     // Everything, a parent's read-only view of their child's chats included (marked «faqat ko‘rish»).
@@ -18,7 +52,10 @@ function folders(items, role) {
     list.push({ key: 'staff', label: 'Ustozlar', test: (c) => c.kind === 'direct' && (c.other?.role === 'teacher' || c.other?.role === 'admin') });
   }
   if (role === 'parent') list.push({ key: 'kids', label: 'Farzandim', test: (c) => c.readOnly });
-  return list
+  const ordinary = list.map((f) => ({ ...f, test: (c) => !c.hidden && f.test(c) }));
+  // The private folder — only while it is open (the list has its chats only then).
+  if (items.some((c) => c.hidden)) ordinary.push({ key: 'hidden', label: 'Maxfiy', icon: true, test: (c) => c.hidden });
+  return ordinary
     .map((f) => {
       const inside = items.filter((c) => !c.archived && f.test(c));
       return { ...f, count: inside.length, unread: inside.reduce((s, c) => s + (c.muted ? 0 : c.unread), 0) };
@@ -32,10 +69,13 @@ function Ticks({ status }) {
   return <Check size={15} className="chat-tick" aria-label="Yuborildi" />;
 }
 
-export function ChatList({ data, role, activeId, onOpen, onNew, onProfile, onBlocked, onHidden, hidden, onLockHidden }) {
+export function ChatList({ data, role, activeId, onOpen, onNew, onPerson, onProfile, onBlocked, onHidden, hidden, onLockHidden }) {
   const [folder, setFolder] = useState('all');
   const [query, setQuery] = useState('');
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const input = useRef(null);
+  // Adults only: the private folder opens by holding the magnifier for 3 seconds — no button on the screen.
+  const hold = useHold(() => onHidden?.(), Boolean(hidden?.available));
   const items = data?.items ?? [];
   const tabs = useMemo(() => folders(items, role), [items, role]);
   const current = tabs.find((t) => t.key === folder) ?? tabs[0];
@@ -48,9 +88,17 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onProfile, onBlo
   const found = useQuery({
     queryKey: chatKeys.search(q),
     queryFn: () => api.get(`/api/chat/search${qs({ q })}`),
-    enabled: q.length >= 2,
+    enabled: q.replace(/^@/, '').length >= 2,
     staleTime: 15_000,
   });
+  // Telegram-like: people one may write to, by name or @username (the server applies the same rules as for chats).
+  const people = useQuery({
+    queryKey: chatKeys.contacts(q),
+    queryFn: () => api.get(`/api/chat/contacts${qs({ q })}`),
+    enabled: q.replace(/^@/, '').length >= 2,
+    staleTime: 15_000,
+  });
+  const peopleShown = (people.data?.items ?? []).filter((p) => !shown.some((c) => c.kind === 'direct' && c.other?.id === p.id)).slice(0, 8);
 
   return (
     <aside className="chat-list" aria-label="Suhbatlar">
@@ -66,11 +114,6 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onProfile, onBlo
           <>
             <h2>Chat</h2>
             <div className="chat-head-actions">
-              {hidden?.available && (
-                <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={onHidden} aria-label="Maxfiy chatlar (kod bilan)" title="Maxfiy chatlar">
-                  <ScanSearch size={18} />
-                </button>
-              )}
               <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={onBlocked} aria-label="Bloklanganlar" title="Bloklanganlar">
                 <UserX size={18} />
               </button>
@@ -84,18 +127,24 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onProfile, onBlo
           </>
         )}
       </div>
-      <label className="chat-search">
-        <Search size={16} aria-hidden />
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Qidirish — ism, @username yoki xabar" aria-label="Suhbat yoki xabar qidirish" />
+      <div className="chat-search">
+        {/* A short press focuses the search; holding it is the private folder's hidden door (adults only). */}
+        <button type="button" className="chat-search-lupa" tabIndex={-1} aria-label="Qidirish" onClick={() => input.current?.focus()} {...hold}>
+          <Search size={16} aria-hidden />
+        </button>
+        <input ref={input} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Qidirish — ism, @username yoki xabar" aria-label="Suhbat, odam yoki xabar qidirish" />
         {query && (
           <button type="button" className="chat-search-clear" onClick={() => setQuery('')} aria-label="Tozalash">
             <X size={14} />
           </button>
         )}
-      </label>
+      </div>
       {hidden?.open && (
         <div className="chat-hidden-bar" role="status">
-          <Lock size={14} aria-hidden /> Maxfiy chatlar ochiq
+          <Lock size={14} aria-hidden /> Maxfiy papka ochiq
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onHidden}>
+            Sozlash
+          </button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onLockHidden}>
             Yopish
           </button>
@@ -105,6 +154,7 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onProfile, onBlo
         <div className="chat-folders" role="tablist" aria-label="Papkalar">
           {tabs.map((t) => (
             <button key={t.key} type="button" role="tab" aria-selected={current?.key === t.key} className="chat-folder" onClick={() => setFolder(t.key)}>
+              {t.icon && <Lock size={13} aria-hidden />}
               {t.label}
               {t.unread > 0 && <span className="chat-folder-badge">{t.unread > 99 ? '99+' : t.unread}</span>}
             </button>
@@ -135,6 +185,7 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onProfile, onBlo
             </button>
           </li>
         )}
+        {q && shown.length > 0 && <li className="chat-section-title">Chatlar</li>}
         {shown.map((c) => (
           <li key={c.id}>
             <button type="button" className={`chat-item ${c.id === activeId ? 'active' : ''}`} onClick={() => onOpen(c.id)} aria-current={c.id === activeId ? 'true' : undefined}>
@@ -165,6 +216,26 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onProfile, onBlo
           </li>
         ))}
         {shown.length === 0 && !q && <li className="chat-empty-list">{archiveOpen ? 'Arxiv bo‘sh.' : 'Bu yerda hali suhbat yo‘q. «Yangi suhbat» tugmasi bilan boshlang.'}</li>}
+        {peopleShown.length > 0 && (
+          <>
+            <li className="chat-section-title">Odamlar</li>
+            {peopleShown.map((p) => (
+              <li key={p.id}>
+                <button type="button" className="chat-item chat-found" onClick={() => onPerson?.(p)}>
+                  <Avatar name={p.fullName} seed={p.id} fileId={p.avatarFileId} size={40} />
+                  <span className="chat-item-main">
+                    <span className="chat-item-top">
+                      <strong className="chat-title">{p.fullName}</strong>
+                    </span>
+                    <span className="chat-item-bottom">
+                      <span className="chat-preview">{[p.username ? `@${p.username}` : null, p.about].filter(Boolean).join(' · ')}</span>
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </>
+        )}
         {q.length >= 2 && (found.data?.items?.length ?? 0) > 0 && (
           <>
             <li className="chat-section-title">Xabarlar</li>

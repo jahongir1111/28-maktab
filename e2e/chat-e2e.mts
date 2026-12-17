@@ -5,8 +5,10 @@
  *   badge, opens the chat (the header names the child) and answers; the parent sees the answer live and the ticks
  *   turn «read»; deleting one's own message for everyone; reporting a message → the administration's «Chat
  *   shikoyatlari» and the platform owner's «Chat moderatsiyasi»; pupils write to a classmate (text and a picture) and
- *   see their class chat, with no «Maxfiy chat» for them; a teacher writes to a pupil → the pupil's parent reads it
- *   (read-only, with the notice), another parent cannot; a group; the «Maxfiy chat» lupa for adults; layouts on a
+ *   see their class chat, with no private folder for them; a teacher writes to a pupil → the pupil's parent reads it
+ *   (read-only, with the notice), another parent cannot; a group; a pupil's group with another class only with the
+ *   director's permission (request → approve); the private folder («Maxfiy papka»): no button anywhere — holding the
+ *   magnifier for 3 seconds, a password made once, the chat moved in, hidden when closed, opened again; layouts on a
  *   phone, a computer and a short laptop window (894×495), light and dark. (The AI page in that window: ai-e2e.ts.)
  *
  *   E2E_CHAT_DB=postgres://postgres@localhost:5432/maktab28_chat_e2e npx tsx e2e/chat-e2e.mts
@@ -54,6 +56,15 @@ const newChat = async (p: Page) => {
 };
 /** A person in the «Yangi suhbat» list by their exact name (another line may mention them: «… Aliyev Vali (7-A)»). */
 const contact = (p: Page, name: string) => p.locator('.modal .chat-picker-item', { has: p.locator(`b:text-is("${name}")`) });
+/** A chat in the list by its exact title (a parent's read-only view of the child's chat also names the teacher). */
+const chatItem = (p: Page, title: string) => p.locator('.chat-item', { has: p.locator(`.chat-title:text-is("${title}")`) });
+/** Holding the search magnifier for 3 seconds — the private folder's only door (there is no button). */
+const holdLupa = async (p: Page) => {
+  await p.locator('.chat-search-lupa').hover();
+  await p.mouse.down();
+  await p.waitForTimeout(3300);
+  await p.mouse.up();
+};
 /** Anybody whose line mentions this text (for «not offered» checks). */
 const mention = (p: Page, text: string) => p.locator('.modal .chat-picker-item', { hasText: text });
 
@@ -70,6 +81,9 @@ try {
   const classmate = await mk('student', 'Karimov Ali', { classId: cls.id });
   const parent = await mk('parent', 'Aliyeva Malika');
   const stranger = await mk('parent', 'Sobirova Nodira');
+  // Another class of the same age group (2–7): a group with it needs the director's permission.
+  const cls6 = (await post(admin, '/api/admin/classes', { name: '6-B', gradeLevel: 6 })).json.item;
+  await mk('student', 'Toshmatov Sardor', { classId: cls6.id });
   check((await post(admin, '/api/admin/assignments', { teacherId: teacher.user.id, classId: cls.id, subjectId: math.id })).status === 201, 'the teacher teaches mathematics in 7-A');
   // The parent ↔ child link (normally a code + SMS, or an administrator's approval): set directly for the test.
   const db = new pg.Client({ connectionString: DB });
@@ -142,7 +156,7 @@ try {
   check(String(report?.body ?? '').includes('Sog‘ayib keting') && !String(report?.body ?? '').includes('Vali bugun kasal'), 'admin: only the reported message, not the conversation', report?.body);
   await admin.goto(`${BASE}/app`);
   await settle(admin);
-  check(await visible(admin.locator('a[href="/app/chat-reports"]')), 'admin: «Chat shikoyatlari» in the menu');
+  check(await visible(admin.locator('a[href="/app/chat-reports"]')), 'admin: «Chat nazorati» in the menu');
   await admin.goto(`${BASE}/app/chat-reports`);
   await settle(admin);
   check(await visible(admin.getByText('Sog‘ayib keting', { exact: false })), 'admin: the reported message is on the page');
@@ -169,7 +183,8 @@ try {
   await s.goto(`${BASE}/app/chat`);
   await settle(s);
   check(await visible(s.locator('.chat-item', { hasText: '7-A sinfi' })), 'pupil: the class chat is there');
-  check((await s.getByRole('button', { name: 'Maxfiy chatlar (kod bilan)' }).count()) === 0, 'pupil: no «Maxfiy chat» lupa');
+  await holdLupa(s);
+  check((await s.locator('.modal').count()) === 0, 'pupil: holding the magnifier opens nothing (no private folder for pupils)');
   await newChat(s);
   check((await contact(s, 'Karimov Ali').innerText()).includes('Sinfdosh (7-A)'), 'pupil: the classmate is offered');
   check(await visible(contact(s, 'Rahimov Anvar Karimovich')), 'pupil: their teacher is offered');
@@ -244,16 +259,69 @@ try {
   // Live, without reloading: the classmate's computer shows the list beside the open conversation.
   check(await visible(a.locator('.chat-item', { hasText: 'Olimpiada guruhi' }), 15_000), 'pupil: the new group appears in the list live');
 
-  console.log('\n«Maxfiy chat»: the lupa for adults (the code comes by Telegram)');
+  console.log('\nA pupil’s group with another class: only with the director’s permission');
+  await s.goto(`${BASE}/app/chat`);
+  await settle(s);
+  await newChat(s);
+  await s.locator('.modal').getByRole('tab', { name: 'Guruh' }).click();
+  await s.locator('#grp-title').fill('Futbol jamoasi');
+  await contact(s, 'Karimov Ali').click();
+  await contact(s, 'Toshmatov Sardor').click();
+  await expecting(s, [409], async () => {
+    await s.locator('.modal').getByRole('button', { name: 'Guruh yaratish (3 kishi)' }).click();
+    check(await visible(s.locator('.modal').getByRole('button', { name: 'Ruxsat so‘rash' })), 'pupil: another class — «Ruxsat so‘rash» instead of «Guruh yaratish»');
+  });
+  await s.locator('.modal').getByRole('button', { name: 'Ruxsat so‘rash' }).click();
+  check(await visible(s.getByText('So‘rov yuborildi', { exact: false })), 'pupil: the request is sent');
+  await admin.goto(`${BASE}/app/chat-reports?tab=requests`);
+  await settle(admin);
+  const request = admin.locator('.card', { hasText: 'Futbol jamoasi' });
+  check(await visible(request), 'director: the request is in «Guruh so‘rovlari»');
+  check((await request.innerText()).includes('Toshmatov Sardor (6-B)'), 'director: with the members’ classes', await request.innerText());
+  await inspect(admin, 'chat-group-requests-desktop-light');
+  await request.getByRole('button', { name: 'Ruxsat berish' }).click();
+  check(await visible(admin.getByText('Ruxsat berildi — guruh ochildi')), 'director: permission given, the group is made');
+  check(await visible(s.locator('.chat-item', { hasText: 'Futbol jamoasi' }), 15_000), 'pupil: the group appears');
+
+  console.log('\n«Maxfiy papka»: no button anywhere — hold the magnifier for 3 seconds');
   await p.goto(`${BASE}/app/chat`);
   await settle(p);
-  await p.getByRole('button', { name: 'Maxfiy chatlar (kod bilan)' }).click();
-  check(await visible(p.locator('.modal', { hasText: 'bir martalik kod' })), 'parent: the hidden-chats dialog explains the code');
-  await expecting(p, [409], async () => {
-    await p.locator('.modal').getByRole('button', { name: 'Kodni Telegram’ga yuborish' }).click();
-    check(await visible(p.getByText('avval Telegram’ni ulang', { exact: false })), 'parent: without Telegram the code cannot be sent — says what to do');
-  });
-  await p.keyboard.press('Escape');
+  check((await p.getByRole('button', { name: /maxfiy/i }).count()) === 0, 'parent: nothing on the screen points to a private folder');
+  await holdLupa(p);
+  const folder = p.locator('.modal', { hasText: 'Maxfiy papka uchun alohida parol yarating' });
+  check(await visible(folder), 'parent: holding the magnifier opens the password window (first time: make a password)');
+  await inspect(p, 'chat-folder-create-mobile-light');
+  await p.locator('#pf-new').fill('Gul2026!');
+  await p.locator('#pf-confirm').fill('Gul2026!');
+  await folder.getByRole('button', { name: 'Parol yaratish va ochish' }).click();
+  check(await visible(p.getByText('Maxfiy papka ochiq')), 'parent: the folder is open');
+  await chatItem(p, 'Rahimov Anvar Karimovich').click();
+  await p.getByRole('button', { name: 'Suhbat amallari' }).click();
+  await p.getByRole('menuitem', { name: 'Maxfiy papkaga qo‘yish' }).click();
+  check(await visible(p.getByText('Maxfiy papkaga qo‘yildi')), 'parent: the chat goes into the folder');
+  await p.getByRole('button', { name: 'Suhbatlar ro‘yxati' }).click();
+  check(await visible(p.getByRole('tab', { name: 'Maxfiy' })), 'parent: the «Maxfiy» folder is there while open');
+  await p.locator('.chat-hidden-bar').getByRole('button', { name: 'Yopish' }).click();
+  check(await visible(p.getByText('Maxfiy papka yopildi')), 'parent: closed');
+  check((await chatItem(p, 'Rahimov Anvar Karimovich').count()) === 0, 'parent: the hidden chat is gone from the list');
+  check((await p.getByRole('tab', { name: 'Maxfiy' }).count()) === 0, 'parent: and so is the folder');
+  await holdLupa(p);
+  await p.locator('#pf-pw').fill('Gul2026!');
+  await p.locator('.modal').getByRole('button', { name: 'Ochish' }).click();
+  check(await visible(p.getByRole('tab', { name: 'Maxfiy' })), 'parent: the password opens it again');
+  // Open on this device only: the same parent's other session sees no folder.
+  const other = await newPage('desktop', 'light');
+  await login(other, parent.user.login, NEW_PASSWORD);
+  await other.goto(`${BASE}/app/chat`);
+  await settle(other);
+  check((await other.getByRole('tab', { name: 'Maxfiy' }).count()) === 0 && (await chatItem(other, 'Rahimov Anvar Karimovich').count()) === 0, 'parent’s other device: the folder stays closed there');
+  await other.context().close();
+  // Taken out of the folder again (the layouts below use this chat).
+  await p.getByRole('tab', { name: 'Maxfiy' }).click();
+  await chatItem(p, 'Rahimov Anvar Karimovich').click();
+  await p.getByRole('button', { name: 'Suhbat amallari' }).click();
+  await p.getByRole('menuitem', { name: 'Maxfiy papkadan chiqarish' }).click();
+  check(await visible(p.getByText('Oddiy ro‘yxatga qaytarildi')), 'parent: taken out of the folder again');
 
   console.log('\nLayouts');
   const pm = await newPage('mobile', 'dark');
@@ -261,7 +329,7 @@ try {
   await pm.goto(`${BASE}/app/chat`);
   await settle(pm);
   await inspect(pm, 'chat-list-mobile-dark');
-  await pm.locator('.chat-item', { hasText: 'Rahimov Anvar Karimovich' }).first().click();
+  await chatItem(pm, 'Rahimov Anvar Karimovich').click();
   await settle(pm);
   check(await visible(pm.getByRole('button', { name: 'Suhbatlar ro‘yxati' })), 'phone: the conversation has a back button');
   check(!(await pm.locator('.chat-list').isVisible()), 'phone: one pane at a time');

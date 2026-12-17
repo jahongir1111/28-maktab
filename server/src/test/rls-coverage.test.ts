@@ -37,6 +37,7 @@ describe('row level security coverage', () => {
       'chat_reports',
       'chat_bans',
       'chat_unlocks',
+      'chat_group_requests',
       'ai_policies',
       'ai_student_grants',
       'ai_feedback',

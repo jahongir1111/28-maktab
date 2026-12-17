@@ -4,6 +4,60 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-17 — Kontekst tizimi: qisqa indeks fayllari, eski jurnallar arxivda (tokenlarni tejash)
+
+- Yangi: `PROJECT_CONTEXT.md` (loyiha, stek, buyruqlar, qoidalar), `PROJECT_STATUS.md` (holat), `TECHNICAL_DECISIONS.md`
+  (qarorlar D-01…D-33), `NEXT_TASKS.md` (egasining 2026-12-16 dagi to‘rt topshirig‘i bitta ro‘yxatda, takrorlarsiz).
+- `CLAUDE.md`: o‘qish tartibi (avval `PROJECT_CONTEXT.md` va `NEXT_TASKS.md`), katta jurnallar faqat `grep` bilan, testlar
+  va tool chaqiruvlarini tejash qoidalari.
+- `PROGRESS.md` 1436 → 153 qator: 28-bosqich va undan oldingi checkpointlar `docs/archive/PROGRESS_ARCHIVE.md` ga;
+  `TEST_REPORT.md` 965 → 100 qator: 1–43-bo‘limlar `docs/archive/TEST_REPORT_ARCHIVE.md` ga. Matn o‘zgarmagan (skript
+  bilan tekshirildi), bo‘lim raqamlari saqlangan. `KONTEKST.md` boshida eslatma: boshidagi holat sanasi eskirgan.
+- Kod va baza o‘zgarmagan.
+
+## 2026-12-16 (kechqurun) — Chat ADVANCED: maxfiy papka o‘z paroli bilan, yosh guruhlari, sinflararo guruh faqat ruxsat bilan, Telegram kabi qidiruv — saytga hali joylanmagan (egasining ruxsatini kutadi)
+
+- **Maxfiy papka** (egasining «CHAT SYSTEM — ADVANCED UPDATE» topshirig‘i): ekranda hech qanday tugma yo‘q — qidiruv
+  lupasini **3 soniya bosib turish** parol oynasini ochadi (sichqoncha, barmoq yoki klaviaturada Enter/Probel).
+  Birinchi kirishda parol yaratiladi va takrorlanadi (4–64 belgi; 1234, 0000 kabi oson parol qabul qilinmaydi), bazada
+  faqat scrypt xeshi. Parol papkani **faqat shu qurilmada** (shu kirish sessiyasida) ochadi; boshqa qurilmada yopiq
+  qoladi; o‘zi yopiladi (1/5/15/30 daqiqa — sozlamada). Papka yopiq bo‘lsa — ichidagi suhbatlar ro‘yxatda, qidiruvda,
+  o‘qilmaganlar sonida va bildirishnomalarda yo‘q, nechta ekani ham aytilmaydi. «Maxfiy papkaga qo‘yish» menyusi
+  faqat papka ochiq bo‘lganda ko‘rinadi.
+- **Faqat kattalar** (ma’muriyat, o‘qituvchi, ota-ona): o‘quvchida papka yo‘q (lupani bosib turish hech narsa
+  ochmaydi), o‘quvchi qatnashgan suhbat va sinf chati papkaga qo‘yilmaydi — serverda.
+- **Noto‘g‘ri parol**: har urinish auditda (parolning o‘zi emas); 3-xato — platforma egasiga xavfsizlik bildirishnomasi
+  (kim, qaysi maktab, necha marta) va hisob egasiga ogohlantirish (bildirishnoma va Telegram); 5-xato — papka 15
+  daqiqaga yopiladi (to‘g‘ri parol ham kutadi); noto‘g‘ri urinish ochiq papkani ham yopadi.
+- **Parolni tiklash**: Telegram’ga bir martalik 6 xonali kod (5 daqiqa, 5 urinish, faqat xesh) yoki saytga kiradigan
+  hisob paroli bilan; parolni almashtirish — avval eskisi. Har tiklash va almashtirish auditda va hisob egasiga xabar.
+- **Maxfiylik sozlamalari** (Profil → «Maxfiylik»): «onlayn / oxirgi marta» — hammaga yoki hech kimga; maxfiy papka
+  o‘zi yopiladigan vaqt (papka ochiq bo‘lganda ko‘rinadi).
+- **Yosh guruhlari**: 2–7-sinflar va 8–11-sinflar alohida — o‘quvchi faqat o‘z guruhidagi o‘quvchilar bilan yozishadi
+  va guruhda bo‘ladi; 1-sinf o‘quvchisi boshqa o‘quvchilar bilan yozishmaydi (ota-onasi, o‘qituvchilari, ma’muriyat bor).
+  Sinf chatlari 2–11-sinflar uchun (1-sinf chati ochilmaydi; avval ochilgan bo‘lsa — xabarlar saqlanadi, a’zolar
+  chiqariladi). Ikki yosh guruhi aralash guruh — hech kim ochmaydi.
+- **Sinflararo guruh faqat ruxsat bilan**: o‘quvchi o‘z sinfdoshlari bilan guruhni o‘zi ochadi; boshqa sinf o‘quvchisi
+  qo‘shilsa — «Ruxsat so‘rash»: so‘rov direktorga boradi («Chat nazorati» → «Guruh so‘rovlari», a’zolar sinfi bilan),
+  ruxsat berilsa — guruh o‘sha zahoti ochiladi («Maktab ma’muriyati ruxsati bilan» yozuvi), rad etilsa — sabab bilan
+  xabar; o‘quvchi so‘rovni bekor qila oladi; bir vaqtda 5 tagacha ochiq so‘rov. O‘qituvchi va direktor bunday guruhni
+  o‘zi ochadi (bitta yosh guruhi ichida). Direktor menyusidagi «Chat shikoyatlari» → «Chat nazorati».
+- **Telegram kabi qidiruv**: bitta qidiruv — «Chatlar», «Odamlar» (ism yoki @username bo‘yicha, faqat yozish mumkin
+  bo‘lganlar; bosilsa suhbat ochiladi) va «Xabarlar».
+- **iPhone uchun ovoz**: brauzer qo‘llasa ovozli xabar va dumaloq video MP4’da yoziladi (iPhone o‘ynatadi); qurilma
+  formatni o‘ynata olmasa — «yuklab olib tinglang» havolasi.
+- Kamera faqat odam o‘zi bosganda ishlaydi — yashirin surat olish yo‘q (o‘zgarmagan qoida).
+- Baza (faqat qo‘shuvchi): `0051_chat_privacy` (`chat_unlocks` — parol xeshi, xato urinishlar, qulf, ogohlantirish
+  vaqti; `users.chat_settings`; yangi `chat_group_requests` — RLS + FORCE + platforma siyosati), `0052_chat_folder_session`
+  (papka qaysi qurilmada ochilgani). Telegram kodi bilan ochiladigan avvalgi «maxfiy chat» o‘rniga parol: avval
+  yashirilgan suhbatlar saqlanadi — egasi birinchi parolni yaratganda papkada ko‘rinadi.
+- API: `/api/chat/hidden` (holat), `/hidden/password` (yaratish), `/hidden/unlock`, `/hidden/lock`,
+  `/hidden/password/change`, `/hidden/reset/code`, `/hidden/reset`; `/api/chat/settings` (GET/PUT);
+  `/api/chat/group-requests` (POST, GET, DELETE `:id`); `/api/admin/chat/group-requests` (GET),
+  `/api/admin/chat/group-requests/:id/decide`. Avvalgi `/hidden/code` olib tashlandi (saytning o‘zi ishlatardi).
+- Mobil ilova — keyingi bosqich (32).
+
+
 ## 2026-12-16 (kech) — Telegram darajasidagi chat: o‘quvchilar, guruhlar, sinf chatlari, media, «Maxfiy chat», moderatsiya; AI sahifasi dizayni tuzatildi
 
 - **O‘quvchilar endi chatda** — faqat o‘z maktabida, qoidalar serverda har so‘rovda: o‘quvchi ↔ o‘quvchi (shaxsiy va

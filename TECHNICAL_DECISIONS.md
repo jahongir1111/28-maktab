@@ -1,0 +1,53 @@
+# TECHNICAL_DECISIONS — qabul qilingan qarorlar (qayta muhokama qilinmaydi; o‘zgarsa — shu yerda yangilanadi)
+
+Format: **ID — qaror** (sana) · sabab · qayerda.
+
+## Arxitektura va xavfsizlik
+- **D-01 — Tenant izolyatsiyasi RLS + FORCE bilan** · ko‘p maktab, shared hostingda ilova jadval egasi bo‘lib ishlaydi ·
+  `packages/core/src/db`, har yangi jadval: ENABLE + `_tenant` + `_platform` + FORCE + GRANT.
+- **D-02 — Platforma rejimi faqat SUPER_ADMIN uchun** (`asPlatform`); egasining bildirishnomalari platforma rejimida.
+- **D-03 — Migratsiyalar faqat qo‘shuvchi**; saytga chiqmagan migratsiyadagi xato ham yangi migratsiya bilan tuzatiladi
+  (0050 — video turi). Production: 0000–0050; lokal: 0000–0052.
+- **D-04 — Premium, to‘lovlar, AI provayderlari faqat SUPER_ADMIN’da** (2026-12-16, v29); direktorda faqat «AI qoidalari».
+- **D-05 — Soxta narsa yo‘q**: AI javobi, to‘lov, statistika, «Connected» holati faqat haqiqiy; ishlamasa — halol xato.
+- **D-06 — Deploy faqat egasining aniq ruxsati bilan** (2026-12-16 14:31 dan); update ZIP + deploy skripti (zaxira →
+  yig‘ish → tekshiruv); Claude parol/kalit kiritmaydi, saqlangan parol bilan kirmaydi, Eskiz SSO mumkin.
+
+## Chat (v30 + 31-bosqich)
+- **D-10 — Kim kimga yozadi (serverda, `mayChat`)**: bitta maktab ichida; o‘quvchi ↔ o‘quvchi (bitta yosh guruhi),
+  o‘z ota-onasi, o‘z sinfida dars beradigan o‘qituvchi/sinf rahbari, ma’muriyat; ota-ona ↔ farzandi, farzandining
+  o‘qituvchilari, ma’muriyat; xodimlar o‘zaro.
+- **D-11 — Yosh guruhlari**: 2–7 va 8–11 alohida; 1-sinf (va sinfsiz) — tengdosh chati va sinf chati yo‘q; sinf chatlari
+  2–11; sinf o‘zgarsa a’zolik darhol yangilanadi (`syncMyClassChats`).
+- **D-12 — Ota-ona farzandining xodim bilan shaxsiy yozishmasini faqat o‘qiydi**; ikkala tomonda yozuv. Xodim + bitta
+  o‘quvchi «guruhi» ochilmaydi (`use_direct_chat`), shunday qolsa yozish to‘xtaydi.
+- **D-13 — Sinflararo guruh**: o‘quvchi — direktor ruxsati bilan (`chat_group_requests`); xodim o‘zi ochadi (bitta yosh
+  guruhi). Yosh guruhlari aralash guruhi — faqat direktor ruxsati bilan (ULTIMATE §5; hali qilinmagan — NEXT_TASKS).
+- **D-14 — Maxfiy papka** (KI-86, egasining ADVANCED/ULTIMATE talabi): tugmasiz, lupani 3 s bosish; o‘z paroli (scrypt);
+  faqat shu sessiyada ochiladi (`chat_unlocks.unlocked_session`); avto-qulf; 3 xato → SUPER_ADMIN + hisob egasi
+  ogohlantiriladi, 5 xato → 15 daq.; tiklash — Telegram kodi yoki hisob paroli; **faqat kattalar**, o‘quvchili suhbat va
+  sinf chati hech qachon. Hech kim (direktor ham, SUPER_ADMIN ham) maxfiy suhbat mazmunini ko‘rmaydi.
+- **D-15 — Kamera xavfsizlik surati** (ULTIMATE §2, rejada): 3 xatodan keyin ochiq so‘rov va rozilik; rozilik bo‘lsa —
+  ko‘rinib turadigan oldindan ko‘rish, 3-2-1, bitta surat; rad etish boshqa himoyaga ta’sir qilmaydi; surat faqat SUPER_ADMIN
+  Xavfsizlik markazida, har ko‘rish audit, 30 kundan keyin o‘chadi. **Yashirin surat — hech qachon.**
+- **D-16 — Moderatsiya**: sharhlovchi faqat shikoyat qilingan xabarni (va uning faylini, alohida auditli yo‘l bilan)
+  ko‘radi; qaror: o‘chirish / yozishni 1–30 kun cheklash / rad etish — auditda.
+- **D-17 — Media mazmuni bo‘yicha tekshiriladi** (nomi emas); makrosli Office, skriptli PDF rad; rasm metadatasi olinadi;
+  ovoz/dumaloq video MP4 afzal (iPhone), ijro bo‘lmasa — yuklab olish.
+- **D-18 — Eski API shakllari saqlanadi** (bot va eski mobil ilova uchun): `/api/chat/conversations` `all=1` siz — faqat shaxsiy.
+
+## Dizayn
+- **D-20 — Emoji**: Apple’ning emoji rasmlari ishlatilmaydi (litsenziya). Apple qurilmalarida — qurilmaning o‘z Apple
+  emojilari; boshqalarida — Microsoft Fluent Emoji 3D (MIT, `@lobehub/fluent-emoji-3d`, 3391 WebP), o‘z serverimizda;
+  litsenziya matni loyihada. (Rejada.)
+- **D-21 — Liquid Glass tokenlari** (`--glass*`), light/dark; sahifa kirish animatsiyasi `.enter` — `backwards`; ichida
+  `position: fixed` bo‘lgan konteynerda faqat shaffoflik animatsiyasi (AI sahifasi tuzatishi, 2026-12-16).
+
+## Ish jarayoni va tokenlar (2026-12-17)
+- **D-30 — Sessiya boshida faqat** `PROJECT_CONTEXT.md` + `NEXT_TASKS.md` (kerak bo‘lsa `PROJECT_STATUS.md`,
+  `TECHNICAL_DECISIONS.md`) o‘qiladi. `PROGRESS.md`, `TEST_REPORT.md`, `CHANGELOG.md`, `KONTEKST.md` — faqat `grep` bilan
+  kerakli joy. Eski yozuvlar `docs/archive/` da (o‘chirilmagan).
+- **D-31 — Testlar**: ish davomida faqat tegishli test fayllari; to‘liq to‘plam — bosqich oxirida (ZIP/deploydan oldin)
+  bir marta. Loglar `grep` bilan (xulosa qatorlari), to‘liq emas.
+- **D-32 — Javoblar qisqa**; hisobot formati (BAJARILDI … KEYINGI QADAM) — faqat o‘zgargan bo‘limlar, bittadan qator.
+- **D-33 — Egasining yangi topshiriqlari** `NEXT_TASKS.md` ga birlashtiriladi; takrorlangan talablar qayta o‘qilmaydi.

@@ -100,8 +100,15 @@ export function Linkified({ text }) {
 }
 
 /** The best recording format this browser offers (Chrome/Firefox: WebM/Opus; Safari: MP4/AAC). */
+/**
+ * The recording format: MP4 (AAC / H.264) first wherever the browser can write it — iPhones and Macs play it, and
+ * every other browser too; otherwise WebM/Ogg (Chrome, Firefox and Android write these; an iPhone may not play them —
+ * the message then offers the file to download).
+ */
 export function recorderType(video) {
-  const list = video ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'] : ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/mp4'];
+  const list = video
+    ? ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+    : ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm'];
   if (typeof MediaRecorder === 'undefined') return null;
   return list.find((t) => MediaRecorder.isTypeSupported?.(t)) ?? '';
 }

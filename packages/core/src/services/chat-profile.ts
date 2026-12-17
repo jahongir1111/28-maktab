@@ -10,6 +10,7 @@ import { AppError, badRequest, notFound } from '../lib/errors.js';
 import { deleteStored, prepareChatUpload, type UploadInput } from '../lib/storage.js';
 import type { Actor } from './access.js';
 import { cleanText, isOnline, mayChat } from './chat.js';
+import { chatSettings } from './chat-privacy.js';
 import { withPreparedFiles } from './filestore.js';
 
 const USERNAME_RE = /^[a-z][a-z0-9_]{3,31}$/;
@@ -26,6 +27,7 @@ async function card(userId: string) {
       bio: users.bio,
       avatarFileId: users.avatarFileId,
       lastSeenAt: users.lastSeenAt,
+      chatSettings: users.chatSettings,
       className: classes.name,
       schoolName: schools.name,
     })
@@ -41,7 +43,8 @@ async function card(userId: string) {
 export async function myChatProfile(actor: Actor) {
   const u = await card(actor.id);
   if (!u) throw notFound('Foydalanuvchi topilmadi');
-  return { ...u, roleLabel: ROLE_LABEL[u.role] ?? u.role, online: true };
+  const { chatSettings: _raw, ...rest } = u;
+  return { ...rest, roleLabel: ROLE_LABEL[u.role] ?? u.role, online: true, settings: await chatSettings(actor.id) };
 }
 
 /** Change the @username and/or bio (an empty value removes it). */
@@ -125,8 +128,9 @@ export async function profileCard(actor: Actor, userId: string) {
     avatarFileId: u.avatarFileId,
     className: u.className,
     schoolName: u.schoolName,
-    online: isOnline(u.id),
-    lastSeenAt: u.lastSeenAt,
+    // «Onlayn / oxirgi marta» — unless the person hid it (chat privacy settings).
+    online: u.chatSettings?.lastSeen === 'nobody' ? false : isOnline(u.id),
+    lastSeenAt: u.chatSettings?.lastSeen === 'nobody' ? null : u.lastSeenAt,
     canMessage: may && !blocked,
     blocked: Boolean(blocked),
     conversationId: conv?.id ?? null,

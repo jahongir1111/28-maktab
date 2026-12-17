@@ -13,7 +13,6 @@
  * owner (chat-moderation.ts). Nobody else reads other people's conversations. Row level security keeps every school's
  * chats apart; the platform owner has no chat here.
  */
-import { randomInt } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db, type Tx } from '../db/index.js';
@@ -32,12 +31,10 @@ import {
   studentProfiles,
   subjects,
   teachingAssignments,
-  telegramIdentities,
   users,
   type Role,
   type UserRole,
 } from '../db/schema.js';
-import { sha256 } from '../lib/codes.js';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors.js';
 import { matchAny } from '../lib/search.js';
 import { type ChatUploadKind, prepareChatUpload, type UploadInput } from '../lib/storage.js';
@@ -46,7 +43,6 @@ import { audit } from './audit.js';
 import { publishToUsers } from './events.js';
 import { withPreparedFiles } from './filestore.js';
 import { createNotifications, dispatchNotifications } from './notifications.js';
-import { queueBotMessage } from './telegram-identity.js';
 
 export const CHAT_MAX_LENGTH = 2000;
 /** The reactions offered under a message (one per person per message). */
@@ -70,9 +66,6 @@ const CONTACTS_LIMIT = 60;
 /** A class chat's members follow the class (pupils, class teacher, subject teachers): checked at most this often. */
 const CLASS_SYNC_MS = 60_000;
 /** «Maxfiy chat»: the one-time code lives this long, allows this many tries, and opens hidden chats for this long. */
-const UNLOCK_CODE_MS = 5 * 60_000;
-const UNLOCK_TRIES = 5;
-const UNLOCK_WINDOW_MS = 15 * 60_000;
 
 type Person = { id: string; role: Role; fullName: string; isActive: boolean };
 type Conversation = typeof chatConversations.$inferSelect;
@@ -102,6 +95,9 @@ export const cleanText = (s: string) =>
     .join('')
     .trim();
 const isStaff = (r: UserRole) => r === 'admin' || r === 'teacher';
+/** «Onlayn / oxirgi marta» for others — unless the person hid it (chat privacy settings: «Hech kim»). */
+const seenOf = (p: { id: string; lastSeenAt: Date | null; chatSettings?: { lastSeen?: string } | null }) =>
+  p.chatSettings?.lastSeen === 'nobody' ? { online: false, lastSeenAt: null } : { online: isOnline(p.id), lastSeenAt: p.lastSeenAt };
 const isAdult = (r: UserRole) => r === 'admin' || r === 'teacher' || r === 'parent';
 const firstName = (full: string) => full.split(' ')[1] ?? full.split(' ')[0] ?? full;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -162,6 +158,32 @@ async function teachesPupil(teacherId: string, studentId: string): Promise<boole
   return Boolean(row);
 }
 
+// ---------------------------------------------------------------- pupils by age: 2–7 and 8–11 are kept apart
+
+/**
+ * Child safety: pupils of grades 2–7 and of grades 8–11 are separate age groups — a pupil writes to, and is in a group
+ * with, pupils of their own age group only. 1st-graders (and pupils without a class) have no chats with other pupils
+ * and no class chat: their parents, their teachers and the administration only.
+ */
+export type AgeBand = 'junior' | 'senior';
+export const bandOf = (grade: number | null | undefined): AgeBand | null =>
+  grade === null || grade === undefined ? null : grade >= 2 && grade <= 7 ? 'junior' : grade >= 8 && grade <= 11 ? 'senior' : null;
+const BAND_GRADES: Record<AgeBand, [number, number]> = { junior: [2, 7], senior: [8, 11] };
+/** Grades that have a class chat. */
+const CLASS_CHAT_GRADES: [number, number] = [2, 11];
+const classChatGrade = (grade: number | null | undefined) => grade !== null && grade !== undefined && grade >= CLASS_CHAT_GRADES[0] && grade <= CLASS_CHAT_GRADES[1];
+
+type PupilInfo = { classId: string | null; grade: number | null; band: AgeBand | null };
+async function pupilInfo(ids: string[]): Promise<Map<string, PupilInfo>> {
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({ id: studentProfiles.userId, classId: studentProfiles.classId, grade: classes.gradeLevel })
+    .from(studentProfiles)
+    .leftJoin(classes, eq(classes.id, studentProfiles.classId))
+    .where(inArray(studentProfiles.userId, ids));
+  return new Map(rows.map((r) => [r.id, { classId: r.classId, grade: r.grade ?? null, band: bandOf(r.grade) }]));
+}
+
 /** May these two people talk? (Both active, same school — row level security — and an allowed pair of roles.) */
 export async function mayChat(a: Person, b: Person): Promise<boolean> {
   if (a.id === b.id || !a.isActive || !b.isActive) return false;
@@ -170,7 +192,11 @@ export async function mayChat(a: Person, b: Person): Promise<boolean> {
   const other = (r: Role) => (a.role === r ? b : a);
   if (isStaff(a.role) && isStaff(b.role)) return true;
   if (roles.has('admin')) return true; // the administration ↔ parents and pupils
-  if (a.role === 'student' && b.role === 'student') return true;
+  if (a.role === 'student' && b.role === 'student') {
+    const info = await pupilInfo([a.id, b.id]);
+    const band = info.get(a.id)?.band ?? null;
+    return band !== null && band === (info.get(b.id)?.band ?? null);
+  }
   if (a.role === 'parent' && b.role === 'parent') return false;
   if (roles.has('parent') && roles.has('teacher')) return (await sharedChildren(one('parent').id, one('teacher').id)).length > 0;
   if (roles.has('parent') && roles.has('student')) return isParentOf(one('parent').id, other('parent').id);
@@ -222,14 +248,24 @@ const classSyncedAt = new Map<string, number>();
 /** The classes whose chat the actor belongs to: a pupil's own class; a teacher's classes (class teacher or a subject). */
 async function myClassIds(actor: Actor): Promise<string[]> {
   if (actor.role === 'student') {
-    const [p] = await db.select({ classId: studentProfiles.classId }).from(studentProfiles).where(eq(studentProfiles.userId, actor.id)).limit(1);
-    return p?.classId ? [p.classId] : [];
+    const [p] = await db
+      .select({ classId: studentProfiles.classId, grade: classes.gradeLevel })
+      .from(studentProfiles)
+      .leftJoin(classes, eq(classes.id, studentProfiles.classId))
+      .where(eq(studentProfiles.userId, actor.id))
+      .limit(1);
+    return p?.classId && classChatGrade(p.grade) ? [p.classId] : [];
   }
   if (actor.role === 'teacher') {
     const rows = await db
       .selectDistinct({ id: classes.id })
       .from(classes)
-      .where(or(eq(classes.homeroomTeacherId, actor.id), sql`exists (select 1 from ${teachingAssignments} ta where ta.class_id = ${classes.id} and ta.teacher_id = ${actor.id})`));
+      .where(
+        and(
+          sql`${classes.gradeLevel} between ${CLASS_CHAT_GRADES[0]} and ${CLASS_CHAT_GRADES[1]}`,
+          or(eq(classes.homeroomTeacherId, actor.id), sql`exists (select 1 from ${teachingAssignments} ta where ta.class_id = ${classes.id} and ta.teacher_id = ${actor.id})`),
+        ),
+      );
     return rows.map((r) => r.id);
   }
   return [];
@@ -237,9 +273,12 @@ async function myClassIds(actor: Actor): Promise<string[]> {
 
 /** The class chat (made on first use) with its members in step with the class right now. */
 export async function ensureClassChat(classId: string, force = false): Promise<string | null> {
-  const [cls] = await db.select({ id: classes.id, name: classes.name, homeroom: classes.homeroomTeacherId }).from(classes).where(eq(classes.id, classId)).limit(1);
+  const [cls] = await db.select({ id: classes.id, name: classes.name, homeroom: classes.homeroomTeacherId, grade: classes.gradeLevel }).from(classes).where(eq(classes.id, classId)).limit(1);
   if (!cls) return null;
+  // Grades 2–11 only: a 1st grade has no class chat (one made earlier keeps its messages; its members are let go).
+  const allowed = classChatGrade(cls.grade);
   let conv = await db.query.chatConversations.findFirst({ where: eq(chatConversations.classId, classId), columns: { id: true, title: true } });
+  if (!conv && !allowed) return null;
   if (!conv) {
     await db
       .insert(chatConversations)
@@ -253,22 +292,24 @@ export async function ensureClassChat(classId: string, force = false): Promise<s
   if (!force && Date.now() - last < CLASS_SYNC_MS) return conv.id;
   classSyncedAt.set(classId, Date.now());
 
-  const [pupils, teachers] = await Promise.all([
-    db
-      .select({ id: users.id })
-      .from(studentProfiles)
-      .innerJoin(users, eq(users.id, studentProfiles.userId))
-      .where(and(eq(studentProfiles.classId, classId), eq(users.isActive, true))),
-    db
-      .selectDistinct({ id: users.id })
-      .from(teachingAssignments)
-      .innerJoin(users, eq(users.id, teachingAssignments.teacherId))
-      .where(and(eq(teachingAssignments.classId, classId), eq(users.isActive, true))),
-  ]);
+  const [pupils, teachers] = allowed
+    ? await Promise.all([
+        db
+          .select({ id: users.id })
+          .from(studentProfiles)
+          .innerJoin(users, eq(users.id, studentProfiles.userId))
+          .where(and(eq(studentProfiles.classId, classId), eq(users.isActive, true))),
+        db
+          .selectDistinct({ id: users.id })
+          .from(teachingAssignments)
+          .innerJoin(users, eq(users.id, teachingAssignments.teacherId))
+          .where(and(eq(teachingAssignments.classId, classId), eq(users.isActive, true))),
+      ])
+    : [[], []];
   const want = new Map<string, 'admin' | 'member'>();
   for (const p of pupils) want.set(p.id, 'member');
   for (const t of teachers) want.set(t.id, 'member');
-  if (cls.homeroom) {
+  if (allowed && cls.homeroom) {
     const [h] = await db.select({ active: users.isActive }).from(users).where(eq(users.id, cls.homeroom)).limit(1);
     if (h?.active) want.set(cls.homeroom, 'admin');
   }
@@ -298,7 +339,7 @@ export async function ensureClassChat(classId: string, force = false): Promise<s
       }
     }
   });
-  return conv.id;
+  return allowed ? conv.id : null;
 }
 
 /**
@@ -339,10 +380,14 @@ async function parentWatches(parentId: string, conv: Conversation): Promise<bool
   return Boolean(pupil && adult && (await isParentOf(parentId, pupil.id)));
 }
 
-/** Hidden chats are open for this person right now (a right one-time code within the last minutes). */
-async function unlocked(actorId: string): Promise<boolean> {
-  const [u] = await db.select({ until: chatUnlocks.unlockedUntil }).from(chatUnlocks).where(eq(chatUnlocks.userId, actorId)).limit(1);
-  return Boolean(u?.until && u.until.getTime() > Date.now());
+/**
+ * The private folder is open for this person right now — on this device: its password was typed within the auto-lock
+ * time in this very sign-in session (services/chat-privacy.ts). Anything else (the bot, another device) — closed.
+ */
+async function unlocked(actor: Actor): Promise<boolean> {
+  if (!actor.sessionId) return false;
+  const [u] = await db.select({ until: chatUnlocks.unlockedUntil, session: chatUnlocks.unlockedSession }).from(chatUnlocks).where(eq(chatUnlocks.userId, actor.id)).limit(1);
+  return Boolean(u?.until && u.until.getTime() > Date.now() && u.session === actor.sessionId);
 }
 
 async function access(actor: Actor, conversationId: string): Promise<Access> {
@@ -352,7 +397,7 @@ async function access(actor: Actor, conversationId: string): Promise<Access> {
   if (conv.kind === 'class' && conv.classId) await syncMyClassChats(actor, conv.classId);
   const me = await db.query.chatParticipants.findFirst({ where: and(eq(chatParticipants.conversationId, conv.id), eq(chatParticipants.userId, actor.id)) });
   if (me && !me.leftAt) {
-    if (me.hiddenAt && !(await unlocked(actor.id))) throw new AppError(423, 'chat_locked', 'Bu maxfiy chat — ochish uchun lupani bosib kod kiriting');
+    if (me.hiddenAt && !(await unlocked(actor))) throw new AppError(423, 'chat_locked', 'Bu maxfiy chat — ochish uchun lupani bosib kod kiriting');
     return { conv, me, readOnly: false };
   }
   if (actor.role === 'parent' && (await parentWatches(actor.id, conv))) return { conv, me: null, readOnly: true };
@@ -495,16 +540,25 @@ export async function chatContacts(actor: Actor, query?: string | null): Promise
     for (const p of await people(['admin'])) add(p, 'Ma’muriyat');
     for (const p of await people(['teacher'])) add(p, 'O‘qituvchi');
   } else if (actor.role === 'student') {
-    // Classmates first, then the rest of the school's pupils; the pupil's teachers, parents and the administration.
-    const [me] = await db.select({ classId: studentProfiles.classId }).from(studentProfiles).where(eq(studentProfiles.userId, actor.id)).limit(1);
-    const pupils = await db
-      .select({ ...cols, classId: studentProfiles.classId, className: classes.name })
-      .from(users)
-      .innerJoin(studentProfiles, eq(studentProfiles.userId, users.id))
+    // Classmates first, then the other pupils of the same age group (2–7 or 8–11); the pupil's teachers, parents and
+    // the administration. A 1st-grader has no other pupils here.
+    const [me] = await db
+      .select({ classId: studentProfiles.classId, grade: classes.gradeLevel })
+      .from(studentProfiles)
       .leftJoin(classes, eq(classes.id, studentProfiles.classId))
-      .where(and(eq(users.role, 'student'), eq(users.isActive, true), ne(users.id, actor.id), nameFilter))
-      .orderBy(sql`(${studentProfiles.classId} is not distinct from ${me?.classId ?? null}) desc`, classes.name, users.fullName)
-      .limit(CONTACTS_LIMIT * 2);
+      .where(eq(studentProfiles.userId, actor.id))
+      .limit(1);
+    const band = bandOf(me?.grade);
+    const pupils = band
+      ? await db
+          .select({ ...cols, classId: studentProfiles.classId, className: classes.name })
+          .from(users)
+          .innerJoin(studentProfiles, eq(studentProfiles.userId, users.id))
+          .innerJoin(classes, eq(classes.id, studentProfiles.classId))
+          .where(and(eq(users.role, 'student'), eq(users.isActive, true), ne(users.id, actor.id), nameFilter, sql`${classes.gradeLevel} between ${BAND_GRADES[band][0]} and ${BAND_GRADES[band][1]}`))
+          .orderBy(sql`(${studentProfiles.classId} is not distinct from ${me?.classId ?? null}) desc`, classes.name, users.fullName)
+          .limit(CONTACTS_LIMIT * 2)
+      : [];
     for (const p of pupils) add(p, p.classId && p.classId === me?.classId ? `Sinfdosh (${p.className})` : `O‘quvchi${p.className ? ` (${p.className})` : ''}`);
     if (me?.classId) {
       const [cls] = await db.select({ homeroom: classes.homeroomTeacherId }).from(classes).where(eq(classes.id, me.classId)).limit(1);
@@ -624,26 +678,71 @@ async function checkNewMembers(actor: Person, ids: string[]): Promise<Person[]> 
   return out;
 }
 
-export async function createGroup(actor: Actor, input: { title: string; memberIds: string[]; about?: string | null }) {
+export const NEEDS_PERMISSION_TEXT = 'Boshqa sinf o‘quvchilari bilan guruh faqat ruxsat bilan ochiladi — «Ruxsat so‘rash» bilan so‘rov yuboring, maktab ma’muriyati ko‘rib chiqadi';
+
+/**
+ * Pupils in a group (child safety): two or more pupils — one age group only (2–7 or 8–11; never a 1st-grader with
+ * other pupils). A pupil adding pupils — classmates only; pupils of other classes need the administration's permission
+ * (a group request). Staff adding pupils of several classes of one age group is the permission itself.
+ */
+async function checkGroupPupils(actor: Person, newIds: string[], existingIds: string[] = [], opts: { approved?: boolean } = {}) {
+  const ids = [...new Set([actor.id, ...newIds, ...existingIds])];
+  const roles = await db.select({ id: users.id, role: users.role }).from(users).where(inArray(users.id, ids));
+  const pupilIds = roles.filter((r) => r.role === 'student').map((r) => r.id);
+  if (!pupilIds.length) return;
+  const info = await pupilInfo(pupilIds);
+  if (pupilIds.length >= 2) {
+    const bands = new Set(pupilIds.map((id) => info.get(id)?.band ?? null));
+    if (bands.has(null) || bands.size > 1) throw forbidden('Guruhda 2–7 va 8–11-sinf o‘quvchilari birga bo‘lmaydi; 1-sinf o‘quvchisi boshqa o‘quvchilar bilan guruhga qo‘shilmaydi');
+  }
+  if (actor.role === 'student' && !opts.approved) {
+    const mine = info.get(actor.id)?.classId ?? null;
+    const fresh = new Set(newIds);
+    if (pupilIds.some((id) => fresh.has(id) && id !== actor.id && info.get(id)?.classId !== mine)) throw new AppError(409, 'needs_permission', NEEDS_PERMISSION_TEXT);
+  }
+}
+
+type GroupInput = { title: string; memberIds: string[]; about?: string | null };
+
+/** Title and about checked the same way for a group and a group request. */
+export function groupText(input: GroupInput) {
   const title = cleanText(input.title ?? '').replace(/\s+/g, ' ');
   if (title.length < 1 || title.length > 80) throw badRequest('Guruh nomi 1–80 belgi bo‘lsin');
   const about = input.about ? cleanText(input.about).slice(0, 300) || null : null;
   if (!input.memberIds?.length) throw badRequest('Kamida bitta ishtirokchi tanlang');
   if (input.memberIds.length + 1 > GROUP_MAX_MEMBERS) throw badRequest(`Guruhda eng ko‘pi ${GROUP_MAX_MEMBERS} kishi bo‘ladi`);
-  if ((await activeBan(actor.id)) !== null) throw forbidden('Chatda yozish vaqtincha cheklangan');
+  return { title, about };
+}
+
+/** Everything a new group must pass (also re-checked when an approved request turns into a group). */
+export async function checkGroup(actor: Actor, input: GroupInput, opts: { approved?: boolean } = {}) {
+  const { title, about } = groupText(input);
   const me = await person(actor.id);
   if (!me) throw notFound('Foydalanuvchi topilmadi');
   const people = await checkNewMembers(me, input.memberIds);
   if (!people.length) throw badRequest('Kamida bitta ishtirokchi tanlang');
   if (staffAndOnePupil([me.role, ...people.map((p) => p.role)])) throw badRequest(PAIR_TEXT, 'use_direct_chat');
-  await rateLimit('group', actor.id);
+  await checkGroupPupils(
+    me,
+    people.map((p) => p.id),
+    [],
+    opts,
+  );
+  return { me, people, title, about };
+}
+
+export async function createGroup(actor: Actor, input: GroupInput, opts: { approvedBy?: { id: string; fullName: string } } = {}) {
+  if ((await activeBan(actor.id)) !== null) throw forbidden('Chatda yozish vaqtincha cheklangan');
+  const { me, people, title, about } = await checkGroup(actor, input, { approved: Boolean(opts.approvedBy) });
+  if (!opts.approvedBy) await rateLimit('group', actor.id);
   const id = await db.transaction(async (tx) => {
     const [row] = await tx.insert(chatConversations).values({ kind: 'group', title, about, createdBy: actor.id }).returning({ id: chatConversations.id });
     await tx
       .insert(chatParticipants)
       .values([{ conversationId: row!.id, userId: actor.id, role: 'owner' }, ...people.map((p) => ({ conversationId: row!.id, userId: p.id, role: 'member' as const }))]);
     await systemMessage(tx, row!.id, `${me.fullName} «${title}» guruhini yaratdi`);
-    await audit(tx, actor.id, 'chat.group.create', 'chat_conversation', row!.id, { members: people.length + 1 });
+    if (opts.approvedBy) await systemMessage(tx, row!.id, `Maktab ma’muriyati ruxsati bilan (${opts.approvedBy.fullName})`);
+    await audit(tx, actor.id, 'chat.group.create', 'chat_conversation', row!.id, { members: people.length + 1, approvedBy: opts.approvedBy?.id ?? null });
     return row!.id;
   });
   publish([actor.id, ...people.map((p) => p.id)], { c: id });
@@ -682,6 +781,11 @@ export async function addMembers(actor: Actor, conversationId: string, userIds: 
   const current = await members(acc.conv.id);
   const fresh = people.filter((p) => !current.includes(p.id));
   if (!fresh.length) return { added: 0 };
+  await checkGroupPupils(
+    me,
+    fresh.map((p) => p.id),
+    current,
+  );
   if (current.length + fresh.length > GROUP_MAX_MEMBERS) throw badRequest(`Guruhda eng ko‘pi ${GROUP_MAX_MEMBERS} kishi bo‘ladi`);
   await db.transaction(async (tx) => {
     for (const p of fresh) {
@@ -752,13 +856,22 @@ export async function listMembers(actor: Actor, conversationId: string) {
   const acc = await access(actor, conversationId);
   if (acc.conv.kind === 'direct') throw badRequest('Bu shaxsiy suhbat');
   const rows = await db
-    .select({ id: users.id, fullName: users.fullName, role: users.role, avatarFileId: users.avatarFileId, username: users.username, chatRole: chatParticipants.role, lastSeenAt: users.lastSeenAt })
+    .select({
+      id: users.id,
+      fullName: users.fullName,
+      role: users.role,
+      avatarFileId: users.avatarFileId,
+      username: users.username,
+      chatRole: chatParticipants.role,
+      lastSeenAt: users.lastSeenAt,
+      chatSettings: users.chatSettings,
+    })
     .from(chatParticipants)
     .innerJoin(users, eq(users.id, chatParticipants.userId))
     .where(and(eq(chatParticipants.conversationId, acc.conv.id), isNull(chatParticipants.leftAt)))
     .orderBy(sql`case ${chatParticipants.role} when 'owner' then 0 when 'admin' then 1 else 2 end`, users.fullName)
     .limit(GROUP_MAX_MEMBERS + 50);
-  return { items: rows.map((r) => ({ ...r, online: isOnline(r.id) })), myRole: acc.me?.role ?? null };
+  return { items: rows.map(({ chatSettings: _s, ...r }) => ({ ...r, ...seenOf({ ...r, chatSettings: _s }) })), myRole: acc.me?.role ?? null };
 }
 
 // ---------------------------------------------------------------- the list
@@ -771,7 +884,7 @@ type ListOptions = { all?: boolean };
  */
 export async function listConversations(actor: Actor, opts: ListOptions = {}) {
   if (opts.all) await syncMyClassChats(actor);
-  const open = await unlocked(actor.id);
+  const open = await unlocked(actor);
   const rows = await db
     .select({
       id: chatConversations.id,
@@ -830,7 +943,16 @@ export async function listConversations(actor: Actor, opts: ListOptions = {}) {
   const [people, last, unread, others, counts] = await Promise.all([
     directIds.length
       ? db
-          .select({ id: users.id, fullName: users.fullName, role: users.role, isActive: users.isActive, username: users.username, avatarFileId: users.avatarFileId, lastSeenAt: users.lastSeenAt })
+          .select({
+            id: users.id,
+            fullName: users.fullName,
+            role: users.role,
+            isActive: users.isActive,
+            username: users.username,
+            avatarFileId: users.avatarFileId,
+            lastSeenAt: users.lastSeenAt,
+            chatSettings: users.chatSettings,
+          })
           .from(users)
           .where(inArray(users.id, directIds))
       : [],
@@ -905,7 +1027,7 @@ export async function listConversations(actor: Actor, opts: ListOptions = {}) {
   };
   const personOut = (id: string | null) => {
     const p = id ? pById.get(id) : null;
-    return p ? { id: p.id, fullName: p.fullName, role: p.role, isActive: p.isActive, username: p.username, avatarFileId: p.avatarFileId, online: isOnline(p.id), lastSeenAt: p.lastSeenAt } : null;
+    return p ? { id: p.id, fullName: p.fullName, role: p.role, isActive: p.isActive, username: p.username, avatarFileId: p.avatarFileId, ...seenOf(p) } : null;
   };
 
   const items = rows.map((r) => {
@@ -1046,7 +1168,16 @@ export async function getConversation(actor: Actor, conversationId: string, opts
   const [senders, replies, reactions, pinned] = await Promise.all([
     senderIds.length
       ? db
-          .select({ id: users.id, fullName: users.fullName, role: users.role, isActive: users.isActive, avatarFileId: users.avatarFileId, username: users.username, lastSeenAt: users.lastSeenAt })
+          .select({
+            id: users.id,
+            fullName: users.fullName,
+            role: users.role,
+            isActive: users.isActive,
+            avatarFileId: users.avatarFileId,
+            username: users.username,
+            lastSeenAt: users.lastSeenAt,
+            chatSettings: users.chatSettings,
+          })
           .from(users)
           .where(inArray(users.id, senderIds))
       : [],
@@ -1116,8 +1247,7 @@ export async function getConversation(actor: Actor, conversationId: string, opts
           isActive: other.isActive,
           username: other.username,
           avatarFileId: other.avatarFileId,
-          online: isOnline(other.id),
-          lastSeenAt: other.lastSeenAt,
+          ...seenOf(other),
         }
       : null,
     about,
@@ -1451,8 +1581,10 @@ export async function setConversationState(actor: Actor, conversationId: string,
         .innerJoin(users, eq(users.id, chatParticipants.userId))
         .where(and(eq(chatParticipants.conversationId, acc.conv.id), isNull(chatParticipants.leftAt), eq(users.role, 'student')));
       if ((pupils[0]?.n ?? 0) > 0) throw forbidden('O‘quvchi qatnashgan suhbatni yashirib bo‘lmaydi');
-      const [tg] = await db.select({ chatId: telegramIdentities.chatId }).from(telegramIdentities).where(eq(telegramIdentities.userId, actor.id)).limit(1);
-      if (!tg) throw new AppError(409, 'telegram_required', 'Maxfiy chatni ochish kodi Telegram orqali keladi — avval Telegram’ni ulang (Profil → Telegram)');
+      // Only someone who knows the folder's password moves a chat into it (the folder must be open now).
+      const [f] = await db.select({ hash: chatUnlocks.passwordHash }).from(chatUnlocks).where(eq(chatUnlocks.userId, actor.id)).limit(1);
+      if (!f?.hash) throw new AppError(409, 'password_required', 'Avval maxfiy papka uchun parol yarating');
+      if (!(await unlocked(actor))) throw new AppError(423, 'chat_locked', 'Maxfiy papka yopiq — avval uni oching');
       set.hiddenAt = new Date();
       set.pinnedAt = null;
     } else {
@@ -1482,7 +1614,7 @@ export async function searchMessages(actor: Actor, query: string, conversationId
     const acc = await access(actor, conversationId);
     convIds = [acc.conv.id];
   } else {
-    const open = await unlocked(actor.id);
+    const open = await unlocked(actor);
     const mine = await db
       .select({ id: chatParticipants.conversationId })
       .from(chatParticipants)
@@ -1564,60 +1696,7 @@ export async function listBlocked(actor: Actor) {
   return { items: rows };
 }
 
-// ---------------------------------------------------------------- «Maxfiy chat»: one-time code
-
-const codeHash = (userId: string, code: string) => sha256(`chat-unlock:${userId}:${code}`);
-
-/** Send a one-time 6-digit code to the person's own Telegram (adults only). */
-export async function requestUnlockCode(actor: Actor): Promise<{ sent: true; expiresInSec: number }> {
-  if (!isAdult(actor.role)) throw forbidden('Maxfiy chat faqat kattalar uchun');
-  const [tg] = await db.select({ chatId: telegramIdentities.chatId }).from(telegramIdentities).where(eq(telegramIdentities.userId, actor.id)).limit(1);
-  if (!tg) throw new AppError(409, 'telegram_required', 'Kod Telegram orqali keladi — avval Telegram’ni ulang (Profil → Telegram)');
-  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  const expires = new Date(Date.now() + UNLOCK_CODE_MS);
-  await db.transaction(async (tx) => {
-    await tx
-      .insert(chatUnlocks)
-      .values({ userId: actor.id, codeHash: codeHash(actor.id, code), codeExpiresAt: expires, attempts: 0, updatedAt: new Date() })
-      .onConflictDoUpdate({ target: chatUnlocks.userId, set: { codeHash: codeHash(actor.id, code), codeExpiresAt: expires, attempts: 0, updatedAt: new Date() } });
-    await queueBotMessage(tx, 'account', tg.chatId, `🔐 Maxfiy chatlarni ochish kodi: <b>${code}</b>\n5 daqiqa ichida, bir marta ishlaydi. Uni hech kimga bermang.`);
-    await audit(tx, actor.id, 'chat.hidden.code', 'user', actor.id, {});
-  });
-  return { sent: true, expiresInSec: Math.round(UNLOCK_CODE_MS / 1000) };
-}
-
-/** A right code (once, in time, within a few tries) opens the person's hidden chats for a short while. */
-export async function unlockHidden(actor: Actor, code: string): Promise<{ until: Date }> {
-  if (!isAdult(actor.role)) throw forbidden('Maxfiy chat faqat kattalar uchun');
-  const clean = String(code ?? '').replace(/\D/g, '');
-  const [row] = await db.select().from(chatUnlocks).where(eq(chatUnlocks.userId, actor.id)).limit(1);
-  if (!row?.codeHash || !row.codeExpiresAt || row.codeExpiresAt.getTime() < Date.now()) throw badRequest('Kod eskirgan yoki so‘ralmagan — yangi kod so‘rang', 'code_expired');
-  if (row.attempts >= UNLOCK_TRIES) throw new AppError(429, 'too_many_attempts', 'Urinishlar tugadi — yangi kod so‘rang');
-  if (clean.length !== 6 || codeHash(actor.id, clean) !== row.codeHash) {
-    await db
-      .update(chatUnlocks)
-      .set({ attempts: row.attempts + 1, updatedAt: new Date() })
-      .where(eq(chatUnlocks.userId, actor.id));
-    throw badRequest(`Kod noto‘g‘ri (${UNLOCK_TRIES - row.attempts - 1} ta urinish qoldi)`, 'code_wrong');
-  }
-  const until = new Date(Date.now() + UNLOCK_WINDOW_MS);
-  await db.update(chatUnlocks).set({ codeHash: null, codeExpiresAt: null, attempts: 0, unlockedUntil: until, updatedAt: new Date() }).where(eq(chatUnlocks.userId, actor.id));
-  return { until };
-}
-
-/** Close hidden chats again at once. */
-export async function lockHidden(actor: Actor): Promise<void> {
-  await db.update(chatUnlocks).set({ unlockedUntil: null, updatedAt: new Date() }).where(eq(chatUnlocks.userId, actor.id));
-}
-
-export async function hiddenState(actor: Actor) {
-  const [u] = await db.select({ until: chatUnlocks.unlockedUntil }).from(chatUnlocks).where(eq(chatUnlocks.userId, actor.id)).limit(1);
-  const [n] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(chatParticipants)
-    .where(and(eq(chatParticipants.userId, actor.id), isNotNull(chatParticipants.hiddenAt), isNull(chatParticipants.leftAt)));
-  return { available: isAdult(actor.role), open: Boolean(u?.until && u.until.getTime() > Date.now()), until: u?.until ?? null, count: n?.n ?? 0 };
-}
+// The private folder («Maxfiy papka»: password, opening, settings) — services/chat-privacy.ts.
 
 /** May the actor read this stored chat file? (null — not a chat file; file-access.ts asks.) */
 export async function canReadChatFile(actor: Actor, fileId: string): Promise<boolean | null> {

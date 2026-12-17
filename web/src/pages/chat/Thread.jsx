@@ -45,6 +45,28 @@ function Ticks({ m, conv }) {
   return <Check size={15} className="chat-tick" aria-label="Yuborildi" />;
 }
 
+/** A voice message; where this device cannot play its format (an older WebM on an iPhone) — the file to download. */
+function Voice({ m, url }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <div className="chat-voice">
+      {broken ? (
+        <a className="chat-file" href={fileUrl(m.file.id, true)} download={m.file.name}>
+          <FileText size={22} aria-hidden />
+          <span>
+            <b>Ovozli xabar</b>
+            <small>Bu qurilma formatni o‘ynata olmadi — yuklab olib tinglang</small>
+          </span>
+        </a>
+      ) : (
+        // biome-ignore lint/a11y/useMediaCaption: a voice message from a person, not published media
+        <audio src={url} controls preload="metadata" onError={() => setBroken(true)} />
+      )}
+      {m.durationSec ? <span className="chat-voice-time">{fmtDuration(m.durationSec)}</span> : null}
+    </div>
+  );
+}
+
 function Media({ m, onImage }) {
   if (!m.file) return null;
   const url = fileUrl(m.file.id);
@@ -79,15 +101,7 @@ function Media({ m, onImage }) {
       </div>
     );
   }
-  if (m.kind === 'voice') {
-    return (
-      <div className="chat-voice">
-        {/* biome-ignore lint/a11y/useMediaCaption: a voice message from a person, not published media */}
-        <audio src={url} controls preload="metadata" />
-        {m.durationSec ? <span className="chat-voice-time">{fmtDuration(m.durationSec)}</span> : null}
-      </div>
-    );
-  }
+  if (m.kind === 'voice') return <Voice m={m} url={url} />;
   return (
     <a className="chat-file" href={fileUrl(m.file.id, true)} download={m.file.name}>
       <FileText size={26} aria-hidden />
@@ -154,7 +168,7 @@ function MessageMenu({ m, conv, canPin, onClose, onAction }) {
   );
 }
 
-export function Thread({ id, me, onBack, onOpenUser, onOpenInfo, onForward, onReport, jumpTo, onJumped }) {
+export function Thread({ id, me, hiddenOpen = false, onBack, onOpenUser, onOpenInfo, onForward, onReport, jumpTo, onJumped }) {
   const qc = useQueryClient();
   const toast = useToast();
   const scroller = useRef(null);
@@ -422,16 +436,17 @@ export function Thread({ id, me, onBack, onOpenUser, onOpenInfo, onForward, onRe
                   >
                     {conv.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />} {conv.archived ? 'Arxivdan chiqarish' : 'Arxivlash'}
                   </button>
-                  {(conv.canHide || conv.hidden) && (
+                  {/* The private folder is shown only to whoever has just opened it with its password. */}
+                  {((conv.canHide && hiddenOpen) || conv.hidden) && (
                     <button
                       type="button"
                       role="menuitem"
                       onClick={() => {
                         setHeadMenu(false);
-                        setState({ hidden: !conv.hidden }, conv.hidden ? 'Oddiy ro‘yxatga qaytarildi' : 'Maxfiy qilindi — ochish uchun lupa va kod');
+                        setState({ hidden: !conv.hidden }, conv.hidden ? 'Oddiy ro‘yxatga qaytarildi' : 'Maxfiy papkaga qo‘yildi');
                       }}
                     >
-                      {conv.hidden ? <Unlock size={16} /> : <Lock size={16} />} {conv.hidden ? 'Maxfiylikdan chiqarish' : 'Maxfiy qilish (kod bilan)'}
+                      {conv.hidden ? <Unlock size={16} /> : <Lock size={16} />} {conv.hidden ? 'Maxfiy papkadan chiqarish' : 'Maxfiy papkaga qo‘yish'}
                     </button>
                   )}
                   {conv.kind === 'direct' && conv.other && (
