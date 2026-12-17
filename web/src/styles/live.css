@@ -380,6 +380,19 @@
 .share-banner .btn {
   margin-left: auto;
 }
+/* The one-line warning under the slim banner when the browser cannot send right now (detail is on the location page). */
+.share-warn {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 14px;
+  color: var(--danger);
+  font-weight: 600;
+  text-decoration: none;
+}
+.share-warn:hover {
+  text-decoration: underline;
+}
 .status-list {
   display: grid;
   gap: 6px;

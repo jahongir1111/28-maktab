@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, Battery, BatteryCharging, BatteryLow, Crown, ExternalLink, Lock, MapPin, Minus, Pause, Play, Plus, Radio, ShieldCheck, Square, Wifi, WifiOff } from 'lucide-react';
@@ -279,6 +279,55 @@ async function readBattery(manager) {
   return { levelPct: Math.round(b.level * 100), charging: Boolean(b.charging) };
 }
 
+// The browser-sharing status (GPS permission, last sent, weak fix, error) lives here so that the sender, which runs in
+// the slim banner at the top of every page, can show the detail on the location page — a different place, so it is not a
+// big block on every screen (owner, 2026-12-17). The slim banner stays visible everywhere: the pupil always sees sharing
+// is on. Only the active sender writes here.
+let shareStatus = { perm: 'prompt', lastSentAt: null, accuracy: null, weak: null, error: null };
+const shareStatusSubs = new Set();
+function setShareStatus(next) {
+  shareStatus = next;
+  for (const cb of shareStatusSubs) cb();
+}
+function subShareStatus(cb) {
+  shareStatusSubs.add(cb);
+  return () => shareStatusSubs.delete(cb);
+}
+function useShareStatus() {
+  return useSyncExternalStore(subShareStatus, () => shareStatus);
+}
+
+/** The sending browser's live status — on the location page (fed by the sender in the top banner). */
+export function ShareStatusList() {
+  const geo = useShareStatus();
+  const online = useOnline();
+  return (
+    <ul className="status-list small">
+      <li className={geo.perm === 'granted' ? 'status-ok' : geo.perm === 'denied' ? 'status-bad' : 'status-wait'}>
+        <MapPin size={14} aria-hidden /> GPS: {geo.perm === 'granted' ? 'ruxsat berilgan' : geo.perm === 'denied' ? 'ruxsat berilmagan' : 'ruxsat so‘ralmoqda'}
+      </li>
+      <li className={online ? 'status-ok' : 'status-bad'}>
+        {online ? <Wifi size={14} aria-hidden /> : <WifiOff size={14} aria-hidden />} Internet: {online ? 'bor' : 'yo‘q — joylashuv yuborilmayapti'}
+      </li>
+      <li className={geo.lastSentAt ? 'status-ok' : 'status-wait'}>
+        <Radio size={14} aria-hidden /> Oxirgi yuborilgan: {geo.lastSentAt ? `${ago(geo.lastSentAt)}${geo.accuracy ? ` (aniqlik ±${Math.round(geo.accuracy)} m)` : ''}` : 'hali yuborilmadi'}
+      </li>
+      {geo.weak !== null && geo.weak !== undefined && (
+        <li className="status-bad" role="alert" data-testid="weak-fix">
+          Bu qurilma joylashuvni juda noaniq beryapti (±{geo.weak >= 1000 ? `${(geo.weak / 1000).toFixed(1)} km` : `${Math.round(geo.weak)} m`}) — u haqiqiy joyingizni ko‘rsatmaydi va yuborilmadi.
+          Telefonda GPS’ni yoqing yoki 28-Global maktab ilovasidan ulashing.
+        </li>
+      )}
+      {geo.error && (
+        <li className="status-bad" role="alert">
+          {geo.error}
+        </li>
+      )}
+      <li className="muted">Bu sahifa ochiq turganda yuboriladi (telefonda — ilova orqali, u yopiq bo‘lsa ham yuboradi).</li>
+    </ul>
+  );
+}
+
 function useWebSharing(active, onStopped) {
   const qc = useQueryClient();
   const [st, setSt] = useState({ perm: 'prompt', lastSentAt: null, accuracy: null, weak: null, error: null });
@@ -367,6 +416,10 @@ function useWebSharing(active, onStopped) {
       clearTimeout(later);
     };
   }, [active, qc]);
+  // Only the running sender publishes its status; the other (profile) copy of ShareControls must not clear it.
+  useEffect(() => {
+    if (active) setShareStatus(st);
+  }, [active, st]);
   return st;
 }
 
@@ -376,10 +429,9 @@ function useWebSharing(active, onStopped) {
  * press; a session a parent paused cannot be restarted here. Under an earlier consent: for a chosen time
  * (or «O‘zim to‘xtatmagunimcha»), stopped by the child at any time.
  */
-export function ShareControls({ s, startOnly }) {
+export function ShareControls({ s, startOnly, compact }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const online = useOnline();
   const [minutes, setMinutes] = useState(60);
   const controlled = Boolean(s?.parentControlled);
   const active = Boolean(s?.share && new Date(s.share.until).getTime() > Date.now());
@@ -404,10 +456,14 @@ export function ShareControls({ s, startOnly }) {
   // Only the copy at the top of every page sends (startOnly: the profile card's copy just shows / starts it).
   const geo = useWebSharing(fromHere && !startOnly, () => void qc.invalidateQueries({ queryKey: ['my-location'] }));
   if (!s) return null;
+  // The location page: the sender runs in the top banner, so here we only show its detail (or a short note if this
+  // browser is not the one sending).
   if (active && startOnly)
-    return (
+    return fromHere ? (
+      <ShareStatusList />
+    ) : (
       <p className="small" style={{ margin: 0 }}>
-        Ulashish yoqilgan — sahifa tepasidagi qizil qatorda ko‘rinib turadi{controlled ? '. Uni faqat ota-onangiz to‘xtatadi.' : ' va o‘sha yerdan boshqariladi.'}
+        Ulashish yoqilgan — sahifa tepasidagi qatorda ko‘rinib turadi{controlled ? '. Uni faqat ota-onangiz to‘xtatadi.' : ' va o‘sha yerdan boshqariladi.'}
       </p>
     );
   if (active) {
@@ -429,31 +485,20 @@ export function ShareControls({ s, startOnly }) {
             </Button>
           )}
         </div>
-        {fromHere && !startOnly && (
-          <ul className="status-list small">
-            <li className={geo.perm === 'granted' ? 'status-ok' : geo.perm === 'denied' ? 'status-bad' : 'status-wait'}>
-              <MapPin size={14} aria-hidden /> GPS: {geo.perm === 'granted' ? 'ruxsat berilgan' : geo.perm === 'denied' ? 'ruxsat berilmagan' : 'ruxsat so‘ralmoqda'}
-            </li>
-            <li className={online ? 'status-ok' : 'status-bad'}>
-              {online ? <Wifi size={14} aria-hidden /> : <WifiOff size={14} aria-hidden />} Internet: {online ? 'bor' : 'yo‘q — joylashuv yuborilmayapti'}
-            </li>
-            <li className={geo.lastSentAt ? 'status-ok' : 'status-wait'}>
-              <Radio size={14} aria-hidden /> Oxirgi yuborilgan: {geo.lastSentAt ? `${ago(geo.lastSentAt)}${geo.accuracy ? ` (aniqlik ±${Math.round(geo.accuracy)} m)` : ''}` : 'hali yuborilmadi'}
-            </li>
-            {geo.weak !== null && geo.weak !== undefined && (
-              <li className="status-bad" role="alert" data-testid="weak-fix">
-                Bu qurilma joylashuvni juda noaniq beryapti (±{geo.weak >= 1000 ? `${(geo.weak / 1000).toFixed(1)} km` : `${Math.round(geo.weak)} m`}) — u haqiqiy joyingizni ko‘rsatmaydi va
-                yuborilmadi. Telefonda GPS’ni yoqing yoki 28-Global maktab ilovasidan ulashing.
-              </li>
-            )}
-            {geo.error && (
-              <li className="status-bad" role="alert">
-                {geo.error}
-              </li>
-            )}
-            <li className="muted">Bu sahifa ochiq turganda yuboriladi (telefonda — ilova orqali, u yopiq bo‘lsa ham yuboradi).</li>
-          </ul>
-        )}
+        {fromHere &&
+          !startOnly &&
+          (compact ? (
+            // On every page: the slim banner only. A problem that stops sending still shows — one line, with the
+            // detail a tap away on the location page.
+            (geo.error || (geo.weak !== null && geo.weak !== undefined)) && (
+              <Link to="/app/profile" className="share-warn small" role="alert" data-testid="share-warn">
+                <WifiOff size={14} aria-hidden /> Joylashuv hozir yuborilmayapti — sababini ko‘rish
+              </Link>
+            )
+          ) : (
+            // Not compact (e.g. the location page itself): the full status here.
+            <ShareStatusList />
+          ))}
       </div>
     );
   }
@@ -939,7 +984,7 @@ export function LocationBanner() {
   const q = useQuery({ queryKey: ['my-location'], queryFn: () => api.get('/api/me/location'), refetchInterval: 60_000 });
   const n = q.data?.active.length ?? 0;
   const pending = q.data?.requests.length ?? 0;
-  if (q.data?.share && new Date(q.data.share.until).getTime() > Date.now()) return <ShareControls s={q.data} />;
+  if (q.data?.share && new Date(q.data.share.until).getTime() > Date.now()) return <ShareControls s={q.data} compact />;
   if (!n && !pending) return null;
   if (!pending && q.data?.paused)
     return (

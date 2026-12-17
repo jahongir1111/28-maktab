@@ -114,6 +114,7 @@ Yurgizilmagan: haqiqiy Telegram orqali tiklash kodi yetkazilishi, haqiqiy iPhone
 | 13:37–13:38 qo‘shimcha — o‘quvchi papkasi (D-38): chat unit testlari · forced | **31/31** · **31/31**: o‘quvchi kodi va sinfdosh bilan maxfiy chat; o‘qituvchi bilan — yo‘q (yangi ham, ko‘chirish ham); o‘quvchilar guruhi papkaga tushadi, katta odam qo‘shilsa — chiqadi; SUPER_ADMIN ro‘yxati (ism, sinf; xabar matni yo‘q; audit); direktor, o‘qituvchi, o‘quvchi — 403; o‘quvchiga kamera so‘rovi yo‘q |
 | … keyin `npm test` (RLS) · `build` · `typecheck` · `lint` · `e2e:chat` | core **180**, server **347**, bot **68**, web **9**, ilova **1** — 0 xato · PASS · PASS · PASS · **131/0** (o‘quvchi: lupa → kod o‘rnatish, sahifadan chiqqach yana kod, «Yangi maxfiy chat — faqat o‘quvchilar bilan»; SUPER_ADMIN: «O‘quvchilar maxfiy papkalari») |
 | Stack e2e (smoke/modules/mobile/live) | bu ikki qo‘shimchadan keyin qayta yurgizilmagan (o‘zgarish faqat chat va Xavfsizlik markazida) |
+| 14:33 — joylashuv qatori ixcham (D-39): `e2e:location` · `build` · `typecheck` · `lint` | **43/0** · PASS · PASS · PASS (o‘zgarish faqat `web` joylashuv qatori) |
 
 Sinov bilan topilgan va tuzatilgan:
 - **«O‘qildi» aylanishi** (30-bosqichdan qolgan): ikki oyna ochiq bo‘lsa, har «o‘qildi» ikkinchi oynada yangisini

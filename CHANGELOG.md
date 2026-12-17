@@ -14,6 +14,7 @@ da.
 - Tuzatildi: «o‘qildi» aylanishi (429), ketma-ket yuborishda xabar yo‘qolishi, worker sahifasida chiqish qulfi.
 - Maxfiy papka kodi — o‘zi qo‘yadigan 4–8 raqam, har safar so‘raladi; har 5 xato — 15 daq., 1, 6, 24 soat qulf.
 - O‘quvchilarga ham maxfiy papka: faqat o‘quvchilar o‘zaro suhbati; kim kim bilan — faqat SUPER_ADMIN’ga (matn emas).
+- Joylashuv: har sahifa tepasida ixcham qator; batafsil holat Profil «Joylashuv» kartasida (ko‘rinishi saqlanadi).
 
 ## 2026-12-17 — Kontekst tizimi: qisqa indeks fayllari, eski jurnallar arxivda (tokenlarni tejash)
 

@@ -31,6 +31,8 @@ Eski checkpointlar (28-bosqich va undan oldingilari) — `docs/archive/PROGRESS_
   oson kodlar rad etiladi, har 5 xato — borgan sari uzoqroq qulf (D-37).
 - 13:37–13:38 (egasi): o‘quvchida ham — faqat o‘quvchilar o‘zaro suhbati, katta odam qo‘shilsa suhbat papkadan chiqadi;
   kim kim bilan ekanini faqat SUPER_ADMIN ko‘radi (xabar matnini emas, audit bilan); kamera so‘rovi yo‘q (D-38).
+- 14:33 (egasi): joylashuv qatori ixcham — tepada ingichka qator, batafsil holat Profilga ko‘chdi (D-39); yashirin
+  kuzatuv rad etildi. `e2e:location` 43/0.
 - Qolgani: ilova qismi (AppState qulfi, menyu, guruh sozlamalari, kamera, emoji) — 32; bildirishnoma va profillarda emoji — 40.
 
 ## CHECKPOINT — 2026-12-17, 31-bosqich: chat ADVANCED (maxfiy papka o‘z paroli bilan, yosh guruhlari, sinflararo guruh ruxsat bilan, Telegram kabi qidiruv) + kontekst tizimi — TESTED (lokal; saytga joylanmagan, egasining ruxsati kutilmoqda)

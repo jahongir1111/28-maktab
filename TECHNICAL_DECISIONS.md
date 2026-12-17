@@ -70,3 +70,8 @@ Format: **ID — qaror** (sana) · sabab · qayerda.
   Kim kim bilan ekanini faqat SUPER_ADMIN ko‘radi (Xavfsizlik markazi → «O‘quvchilar maxfiy papkalari»; ism, sinf,
   maktab — xabar matni hech qachon; har ko‘rish auditda); o‘quvchi buni oynada o‘qiydi. O‘quvchiga kamera so‘rovi yo‘q.
   Ota-ona ham, direktor ham ko‘rmaydi. Kattaning bola bilan maxfiy yozishmasi — hech qachon (bolalar xavfsizligi).
+- **D-39 — Joylashuv qatori ixcham** (egasi, 2026-12-17: «boshqa joyda ko‘rsatish kerak, hamma shikoyat qilyapti»):
+  har sahifaning tepasida endi faqat ingichka qizil qator (o‘quvchi ulashish yoniqligini doim ko‘radi — yashirin kuzatuv
+  yo‘q, D-14/D-38 saqlanadi) va yuborilmayotgan bo‘lsa bitta ogohlantirish qatori; GPS/Internet/oxirgi yuborilgan kabi
+  batafsil holat Profil → «Joylashuv» kartasiga ko‘chdi. Yuborish o‘sha tepa qatoridan davom etadi (sahifalar orasida
+  uzilmaydi). **Joylashuvni o‘quvchidan butunlay yashirish rad etildi** (bolalar xavfsizligi; o‘zingiz qo‘ygan qoida).
