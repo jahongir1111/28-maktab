@@ -8,7 +8,9 @@
  * gets a security alert and the person a warning (bell and Telegram — it may not have been them); every 5th in a row
  * closes the folder, each time for longer (15 min, 1 h, 6 h, 24 h). The password is a code of 4–8 digits the person
  * chooses (owner, 2026-12-17: «o‘zi kod qo‘yadi, son orqali»), asked every time the folder opens. A forgotten one is reset with a one-time code sent to the person's own Telegram, or with
- * their account password. Pupils have no folder, and a chat with a pupil never goes into one (chat.ts) — the folder
+ * their account password. Pupils have one too, for chats among pupils only (owner,
+ * 2026-12-17); a chat where a pupil and a grown-up meet never goes into anybody's folder (chat.ts), and the platform
+ * owner sees whose chats are in pupils' folders, never the words (chat-security.ts). No camera question for pupils — the folder
  * hides a chat from its owner's list only; the chat itself is not deleted and reports still reach the moderators.
  */
 import { randomInt } from 'node:crypto';
@@ -49,8 +51,10 @@ const OBVIOUS = new Set(['2580', '0852', '1212', '1122', '112233', '121212', '12
 /** 1234, 6789, 8901, 9876, 3210… — every digit one up (or one down) from the one before. */
 const inARow = (p: string) => [1, 9].some((step) => [...p].every((d, i) => i === 0 || Number(d) === (Number(p[i - 1]) + step) % 10));
 const isAdult = (role: string) => role === 'admin' || role === 'teacher' || role === 'parent';
-const adultOnly = (actor: Actor) => {
-  if (!isAdult(actor.role)) throw forbidden('Maxfiy papka faqat kattalar uchun');
+/** Who has a private folder: the school's grown-ups and its pupils — not the platform owner. */
+const hasFolder = (role: string) => isAdult(role) || role === 'student';
+const folderOnly = (actor: Actor) => {
+  if (!hasFolder(actor.role)) throw forbidden('Maxfiy papka bu hisob uchun yo‘q');
 };
 const codeHash = (userId: string, code: string) => sha256(`chat-privacy-reset:${userId}:${code}`);
 const minutes = (ms: number) => Math.max(1, Math.ceil(ms / 60_000));
@@ -91,7 +95,7 @@ export async function updateChatSettings(actor: Actor, input: Partial<ChatSettin
 
 /** The folder as its owner sees it. A closed folder says nothing about what is inside (no count). */
 export async function privacyState(actor: Actor) {
-  if (!isAdult(actor.role)) return { available: false, hasPassword: false, open: false, until: null, lockedUntil: null, count: null, photoQuestion: false };
+  if (!hasFolder(actor.role)) return { available: false, pupil: false, hasPassword: false, open: false, until: null, lockedUntil: null, count: null, photoQuestion: false };
   const f = await folderOf(actor.id);
   const now = Date.now();
   // Open on this device only (the sign-in session the password was typed in).
@@ -106,6 +110,8 @@ export async function privacyState(actor: Actor) {
   }
   return {
     available: true,
+    /** A pupil's folder: chats among pupils only, and the platform owner sees whose (said in the window). */
+    pupil: actor.role === 'student',
     hasPassword: Boolean(f?.passwordHash),
     open,
     until: open ? f!.unlockedUntil : null,
@@ -237,7 +243,7 @@ async function wrongPassword(actor: Actor, f: Folder, kind: 'folder' | 'account'
 
 /** The first time: make the folder's password (typed twice); the folder opens. */
 export async function createPrivacyPassword(actor: Actor, password: string, confirm: string) {
-  adultOnly(actor);
+  folderOnly(actor);
   const p = newPassword(password, confirm);
   const f = await folderOf(actor.id);
   if (f?.passwordHash) throw new AppError(409, 'password_exists', 'Kod allaqachon o‘rnatilgan — uni kiriting yoki «Kodni unutdingizmi?»');
@@ -258,7 +264,7 @@ export async function createPrivacyPassword(actor: Actor, password: string, conf
 
 /** The password opens the folder for the person's auto-lock time. */
 export async function openPrivacyFolder(actor: Actor, password: string) {
-  adultOnly(actor);
+  folderOnly(actor);
   const f = await folderOf(actor.id);
   if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Avval maxfiy papka uchun kod o‘rnating');
   assertNotLocked(f);
@@ -276,7 +282,7 @@ export async function closePrivacyFolder(actor: Actor) {
 }
 
 export async function changePrivacyPassword(actor: Actor, current: string, password: string, confirm: string) {
-  adultOnly(actor);
+  folderOnly(actor);
   const f = await folderOf(actor.id);
   if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Avval maxfiy papka uchun kod o‘rnating');
   assertNotLocked(f);
@@ -293,7 +299,7 @@ export async function changePrivacyPassword(actor: Actor, current: string, passw
 
 /** A forgotten password: a one-time 6-digit code to the person's own Telegram (account bot). */
 export async function sendPrivacyResetCode(actor: Actor) {
-  adultOnly(actor);
+  folderOnly(actor);
   const f = await folderOf(actor.id);
   if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Maxfiy papka kodi hali o‘rnatilmagan');
   assertNotLocked(f);
@@ -318,7 +324,7 @@ export async function sendPrivacyResetCode(actor: Actor) {
 
 /** A new password, proved by the Telegram code or by the account password. The folder opens with it. */
 export async function resetPrivacyPassword(actor: Actor, input: { code?: string | null; accountPassword?: string | null; password: string; confirm: string }) {
-  adultOnly(actor);
+  folderOnly(actor);
   const f = await folderOf(actor.id);
   if (!f?.passwordHash) throw new AppError(409, 'password_required', 'Maxfiy papka kodi hali o‘rnatilmagan — yangisini o‘rnating');
   assertNotLocked(f);

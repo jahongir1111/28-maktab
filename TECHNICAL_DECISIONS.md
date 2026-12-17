@@ -25,8 +25,8 @@ Format: **ID — qaror** (sana) · sabab · qayerda.
   guruhi). Yosh guruhlari aralash guruhi — faqat direktor ruxsati bilan (ULTIMATE §5; hali qilinmagan — NEXT_TASKS).
 - **D-14 — Maxfiy papka** (KI-86, egasining ADVANCED/ULTIMATE talabi): tugmasiz, lupani 3 s bosish; o‘zi qo‘ygan raqamli kod (scrypt, D-37);
   faqat shu sessiyada ochiladi (`chat_unlocks.unlocked_session`); avto-qulf; 3 xato → SUPER_ADMIN + hisob egasi
-  ogohlantiriladi, 5 xato → 15 daq.; tiklash — Telegram kodi yoki hisob paroli; **faqat kattalar**, o‘quvchili suhbat va
-  sinf chati hech qachon. Hech kim (direktor ham, SUPER_ADMIN ham) maxfiy suhbat mazmunini ko‘rmaydi.
+  ogohlantiriladi, har 5 xato → borgan sari uzoqroq qulf (D-37); tiklash — Telegram kodi yoki hisob paroli; kattalar va
+  o‘quvchilar (D-38); katta odam va o‘quvchi uchrashgan suhbat va sinf chati hech qachon. Hech kim (direktor ham, SUPER_ADMIN ham) maxfiy suhbat mazmunini ko‘rmaydi.
 - **D-15 — Kamera xavfsizlik surati** (ULTIMATE §2; web — 31b, ilova — 32): 3 xatodan keyin ochiq so‘rov va rozilik; rozilik bo‘lsa —
   ko‘rinib turadigan oldindan ko‘rish, 3-2-1, bitta surat; rad etish boshqa himoyaga ta’sir qilmaydi; surat faqat SUPER_ADMIN
   Xavfsizlik markazida, har ko‘rish audit, 30 kundan keyin o‘chadi. **Yashirin surat — hech qachon.**
@@ -63,4 +63,10 @@ Format: **ID — qaror** (sana) · sabab · qayerda.
 - **D-37 — Maxfiy papka kodi** (egasi, 2026-12-17): o‘zi qo‘yadigan 4–8 raqamli kod, har safar so‘raladi; oson kodlar
   (bir xil raqamlar, ketma-ket 1234/9876, 2580…) rad etiladi. 4 raqamni taxmin qilib bo‘lmasligi uchun har 5 ketma-ket
   xato papkani borgan sari uzoqroq yopadi: 15 daq., 1, 6, 24 soat; hisob faqat to‘g‘ri koddan keyin nolga tushadi.
-  Telegram kodi — faqat kodni unutganda. O‘quvchilarda papka yo‘q (o‘zgarmaydi).
+  Telegram kodi — faqat kodni unutganda.
+- **D-38 — O‘quvchining maxfiy papkasi** (egasi, 2026-12-17 13:37–13:38: «o‘quvchi profilida ham», «faqat katta adminda
+  ko‘rinishi kerak»): papkaga faqat o‘quvchilarning o‘zaro suhbati tushadi; katta odam (o‘qituvchi, ota-ona, xodim)
+  qatnashgan suhbat hech kimning papkasiga tushmaydi — guruhga katta odam qo‘shilsa, suhbat hammaning papkasidan chiqadi.
+  Kim kim bilan ekanini faqat SUPER_ADMIN ko‘radi (Xavfsizlik markazi → «O‘quvchilar maxfiy papkalari»; ism, sinf,
+  maktab — xabar matni hech qachon; har ko‘rish auditda); o‘quvchi buni oynada o‘qiydi. O‘quvchiga kamera so‘rovi yo‘q.
+  Ota-ona ham, direktor ham ko‘rmaydi. Kattaning bola bilan maxfiy yozishmasi — hech qachon (bolalar xavfsizligi).

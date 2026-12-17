@@ -27,8 +27,8 @@ Belgilar: [ ] qilinmagan · [~] qisman · [x] bajarilgan (lokal).
 ## 31c — egasi (2026-12-17 13:03): «maxfiy chat hamma profillarda; har safar kirganda Telegram kodi emas — o‘zi qo‘ygan raqamli kod» — [x]
 - [x] Kod faqat raqamlar (4–8), oson kodlar (1234, 9876, 0000, 2580…) qabul qilinmaydi, raqam klaviaturasi; Telegram — faqat
       kodni unutganda. Har 5 xato → papka 15 daq., keyin 1 / 6 / 24 soat yopiladi (D-37)
-- [x] Barcha katta profillar: direktor/ADMIN, o‘qituvchi, ota-ona (SUPER_ADMIN’da maktab chati yo‘q). O‘quvchida — yo‘q
-      (egasining MUHIM qoidasi: o‘quvchi chatlari yashirin nazoratsiz bo‘lmaydi; bolalar xavfsizligi)
+- [x] Barcha profillar: direktor/ADMIN, o‘qituvchi, ota-ona (SUPER_ADMIN’da maktab chati yo‘q) va o‘quvchi (13:37–13:38):
+      o‘quvchi papkasida faqat o‘quvchilar o‘zaro suhbati; kim kim bilan — faqat SUPER_ADMIN’ga (matn emas); kamera yo‘q (D-38)
 - [ ] Saytda ko‘rinishi uchun — joylash (egasining ruxsati bilan)
 
 ## E — emoji (D-20) — [~] web chat bajarildi (2026-12-17)

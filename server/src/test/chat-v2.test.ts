@@ -388,9 +388,9 @@ describe('chat v2', () => {
     expect(await find(phone, id)).toMatchObject({ hidden: true });
     expect(json(await s.mother.client.get('/api/chat/hidden'))).toMatchObject({ open: false });
     expect((await s.mother.client.get(`/api/chat/conversations/${id}`)).statusCode).toBe(423);
-    // Pupils have no folder; a chat with a pupil never goes into one; a class chat neither.
-    expect(await state(s.vali.client)).toMatchObject({ available: false });
-    expect((await s.vali.client.post('/api/chat/hidden/password', { password: '4826', confirm: '4826' })).statusCode).toBe(403);
+    // Pupils have a folder of their own (chat-31b.test.ts); a chat where a pupil and a grown-up meet never goes into
+    // anybody's folder; a class chat neither.
+    expect(await state(s.vali.client)).toMatchObject({ available: true, pupil: true, hasPassword: false });
     const withPupil = json(await start(s.teacher.client, s.vali.user.id)).id as string;
     await s.teacher.client.post('/api/chat/hidden/password', { password: '7391', confirm: '7391' });
     expect((await s.teacher.client.put(`/api/chat/conversations/${withPupil}/state`, { hidden: true })).statusCode).toBe(403);

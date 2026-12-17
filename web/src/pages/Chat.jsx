@@ -142,7 +142,7 @@ export default function Chat() {
         />
       )}
       {dialog?.type === 'new' && <NewChatDialog onClose={close} onOpened={open} role={user.role} initialMode={dialog.mode} onlyRole={dialog.onlyRole ?? null} />}
-      {dialog?.type === 'hidden-new' && <HiddenNewDialog onClose={close} onOpened={open} />}
+      {dialog?.type === 'hidden-new' && <HiddenNewDialog role={user.role} onClose={close} onOpened={open} />}
       {joinToken && <JoinDialog token={joinToken} onClose={() => setParams({}, { replace: true })} onJoined={(cid) => open(cid)} />}
       {dialog?.type === 'profile' && <ProfileDialog onClose={close} />}
       {dialog?.type === 'blocked' && <BlockedDialog onClose={close} />}

@@ -61,7 +61,7 @@ const sendPhoto = (c: Client, url: string) => c.upload(url, {}, [{ name: 'rasm.p
 const del = (c: Client, url: string) => c.req('DELETE', url);
 
 describe('chat 31b', () => {
-  it('«Yangi maxfiy chat»: only from the open folder, adults only, never with a pupil', async () => {
+  it('«Yangi maxfiy chat»: only from the open folder; a grown-up never with a pupil', async () => {
     const s = await school();
     expect(json(await s.teacher.client.post('/api/chat/hidden/new', { userId: s.admin.user.id })).error.code).toBe('password_required');
     expect((await s.teacher.client.post('/api/chat/hidden/password', { password: FOLDER_PW, confirm: FOLDER_PW })).statusCode).toBe(200);
@@ -69,9 +69,9 @@ describe('chat 31b', () => {
     expect((await list(s.teacher.client)).find((i) => i.id === made.id)?.hidden).toBe(true);
     // The other person's chat is an ordinary one.
     expect((await list(s.admin.client)).find((i) => i.id === made.id)?.hidden).toBe(false);
-    // Never with a pupil; pupils have no folder.
+    // A grown-up never with a pupil; a pupil needs a folder of their own first (the next test).
     expect((await s.teacher.client.post('/api/chat/hidden/new', { userId: s.vali.user.id })).statusCode).toBe(403);
-    expect((await s.vali.client.post('/api/chat/hidden/new', { userId: s.ali.user.id })).statusCode).toBe(403);
+    expect(json(await s.vali.client.post('/api/chat/hidden/new', { userId: s.ali.user.id })).error.code).toBe('password_required');
     // A closed folder: nothing goes in, and the hidden chat is out of the list.
     await s.teacher.client.post('/api/chat/hidden/lock', {});
     expect(json(await s.teacher.client.post('/api/chat/hidden/new', { userId: s.mother.user.id })).error.code).toBe('chat_locked');
@@ -200,6 +200,42 @@ describe('chat 31b', () => {
     expect(await purgeSecurityPhotos()).toBe(1);
     expect((await owner.client.get(`/api/platform/security/chat-events/${third.id}/photo`)).statusCode).toBe(404);
     expect((json(await owner.client.get('/api/platform/security/chat-events?status=all')).items as Row[]).find((e) => e.id === third.id)).toMatchObject({ hasPhoto: false });
+  });
+
+  it('pupils have a folder too — chats among pupils only; the platform owner sees whose, never the words', async () => {
+    const s = await school();
+    const owner = await ownerClient(app);
+    expect(json(await s.vali.client.get('/api/chat/hidden'))).toMatchObject({ available: true, pupil: true, hasPassword: false });
+    expect((await s.vali.client.post('/api/chat/hidden/password', { password: '5172', confirm: '5172' })).statusCode).toBe(200);
+    // With a classmate: straight into the folder.
+    const made = json(await s.vali.client.post('/api/chat/hidden/new', { userId: s.ali.user.id }));
+    expect((await list(s.vali.client)).find((i) => i.id === made.id)?.hidden).toBe(true);
+    expect((await s.vali.client.post(`/api/chat/conversations/${made.id}/messages`, { text: 'Ertaga futbol' })).statusCode).toBe(200);
+    // With a grown-up: never — neither a new one nor moving one in.
+    expect(json(await s.vali.client.post('/api/chat/hidden/new', { userId: s.teacher.user.id })).error.message).toContain('faqat o‘quvchilarning o‘zaro suhbati');
+    const withTeacher = json(await s.teacher.client.post('/api/chat/conversations', { userId: s.vali.user.id })).id as string;
+    expect(json(await s.vali.client.get(`/api/chat/conversations/${withTeacher}`)).canHide).toBe(false);
+    expect((await s.vali.client.put(`/api/chat/conversations/${withTeacher}/state`, { hidden: true })).statusCode).toBe(403);
+    // A pupils' group may go in; once a grown-up is in it, it leaves every folder.
+    const group = json(await makeGroup(s.vali.client, '7-A futbol', [s.ali.user.id, s.kamron.user.id])).id as string;
+    expect(json(await s.vali.client.get(`/api/chat/conversations/${group}`)).canHide).toBe(true);
+    expect((await s.vali.client.put(`/api/chat/conversations/${group}/state`, { hidden: true })).statusCode).toBe(200);
+    expect((await s.vali.client.post(`/api/chat/conversations/${group}/members`, { userIds: [s.teacher.user.id] })).statusCode).toBe(200);
+    expect((await list(s.vali.client)).find((i) => i.id === group)?.hidden).toBe(false);
+    expect(json(await s.vali.client.get(`/api/chat/conversations/${group}`)).canHide).toBe(false);
+    // The platform owner: whose chats with whom — names only, never a message; every look in the audit log.
+    const seen = json(await owner.client.get('/api/platform/security/pupil-folders')).items as Row[];
+    const vali = seen.filter((r) => r.pupilId === s.vali.user.id);
+    expect(vali).toHaveLength(1);
+    expect(vali[0]).toMatchObject({ conversationId: made.id, kind: 'direct', pupilName: 'Aliyev Vali', className: '7-A', others: 'Karimov Ali' });
+    expect(JSON.stringify(seen)).not.toContain('Ertaga futbol');
+    expect(await asPlatform(() => db.$count(auditLogs, eq(auditLogs.action, 'chat.privacy.pupil_folders_view')))).toBeGreaterThanOrEqual(1);
+    // Nobody else: not the school's administration, not a teacher, not the pupil.
+    for (const c of [s.admin.client, s.teacher.client, s.vali.client]) expect((await c.get('/api/platform/security/pupil-folders')).statusCode).toBe(403);
+    // No camera question for a pupil, even after wrong codes; the lock works the same.
+    await s.vali.client.post('/api/chat/hidden/lock', {});
+    for (const n of [1, 2, 3]) expect(json(await s.vali.client.post('/api/chat/hidden/unlock', { password: `000${n}` })).error.code).toBe('password_wrong');
+    expect(json(await s.vali.client.get('/api/chat/hidden')).photoQuestion).toBe(false);
   });
 
   it('a 4-digit code cannot be guessed: every 5th wrong one in a row closes the folder, each time for longer', async () => {

@@ -608,7 +608,9 @@ export function HiddenDialog({ state, onClose }) {
           <>
             <p className="small">
               Maxfiy papka uchun o‘zingiz kod o‘rnating — 4–8 ta raqam. Papkadagi suhbatlar oddiy ro‘yxatda, qidiruvda va bildirishnomalarda ko‘rinmaydi; ularni har safar shu kod bilan ochasiz.
-              O‘quvchi qatnashgan suhbat papkaga qo‘yilmaydi.
+              {state?.pupil
+                ? ' Papkaga faqat o‘quvchilarning o‘zaro suhbati qo‘yiladi. Papkangizda kim bilan suhbat borligini (xabarlarni emas) faqat sayt egasi ko‘radi.'
+                : ' O‘quvchi qatnashgan suhbat papkaga qo‘yilmaydi.'}
             </p>
             <NewPasswordFields value={fresh} onChange={setFresh} autoFocusFirst />
             <Button type="submit" variant="primary" loading={busy} disabled={!fresh.password || !fresh.confirm}>
@@ -772,8 +774,9 @@ export function BlockedDialog({ onClose }) {
   );
 }
 
-/** «Yangi maxfiy chat» (folder open): a private conversation straight into the folder — never with a pupil. */
-export function HiddenNewDialog({ onClose, onOpened }) {
+/** «Yangi maxfiy chat» (folder open): a private conversation straight into the folder — grown-ups with grown-ups, pupils with pupils. */
+export function HiddenNewDialog({ role, onClose, onOpened }) {
+  const pupil = role === 'student';
   const { run } = useRun();
   const start = async (ids) => {
     const r = await run(() => api.post('/api/chat/hidden/new', { userId: ids[0] }), 'Maxfiy chat ochildi');
@@ -781,8 +784,11 @@ export function HiddenNewDialog({ onClose, onOpened }) {
   };
   return (
     <Modal title="Yangi maxfiy chat" onClose={onClose}>
-      <p className="muted small">Suhbat oddiy ro‘yxatda ko‘rinmaydi — faqat maxfiy papka ochiq bo‘lganda. O‘quvchi bilan maxfiy chat bo‘lmaydi.</p>
-      <ContactPicker value={[]} onChange={(ids) => void start(ids)} noPupils />
+      <p className="muted small">
+        Suhbat oddiy ro‘yxatda ko‘rinmaydi — faqat maxfiy papka ochiq bo‘lganda.{' '}
+        {pupil ? 'Faqat o‘quvchilar bilan; kim bilan ekanini (xabarlarni emas) faqat sayt egasi ko‘radi.' : 'O‘quvchi bilan maxfiy chat bo‘lmaydi.'}
+      </p>
+      <ContactPicker value={[]} onChange={(ids) => void start(ids)} onlyRole={pupil ? 'student' : null} noPupils={!pupil} />
     </Modal>
   );
 }

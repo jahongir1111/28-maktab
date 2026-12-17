@@ -9,7 +9,7 @@
 ## Lokal, saytga chiqmagan (31-bosqich, chat ADVANCED) — TESTED
 - Maxfiy papka: lupani 3 s bosib turish (tugmasiz), o‘zi qo‘ygan raqamli kod (4–8 raqam, scrypt; har safar so‘raladi), faqat shu qurilmada ochiladi, avto-qulf
   (1/5/15/30 daq.), 3 xato → SUPER_ADMIN va hisob egasiga ogohlantirish, har 5 xato → 15 daq. / 1 / 6 / 24 soat qulf, tiklash (Telegram kodi
-  yoki hisob paroli), faqat kattalar.
+  yoki hisob paroli); kattalar va o‘quvchilar (o‘quvchida — faqat o‘quvchilar o‘zaro suhbati, D-38).
 - Yosh guruhlari 2–7 / 8–11; 1-sinfda tengdosh chati va sinf chati yo‘q; sinf chatlari 2–11.
 - Sinflararo guruh: o‘quvchi so‘raydi → direktor «Chat nazorati → Guruh so‘rovlari»da ruxsat beradi.
 - Telegram kabi qidiruv (chatlar/odamlar/xabarlar), maxfiylik sozlamalari («oxirgi marta»), iPhone uchun MP4 ovoz.
@@ -17,7 +17,7 @@
   ilova 1) va forced (335 + 1) — 0 xato; build, lint, typecheck — PASS; `e2e:chat` 96/0; `e2e:ai` 23/23, smoke 108, modules 232/0, mobile 223/0, live 99/0.
 
 ## Lokal, saytga chiqmagan (31b + E: chat ULTIMATE bo‘shliqlari, emoji) — TESTED
-- «Yangi maxfiy chat» (faqat kattalar), chiqqanda papka qulfi, «Yangi chat» menyusi, login/guruh qidiruvi.
+- «Yangi maxfiy chat» (kattalar — kattalar bilan, o‘quvchi — o‘quvchilar bilan), chiqqanda papka qulfi, «Yangi chat» menyusi, login/guruh qidiruvi.
 - Guruh rasmi, ruxsatlari, taklif havolalari; aralash yosh — direktor ruxsati bilan.
 - Rozilik bilan xavfsizlik surati, SUPER_ADMIN «Xavfsizlik markazi»; emoji — Apple’da native, boshqalarida Fluent 3D.
 - Migratsiya 0053. Testlar: unit RLS/forced 0 xato; `e2e:chat` 128/0; `e2e:ai` 23/23; stack smoke 108, modules 232/0, mobile 223/0, live 99/0 (TEST_REPORT 49).

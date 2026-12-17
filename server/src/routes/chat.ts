@@ -384,6 +384,8 @@ export async function chatRoutes(app: FastifyInstance) {
     const q = parse(z.object({ status: z.enum(['open', 'all']).optional() }), request.query);
     return security.listSecurityEvents(me, q.status ?? 'open');
   });
+  // Pupils' private folders: whose chats with whom — never the words (platform owner only, every look audited).
+  app.get('/api/platform/security/pupil-folders', async (request) => security.listPupilFolders(requireRole(request, 'super_admin')));
   app.get('/api/platform/security/chat-events/:id/photo', async (request, reply) => {
     const me = requireRole(request, 'super_admin');
     const { id } = parse(idParam, request.params);

@@ -188,8 +188,14 @@ try {
   await s.goto(`${BASE}/app/chat`);
   await settle(s);
   check(await visible(s.locator('.chat-item', { hasText: '7-A sinfi' })), 'pupil: the class chat is there');
+  // A pupil's own folder (owner, 2026-12-17): chats among pupils only; the window says the platform owner sees whose.
   await holdLupa(s);
-  check((await s.locator('.modal').count()) === 0, 'pupil: holding the magnifier opens nothing (no private folder for pupils)');
+  const sFolder = s.locator('.modal', { hasText: 'Maxfiy papka uchun o‘zingiz kod o‘rnating' });
+  check(await visible(sFolder.getByText('faqat sayt egasi ko‘radi', { exact: false })), 'pupil: the magnifier opens their own folder — pupils’ chats only, and it says the platform owner sees whose');
+  await s.locator('#pf-new').fill('5172');
+  await s.locator('#pf-confirm').fill('5172');
+  await sFolder.getByRole('button', { name: 'Kod o‘rnatish va ochish' }).click();
+  check(await visible(s.getByText('Maxfiy papka ochiq')), 'pupil: the folder is open');
   await newChat(s);
   check((await contact(s, 'Karimov Ali').innerText()).includes('Sinfdosh (7-A)'), 'pupil: the classmate is offered');
   check(await visible(contact(s, 'Rahimov Anvar Karimovich')), 'pupil: their teacher is offered');
@@ -431,9 +437,14 @@ try {
   check(await visible(p.locator('.chat-system', { hasText: 'havola orqali guruhga qo‘shildi' })), 'parent: joined by the link');
   await s.goto(`${BASE}/app/chat`);
   await settle(s);
+  // Leaving the page closed the pupil's folder: every time — the code again.
+  await holdLupa(s);
+  await s.locator('#pf-pw').fill('5172');
+  await s.locator('.modal').getByRole('button', { name: 'Ochish' }).click();
+  check(await visible(s.getByText('Maxfiy papka ochiq')), 'pupil: the code opens the folder again');
   await s.getByRole('button', { name: 'Yangi suhbat yoki guruh' }).click();
   const sMenu = s.locator('.modal', { hasText: 'Yangi shaxsiy chat' });
-  check((await sMenu.getByRole('button', { name: /Yangi maxfiy chat/ }).count()) === 0, 'pupil: no «Yangi maxfiy chat»');
+  check(await visible(sMenu.getByRole('button', { name: /Yangi maxfiy chat.*Faqat o‘quvchilar bilan/ })), 'pupil: «Yangi maxfiy chat» — with pupils only');
   await inspect(s, 'chat-new-menu-mobile-dark');
   await sMenu
     .getByRole('button', { name: /Sinf guruhi/ })
@@ -446,6 +457,7 @@ try {
   check(await visible(o.getByText('Xavfsizlik markazi — maxfiy papka')), 'owner: «Xavfsizlik markazi» is on the security page');
   check(await visible(o.locator('tr', { hasText: parent.user.login }).first()), 'owner: the parent’s wrong folder passwords are there, with the device');
   check((await o.locator('tr', { hasText: 'rozilik berilmadi' }).count()) >= 1, 'owner: «rozilik berilmadi» — no photo was taken');
+  check(await visible(o.getByRole('heading', { name: 'O‘quvchilar maxfiy papkalari' })), 'owner: pupils’ folders — whose chats, never the words');
   await inspect(o, 'chat-security-center-desktop-dark');
 
   console.log('\nLayouts');

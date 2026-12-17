@@ -8,8 +8,9 @@
  *   - a teacher ↔ a pupil they teach (class teacher or a subject in the pupil's class);
  *   - pupils of the same school among themselves.
  * Children are protected by plain rules, not by hidden switches: a pupil's private conversation with a teacher or the
- * administration is also readable — read-only — by the pupil's linked parents (and both sides are told so); a pupil
- * can never be in a hidden («maxfiy») chat; reported messages reach the school's administration and the platform
+ * administration is also readable — read-only — by the pupil's linked parents (and both sides are told so); a chat
+ * where a pupil and a grown-up meet is never hidden («maxfiy») by anybody — a pupil's own folder holds chats among pupils
+ * only, and the platform owner sees whose they are, never the words (chat-security.ts); reported messages reach the school's administration and the platform
  * owner (chat-moderation.ts). Nobody else reads other people's conversations. Row level security keeps every school's
  * chats apart; the platform owner has no chat here.
  */
@@ -102,7 +103,14 @@ const isStaff = (r: UserRole) => r === 'admin' || r === 'teacher';
 /** «Onlayn / oxirgi marta» for others — unless the person hid it (chat privacy settings: «Hech kim»). */
 const seenOf = (p: { id: string; lastSeenAt: Date | null; chatSettings?: { lastSeen?: string } | null }) =>
   p.chatSettings?.lastSeen === 'nobody' ? { online: false, lastSeenAt: null } : { online: isOnline(p.id), lastSeenAt: p.lastSeenAt };
-const isAdult = (r: UserRole) => r === 'admin' || r === 'teacher' || r === 'parent';
+/** Who has a private folder: the school's grown-ups and its pupils (owner, 2026-12-17) — not the platform owner. */
+const hasFolder = (r: string) => r === 'admin' || r === 'teacher' || r === 'parent' || r === 'student';
+/**
+ * What may go into a private folder: a chat of grown-ups only into a grown-up's folder, a chat of pupils only into a
+ * pupil's. A chat where a pupil and a grown-up meet never goes into anybody's folder (and a class chat neither).
+ */
+const folderFits = (owner: string, roles: readonly (string | undefined)[]) => hasFolder(owner) && roles.every((r) => (r === 'student') === (owner === 'student'));
+const PUPIL_FOLDER_RULE = 'Maxfiy papkaga faqat o‘quvchilarning o‘zaro suhbati qo‘yiladi — o‘qituvchi yoki katta odam qatnashgan suhbat qo‘yilmaydi';
 const firstName = (full: string) => full.split(' ')[1] ?? full.split(' ')[0] ?? full;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const KIND_LABEL: Record<string, string> = { image: '🖼 Rasm', file: '📎 Fayl', voice: '🎤 Ovozli xabar', video: '🎬 Video', video_note: '⏺ Dumaloq video' };
@@ -840,8 +848,13 @@ async function addPeople(conv: Conversation, by: Person, userIds: string[], via:
         .values({ conversationId: conv.id, userId: p.id, role: 'member' })
         .onConflictDoUpdate({ target: [chatParticipants.conversationId, chatParticipants.userId], set: { leftAt: null, role: 'member', joinedAt: sql`now()`, hiddenAt: null } });
     }
-    // A pupil in the group: nobody may keep it hidden («maxfiy») any more.
-    if (fresh.some((p) => p.role === 'student')) await tx.update(chatParticipants).set({ hiddenAt: null }).where(eq(chatParticipants.conversationId, conv.id));
+    // Pupils and grown-ups together now: nobody may keep it in a private folder any more.
+    const [mix] = await tx
+      .select({ pupils: sql<number>`count(*) filter (where ${users.role} = 'student')::int`, others: sql<number>`count(*) filter (where ${users.role} <> 'student')::int` })
+      .from(chatParticipants)
+      .innerJoin(users, eq(users.id, chatParticipants.userId))
+      .where(and(eq(chatParticipants.conversationId, conv.id), isNull(chatParticipants.leftAt)));
+    if ((mix?.pupils ?? 0) > 0 && (mix?.others ?? 0) > 0) await tx.update(chatParticipants).set({ hiddenAt: null }).where(eq(chatParticipants.conversationId, conv.id));
     await systemMessage(tx, conv.id, via === 'invite' ? `${names} havola orqali guruhga qo‘shildi` : `${by.fullName} guruhga qo‘shdi: ${names}`);
   });
   publish([...current, ...fresh.map((p) => p.id)], { c: conv.id });
@@ -1452,7 +1465,13 @@ export async function getConversation(actor: Actor, conversationId: string, opts
     canWrite: reason === null,
     cantWriteReason: reason,
     canManage: c.kind === 'group' && (myRole === 'owner' || myRole === 'admin'),
-    canHide: !acc.readOnly && isAdult(actor.role) && c.kind !== 'class' && !active.some((p) => sBy.get(p.userId)?.role === 'student'),
+    canHide:
+      !acc.readOnly &&
+      c.kind !== 'class' &&
+      folderFits(
+        actor.role,
+        active.map((p) => sBy.get(p.userId)?.role),
+      ),
     muted: acc.me?.muted ?? false,
     pinned: Boolean(acc.me?.pinnedAt),
     archived: Boolean(acc.me?.archivedAt),
@@ -1769,14 +1788,21 @@ export async function setConversationState(actor: Actor, conversationId: string,
   }
   if (state.hidden !== undefined) {
     if (state.hidden) {
-      if (!isAdult(actor.role)) throw forbidden('Maxfiy chat faqat kattalar uchun');
+      if (!hasFolder(actor.role)) throw forbidden('Maxfiy papka bu hisob uchun yo‘q');
       if (acc.conv.kind === 'class') throw forbidden('Sinf chatini yashirib bo‘lmaydi');
-      const pupils = await db
-        .select({ n: sql<number>`count(*)::int` })
+      const members = await db
+        .select({ role: users.role })
         .from(chatParticipants)
         .innerJoin(users, eq(users.id, chatParticipants.userId))
-        .where(and(eq(chatParticipants.conversationId, acc.conv.id), isNull(chatParticipants.leftAt), eq(users.role, 'student')));
-      if ((pupils[0]?.n ?? 0) > 0) throw forbidden('O‘quvchi qatnashgan suhbatni yashirib bo‘lmaydi');
+        .where(and(eq(chatParticipants.conversationId, acc.conv.id), isNull(chatParticipants.leftAt)));
+      if (
+        !folderFits(
+          actor.role,
+          members.map((m) => m.role),
+        )
+      ) {
+        throw forbidden(actor.role === 'student' ? PUPIL_FOLDER_RULE : 'O‘quvchi qatnashgan suhbatni yashirib bo‘lmaydi');
+      }
       // Only someone who knows the folder's password moves a chat into it (the folder must be open now).
       await assertFolderOpen(actor);
       set.hiddenAt = new Date();
@@ -1799,18 +1825,18 @@ export const setMuted = (actor: Actor, conversationId: string, muted: boolean) =
 /** The private folder exists and is open on this device (its password was typed here, within the auto-lock time). */
 async function assertFolderOpen(actor: Actor) {
   const [f] = await db.select({ hash: chatUnlocks.passwordHash }).from(chatUnlocks).where(eq(chatUnlocks.userId, actor.id)).limit(1);
-  if (!f?.hash) throw new AppError(409, 'password_required', 'Avval maxfiy papka uchun parol yarating');
+  if (!f?.hash) throw new AppError(409, 'password_required', 'Avval maxfiy papka uchun kod o‘rnating');
   if (!(await unlocked(actor))) throw new AppError(423, 'chat_locked', 'Maxfiy papka yopiq — avval uni oching');
 }
 
 /**
  * «Yangi maxfiy chat»: a private conversation started from inside the open folder goes straight into it (an existing
- * one with that person moves there). Adults only, never with a pupil — the same rules as moving a chat in.
+ * one with that person moves there). The same rules as moving a chat in: a grown-up with a grown-up, a pupil with a pupil.
  */
 export async function startHiddenConversation(actor: Actor, otherId: string) {
-  if (!isAdult(actor.role)) throw forbidden('Maxfiy chat faqat kattalar uchun');
+  if (!hasFolder(actor.role)) throw forbidden('Maxfiy papka bu hisob uchun yo‘q');
   const other = await person(otherId);
-  if (other?.role === 'student') throw forbidden('O‘quvchi qatnashgan suhbatni yashirib bo‘lmaydi');
+  if (other && !folderFits(actor.role, [other.role])) throw forbidden(actor.role === 'student' ? PUPIL_FOLDER_RULE : 'O‘quvchi qatnashgan suhbatni yashirib bo‘lmaydi');
   await assertFolderOpen(actor);
   const res = await startConversation(actor, otherId);
   await setConversationState(actor, res.id, { hidden: true });

@@ -8,7 +8,7 @@
  * else: the alerts and the lock work without it. The photo is the platform owner's only — each view audited — and is
  * deleted after 30 days. Never a hidden photo; directors and school administrators see none of this.
  */
-import { and, desc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { asPlatform, db } from '../db/index.js';
 import { chatSecurityEvents, files, schools, users } from '../db/schema.js';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors.js';
@@ -133,5 +133,44 @@ export async function purgeSecurityPhotos(): Promise<number> {
     const keys = await db.transaction((tx) => deleteFileRows(tx, ids));
     await removeFromDisk(keys);
     return ids.length;
+  });
+}
+
+/**
+ * Pupils' private folders, for the platform owner only (owner, 2026-12-17: «faqat katta adminda ko‘rinishi kerak»): whose
+ * chats with whom are in them — names, school and class, never a message. Only chats among pupils can be there
+ * (chat.ts). Every look is written to the audit log.
+ */
+export async function listPupilFolders(actor: Owner) {
+  ownerOnly(actor);
+  return asPlatform(async () => {
+    const res = await db.execute<{
+      conversationId: string;
+      hiddenAt: Date;
+      kind: string;
+      title: string | null;
+      pupilId: string;
+      pupilName: string;
+      login: string | null;
+      school: string | null;
+      className: string | null;
+      others: string;
+    }>(sql`
+      select p.conversation_id as "conversationId", p.hidden_at as "hiddenAt", c.kind, c.title,
+             u.id as "pupilId", u.full_name as "pupilName", u.login, s.name as school, k.name as "className",
+             coalesce((select string_agg(o.full_name, ', ' order by o.full_name)
+                         from chat_participants op join users o on o.id = op.user_id
+                        where op.conversation_id = p.conversation_id and op.left_at is null and op.user_id <> p.user_id), '') as others
+        from chat_participants p
+        join users u on u.id = p.user_id and u.role = 'student'
+        join chat_conversations c on c.id = p.conversation_id
+        left join schools s on s.id = u.school_id
+        left join student_profiles sp on sp.user_id = u.id
+        left join classes k on k.id = sp.class_id
+       where p.hidden_at is not null and p.left_at is null
+       order by p.hidden_at desc
+       limit 300`);
+    await db.transaction((tx) => audit(tx, actor.id, 'chat.privacy.pupil_folders_view', 'user', actor.id, { rows: res.rows.length }));
+    return { items: res.rows };
   });
 }

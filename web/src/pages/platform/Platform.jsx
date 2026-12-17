@@ -37,7 +37,7 @@ import { flagEmoji, fmtDateTime, fmtPhone, fmtSom } from '../../lib/format';
 import { COUNTRY_BY_CODE, CountryPicker } from '../../components/CountryPicker';
 import { useToast } from '../../lib/toast';
 import { OnlineCard } from '../../components/OnlineNow';
-import { ChatSecurityCenter } from './SecurityCenter';
+import { ChatSecurityCenter, PupilFolders } from './SecurityCenter';
 
 /** The database keeps schools apart: role m28_app ('rls') or FORCEd policies on shared hosting ('forced'). */
 export const isolated = (isolation) => isolation === 'rls' || isolation === 'forced';
@@ -1216,6 +1216,7 @@ export function PlatformSecurity() {
         )}
       </Async>
       <ChatSecurityCenter />
+      <PupilFolders />
     </>
   );
 }

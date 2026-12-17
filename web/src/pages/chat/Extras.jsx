@@ -14,7 +14,13 @@ import { Avatar } from './util';
 export function NewChatMenu({ role, hiddenOpen, classChats, onPick, onClose }) {
   const items = [
     { key: 'direct', icon: <MessageCircle size={20} />, label: 'Yangi shaxsiy chat', hint: 'Ism, login yoki @username bo‘yicha', pick: { type: 'new', mode: 'direct' } },
-    hiddenOpen && role !== 'student' && { key: 'hidden', icon: <Lock size={20} />, label: 'Yangi maxfiy chat', hint: 'To‘g‘ridan-to‘g‘ri maxfiy papkaga tushadi', pick: { type: 'hidden-new' } },
+    hiddenOpen && {
+      key: 'hidden',
+      icon: <Lock size={20} />,
+      label: 'Yangi maxfiy chat',
+      hint: role === 'student' ? 'Faqat o‘quvchilar bilan; to‘g‘ridan-to‘g‘ri maxfiy papkaga tushadi' : 'To‘g‘ridan-to‘g‘ri maxfiy papkaga tushadi',
+      pick: { type: 'hidden-new' },
+    },
     {
       key: 'group',
       icon: <Users size={20} />,
