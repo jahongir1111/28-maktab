@@ -11,9 +11,9 @@
  * hides a chat from its owner's list only; the chat itself is not deleted and reports still reach the moderators.
  */
 import { randomInt } from 'node:crypto';
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import { asPlatform, db } from '../db/index.js';
-import { chatParticipants, chatUnlocks, schools, telegramIdentities, users } from '../db/schema.js';
+import { chatParticipants, chatSecurityEvents, chatUnlocks, schools, telegramIdentities, users } from '../db/schema.js';
 import { sha256 } from '../lib/codes.js';
 import { AppError, badRequest, forbidden } from '../lib/errors.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
@@ -82,7 +82,7 @@ export async function updateChatSettings(actor: Actor, input: Partial<ChatSettin
 
 /** The folder as its owner sees it. A closed folder says nothing about what is inside (no count). */
 export async function privacyState(actor: Actor) {
-  if (!isAdult(actor.role)) return { available: false, hasPassword: false, open: false, until: null, lockedUntil: null, count: null };
+  if (!isAdult(actor.role)) return { available: false, hasPassword: false, open: false, until: null, lockedUntil: null, count: null, photoQuestion: false };
   const f = await folderOf(actor.id);
   const now = Date.now();
   // Open on this device only (the sign-in session the password was typed in).
@@ -102,6 +102,8 @@ export async function privacyState(actor: Actor) {
     until: open ? f!.unlockedUntil : null,
     lockedUntil: f?.lockedUntil && f.lockedUntil.getTime() > now ? f.lockedUntil : null,
     count,
+    // After the 3rd wrong password on this device: the open question about one photo (chat-security.ts).
+    photoQuestion: Boolean(await pendingPhotoEvent(actor)),
   };
 }
 
@@ -165,6 +167,31 @@ async function alertPlatform(actor: Actor, text: string) {
   dispatchNotifications(ids);
 }
 
+/** For the platform owner's «Xavfsizlik markazi» (chat-security.ts): what happened, when, on which device. */
+async function securityEvent(actor: Actor, kind: 'wrong_password' | 'locked' | 'reset', attempt: number | null) {
+  await db.insert(chatSecurityEvents).values({ userId: actor.id, kind, attempt, sessionId: actor.sessionId ?? null, userAgent: actor.ua ?? null, ip: actor.ip ?? null });
+}
+
+/** How long after the 3rd (or a later) wrong password that device is asked about the photo — once per series. */
+export const PHOTO_QUESTION_MS = 10 * 60_000;
+
+/**
+ * The event the photo question is about, if one waits on this device: the latest attempt of this sign-in session (within
+ * 10 minutes) is the 3rd wrong password or a later one, and there was no photo, «no» or reset in that time.
+ */
+export async function pendingPhotoEvent(actor: Actor): Promise<{ id: string } | null> {
+  if (!actor.sessionId || !isAdult(actor.role)) return null;
+  const recent = await db
+    .select({ id: chatSecurityEvents.id, kind: chatSecurityEvents.kind, attempt: chatSecurityEvents.attempt, photo: chatSecurityEvents.photoFileId, declined: chatSecurityEvents.photoDeclinedAt })
+    .from(chatSecurityEvents)
+    .where(and(eq(chatSecurityEvents.userId, actor.id), eq(chatSecurityEvents.sessionId, actor.sessionId), gt(chatSecurityEvents.createdAt, new Date(Date.now() - PHOTO_QUESTION_MS))))
+    .orderBy(desc(chatSecurityEvents.createdAt))
+    .limit(20);
+  const latest = recent[0];
+  if (!latest || latest.kind === 'reset' || (latest.attempt ?? 0) < PRIVACY.alertAfter || recent.some((e) => e.photo || e.declined)) return null;
+  return { id: latest.id };
+}
+
 /** A wrong password: counted and audited; after 3 — the alerts, after 5 — the folder closes for a while. */
 async function wrongPassword(actor: Actor, f: Folder, kind: 'folder' | 'account'): Promise<never> {
   const n = f.failedCount + 1;
@@ -183,6 +210,7 @@ async function wrongPassword(actor: Actor, f: Folder, kind: 'folder' | 'account'
     })
     .where(eq(chatUnlocks.userId, actor.id));
   await db.transaction((tx) => audit(tx, actor.id, 'chat.privacy.wrong_password', 'user', actor.id, { attempt: n, locked: lock, kind }));
+  await securityEvent(actor, lock ? 'locked' : 'wrong_password', n);
   if (alert) {
     const what = `maxfiy papka paroli ${n} marta noto‘g‘ri kiritildi${lock ? ` — papka ${minutes(PRIVACY.lockMs)} daqiqaga yopildi` : ''}`;
     await tellOwner(actor.id, '🔐 Maxfiy papkangizga kirishga urinish', `${what[0]!.toUpperCase()}${what.slice(1)}. Bu siz bo‘lmasangiz — hisob parolingizni almashtiring.`);
@@ -321,6 +349,7 @@ export async function resetPrivacyPassword(actor: Actor, input: { code?: string 
       .where(eq(chatUnlocks.userId, actor.id));
     await audit(tx, actor.id, 'chat.privacy.reset', 'user', actor.id, { method });
   });
+  await securityEvent(actor, 'reset', null);
   await tellOwner(actor.id, '🔐 Maxfiy papka paroli tiklandi', 'Maxfiy papka paroli tiklandi. Bu siz bo‘lmasangiz — hisob parolingizni almashtiring.');
   return privacyState(actor);
 }

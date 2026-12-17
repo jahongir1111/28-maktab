@@ -71,6 +71,7 @@ export const fileKindEnum = pgEnum('file_kind', [
   'support',
   'chat',
   'avatar',
+  'security_photo',
 ]);
 export const submissionStatusEnum = pgEnum('submission_status', ['submitted', 'reviewed', 'returned']);
 export const certificateStatusEnum = pgEnum('certificate_status', ['pending', 'verified', 'rejected']);
@@ -2531,6 +2532,10 @@ export const chatConversations = pgTable(
     /** The one pinned message (shown on top of the conversation). */
     pinnedMessageId: uuid('pinned_message_id'),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    /** A group's photo (files, kind 'avatar'): the group's people see it (file-access.ts). */
+    photoFileId: uuid('photo_file_id').references(() => files.id, { onDelete: 'set null' }),
+    /** A group's own rules (GroupSettings below). */
+    settings: jsonb('settings').$type<GroupSettings>().notNull().default({}),
     lastMessageAt: ts('last_message_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
@@ -2550,6 +2555,13 @@ export const chatConversations = pgTable(
     check('chat_conversations_about_chk', sql`${t.about} is null or char_length(${t.about}) between 1 and 300`),
   ],
 );
+
+/**
+ * A group's own rules (chat ULTIMATE §6): `onlyAdmins` — only the owner and administrators write (announcements);
+ * `membersAdd` — ordinary members may add people too (every chat rule still decides whom); `approved` — made with the
+ * school administration's permission, so pupils of both age groups (2–7 and 8–11) may be in it.
+ */
+export type GroupSettings = { onlyAdmins?: boolean; membersAdd?: boolean; approved?: { by: string; at: string } };
 
 /** Each participant's own state: what they have read, whether Telegram/app alerts are muted. */
 export const chatParticipants = pgTable(
@@ -2583,6 +2595,67 @@ export const chatParticipants = pgTable(
     hiddenAt: ts('hidden_at'),
   },
   (t) => [primaryKey({ columns: [t.conversationId, t.userId] }), index('chat_participants_user_idx').on(t.userId), check('chat_participants_role_chk', sql`${t.role} in ('owner', 'admin', 'member')`)],
+);
+
+/**
+ * Group invite links (chat ULTIMATE §6): made by the group's owner or an administrator with an end date, revoked at any
+ * time. Whoever opens one joins only if every chat rule lets the link's maker add them (chat.ts joinByInvite), and only
+ * while the maker still runs the group. Only the token's hash is kept — the link itself is shown once, when made.
+ */
+export const chatInvites = pgTable(
+  'chat_invites',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => chatConversations.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: ts('expires_at').notNull(),
+    uses: integer('uses').notNull().default(0),
+    revokedAt: ts('revoked_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('chat_invites_token_uq').on(t.tokenHash), index('chat_invites_conversation_idx').on(t.conversationId), check('chat_invites_uses_chk', sql`${t.uses} >= 0`)],
+);
+
+/**
+ * The private folder's security events for the platform owner's «Xavfsizlik markazi» (chat ULTIMATE §2): wrong
+ * passwords, the 15-minute lock, a reset — who, which school, when, from which device (browser, address). After the
+ * 3rd wrong password the person at the device is asked openly whether one front-camera photo may be sent; only after
+ * «Ruxsat beraman» is it taken, with the picture and a 3-2-1 count on the screen. Only the platform owner sees it (each
+ * view audited); it is deleted after 30 days (services/chat-security.ts). A «no» changes nothing else.
+ */
+export const chatSecurityEvents = pgTable(
+  'chat_security_events',
+  {
+    schoolId: tenantId(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** wrong_password · locked · reset */
+    kind: text('kind').notNull(),
+    attempt: integer('attempt'),
+    /** The sign-in session the attempt came from: the photo question is asked on that device only. */
+    sessionId: text('session_id'),
+    userAgent: text('user_agent'),
+    ip: text('ip'),
+    photoFileId: uuid('photo_file_id').references(() => files.id, { onDelete: 'set null' }),
+    photoTakenAt: ts('photo_taken_at'),
+    photoDeclinedAt: ts('photo_declined_at'),
+    reviewedAt: ts('reviewed_at'),
+    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('chat_security_events_created_idx').on(t.createdAt),
+    index('chat_security_events_user_idx').on(t.userId, t.createdAt),
+    check('chat_security_events_kind_chk', sql`${t.kind} in ('wrong_password', 'locked', 'reset')`),
+  ],
 );
 
 export const chatMessages = pgTable(

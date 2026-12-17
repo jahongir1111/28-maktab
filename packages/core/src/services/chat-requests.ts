@@ -3,7 +3,8 @@
  * school administration's permission. The request passes every check a group does (who may be in it, one age group —
  * chat.ts), except the class rule, which is what the permission is for. The administration approves or turns it down
  * (with a reason); on approval the group is made with the requester as its owner, checked again at that moment.
- * Teachers and the administration make such groups themselves (they are the permission).
+ * Teachers make groups of one age group themselves; both age groups together need the permission too (a teacher's or a
+ * parent's request as well). The administration is the permission itself.
  */
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -12,7 +13,7 @@ import { chatGroupRequests, classes, studentProfiles, users } from '../db/schema
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors.js';
 import type { Actor } from './access.js';
 import { audit } from './audit.js';
-import { checkGroup, cleanText, createGroup } from './chat.js';
+import { checkGroup, cleanText, createGroup, MIXED_AGES_TEXT } from './chat.js';
 import { createNotifications, dispatchNotifications } from './notifications.js';
 
 /** Open requests one pupil may have at a time. */
@@ -22,14 +23,17 @@ type Status = 'pending' | 'approved' | 'rejected' | 'cancelled';
 type GroupInput = { title: string; about?: string | null; memberIds: string[] };
 
 export async function requestGroup(actor: Actor, input: GroupInput) {
-  if (actor.role !== 'student') throw forbidden('Ruxsat so‘rovi o‘quvchilar uchun — o‘qituvchi va ma’muriyat guruhni o‘zi ochadi');
-  // Only what really needs the permission: a group the pupil may make alone is made alone.
+  if (actor.role === 'admin') throw forbidden('Ma’muriyat guruhni o‘zi ochadi — ruxsat so‘rovi kerak emas');
+  // Only what really needs the permission: a group one may make alone is made alone.
   let needsPermission = false;
+  let mixedAges = false;
   try {
     await checkGroup(actor, input);
   } catch (err) {
-    if (err instanceof AppError && err.code === 'needs_permission') needsPermission = true;
-    else throw err;
+    if (err instanceof AppError && err.code === 'needs_permission') {
+      needsPermission = true;
+      mixedAges = err.message === MIXED_AGES_TEXT;
+    } else throw err;
   }
   if (!needsPermission) throw badRequest('Bu guruhni o‘zingiz ochishingiz mumkin — ruxsat kerak emas', 'no_permission_needed');
   const { title, about, people } = await checkGroup(actor, input, { approved: true });
@@ -50,7 +54,7 @@ export async function requestGroup(actor: Actor, input: GroupInput) {
         userId: a.id,
         kind: 'chat.group_request',
         title: 'Chat: guruh uchun ruxsat so‘rovi',
-        body: `${me?.fullName ?? 'O‘quvchi'} «${title}» guruhini boshqa sinf o‘quvchilari bilan ochmoqchi (${memberIds.length + 1} kishi)`,
+        body: `${me?.fullName ?? 'Foydalanuvchi'} «${title}» guruhini ${mixedAges ? 'turli yoshdagi (2–7 va 8–11-sinf) o‘quvchilar' : 'boshqa sinf o‘quvchilari'} bilan ochmoqchi (${memberIds.length + 1} kishi)`,
         link: '/app/chat-reports?tab=requests',
         dedupeKey: `chat-group-request:${row!.id}:${a.id}`,
       })),
@@ -61,9 +65,8 @@ export async function requestGroup(actor: Actor, input: GroupInput) {
   return { id, status: 'pending' as const };
 }
 
-/** The administration: every request of the school; a pupil: their own. With the members' names and classes. */
+/** The administration: every request of the school; anyone else: their own. With the members' names and classes. */
 export async function listGroupRequests(actor: Actor, status: Status | 'all' = 'pending') {
-  if (actor.role !== 'admin' && actor.role !== 'student') throw forbidden();
   const requester = alias(users, 'requester');
   const decider = alias(users, 'decider');
   const rows = await db
@@ -84,7 +87,7 @@ export async function listGroupRequests(actor: Actor, status: Status | 'all' = '
     .from(chatGroupRequests)
     .innerJoin(requester, eq(requester.id, chatGroupRequests.requestedBy))
     .leftJoin(decider, eq(decider.id, chatGroupRequests.decidedBy))
-    .where(and(actor.role === 'student' ? eq(chatGroupRequests.requestedBy, actor.id) : undefined, status === 'all' ? undefined : eq(chatGroupRequests.status, status)))
+    .where(and(actor.role !== 'admin' ? eq(chatGroupRequests.requestedBy, actor.id) : undefined, status === 'all' ? undefined : eq(chatGroupRequests.status, status)))
     .orderBy(desc(chatGroupRequests.createdAt))
     .limit(200);
   const ids = [...new Set(rows.flatMap((r) => [r.requesterId, ...r.memberIds]))];
@@ -100,7 +103,7 @@ export async function listGroupRequests(actor: Actor, status: Status | 'all' = '
   const [counts] = await db
     .select({ n: sql<number>`count(*) filter (where ${chatGroupRequests.status} = 'pending')::int` })
     .from(chatGroupRequests)
-    .where(actor.role === 'student' ? eq(chatGroupRequests.requestedBy, actor.id) : undefined);
+    .where(actor.role !== 'admin' ? eq(chatGroupRequests.requestedBy, actor.id) : undefined);
   return {
     pendingCount: counts?.n ?? 0,
     items: rows.map(({ memberIds, ...r }) => ({
@@ -125,8 +128,10 @@ export async function decideGroupRequest(actor: Actor, id: string, input: { appr
   let conversationId: string | null = null;
   if (input.approve) {
     // As the requester (owner of the new group): every rule but the class one, at this moment.
+    const [who] = await db.select({ role: users.role }).from(users).where(eq(users.id, r.requestedBy)).limit(1);
+    if (!who || who.role === 'super_admin') throw notFound('So‘rov egasi topilmadi');
     const made = await createGroup(
-      { id: r.requestedBy, role: 'student' },
+      { id: r.requestedBy, role: who.role },
       { title: r.title, about: r.about, memberIds: r.memberIds },
       { approvedBy: { id: actor.id, fullName: me?.fullName ?? 'Ma’muriyat' } },
     );

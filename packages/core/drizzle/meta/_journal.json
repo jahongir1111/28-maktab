@@ -372,6 +372,13 @@
       "when": 1797414661990,
       "tag": "0052_chat_folder_session",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797480100778,
+      "tag": "0053_chat_groups_security",
+      "breakpoints": true
     }
   ]
 }

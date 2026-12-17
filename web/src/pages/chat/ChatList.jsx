@@ -1,3 +1,4 @@
+import { EmojiText } from '../../lib/emoji';
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Archive, ArrowLeft, BellOff, Check, CheckCheck, Eye, Lock, MessageSquarePlus, Pin, Search, UserCircle2, UserX, X } from 'lucide-react';
@@ -81,10 +82,14 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onPerson, onProf
   const current = tabs.find((t) => t.key === folder) ?? tabs[0];
   const q = query.trim().toLowerCase();
   const archived = items.filter((c) => c.archived);
+  // Search: every ordinary chat (the archive too) by name or @username — groups by their name; hidden chats only in their
+  // own «Maxfiy» part, and only while the folder is open (only then does the list have them).
+  const matches = (c) => !q || c.title.toLowerCase().includes(q) || c.other?.username?.includes(q.replace(/^@/, ''));
   const shown = items
-    .filter((c) => (archiveOpen ? c.archived : !c.archived && current?.test(c)))
-    .filter((c) => !q || c.title.toLowerCase().includes(q) || c.other?.username?.includes(q.replace(/^@/, '')))
+    .filter((c) => (archiveOpen ? c.archived : q ? !c.hidden : !c.archived && current?.test(c)))
+    .filter(matches)
     .sort((a, b) => (archiveOpen ? 0 : (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || new Date(b.lastMessageAt) - new Date(a.lastMessageAt));
+  const hiddenFound = q && !archiveOpen ? items.filter((c) => c.hidden && matches(c)) : [];
   const found = useQuery({
     queryKey: chatKeys.search(q),
     queryFn: () => api.get(`/api/chat/search${qs({ q })}`),
@@ -98,7 +103,8 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onPerson, onProf
     enabled: q.replace(/^@/, '').length >= 2,
     staleTime: 15_000,
   });
-  const peopleShown = (people.data?.items ?? []).filter((p) => !shown.some((c) => c.kind === 'direct' && c.other?.id === p.id)).slice(0, 8);
+  // Only while searching: the contact pickers keep the unfiltered list under the same key (an empty query).
+  const peopleShown = q.replace(/^@/, '').length >= 2 ? (people.data?.items ?? []).filter((p) => !shown.some((c) => c.kind === 'direct' && c.other?.id === p.id)).slice(0, 8) : [];
 
   return (
     <aside className="chat-list" aria-label="Suhbatlar">
@@ -132,7 +138,14 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onPerson, onProf
         <button type="button" className="chat-search-lupa" tabIndex={-1} aria-label="Qidirish" onClick={() => input.current?.focus()} {...hold}>
           <Search size={16} aria-hidden />
         </button>
-        <input ref={input} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Qidirish — ism, @username yoki xabar" aria-label="Suhbat, odam yoki xabar qidirish" />
+        <input
+          ref={input}
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Qidirish — ism, login, @username, guruh yoki xabar"
+          aria-label="Suhbat, guruh, odam yoki xabar qidirish"
+        />
         {query && (
           <button type="button" className="chat-search-clear" onClick={() => setQuery('')} aria-label="Tozalash">
             <X size={14} />
@@ -189,7 +202,7 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onPerson, onProf
         {shown.map((c) => (
           <li key={c.id}>
             <button type="button" className={`chat-item ${c.id === activeId ? 'active' : ''}`} onClick={() => onOpen(c.id)} aria-current={c.id === activeId ? 'true' : undefined}>
-              <Avatar name={c.title} seed={c.id} fileId={c.kind === 'direct' ? c.other?.avatarFileId : null} online={c.kind === 'direct' && !c.readOnly && c.other?.online} />
+              <Avatar name={c.title} seed={c.id} fileId={c.kind === 'direct' ? c.other?.avatarFileId : c.photoFileId} online={c.kind === 'direct' && !c.readOnly && c.other?.online} />
               <span className="chat-item-main">
                 <span className="chat-item-top">
                   <strong className="chat-title">{c.title}</strong>
@@ -206,7 +219,7 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onPerson, onProf
                     )}
                     {c.lastMessage?.mine && <Ticks status={c.lastMessage.status} />}
                     {c.lastMessage?.mine ? 'Siz: ' : c.lastMessage?.senderName ? <b>{c.lastMessage.senderName}: </b> : null}
-                    {c.lastMessage?.text ?? (c.kind === 'direct' ? 'Suhbat hali bo‘sh' : `${c.membersCount} a’zo`)}
+                    {c.lastMessage?.text ? <EmojiText text={c.lastMessage.text} /> : c.kind === 'direct' ? 'Suhbat hali bo‘sh' : `${c.membersCount} a’zo`}
                   </span>
                   {c.pinned && !c.unread && <Pin size={13} className="chat-ico pin" aria-label="Qadalgan" />}
                   {c.unread > 0 && <span className={`chat-badge ${c.muted ? 'muted' : ''}`}>{c.unread > 99 ? '99+' : c.unread}</span>}
@@ -215,6 +228,29 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onPerson, onProf
             </button>
           </li>
         ))}
+        {hiddenFound.length > 0 && (
+          <>
+            <li className="chat-section-title">
+              <Lock size={12} aria-hidden /> Maxfiy
+            </li>
+            {hiddenFound.map((c) => (
+              <li key={`h-${c.id}`}>
+                <button type="button" className={`chat-item chat-found ${c.id === activeId ? 'active' : ''}`} onClick={() => onOpen(c.id)}>
+                  <Avatar name={c.title} seed={c.id} fileId={c.kind === 'direct' ? c.other?.avatarFileId : c.photoFileId} size={40} />
+                  <span className="chat-item-main">
+                    <span className="chat-item-top">
+                      <strong className="chat-title">{c.title}</strong>
+                      <Lock size={13} className="chat-ico" aria-label="Maxfiy" />
+                    </span>
+                    <span className="chat-item-bottom">
+                      <span className="chat-preview">{c.lastMessage?.text ? <EmojiText text={c.lastMessage.text} /> : 'Suhbat hali bo‘sh'}</span>
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </>
+        )}
         {shown.length === 0 && !q && <li className="chat-empty-list">{archiveOpen ? 'Arxiv bo‘sh.' : 'Bu yerda hali suhbat yo‘q. «Yangi suhbat» tugmasi bilan boshlang.'}</li>}
         {peopleShown.length > 0 && (
           <>
@@ -250,7 +286,7 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onPerson, onProf
                     <span className="chat-item-bottom">
                       <span className="chat-preview">
                         {m.senderName && <b>{m.senderName}: </b>}
-                        {m.text}
+                        <EmojiText text={m.text} />
                       </span>
                     </span>
                   </span>
@@ -259,7 +295,7 @@ export function ChatList({ data, role, activeId, onOpen, onNew, onPerson, onProf
             ))}
           </>
         )}
-        {q.length >= 2 && shown.length === 0 && !found.isLoading && (found.data?.items?.length ?? 0) === 0 && <li className="chat-empty-list">Hech narsa topilmadi.</li>}
+        {q.length >= 2 && shown.length === 0 && hiddenFound.length === 0 && !found.isLoading && (found.data?.items?.length ?? 0) === 0 && <li className="chat-empty-list">Hech narsa topilmadi.</li>}
       </ul>
     </aside>
   );

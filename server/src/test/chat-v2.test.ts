@@ -478,7 +478,8 @@ describe('chat v2', () => {
       .returning();
     expect(both).toBeDefined();
     const mixed = await s.teacher.client.post('/api/chat/groups', { title: 'Aralash', memberIds: [s.vali.user.id, s.aziz.user.id] });
-    expect(mixed.statusCode).toBe(403);
+    // Both age groups: only with the administration's permission (a request — chat-31b.test.ts).
+    expect([mixed.statusCode, json(mixed).error.code]).toEqual([409, 'needs_permission']);
     await db.insert(teachingAssignments).values({ teacherId: s.teacher.user.id, classId: s.b9.id, subjectId: (await db.select().from(subjects))[0]!.id });
     expect((await s.teacher.client.post('/api/chat/groups', { title: 'Olimpiada', memberIds: [s.vali.user.id, s.sardor.user.id] })).statusCode).toBe(200);
   });
@@ -492,7 +493,9 @@ describe('chat v2', () => {
     // A request is only for what needs permission; two age groups never.
     expect(json(await s.vali.client.post('/api/chat/group-requests', { title: 'Sinfdoshlar 2', memberIds: [s.ali.user.id] })).error.code).toBe('no_permission_needed');
     expect((await s.vali.client.post('/api/chat/group-requests', { title: 'Aralash', memberIds: [s.ali.user.id, s.aziz.user.id] })).statusCode).toBe(403);
-    expect((await s.teacher.client.post('/api/chat/group-requests', { title: 'X', memberIds: [s.vali.user.id, s.ali.user.id] })).statusCode).toBe(403);
+    // A teacher asks only for what needs it (both age groups); the administration never asks.
+    expect(json(await s.teacher.client.post('/api/chat/group-requests', { title: 'X', memberIds: [s.vali.user.id, s.ali.user.id] })).error.code).toBe('no_permission_needed');
+    expect((await s.admin.client.post('/api/chat/group-requests', { title: 'X', memberIds: [s.vali.user.id, s.ali.user.id] })).statusCode).toBe(403);
     const req = json(await s.vali.client.post('/api/chat/group-requests', { title: 'Futbol jamoasi', memberIds: [s.ali.user.id, s.sardor.user.id] }));
     expect(req).toMatchObject({ status: 'pending' });
     // The administration is told and sees the members with their classes.

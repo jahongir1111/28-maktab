@@ -15,7 +15,9 @@
 const trackers = new WeakMap();
 
 /** Not a «page is loading» request: the live-updates stream stays open on purpose. */
-const ignored = (url) => url.includes('/api/events') || url.startsWith('data:') || url.startsWith('blob:');
+// /api/chat/delivered: a background acknowledgment (the chat's second tick). The tracker was seen keeping one «open»
+// that the server had answered in a few ms on a connection the browser then reused (chat E2E, TEST_REPORT 49).
+const ignored = (url) => url.includes('/api/events') || url.includes('/api/chat/delivered') || url.startsWith('data:') || url.startsWith('blob:');
 
 /**
  * Other engines (WebKit — Safari): no DevTools Protocol, so Playwright's own request events. The

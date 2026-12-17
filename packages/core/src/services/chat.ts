@@ -13,6 +13,7 @@
  * owner (chat-moderation.ts). Nobody else reads other people's conversations. Row level security keeps every school's
  * chats apart; the platform owner has no chat here.
  */
+import { randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db, type Tx } from '../db/index.js';
@@ -21,6 +22,7 @@ import {
   chatBlocks,
   chatConversations,
   chatHiddenMessages,
+  chatInvites,
   chatMessages,
   chatParticipants,
   chatReactions,
@@ -32,12 +34,14 @@ import {
   subjects,
   teachingAssignments,
   users,
+  type GroupSettings,
   type Role,
   type UserRole,
 } from '../db/schema.js';
+import { sha256 } from '../lib/codes.js';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors.js';
 import { matchAny } from '../lib/search.js';
-import { type ChatUploadKind, prepareChatUpload, type UploadInput } from '../lib/storage.js';
+import { type ChatUploadKind, deleteStored, prepareChatUpload, type UploadInput } from '../lib/storage.js';
 import type { Actor } from './access.js';
 import { audit } from './audit.js';
 import { publishToUsers } from './events.js';
@@ -435,6 +439,7 @@ async function writeBlock(actor: Actor, acc: Access): Promise<string | null> {
     if (b.byThem) return 'Bu foydalanuvchiga yozib bo‘lmaydi';
   }
   if (acc.conv.kind === 'group' && staffAndOnePupil(await activeRoles(acc.conv.id))) return PAIR_TEXT;
+  if (acc.conv.kind === 'group' && acc.conv.settings?.onlyAdmins && acc.me?.role === 'member') return 'Bu guruhda faqat egasi va administratorlar yozadi';
   return null;
 }
 
@@ -461,7 +466,9 @@ function publish(ids: string[], data: Record<string, string | number | boolean |
 /** People the actor may start a conversation with (optionally filtered by name or @username), with an "about" line. */
 export async function chatContacts(actor: Actor, query?: string | null): Promise<ChatContact[]> {
   const q = (query ?? '').trim().replace(/^@/, '').slice(0, 60);
-  const nameFilter = q ? or(matchAny([users.fullName], q), sql`${users.username} ilike ${`${q.toLowerCase().replace(/[%_\\]/g, '')}%`}`) : undefined;
+  // Name, @username or login (a pupil's «ID»: ism.familiya) — a prefix; the chat rules still decide who is listed.
+  const prefix = `${q.toLowerCase().replace(/[%_\\]/g, '')}%`;
+  const nameFilter = q ? or(matchAny([users.fullName], q), sql`${users.username} ilike ${prefix}`, sql`${users.login} ilike ${prefix}`) : undefined;
   const found = new Map<string, ChatContact>();
   const add = (p: { id: string; fullName: string; role: UserRole; avatarFileId?: string | null; username?: string | null }, about: string | null) => {
     if (p.id === actor.id) return;
@@ -679,27 +686,34 @@ async function checkNewMembers(actor: Person, ids: string[]): Promise<Person[]> 
 }
 
 export const NEEDS_PERMISSION_TEXT = 'Boshqa sinf o‘quvchilari bilan guruh faqat ruxsat bilan ochiladi — «Ruxsat so‘rash» bilan so‘rov yuboring, maktab ma’muriyati ko‘rib chiqadi';
+export const MIXED_AGES_TEXT = 'Turli yoshdagi (2–7 va 8–11-sinf) o‘quvchilar bilan guruh faqat maktab ma’muriyati ruxsati bilan ochiladi — «Ruxsat so‘rash» bilan so‘rov yuboring';
 
 /**
- * Pupils in a group (child safety): two or more pupils — one age group only (2–7 or 8–11; never a 1st-grader with
- * other pupils). A pupil adding pupils — classmates only; pupils of other classes need the administration's permission
- * (a group request). Staff adding pupils of several classes of one age group is the permission itself.
+ * Pupils in a group (child safety): never a 1st-grader (or a pupil with no class) with other pupils; the two age groups
+ * (2–7 and 8–11) together only with the school administration's permission — an approved request, a group made (or
+ * approved) by the administration, or the administration itself adding them. A pupil adding pupils — classmates only;
+ * pupils of other classes need the permission too (a group request). Staff adding pupils of several classes of one age
+ * group is the permission itself.
  */
-async function checkGroupPupils(actor: Person, newIds: string[], existingIds: string[] = [], opts: { approved?: boolean } = {}) {
+async function checkGroupPupils(actor: Person, newIds: string[], existingIds: string[] = [], opts: { approved?: boolean; mixedAgesOk?: boolean } = {}): Promise<{ mixedAges: boolean }> {
   const ids = [...new Set([actor.id, ...newIds, ...existingIds])];
   const roles = await db.select({ id: users.id, role: users.role }).from(users).where(inArray(users.id, ids));
   const pupilIds = roles.filter((r) => r.role === 'student').map((r) => r.id);
-  if (!pupilIds.length) return;
+  if (!pupilIds.length) return { mixedAges: false };
   const info = await pupilInfo(pupilIds);
+  let mixedAges = false;
   if (pupilIds.length >= 2) {
     const bands = new Set(pupilIds.map((id) => info.get(id)?.band ?? null));
-    if (bands.has(null) || bands.size > 1) throw forbidden('Guruhda 2–7 va 8–11-sinf o‘quvchilari birga bo‘lmaydi; 1-sinf o‘quvchisi boshqa o‘quvchilar bilan guruhga qo‘shilmaydi');
+    if (bands.has(null)) throw forbidden('1-sinf (yoki sinfi yo‘q) o‘quvchi boshqa o‘quvchilar bilan guruhga qo‘shilmaydi');
+    mixedAges = bands.size > 1;
+    if (mixedAges && !opts.approved && !opts.mixedAgesOk && actor.role !== 'admin') throw new AppError(409, 'needs_permission', MIXED_AGES_TEXT);
   }
   if (actor.role === 'student' && !opts.approved) {
     const mine = info.get(actor.id)?.classId ?? null;
     const fresh = new Set(newIds);
     if (pupilIds.some((id) => fresh.has(id) && id !== actor.id && info.get(id)?.classId !== mine)) throw new AppError(409, 'needs_permission', NEEDS_PERMISSION_TEXT);
   }
+  return { mixedAges };
 }
 
 type GroupInput = { title: string; memberIds: string[]; about?: string | null };
@@ -722,21 +736,24 @@ export async function checkGroup(actor: Actor, input: GroupInput, opts: { approv
   const people = await checkNewMembers(me, input.memberIds);
   if (!people.length) throw badRequest('Kamida bitta ishtirokchi tanlang');
   if (staffAndOnePupil([me.role, ...people.map((p) => p.role)])) throw badRequest(PAIR_TEXT, 'use_direct_chat');
-  await checkGroupPupils(
+  const { mixedAges } = await checkGroupPupils(
     me,
     people.map((p) => p.id),
     [],
     opts,
   );
-  return { me, people, title, about };
+  return { me, people, title, about, mixedAges };
 }
 
 export async function createGroup(actor: Actor, input: GroupInput, opts: { approvedBy?: { id: string; fullName: string } } = {}) {
   if ((await activeBan(actor.id)) !== null) throw forbidden('Chatda yozish vaqtincha cheklangan');
-  const { me, people, title, about } = await checkGroup(actor, input, { approved: Boolean(opts.approvedBy) });
+  const { me, people, title, about, mixedAges } = await checkGroup(actor, input, { approved: Boolean(opts.approvedBy) });
   if (!opts.approvedBy) await rateLimit('group', actor.id);
+  // Made with the administration's permission (or by it, with both age groups): later additions keep that permission.
+  const approvedBy = opts.approvedBy?.id ?? (mixedAges && me.role === 'admin' ? me.id : null);
+  const settings: GroupSettings = approvedBy ? { approved: { by: approvedBy, at: new Date().toISOString() } } : {};
   const id = await db.transaction(async (tx) => {
-    const [row] = await tx.insert(chatConversations).values({ kind: 'group', title, about, createdBy: actor.id }).returning({ id: chatConversations.id });
+    const [row] = await tx.insert(chatConversations).values({ kind: 'group', title, about, createdBy: actor.id, settings }).returning({ id: chatConversations.id });
     await tx
       .insert(chatParticipants)
       .values([{ conversationId: row!.id, userId: actor.id, role: 'owner' }, ...people.map((p) => ({ conversationId: row!.id, userId: p.id, role: 'member' as const }))]);
@@ -756,9 +773,22 @@ async function groupAdmin(actor: Actor, conversationId: string): Promise<Access>
   return acc;
 }
 
-export async function updateGroup(actor: Actor, conversationId: string, input: { title?: string; about?: string | null }) {
+export async function updateGroup(actor: Actor, conversationId: string, input: { title?: string; about?: string | null; onlyAdmins?: boolean; membersAdd?: boolean }) {
   const acc = await groupAdmin(actor, conversationId);
   const set: Partial<Conversation> = {};
+  const rules: string[] = [];
+  if (input.onlyAdmins !== undefined || input.membersAdd !== undefined) {
+    const next: GroupSettings = { ...(acc.conv.settings ?? {}) };
+    if (input.onlyAdmins !== undefined && Boolean(next.onlyAdmins) !== input.onlyAdmins) {
+      next.onlyAdmins = input.onlyAdmins;
+      rules.push(input.onlyAdmins ? 'endi guruhda faqat egasi va administratorlar yozadi' : 'endi guruhda hamma a’zolar yozadi');
+    }
+    if (input.membersAdd !== undefined && Boolean(next.membersAdd) !== input.membersAdd) {
+      next.membersAdd = input.membersAdd;
+      rules.push(input.membersAdd ? 'a’zolar ham odam qo‘sha oladi' : 'odamni faqat egasi va administratorlar qo‘shadi');
+    }
+    if (rules.length) set.settings = next;
+  }
   if (input.title !== undefined) {
     const title = cleanText(input.title).replace(/\s+/g, ' ');
     if (title.length < 1 || title.length > 80) throw badRequest('Guruh nomi 1–80 belgi bo‘lsin');
@@ -770,36 +800,191 @@ export async function updateGroup(actor: Actor, conversationId: string, input: {
   await db.transaction(async (tx) => {
     await tx.update(chatConversations).set(set).where(eq(chatConversations.id, acc.conv.id));
     if (set.title && set.title !== acc.conv.title) await systemMessage(tx, acc.conv.id, `${me?.fullName ?? 'Administrator'} guruh nomini «${set.title}» deb o‘zgartirdi`);
+    if (rules.length) await systemMessage(tx, acc.conv.id, `${me?.fullName ?? 'Administrator'}: ${rules.join('; ')}`);
   });
   publish(await members(acc.conv.id), { c: acc.conv.id });
 }
 
 export async function addMembers(actor: Actor, conversationId: string, userIds: string[]) {
-  const acc = await groupAdmin(actor, conversationId);
-  const me = (await person(actor.id))!;
-  const people = await checkNewMembers(me, userIds);
-  const current = await members(acc.conv.id);
+  const acc = await access(actor, conversationId);
+  if (acc.conv.kind !== 'group') throw badRequest(acc.conv.kind === 'class' ? 'Sinf chatining a’zolarini maktab boshqaradi' : 'Bu guruh emas');
+  const runsIt = acc.me?.role === 'owner' || acc.me?.role === 'admin';
+  if (!acc.me || (!runsIt && !acc.conv.settings?.membersAdd)) throw forbidden('Bu guruhga faqat egasi yoki administratorlar odam qo‘sha oladi');
+  const me = await person(actor.id);
+  if (!me) throw notFound('Foydalanuvchi topilmadi');
+  return addPeople(acc.conv, me, userIds);
+}
+
+/**
+ * People join a group as `by` adds them (a member, or the maker of an invite link): each must be someone `by` may write
+ * to, nobody who blocked `by`, and the group's pupils must pass the age and class rules (a group made with the
+ * administration's permission keeps it for both age groups). A pupil in the group: nobody may keep it hidden.
+ */
+async function addPeople(conv: Conversation, by: Person, userIds: string[], via: 'add' | 'invite' = 'add') {
+  const people = await checkNewMembers(by, userIds);
+  const current = await members(conv.id);
   const fresh = people.filter((p) => !current.includes(p.id));
   if (!fresh.length) return { added: 0 };
   await checkGroupPupils(
-    me,
+    by,
     fresh.map((p) => p.id),
     current,
+    { mixedAgesOk: Boolean(conv.settings?.approved) },
   );
   if (current.length + fresh.length > GROUP_MAX_MEMBERS) throw badRequest(`Guruhda eng ko‘pi ${GROUP_MAX_MEMBERS} kishi bo‘ladi`);
+  const names = fresh.map((p) => p.fullName).join(', ');
   await db.transaction(async (tx) => {
     for (const p of fresh) {
       await tx
         .insert(chatParticipants)
-        .values({ conversationId: acc.conv.id, userId: p.id, role: 'member' })
+        .values({ conversationId: conv.id, userId: p.id, role: 'member' })
         .onConflictDoUpdate({ target: [chatParticipants.conversationId, chatParticipants.userId], set: { leftAt: null, role: 'member', joinedAt: sql`now()`, hiddenAt: null } });
     }
     // A pupil in the group: nobody may keep it hidden («maxfiy») any more.
-    if (fresh.some((p) => p.role === 'student')) await tx.update(chatParticipants).set({ hiddenAt: null }).where(eq(chatParticipants.conversationId, acc.conv.id));
-    await systemMessage(tx, acc.conv.id, `${me.fullName} guruhga qo‘shdi: ${fresh.map((p) => p.fullName).join(', ')}`);
+    if (fresh.some((p) => p.role === 'student')) await tx.update(chatParticipants).set({ hiddenAt: null }).where(eq(chatParticipants.conversationId, conv.id));
+    await systemMessage(tx, conv.id, via === 'invite' ? `${names} havola orqali guruhga qo‘shildi` : `${by.fullName} guruhga qo‘shdi: ${names}`);
   });
-  publish([...current, ...fresh.map((p) => p.id)], { c: acc.conv.id });
+  publish([...current, ...fresh.map((p) => p.id)], { c: conv.id });
   return { added: fresh.length };
+}
+
+// ---------------------------------------------------------------- a group's photo and invite links
+
+/** A group's photo: the owner and administrators (JPG, PNG or WEBP checked by content; place and camera data removed). */
+export async function setGroupPhoto(actor: Actor, conversationId: string, upload: UploadInput | null) {
+  const acc = await groupAdmin(actor, conversationId);
+  const [old] = acc.conv.photoFileId ? await db.select({ id: files.id, key: files.storageKey }).from(files).where(eq(files.id, acc.conv.photoFileId)).limit(1) : [];
+  const who = (await person(actor.id))?.fullName ?? 'Administrator';
+  if (upload) {
+    const prepared = prepareChatUpload(upload, 'image');
+    if (prepared.mime === 'image/gif') throw badRequest('Guruh rasmi uchun JPG, PNG yoki WEBP yuboring', 'file_type');
+    await withPreparedFiles(actor.id, 'avatar', [prepared], async (tx, rows) => {
+      await tx.update(chatConversations).set({ photoFileId: rows[0]!.id }).where(eq(chatConversations.id, acc.conv.id));
+      if (old) await tx.delete(files).where(eq(files.id, old.id));
+      await systemMessage(tx, acc.conv.id, `${who} guruh rasmini yangiladi`);
+    });
+  } else {
+    if (!old) return { photoFileId: null };
+    await db.transaction(async (tx) => {
+      await tx.update(chatConversations).set({ photoFileId: null }).where(eq(chatConversations.id, acc.conv.id));
+      await tx.delete(files).where(eq(files.id, old.id));
+      await systemMessage(tx, acc.conv.id, `${who} guruh rasmini olib tashladi`);
+    });
+  }
+  if (old?.key) await deleteStored(old.key).catch(() => undefined);
+  publish(await members(acc.conv.id), { c: acc.conv.id });
+  const [now] = await db.select({ photoFileId: chatConversations.photoFileId }).from(chatConversations).where(eq(chatConversations.id, acc.conv.id)).limit(1);
+  return { photoFileId: now?.photoFileId ?? null };
+}
+
+/** A group's photo is for the group's people (null — the file is no group's photo). */
+export async function canReadGroupPhoto(actor: Actor, fileId: string): Promise<boolean | null> {
+  const [c] = await db.select({ id: chatConversations.id }).from(chatConversations).where(eq(chatConversations.photoFileId, fileId)).limit(1);
+  if (!c) return null;
+  try {
+    await access(actor, c.id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const INVITE_DAYS = [1, 7, 30] as const;
+const INVITES_ACTIVE_MAX = 10;
+const NO_INVITE = 'Havola noto‘g‘ri, muddati o‘tgan yoki bekor qilingan';
+const inviteHash = (token: string) => sha256(`chat-invite:${token}`);
+
+/** A new invite link (owner and administrators): shown once — only its hash is kept. */
+export async function createInvite(actor: Actor, conversationId: string, days: number) {
+  const acc = await groupAdmin(actor, conversationId);
+  if (!(INVITE_DAYS as readonly number[]).includes(days)) throw badRequest(`Muddat: ${INVITE_DAYS.join(', ')} kun`);
+  const active = await db.$count(chatInvites, and(eq(chatInvites.conversationId, acc.conv.id), isNull(chatInvites.revokedAt), gt(chatInvites.expiresAt, new Date())));
+  if (active >= INVITES_ACTIVE_MAX) throw badRequest(`Faol havolalar ko‘p (${INVITES_ACTIVE_MAX} ta) — keraksizini bekor qiling`);
+  const token = randomBytes(18).toString('base64url');
+  const expiresAt = new Date(Date.now() + days * 86_400_000);
+  const id = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(chatInvites)
+      .values({ conversationId: acc.conv.id, tokenHash: inviteHash(token), createdBy: actor.id, expiresAt })
+      .returning({ id: chatInvites.id });
+    await audit(tx, actor.id, 'chat.invite.create', 'chat_conversation', acc.conv.id, { days });
+    return row!.id;
+  });
+  return { id, token, expiresAt };
+}
+
+/** The group's links (owner and administrators) — never the token itself. */
+export async function listInvites(actor: Actor, conversationId: string) {
+  const acc = await groupAdmin(actor, conversationId);
+  const rows = await db
+    .select({ id: chatInvites.id, createdAt: chatInvites.createdAt, expiresAt: chatInvites.expiresAt, uses: chatInvites.uses, revokedAt: chatInvites.revokedAt, madeBy: users.fullName })
+    .from(chatInvites)
+    .innerJoin(users, eq(users.id, chatInvites.createdBy))
+    .where(eq(chatInvites.conversationId, acc.conv.id))
+    .orderBy(desc(chatInvites.createdAt))
+    .limit(30);
+  const now = Date.now();
+  return { items: rows.map((r) => ({ ...r, active: !r.revokedAt && r.expiresAt.getTime() > now })) };
+}
+
+export async function revokeInvite(actor: Actor, conversationId: string, inviteId: string) {
+  const acc = await groupAdmin(actor, conversationId);
+  const done = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(chatInvites)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(chatInvites.id, inviteId), eq(chatInvites.conversationId, acc.conv.id), isNull(chatInvites.revokedAt)))
+      .returning({ id: chatInvites.id });
+    if (rows.length) await audit(tx, actor.id, 'chat.invite.revoke', 'chat_conversation', acc.conv.id, { inviteId });
+    return rows.length > 0;
+  });
+  if (!done) throw notFound('Havola topilmadi yoki allaqachon bekor qilingan');
+}
+
+/** A usable link: not revoked, not expired, a group's, and its maker still runs the group. */
+async function inviteByToken(token: string) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) throw notFound(NO_INVITE);
+  const [inv] = await db
+    .select()
+    .from(chatInvites)
+    .where(eq(chatInvites.tokenHash, inviteHash(token)))
+    .limit(1);
+  if (!inv || inv.revokedAt || inv.expiresAt.getTime() <= Date.now()) throw notFound(NO_INVITE);
+  const conv = await db.query.chatConversations.findFirst({ where: eq(chatConversations.id, inv.conversationId) });
+  const maker = await db.query.chatParticipants.findFirst({ where: and(eq(chatParticipants.conversationId, inv.conversationId), eq(chatParticipants.userId, inv.createdBy)) });
+  if (!conv || conv.kind !== 'group' || !maker || maker.leftAt || (maker.role !== 'owner' && maker.role !== 'admin')) throw notFound(NO_INVITE);
+  return { inv, conv };
+}
+
+/** What a link leads to — before joining: the group's name, description and size. */
+export async function previewInvite(actor: Actor, token: string) {
+  const { conv } = await inviteByToken(token);
+  const ids = await members(conv.id);
+  const joined = ids.includes(actor.id);
+  return { title: conv.title ?? 'Guruh', about: conv.about, membersCount: ids.length, joined, conversationId: joined ? conv.id : null };
+}
+
+/** Join by a link: as if its maker added this person — every chat rule applies (who with whom, ages, classes). */
+export async function joinByInvite(actor: Actor, token: string) {
+  const { inv, conv } = await inviteByToken(token);
+  if ((await activeBan(actor.id)) !== null) throw forbidden('Chatda yozish vaqtincha cheklangan');
+  if ((await members(conv.id)).includes(actor.id)) return { id: conv.id, joined: false };
+  const [maker, me] = await Promise.all([person(inv.createdBy), person(actor.id)]);
+  if (!maker || !me || !(await mayChat(maker, me))) throw forbidden('Bu guruhga qo‘shila olmaysiz — maktab chat qoidalari bunga ruxsat bermaydi');
+  try {
+    await addPeople(conv, maker, [actor.id], 'invite');
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'needs_permission') throw new AppError(409, 'needs_permission', 'Bu guruhga qo‘shilish uchun maktab ma’muriyati ruxsati kerak');
+    throw err;
+  }
+  await db.transaction(async (tx) => {
+    await tx
+      .update(chatInvites)
+      .set({ uses: sql`${chatInvites.uses} + 1` })
+      .where(eq(chatInvites.id, inv.id));
+    await audit(tx, actor.id, 'chat.invite.join', 'chat_conversation', conv.id, { inviteId: inv.id });
+  });
+  return { id: conv.id, joined: true };
 }
 
 /** Remove a member (owner/admins), or leave the group yourself. The last owner leaving hands the group on. */
@@ -890,6 +1075,7 @@ export async function listConversations(actor: Actor, opts: ListOptions = {}) {
       id: chatConversations.id,
       kind: chatConversations.kind,
       title: chatConversations.title,
+      photoFileId: chatConversations.photoFileId,
       classId: chatConversations.classId,
       userA: chatConversations.userA,
       userB: chatConversations.userB,
@@ -1037,6 +1223,7 @@ export async function listConversations(actor: Actor, opts: ListOptions = {}) {
       kind: r.kind as ChatKind,
       title: r.kind === 'direct' ? (other?.fullName ?? 'O‘chirilgan foydalanuvchi') : (r.title ?? 'Guruh'),
       classId: r.classId,
+      photoFileId: r.kind === 'group' ? r.photoFileId : null,
       other,
       membersCount: r.kind === 'direct' ? 2 : (countBy.get(r.id) ?? 0),
       myRole: r.role,
@@ -1061,6 +1248,7 @@ export async function listConversations(actor: Actor, opts: ListOptions = {}) {
       id: w.id,
       kind: 'direct',
       title: `${pupil?.fullName ?? 'Farzandingiz'} ↔ ${adult?.fullName ?? 'xodim'}`,
+      photoFileId: null,
       classId: null,
       other: adult,
       membersCount: 2,
@@ -1252,6 +1440,9 @@ export async function getConversation(actor: Actor, conversationId: string, opts
       : null,
     about,
     classId: c.classId,
+    photoFileId: c.kind === 'group' ? (c.photoFileId ?? null) : null,
+    settings: c.kind === 'group' ? { onlyAdmins: Boolean(c.settings?.onlyAdmins), membersAdd: Boolean(c.settings?.membersAdd), approved: Boolean(c.settings?.approved) } : null,
+    canAdd: c.kind === 'group' && Boolean(acc.me) && (myRole === 'owner' || myRole === 'admin' || Boolean(c.settings?.membersAdd)),
     membersCount: c.kind === 'direct' ? 2 : active.length,
     onlineCount: c.kind === 'direct' ? null : active.filter((p) => isOnline(p.userId)).length,
     myRole,
@@ -1305,10 +1496,15 @@ export async function getConversation(actor: Actor, conversationId: string, opts
 export async function markRead(actor: Actor, conversationId: string): Promise<void> {
   const acc = await access(actor, conversationId);
   if (!acc.me) return; // a parent's read-only view leaves no trace
-  await db
-    .update(chatParticipants)
-    .set({ lastReadAt: sql`now()`, lastDeliveredAt: sql`now()` })
-    .where(and(eq(chatParticipants.conversationId, acc.conv.id), eq(chatParticipants.userId, actor.id)));
+  // Only when there is something new to read. A repeated «read» changes nothing and tells nobody: two people with the
+  // same conversation open would otherwise keep telling each other, without end (seen in the chat E2E — 429s).
+  const res = await db.execute<{ user_id: string }>(sql`
+    update chat_participants p set last_read_at = now(), last_delivered_at = now()
+      from chat_conversations c
+     where c.id = p.conversation_id and p.conversation_id = ${acc.conv.id} and p.user_id = ${actor.id}
+       and c.last_message_at is not null and (p.last_read_at is null or p.last_read_at < c.last_message_at)
+    returning p.user_id`);
+  if (!res.rows.length) return;
   // The senders' ticks turn "read" while their pages are open.
   publish(await members(acc.conv.id), { c: acc.conv.id, r: 1 });
 }
@@ -1582,9 +1778,7 @@ export async function setConversationState(actor: Actor, conversationId: string,
         .where(and(eq(chatParticipants.conversationId, acc.conv.id), isNull(chatParticipants.leftAt), eq(users.role, 'student')));
       if ((pupils[0]?.n ?? 0) > 0) throw forbidden('O‘quvchi qatnashgan suhbatni yashirib bo‘lmaydi');
       // Only someone who knows the folder's password moves a chat into it (the folder must be open now).
-      const [f] = await db.select({ hash: chatUnlocks.passwordHash }).from(chatUnlocks).where(eq(chatUnlocks.userId, actor.id)).limit(1);
-      if (!f?.hash) throw new AppError(409, 'password_required', 'Avval maxfiy papka uchun parol yarating');
-      if (!(await unlocked(actor))) throw new AppError(423, 'chat_locked', 'Maxfiy papka yopiq — avval uni oching');
+      await assertFolderOpen(actor);
       set.hiddenAt = new Date();
       set.pinnedAt = null;
     } else {
@@ -1601,6 +1795,27 @@ export async function setConversationState(actor: Actor, conversationId: string,
 
 /** Kept for older apps: PUT /api/chat/conversations/:id/mute. */
 export const setMuted = (actor: Actor, conversationId: string, muted: boolean) => setConversationState(actor, conversationId, { muted });
+
+/** The private folder exists and is open on this device (its password was typed here, within the auto-lock time). */
+async function assertFolderOpen(actor: Actor) {
+  const [f] = await db.select({ hash: chatUnlocks.passwordHash }).from(chatUnlocks).where(eq(chatUnlocks.userId, actor.id)).limit(1);
+  if (!f?.hash) throw new AppError(409, 'password_required', 'Avval maxfiy papka uchun parol yarating');
+  if (!(await unlocked(actor))) throw new AppError(423, 'chat_locked', 'Maxfiy papka yopiq — avval uni oching');
+}
+
+/**
+ * «Yangi maxfiy chat»: a private conversation started from inside the open folder goes straight into it (an existing
+ * one with that person moves there). Adults only, never with a pupil — the same rules as moving a chat in.
+ */
+export async function startHiddenConversation(actor: Actor, otherId: string) {
+  if (!isAdult(actor.role)) throw forbidden('Maxfiy chat faqat kattalar uchun');
+  const other = await person(otherId);
+  if (other?.role === 'student') throw forbidden('O‘quvchi qatnashgan suhbatni yashirib bo‘lmaydi');
+  await assertFolderOpen(actor);
+  const res = await startConversation(actor, otherId);
+  await setConversationState(actor, res.id, { hidden: true });
+  return res;
+}
 
 // ---------------------------------------------------------------- search
 

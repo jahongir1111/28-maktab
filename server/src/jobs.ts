@@ -1,4 +1,5 @@
 import { purgeExpiredSessions } from './auth/session.js';
+import { purgeSecurityPhotos } from '@m28/core/services/chat-security.js';
 import { expireImports } from '@m28/core/services/imports.js';
 import { every, sendDeadlineReminders } from '@m28/core/services/reminders.js';
 import { pruneAiRequests } from '@m28/core/services/ai-monitor.js';
@@ -101,6 +102,7 @@ export function startJobs(): () => void {
     ),
     // Backup of the database and the files at BACKUP_HOUR, each one checked by a restore test.
     every('backup', 10 * 60_000, () => runScheduledBackup()),
+    every('security-photos', 60 * 60_000, () => purgeSecurityPhotos()),
     every(
       'cleanup',
       3_600_000,

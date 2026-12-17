@@ -4,6 +4,15 @@ Sanalar — commit sanalari. Har bir bosqichning test natijalari `TEST_REPORT.md
 da.
 
 
+## 2026-12-17 — Chat ULTIMATE bo‘shliqlari (31b) va emoji (saytga chiqmagan)
+
+- Maxfiy papkada «Yangi maxfiy chat»; papka sahifadan chiqqanda yopiladi; «Yangi chat» menyusi; login/@username va
+  guruh bo‘yicha qidiruv, «Maxfiy» natijalar alohida.
+- Guruh: rasm, yozish va qo‘shish ruxsatlari, taklif havolalari; aralash yosh — direktor ruxsati bilan.
+- Rozilik bilan xavfsizlik surati va SUPER_ADMIN «Xavfsizlik markazi»; migratsiya `0053_chat_groups_security`.
+- Emoji: Apple qurilmalarida native, boshqalarida Microsoft Fluent Emoji 3D (MIT), o‘z serverimizda.
+- Tuzatildi: «o‘qildi» aylanishi (429), ketma-ket yuborishda xabar yo‘qolishi, worker sahifasida chiqish qulfi.
+
 ## 2026-12-17 — Kontekst tizimi: qisqa indeks fayllari, eski jurnallar arxivda (tokenlarni tejash)
 
 - Yangi: `PROJECT_CONTEXT.md` (loyiha, stek, buyruqlar, qoidalar), `PROJECT_STATUS.md` (holat), `TECHNICAL_DECISIONS.md`

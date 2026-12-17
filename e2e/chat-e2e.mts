@@ -52,7 +52,12 @@ const openMenu = async (p: Page, text: string) => {
 };
 const newChat = async (p: Page) => {
   await p.getByRole('button', { name: 'Yangi suhbat yoki guruh' }).click();
-  await p.locator('.modal').waitFor();
+  // The «Yangi chat» menu (stage 31b) → a private chat; the dialog still has its «Guruh» tab.
+  await p
+    .locator('.modal')
+    .getByRole('button', { name: /Yangi shaxsiy chat/ })
+    .click();
+  await p.locator('.modal').getByRole('tab', { name: 'Shaxsiy' }).waitFor();
 };
 /** A person in the «Yangi suhbat» list by their exact name (another line may mention them: «… Aliyev Vali (7-A)»). */
 const contact = (p: Page, name: string) => p.locator('.modal .chat-picker-item', { has: p.locator(`b:text-is("${name}")`) });
@@ -304,7 +309,16 @@ try {
   await p.locator('.chat-hidden-bar').getByRole('button', { name: 'Yopish' }).click();
   check(await visible(p.getByText('Maxfiy papka yopildi')), 'parent: closed');
   check((await chatItem(p, 'Rahimov Anvar Karimovich').count()) === 0, 'parent: the hidden chat is gone from the list');
-  check((await p.getByRole('tab', { name: 'Maxfiy' }).count()) === 0, 'parent: and so is the folder');
+  check(
+    await p
+      .getByRole('tab', { name: 'Maxfiy' })
+      .waitFor({ state: 'detached', timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      ),
+    'parent: and so is the folder',
+  );
   await holdLupa(p);
   await p.locator('#pf-pw').fill('Gul2026!');
   await p.locator('.modal').getByRole('button', { name: 'Ochish' }).click();
@@ -322,6 +336,117 @@ try {
   await p.getByRole('button', { name: 'Suhbat amallari' }).click();
   await p.getByRole('menuitem', { name: 'Maxfiy papkadan chiqarish' }).click();
   check(await visible(p.getByText('Oddiy ro‘yxatga qaytarildi')), 'parent: taken out of the folder again');
+
+  console.log('\n«Yangi chat» menu; a new chat inside the folder; after 3 wrong passwords — an open question about one photo');
+  // The phone shows one pane at a time: back to the list first.
+  await p.getByRole('button', { name: 'Suhbatlar ro‘yxati' }).click();
+  await p.getByRole('button', { name: 'Yangi suhbat yoki guruh' }).click();
+  const menu = p.locator('.modal', { hasText: 'Yangi shaxsiy chat' });
+  check(await visible(menu.getByRole('button', { name: /Yangi maxfiy chat/ })), 'parent: the folder is open — «Yangi maxfiy chat» is in the menu');
+  check(await visible(menu.getByRole('button', { name: /O‘qituvchi bilan suhbat/ })), 'parent: «O‘qituvchi bilan suhbat» is in the menu');
+  check((await menu.getByRole('button', { name: /Ota-ona bilan aloqa/ }).count()) === 0, 'parent: no «Ota-ona bilan aloqa» for a parent');
+  await menu.getByRole('button', { name: /Yangi maxfiy chat/ }).click();
+  check((await mention(p, 'Aliyev Vali').count()) === 0, 'parent: never a pupil in «Yangi maxfiy chat»');
+  await contact(p, 'Rahimova Dilnoza').click();
+  check(await visible(p.getByText('Maxfiy chat ochildi')), 'parent: a private-folder chat with the administration is made');
+  await p.getByRole('button', { name: 'Suhbatlar ro‘yxati' }).click();
+  await p.getByRole('tab', { name: 'Maxfiy' }).click();
+  check(await visible(chatItem(p, 'Rahimova Dilnoza')), 'parent: it is in the open folder («Maxfiy»)');
+  await p.locator('.chat-hidden-bar').getByRole('button', { name: 'Yopish' }).click();
+  check(await visible(p.getByText('Maxfiy papka yopildi')), 'parent: the folder is closed');
+  check(
+    await chatItem(p, 'Rahimova Dilnoza')
+      .waitFor({ state: 'detached', timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      ),
+    'parent: the new private chat is out of sight too',
+  );
+  // A fresh page before the screenshots below (the request tracker keeps one finished /api/chat/delivered open here —
+  // the server answered it in 3 ms and the browser reused its connection; TEST_REPORT 49).
+  await p.goto(`${BASE}/app/chat`);
+  await settle(p);
+  await holdLupa(p);
+  await expecting(p, [400], async () => {
+    for (const n of [1, 2, 3]) {
+      await p.locator('#pf-pw').fill(`xato-parol-${n}`);
+      await Promise.all([p.waitForResponse((r) => r.url().includes('/api/chat/hidden/unlock')), p.locator('.modal').getByRole('button', { name: 'Ochish' }).click()]);
+    }
+  });
+  check(await visible(p.getByRole('button', { name: 'Ruxsat beraman' })), 'parent: after the 3rd wrong password — an open question about one photo');
+  check((await p.locator('video').count()) === 0, 'parent: no camera before «Ruxsat beraman»');
+  await inspect(p, 'chat-security-question-mobile-light');
+  await p.getByRole('button', { name: 'Yo‘q' }).click();
+  check(await visible(p.locator('#pf-pw')), 'parent: «Yo‘q» — back to the password window, no photo');
+  await p.locator('#pf-pw').fill('Gul2026!');
+  await p.locator('.modal').getByRole('button', { name: 'Ochish' }).click();
+  check(await visible(p.getByText('Maxfiy papka ochiq')), 'parent: the right password still opens it');
+
+  console.log('\nA group’s rules and invite link; joining by the link; leaving the page closes the folder');
+  await t.goto(`${BASE}/app/chat`);
+  await settle(t);
+  await chatItem(t, 'Olimpiada guruhi').click();
+  await t.locator('.chat-head-who').click();
+  const info = t.locator('.modal', { hasText: 'Guruh ruxsatlari' });
+  check(await visible(info), 'teacher (owner): the group’s photo, rules and links are in its info');
+  await info.getByText('Faqat egasi va administratorlar yozadi', { exact: false }).click();
+  check(await visible(t.getByText('Guruh ruxsati saqlandi')), 'teacher: «only the owner and administrators write» is saved');
+  await info.getByRole('button', { name: 'Havola yaratish' }).click();
+  const linkBox = info.getByRole('textbox', { name: 'Yangi taklif havolasi' });
+  await linkBox.waitFor();
+  const invite = await linkBox.inputValue();
+  check(/\/app\/chat\?join=[A-Za-z0-9_-]{24}$/.test(invite), 'teacher: the invite link is shown once', invite);
+  await inspect(t, 'chat-group-info-desktop-dark');
+  await t.keyboard.press('Escape');
+  check(await visible(t.locator('.chat-system', { hasText: 'faqat egasi va administratorlar yozadi' })), 'teacher: the group is told about the rule');
+  await send(t, 'Hammaga omad! 🎉');
+  await send(t, '👍');
+  check(await visible(t.locator('img.emoji[alt="🎉"]').last()), 'emoji: one look off Apple devices — a Fluent Emoji 3D picture whose text is the emoji');
+  check(await visible(t.locator('.chat-jumbo img.emoji[alt="👍"]').last()), 'emoji: a lone emoji is shown big');
+  await s.goto(`${BASE}/app/chat`);
+  await settle(s);
+  await chatItem(s, 'Olimpiada guruhi').click();
+  check(await visible(s.getByText('Bu guruhda faqat egasi va administratorlar yozadi')), 'pupil: only administrators write — the reason instead of the message box');
+  await x.goto(invite);
+  await settle(x);
+  const joinX = x.locator('.modal', { hasText: 'Guruhga taklif' });
+  check(await visible(joinX.getByText('Olimpiada guruhi')), 'another parent: the link shows the group');
+  await expecting(x, [403], async () => {
+    await joinX.getByRole('button', { name: 'Qo‘shilish' }).click();
+    check(await visible(joinX.getByText('Bu guruhga qo‘shila olmaysiz', { exact: false })), 'another parent: not let in — the chat rules decide, as if the teacher added them');
+  });
+  await p.goto(invite);
+  await settle(p);
+  const stillOpen = await p.evaluate(async () => {
+    for (let i = 0; i < 10; i++) {
+      if (!(await (await fetch('/api/chat/hidden')).json()).open) return false;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    return true;
+  });
+  check(stillOpen === false, 'parent: leaving the page closed the private folder');
+  await p.locator('.modal', { hasText: 'Guruhga taklif' }).getByRole('button', { name: 'Qo‘shilish' }).click();
+  await p.waitForURL(/\/app\/chat\/[0-9a-f-]{36}$/);
+  check(await visible(p.locator('.chat-system', { hasText: 'havola orqali guruhga qo‘shildi' })), 'parent: joined by the link');
+  await s.goto(`${BASE}/app/chat`);
+  await settle(s);
+  await s.getByRole('button', { name: 'Yangi suhbat yoki guruh' }).click();
+  const sMenu = s.locator('.modal', { hasText: 'Yangi shaxsiy chat' });
+  check((await sMenu.getByRole('button', { name: /Yangi maxfiy chat/ }).count()) === 0, 'pupil: no «Yangi maxfiy chat»');
+  await inspect(s, 'chat-new-menu-mobile-dark');
+  await sMenu
+    .getByRole('button', { name: /Sinf guruhi/ })
+    .first()
+    .click();
+  await s.waitForURL(/\/app\/chat\/[0-9a-f-]{36}$/);
+  check(await visible(s.locator('.chat-head-who', { hasText: '7-A' })), 'pupil: «Sinf guruhi» opens the class chat');
+  await o.goto(`${BASE}/app/security`);
+  await settle(o);
+  check(await visible(o.getByText('Xavfsizlik markazi — maxfiy papka')), 'owner: «Xavfsizlik markazi» is on the security page');
+  check(await visible(o.locator('tr', { hasText: parent.user.login }).first()), 'owner: the parent’s wrong folder passwords are there, with the device');
+  check((await o.locator('tr', { hasText: 'rozilik berilmadi' }).count()) >= 1, 'owner: «rozilik berilmadi» — no photo was taken');
+  await inspect(o, 'chat-security-center-desktop-dark');
 
   console.log('\nLayouts');
   const pm = await newPage('mobile', 'dark');

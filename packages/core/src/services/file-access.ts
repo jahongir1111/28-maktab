@@ -4,7 +4,7 @@
  */
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { canReadChatFile } from './chat.js';
+import { canReadChatFile, canReadGroupPhoto } from './chat.js';
 import { canReadExamImage } from './exams.js';
 import { canReadLibraryFile } from './library.js';
 import { canReadLessonFile } from './online-lessons.js';
@@ -66,6 +66,10 @@ export async function readableFile(actor: Actor, fileId: string) {
   const chatFile = await canReadChatFile(actor, fileId);
   if (chatFile === true) return file;
   if (chatFile === false) throw notFound('Fayl topilmadi');
+  // A group's photo: the group's people (services/chat.ts).
+  const groupPhoto = await canReadGroupPhoto(actor, fileId);
+  if (groupPhoto === true) return file;
+  if (groupPhoto === false) throw notFound('Fayl topilmadi');
   // A profile photo: the people of the same school (row level security already keeps other schools out).
   if (file.kind === 'avatar') {
     const [owner] = await db

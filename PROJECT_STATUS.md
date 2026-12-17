@@ -16,18 +16,24 @@
 - Migratsiyalar 0051_chat_privacy, 0052_chat_folder_session. Testlar: unit RLS (core 180, server 336, bot 68, web 9,
   ilova 1) va forced (335 + 1) — 0 xato; build, lint, typecheck — PASS; `e2e:chat` 96/0; `e2e:ai` 23/23, smoke 108, modules 232/0, mobile 223/0, live 99/0.
 
+## Lokal, saytga chiqmagan (31b + E: chat ULTIMATE bo‘shliqlari, emoji) — TESTED
+- «Yangi maxfiy chat» (faqat kattalar), chiqqanda papka qulfi, «Yangi chat» menyusi, login/guruh qidiruvi.
+- Guruh rasmi, ruxsatlari, taklif havolalari; aralash yosh — direktor ruxsati bilan.
+- Rozilik bilan xavfsizlik surati, SUPER_ADMIN «Xavfsizlik markazi»; emoji — Apple’da native, boshqalarida Fluent 3D.
+- Migratsiya 0053. Testlar: unit RLS/forced 0 xato; `e2e:chat` 128/0; `e2e:ai` 23/23; stack smoke 108, modules 232/0, mobile 223/0, live 99/0 (TEST_REPORT 49).
+
 ## Bo‘limlar bo‘yicha (batafsil — FEATURE_STATUS.md)
 | Bo‘lim | Holat |
 |---|---|
 | Ta’lim (baholar, davomat, jadval, uy vazifasi, testlar, kutubxona, online darslar) | ishlaydi (v30); rollar auditi — 37-bosqich |
-| Chat (shaxsiy, guruh, sinf, media, reaksiya, javob, tahrir, maxfiy papka, moderatsiya) | v30 saytda; 31 lokal |
+| Chat (shaxsiy, guruh, sinf, media, reaksiya, javob, tahrir, maxfiy papka, moderatsiya) | v30 saytda; 31, 31b lokal |
 | Stories, GIF qidiruvi, maktablararo direktor guruhlari | yo‘q (NEXT_TASKS) |
 | Mobil ilova chati | eski 3 ekran; yangi chat — 32-bosqich |
 | Push bildirishnomalar | yo‘q (Firebase kerak) |
 | Premium, to‘lovlar, AI provayderlari | faqat SUPER_ADMIN’da (v29); karta to‘lovi o‘chiq (egasi yoqadi) |
 | Ziyo AI | ishlaydi (kalitlar egasida); ovozli o‘qish — kalit kerak (KI-87) |
 | Telegram botlar | ishlaydi; audit — 39-bosqich |
-| SUPER_ADMIN: Support Center, Xavfsizlik, Chat moderatsiyasi | bor; maxfiy papka Xavfsizlik markazi — rejada |
+| SUPER_ADMIN: Support Center, Xavfsizlik, Chat moderatsiyasi | bor; maxfiy papka Xavfsizlik markazi — lokal (31b) |
 
 ## Egasidan kerak bo‘ladiganlar
 - GIPHY API kaliti (GIF qidiruvi), Firebase `google-services.json` (Android push), Apple Developer (iOS push — ixtiyoriy).

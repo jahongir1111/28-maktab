@@ -1226,3 +1226,195 @@
   text-align: center;
   max-width: 200px;
 }
+
+/* ---- stage 31b: «Yangi chat» menu, a group's photo, rules and invite links, joining, the security question ---- */
+.chat-new-menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.chat-new-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.chat-new-item:hover:not(:disabled),
+.chat-new-item:focus-visible {
+  background: var(--glass-hover, rgba(127, 127, 127, 0.12));
+}
+.chat-new-item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.chat-new-item > span:last-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.chat-new-item small {
+  color: var(--muted, #8a8f98);
+}
+.chat-new-ico {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--primary-soft, rgba(47, 128, 237, 0.14));
+  color: var(--primary, #2f80ed);
+}
+.chat-group-extras {
+  display: grid;
+  gap: 14px;
+  margin: 10px 0;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--glass, rgba(127, 127, 127, 0.06));
+  border: 1px solid var(--glass-border, rgba(127, 127, 127, 0.18));
+}
+.chat-group-photo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.chat-rules {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.chat-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+.chat-switch input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--primary, #2f80ed);
+}
+.chat-invites {
+  display: grid;
+  gap: 8px;
+}
+.chat-invite-new {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 8px;
+  align-items: center;
+}
+.chat-invite-new small {
+  grid-column: 1 / -1;
+}
+.chat-invite-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.chat-invite-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.chat-join {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.chat-security-ask {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 4px 0 8px;
+  text-align: center;
+}
+.chat-security-ask > svg {
+  color: var(--danger, #eb5757);
+}
+.chat-security-cam {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.chat-security-frame {
+  position: relative;
+  width: min(100%, 360px);
+}
+.chat-security-frame video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 18px;
+  background: #000;
+  transform: scaleX(-1);
+}
+.chat-security-count {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  min-width: 44px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 1.4rem;
+  font-weight: 700;
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-new-item {
+    transition: none;
+  }
+}
+
+/* ---- emoji: one look on every device (D-20) — Apple devices: their own Apple Color Emoji; others: Fluent Emoji 3D ---- */
+img.emoji {
+  display: inline-block;
+  width: 1.3em;
+  height: 1.3em;
+  margin: 0 0.04em;
+  vertical-align: -0.3em;
+  object-fit: contain;
+}
+img.emoji-fixed {
+  margin: 0;
+  vertical-align: middle;
+}
+.emoji-native {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  line-height: 1;
+}
+.chat-jumbo {
+  display: inline-block;
+  font-size: 2.2em;
+  line-height: 1.15;
+}
+.chat-jumbo-3 {
+  font-size: 1.8em;
+}
+.chat-jumbo img.emoji {
+  vertical-align: middle;
+}

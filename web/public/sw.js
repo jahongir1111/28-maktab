@@ -63,3 +63,13 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+// The chat's private folder closes when the person leaves the page (chat ULTIMATE §1). A page this worker controls
+// cannot count on its own request while it is going away — Chromium holds it back until the worker stops — so the
+// page asks the worker, which outlives it, to send it (TEST_REPORT 49). Closing the folder is all this can do.
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'chat-lock') return;
+  event.waitUntil(
+    fetch('/api/chat/hidden/lock', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-m28-csrf': '1' }, body: '{}' }).catch(() => undefined),
+  );
+});

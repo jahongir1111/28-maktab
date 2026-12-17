@@ -1,3 +1,4 @@
+import { Emoji } from '../../lib/emoji';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Circle, FileText, Image as ImageIcon, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, Square, Trash2, Video, X } from 'lucide-react';
@@ -135,18 +136,32 @@ export function Composer({ conv, replyTo, onCancelReply, editing, onCancelEdit }
     void sendMedia(f, kind, { name: f.name, caption }).then(() => setText(''));
   };
 
+  // Messages go out one after another in the order they were sent, and the box empties at once (as in Telegram): the
+  // next message can be typed and sent while one is on its way, and a message that fails comes back to an empty box.
+  const outbox = useRef(Promise.resolve());
   const submit = async () => {
     const body = text.trim();
     if (!body || busy) return;
+    if (!editing) {
+      const replyToId = replyTo?.id ?? null;
+      setText('');
+      onCancelReply?.();
+      input.current?.focus();
+      const sent = outbox.current.then(() => api.post(`/api/chat/conversations/${conv.id}/messages`, { text: body, replyToId }));
+      outbox.current = sent.catch(() => undefined);
+      try {
+        await sent;
+        refresh();
+      } catch (e) {
+        setText((now) => (now.trim() ? now : body));
+        toast(errorText(e), 'error');
+      }
+      return;
+    }
     setBusy(true);
     try {
-      if (editing) {
-        await api.patch(`/api/chat/messages/${editing.id}`, { text: body });
-        onCancelEdit?.();
-      } else {
-        await api.post(`/api/chat/conversations/${conv.id}/messages`, { text: body, replyToId: replyTo?.id ?? null });
-        onCancelReply?.();
-      }
+      await api.patch(`/api/chat/messages/${editing.id}`, { text: body });
+      onCancelEdit?.();
       setText('');
       refresh();
     } catch (e) {
@@ -274,7 +289,7 @@ export function Composer({ conv, replyTo, onCancelReply, editing, onCancelEdit }
               <div className="chat-pop chat-emoji" role="dialog" aria-label="Emoji tanlash">
                 {EMOJI.map((e) => (
                   <button
-                    key={e}
+                    key=<Emoji char={e} size={26} />
                     type="button"
                     onClick={() => {
                       setText((t) => t + e);
@@ -288,11 +303,11 @@ export function Composer({ conv, replyTo, onCancelReply, editing, onCancelEdit }
             )}
           </div>
           {text.trim() ? (
-            <button type="submit" className="btn btn-primary btn-icon chat-send" disabled={busy} aria-label={editing ? 'Saqlash' : 'Yuborish'}>
+            <button key="send" type="submit" className="btn btn-primary btn-icon chat-send" disabled={busy} aria-label={editing ? 'Saqlash' : 'Yuborish'}>
               <SendHorizontal size={20} />
             </button>
           ) : (
-            <button type="button" className="btn btn-primary btn-icon chat-send" disabled={busy || Boolean(editing)} onClick={voice.start} aria-label="Ovozli xabar yozish">
+            <button key="voice" type="button" className="btn btn-primary btn-icon chat-send" disabled={busy || Boolean(editing)} onClick={voice.start} aria-label="Ovozli xabar yozish">
               <Mic size={20} />
             </button>
           )}

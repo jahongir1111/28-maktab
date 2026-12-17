@@ -10,27 +10,31 @@ Belgilar: [ ] qilinmagan · [~] qisman · [x] bajarilgan (lokal).
 - [x] yosh guruhlari 2–7/8–11, sinf chatlari 2–11, sinflararo guruh — direktor ruxsati, Telegram kabi qidiruv,
       maxfiylik sozlamalari, iPhone uchun MP4 ovoz
 
-## 31b — ULTIMATE bo‘shliqlari (sayt, API, baza)
-- [ ] Maxfiy papka ichida «Yangi maxfiy chat» (suhbat ochilib darhol papkaga tushadi; papka yopiq bo‘lsa — parol)
-- [ ] Sahifadan/ilovadan chiqilganda papka qulflanadi (web: `pagehide`/`visibilitychange` → `/hidden/lock`; ilova: AppState)
-- [ ] Qidiruv: o‘quvchi ID (login) bo‘yicha, guruhlar bo‘yicha, ochiq papkada «Maxfiy» natijalar alohida
-- [ ] «Yangi chat» menyusi: shaxsiy, maxfiy, guruh, sinf guruhi (o‘z sinf chatiga o‘tish), o‘qituvchi bilan, ota-ona bilan
-- [ ] Yosh guruhlari aralash guruhi — faqat direktor ruxsati bilan (so‘rov oqimi; shaxsiy chat aralash yosh — yo‘q)
-- [ ] Guruh rasmi; taklif havolasi (token, muddat, bekor qilish; qo‘shilishda barcha chat qoidalari); guruh ruxsatlari
+## 31b — ULTIMATE bo‘shliqlari (sayt, API, baza) — [x] (2026-12-17; saytga chiqmagan)
+- [x] Maxfiy papka ichida «Yangi maxfiy chat» (suhbat ochilib darhol papkaga tushadi; papka yopiq bo‘lsa — parol)
+- [x] Sahifadan chiqilganda papka qulflanadi (web: `pagehide` — service worker orqali, boshqa bo‘limga o‘tish, 60 s fon);
+      ilova (AppState) — 32
+- [x] Qidiruv: o‘quvchi ID (login) bo‘yicha, guruhlar bo‘yicha, ochiq papkada «Maxfiy» natijalar alohida
+- [x] «Yangi chat» menyusi: shaxsiy, maxfiy, guruh, sinf guruhi (o‘z sinf chatiga o‘tish), o‘qituvchi bilan, ota-ona bilan
+- [x] Yosh guruhlari aralash guruhi — faqat direktor ruxsati bilan (so‘rov oqimi; shaxsiy chat aralash yosh — yo‘q)
+- [x] Guruh rasmi; taklif havolasi (token, muddat, bekor qilish; qo‘shilishda barcha chat qoidalari); guruh ruxsatlari
       (faqat adminlar yozadi / a’zo qo‘sha oladimi)
-- [ ] Kamera xavfsizlik surati (D-15): rozilik oynasi, ko‘rinadigan 3-2-1, yuklash, 30 kun, audit
-- [ ] SUPER_ADMIN «Xavfsizlik markazi»: maxfiy papka hodisalari, noto‘g‘ri urinishlar, suratlar (rozilik bilan),
+- [x] Kamera xavfsizlik surati (D-15): rozilik oynasi, ko‘rinadigan 3-2-1, yuklash, 30 kun, audit (web; ilovada — 32)
+- [x] SUPER_ADMIN «Xavfsizlik markazi»: maxfiy papka hodisalari, noto‘g‘ri urinishlar, suratlar (rozilik bilan),
       foydalanuvchi/akkaunt ID, qurilma (user agent), vaqt, ko‘rib chiqildi belgisi, audit jurnali
-- [ ] O‘quvchilar faqat tasdiqlangan (faol) akkauntlar bilan — qoida tekshiruvi va test
+- [x] O‘quvchilar faqat tasdiqlangan (faol) akkauntlar bilan — qoida tekshiruvi va test
 
-## E — emoji (D-20)
-- [ ] `@lobehub/fluent-emoji-3d` → `web/public/emoji/*.webp` (kichraytirilgan), litsenziya matni; Apple qurilmasida native
-- [ ] `<Emoji>`/matn renderer: chat xabari, reaksiyalar, emoji paneli, ro‘yxat ko‘rinishi, Stories, bildirishnomalar
-- [ ] mobil: Android’da rasm bilan, iOS’da native
+## E — emoji (D-20) — [~] web chat bajarildi (2026-12-17)
+- [x] `@lobehub/fluent-emoji-3d` → `web/public/emoji/*.webp` (3372 ta, 64 px, 6,2 MB), litsenziya matni; Apple qurilmasida native
+- [x] `<Emoji>`/matn renderer: chat xabari (1–3 emoji — katta), reaksiyalar, emoji paneli, ro‘yxat va qidiruv
+- [ ] Stories (33), bildirishnomalar va profillar (40)
+- [ ] mobil: Android’da rasm bilan, iOS’da native (32)
 
 ## 32 — mobil ilova (Android/iOS)
 - [ ] yangi chat: ro‘yxat (papkalar), suhbat (media, javob, reaksiya, tahrir, o‘chirish, qadash, uzatish), qidiruv, guruh,
       sinf chati, profil va maxfiylik, maxfiy papka (lupa 3 s, parol), kamera ruxsati, ovozli xabar; APK; `e2e:mobile`
+- [ ] 31b/E ning ilova qismi: chiqqanda papka qulfi (AppState), «Yangi chat» menyusi, guruh rasmi/ruxsatlari/taklif
+      havolasi, xavfsizlik surati (faqat rozilik bilan), emoji (Android — Fluent rasm, iOS — native)
 
 ## 33 — Stories + GIF
 - [ ] Stories: rasm/video/matn, 24 soat, ko‘rishlar soni va ko‘rganlar ro‘yxati (faqat muallifga), avto-arxiv; kim ko‘radi

@@ -1,6 +1,6 @@
 # Test hisoboti (TEST_REPORT)
 
-Sana: 2026-yil 4-noyabr (oxirgi bo‘lim — 38, 2026-12-08). **Bu yerda faqat haqiqatan ishga tushirilgan testlar** — raqamlar dastur chiqishidan olingan.
+Sana: 2026-yil 4-noyabr (oxirgi bo‘lim — 49, 2026-12-17). **Bu yerda faqat haqiqatan ishga tushirilgan testlar** — raqamlar dastur chiqishidan olingan.
 Ishga tushirilmagan yoki tashqi sabab bilan to‘silgan sinovlar alohida bo‘limda.
 
 Muhit: Linux (2 yadroli virtual mashina), Node.js 22, PostgreSQL 16.15 (testlar), ichki PostgreSQL 18.4 (`npm run dev`),
@@ -98,3 +98,28 @@ Yurgizilmagan: haqiqiy Telegram (kod yetkazilishi — navbatga yozilishi tekshir
 | Skrinshotlar (`e2e/shots/chat/`) | ko‘rib chiqildi: maxfiy papka yaratish (telefon), guruh so‘rovlari (kompyuter) |
 
 Yurgizilmagan: haqiqiy Telegram orqali tiklash kodi yetkazilishi, haqiqiy iPhone’da MP4 ovoz yozish va ijro. Saytga joylanmagan (egasining ruxsati kerak).
+
+## 49. Chat ULTIMATE bo‘shliqlari (31b) va emoji (E) (2026-12-17)
+
+| Tekshiruv | Natija |
+|---|---|
+| `server/src/test/chat-31b.test.ts` (yangi, 9) · `chat-v2.test.ts` · `chat.test.ts` | **29/29** (RLS): maxfiy papka ichida yangi chat (faqat kattalar); guruh ruxsatlari va rasmi; taklif havolalari (muddat, bekor qilish, qo‘shilishda chat qoidalari); aralash yosh — direktor ruxsati bilan; Xavfsizlik markazi (boshqa qurilma so‘ralmaydi, surat faqat egasiga, har ko‘rish audit, «ko‘rib chiqildi», 30 kunlik tozalash); suratdan voz kechish; login bo‘yicha qidiruv; nofaol akkauntlar; «o‘qildi» — har yangi xabarga bir marta |
+| `npm test` (RLS) | core **180**, server **345**, bot **68**, web **9**, ilova yordamchisi **1** — 0 xato |
+| `npm test -w server` (forced, shared hosting rejimi) | **344 + 1 o‘tkazildi** — 0 xato |
+| `npm run build` · `typecheck` · `lint` | PASS · PASS · PASS (660 fayl) |
+| `e2e:chat` (service worker yoqiq — saytdagidek) | **128/0**: «Yangi chat» menyusi (o‘quvchida maxfiy yo‘q), «Yangi maxfiy chat», 3 noto‘g‘ri paroldan keyin ochiq so‘rov (kamera faqat «Ruxsat beraman»dan keyin; «Yo‘q» — hech narsa olinmaydi), «faqat egasi va adminlar yozadi», taklif havolasi (bir marta ko‘rsatiladi), boshqa ota-ona qoida bo‘yicha qo‘shilmaydi, sahifadan chiqqanda papka yopiladi, sinf guruhi, SUPER_ADMIN Xavfsizlik markazi, emoji (Fluent rasm, yolg‘iz emoji — katta) |
+| `e2e:ai` · stack smoke · modules · mobile · live | **23/23** · **PASS (108)** · **232/0** · **223/0** · **99/0** |
+
+Sinov bilan topilgan va tuzatilgan:
+- **«O‘qildi» aylanishi** (30-bosqichdan qolgan): ikki oyna ochiq bo‘lsa, har «o‘qildi» ikkinchi oynada yangisini
+  chaqirardi — sessiya daqiqasiga 600 so‘rovdan oshib, 429 olardi. Server faqat yangi xabar bo‘lsa yozadi (D-34), web
+  effekti faqat yangi xabar yoki ko‘rinish o‘zgarganda ishlaydi.
+- **Yuborish poygasi**: xabar ketayotganda yozilgan keyingi xabar o‘chib ketardi, «Yuborish» o‘rniga chiqqan mikrofon
+  bosilardi. Endi maydon darhol bo‘shaydi, xabarlar navbat bilan ketadi, xato bo‘lsa matn qaytadi (D-36).
+- **Chiqishda qulf**: alohida Playwright sinovi — `pagehide` dagi keepalive so‘rovi worker’siz darhol keladi (1/1), service
+  worker boshqaradigan sahifada esa kelmaydi (0; keyinroq, worker to‘xtaganda keladi), `sendBeacon` ham shunday; worker
+  orqali yuborilsa — darhol. Endi so‘rovni worker yuboradi (D-35).
+- **Test muhiti**: Playwright/CDP service worker sahifalarida `/api/chat/delivered` (fon tasdig‘i) so‘rovini server 3 ms
+  da javob berganidan keyin ham «ochiq» ko‘rsatdi — `settle` bu fon tasdig‘ini kutmaydi (`/api/events` kabi).
+
+Yurgizilmagan: haqiqiy telefonda kamera surati; mobil ilova qismlari (32-bosqich). Saytga joylanmagan (egasining ruxsati kerak).

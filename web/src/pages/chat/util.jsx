@@ -1,3 +1,4 @@
+import { EmojiText, emojiOnly } from '../../lib/emoji';
 import { fileUrl } from '../../lib/api';
 import { initials } from '../../lib/format';
 
@@ -88,15 +89,20 @@ export function Avatar({ name = '', fileId = null, seed, size = 44, online = fal
 export function Linkified({ text }) {
   if (!text) return null;
   const parts = text.split(/(https?:\/\/[^\s<>"']+)/g);
-  return parts.map((p, i) =>
+  // 1–3 emoji and nothing else: shown big, as Telegram does.
+  const only = emojiOnly(text);
+  const nodes = parts.map((p, i) =>
     /^https?:\/\//.test(p) ? (
       <a key={i} href={p} target="_blank" rel="noopener noreferrer nofollow">
         {p}
       </a>
     ) : (
-      <span key={i}>{p}</span>
+      <span key={i}>
+        <EmojiText text={p} />
+      </span>
     ),
   );
+  return only ? <span className={`chat-jumbo chat-jumbo-${only}`}>{nodes}</span> : nodes;
 }
 
 /** The best recording format this browser offers (Chrome/Firefox: WebM/Opus; Safari: MP4/AAC). */

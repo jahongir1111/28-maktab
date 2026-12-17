@@ -27,7 +27,7 @@ Format: **ID — qaror** (sana) · sabab · qayerda.
   faqat shu sessiyada ochiladi (`chat_unlocks.unlocked_session`); avto-qulf; 3 xato → SUPER_ADMIN + hisob egasi
   ogohlantiriladi, 5 xato → 15 daq.; tiklash — Telegram kodi yoki hisob paroli; **faqat kattalar**, o‘quvchili suhbat va
   sinf chati hech qachon. Hech kim (direktor ham, SUPER_ADMIN ham) maxfiy suhbat mazmunini ko‘rmaydi.
-- **D-15 — Kamera xavfsizlik surati** (ULTIMATE §2, rejada): 3 xatodan keyin ochiq so‘rov va rozilik; rozilik bo‘lsa —
+- **D-15 — Kamera xavfsizlik surati** (ULTIMATE §2; web — 31b, ilova — 32): 3 xatodan keyin ochiq so‘rov va rozilik; rozilik bo‘lsa —
   ko‘rinib turadigan oldindan ko‘rish, 3-2-1, bitta surat; rad etish boshqa himoyaga ta’sir qilmaydi; surat faqat SUPER_ADMIN
   Xavfsizlik markazida, har ko‘rish audit, 30 kundan keyin o‘chadi. **Yashirin surat — hech qachon.**
 - **D-16 — Moderatsiya**: sharhlovchi faqat shikoyat qilingan xabarni (va uning faylini, alohida auditli yo‘l bilan)
@@ -38,8 +38,8 @@ Format: **ID — qaror** (sana) · sabab · qayerda.
 
 ## Dizayn
 - **D-20 — Emoji**: Apple’ning emoji rasmlari ishlatilmaydi (litsenziya). Apple qurilmalarida — qurilmaning o‘z Apple
-  emojilari; boshqalarida — Microsoft Fluent Emoji 3D (MIT, `@lobehub/fluent-emoji-3d`, 3391 WebP), o‘z serverimizda;
-  litsenziya matni loyihada. (Rejada.)
+  emojilari; boshqalarida — Microsoft Fluent Emoji 3D (MIT, `@lobehub/fluent-emoji-3d`, 3372 WebP, 64 px), o‘z serverimizda;
+  litsenziya matni loyihada. Web chat — 31b/E; ilova — 32.
 - **D-21 — Liquid Glass tokenlari** (`--glass*`), light/dark; sahifa kirish animatsiyasi `.enter` — `backwards`; ichida
   `position: fixed` bo‘lgan konteynerda faqat shaffoflik animatsiyasi (AI sahifasi tuzatishi, 2026-12-16).
 
@@ -51,3 +51,12 @@ Format: **ID — qaror** (sana) · sabab · qayerda.
   bir marta. Loglar `grep` bilan (xulosa qatorlari), to‘liq emas.
 - **D-32 — Javoblar qisqa**; hisobot formati (BAJARILDI … KEYINGI QADAM) — faqat o‘zgargan bo‘limlar, bittadan qator.
 - **D-33 — Egasining yangi topshiriqlari** `NEXT_TASKS.md` ga birlashtiriladi; takrorlangan talablar qayta o‘qilmaydi.
+
+- **D-34 — «O‘qildi» faqat yangi xabar bo‘lsa yoziladi** (`markRead` — `last_read_at < last_message_at` sharti bilan;
+  aks holda hech narsa yozilmaydi va hech kimga xabar ketmaydi). Ikki ochiq oyna orasidagi cheksiz «o‘qildi» aylanishi
+  shu bilan yopildi (31b).
+- **D-35 — Sahifadan chiqqanda papka qulfi**: `pagehide` da service worker bo‘lsa — so‘rovni worker yuboradi
+  (`postMessage({ type: 'chat-lock' })`), bo‘lmasa — keepalive. Chromium worker boshqaradigan sahifaning keepalive
+  so‘rovini worker to‘xtaguncha ushlab turadi (sinov bilan isbotlandi, TEST_REPORT 49). Zaxira — serverdagi avto-qulf.
+- **D-36 — Chat xabarlari navbat bilan**: yuborishda maydon darhol bo‘shaydi, xabarlar yuborilgan tartibda ketadi, xato
+  bo‘lsa matn qaytadi; «Yuborish» va mikrofon — alohida elementlar (bosish boshqasiga tushmaydi).

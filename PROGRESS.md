@@ -5,6 +5,30 @@ Har bosqich oxirida yoziladi: nima haqiqatan qilindi, qaysi buyruqlar ishga tush
 
 Eski checkpointlar (28-bosqich va undan oldingilari) — `docs/archive/PROGRESS_ARCHIVE.md`. Joriy holat — `PROJECT_STATUS.md`, keyingi ishlar — `NEXT_TASKS.md`.
 
+## CHECKPOINT — 2026-12-17, 31b-bosqich: chat ULTIMATE bo‘shliqlari + E (emoji) — TESTED (lokal; saytga joylanmagan, egasining ruxsati kutilmoqda)
+
+- So‘rov (egasi, 2026-12-17 08:44 va 09:09): «NEXT_TASKS 3b ni bajar» (31b deb tushunildi), «ULTIMATE CHAT SYSTEM
+  UPDATE» + «APPLE iOS EMOJI DESIGN» — «to‘xtagan joyidan davom et».
+- Qilindi (sayt, API, baza):
+  - maxfiy papka ichida «Yangi maxfiy chat» (faqat kattalar; o‘quvchi qatnashgan suhbat maxfiy bo‘lmaydi);
+  - papka sahifadan chiqqanda (worker orqali), boshqa bo‘limga o‘tganda va 60 s fonda qolganda yopiladi;
+  - «Yangi chat» menyusi: shaxsiy, maxfiy, guruh, sinf guruhi, o‘qituvchi bilan, ota-ona bilan;
+  - qidiruv: login va @username, guruhlar, ochiq papkada «Maxfiy» alohida; «Odamlar» — kamida 2 belgidan;
+  - guruh rasmi, «faqat egasi va adminlar yozadi», «a’zolar odam qo‘sha oladi», taklif havolalari (1/7/30 kun, 10 tagacha,
+    bekor qilish; qo‘shilishda barcha chat qoidalari; bazada tokenning faqat xeshi);
+  - aralash yosh guruhi (2–7 + 8–11) — faqat direktor ruxsati bilan; 1-sinf guruhga qo‘shilmaydi;
+  - xavfsizlik surati (D-15): 3 xatodan keyin ochiq so‘rov, rozilik bo‘lsa — ko‘rinadigan kamera, 3-2-1, bitta surat;
+    «Yo‘q» — hech narsa olinmaydi; surat faqat SUPER_ADMIN’ga, har ko‘rish audit, 30 kundan keyin o‘chadi;
+  - SUPER_ADMIN «Xavfsizlik markazi»: kim, maktab, ID, qurilma, IP, surat, «Ko‘rib chiqildi»;
+  - emoji (D-20): Apple qurilmalarida native, boshqalarida Microsoft Fluent Emoji 3D (MIT) — 3372 ta 64 px WebP o‘z
+    serverimizda; chat xabari (1–3 emoji — katta), reaksiyalar, emoji paneli, ro‘yxat va qidiruv.
+- Sinov bilan topilgan eski xatolar tuzatildi: «o‘qildi» aylanishi (429), yuborish poygasi, worker sahifasida chiqish
+  qulfi (TEST_REPORT 49).
+- Baza: 0053_chat_groups_security (faqat qo‘shuvchi; yangi jadvallar RLS + FORCE).
+- Testlar: unit RLS (core 180, server 345, bot 68, web 9, ilova 1), forced 344 + 1 — 0 xato; build, typecheck, lint —
+  PASS; `e2e:chat` 128/0, `e2e:ai` 23/23, stack smoke 108, modules 232/0, mobile 223/0, live 99/0.
+- Qolgani: ilova qismi (AppState qulfi, menyu, guruh sozlamalari, kamera, emoji) — 32; bildirishnoma va profillarda emoji — 40.
+
 ## CHECKPOINT — 2026-12-17, 31-bosqich: chat ADVANCED (maxfiy papka o‘z paroli bilan, yosh guruhlari, sinflararo guruh ruxsat bilan, Telegram kabi qidiruv) + kontekst tizimi — TESTED (lokal; saytga joylanmagan, egasining ruxsati kutilmoqda)
 
 - So‘rov (egasi, 2026-12-16 14:24–14:48): «BARCHA QOLGAN ISHLARNI YAKUNLASH» (14 bo‘lim), «CHAT SYSTEM — ADVANCED

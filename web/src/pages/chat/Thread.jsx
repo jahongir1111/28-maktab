@@ -1,3 +1,4 @@
+import { Emoji } from '../../lib/emoji';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -121,7 +122,7 @@ function MessageMenu({ m, conv, canPin, onClose, onAction }) {
         <div className="chat-react-row" role="group" aria-label="Reaksiya">
           {conv.reactions.map((e) => (
             <button key={e} type="button" className={m.reactions?.some((r) => r.mine && r.emoji === e) ? 'on' : ''} onClick={() => onAction('react', e)} aria-label={`Reaksiya ${e}`}>
-              {e}
+              <Emoji char={e} size={24} />
             </button>
           ))}
         </div>
@@ -222,11 +223,20 @@ export function Thread({ id, me, hiddenOpen = false, onBack, onOpenUser, onOpenI
     };
   }, [id, me.id]);
 
-  // Read: whenever the newest message is someone else's and the page is visible.
+  // Read: once per newest message that is someone else's, while the page is visible (and again when it becomes visible).
+  // Only primitives here: a refetch gives new objects, and «read» on every refetch made two open pages tell each other
+  // without end.
+  const loaded = Boolean(conv);
+  const readOnly = Boolean(conv?.readOnly);
+  const lastMine = Boolean(messages.at(-1)?.mine);
+  const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
   useEffect(() => {
-    if (!conv || conv.readOnly || !lastId) return;
-    const last = messages.at(-1);
-    if (last?.mine || document.visibilityState !== 'visible') return;
+    const onVisibility = () => setVisible(document.visibilityState === 'visible');
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+  useEffect(() => {
+    if (!loaded || readOnly || !lastId || lastMine || !visible) return;
     void api
       .post(`/api/chat/conversations/${id}/read`, {})
       .then(() => {
@@ -234,7 +244,7 @@ export function Thread({ id, me, hiddenOpen = false, onBack, onOpenUser, onOpenI
         void qc.invalidateQueries({ queryKey: chatKeys.unread });
       })
       .catch(() => undefined);
-  }, [lastId, id, conv, messages, qc]);
+  }, [lastId, id, loaded, readOnly, lastMine, visible, qc]);
 
   // Keep the newest message in view (when already at the bottom, or my own message).
   const prevLast = useRef(null);
@@ -359,7 +369,7 @@ export function Thread({ id, me, hiddenOpen = false, onBack, onOpenUser, onOpenI
           <Avatar
             name={conv.title}
             seed={conv.id}
-            fileId={conv.kind === 'direct' && !conv.readOnly ? conv.other?.avatarFileId : null}
+            fileId={conv.kind === 'direct' ? (!conv.readOnly ? conv.other?.avatarFileId : null) : conv.photoFileId}
             size={40}
             online={conv.kind === 'direct' && !conv.readOnly && conv.other?.online}
           />
@@ -564,7 +574,7 @@ export function Thread({ id, me, hiddenOpen = false, onBack, onOpenUser, onOpenI
                             onClick={() => void onAction(m, 'react', r.emoji)}
                             aria-label={`${r.emoji} ${r.count}`}
                           >
-                            {r.emoji} {r.count}
+                            <Emoji char={r.emoji} size={16} /> {r.count}
                           </button>
                         ))}
                       </span>

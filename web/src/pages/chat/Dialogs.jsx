@@ -4,6 +4,7 @@ import { Camera, Check, Crown, LogOut, MessageCircle, Search, Shield, Trash2, Us
 import { Button, Field, Modal, errorText } from '../../components/ui';
 import { api, qs } from '../../lib/api';
 import { useToast } from '../../lib/toast';
+import { GroupExtras, SecurityPhotoPrompt } from './Extras';
 import { Avatar, chatKeys, ROLE_NAME, seenText } from './util';
 
 function useRun() {
@@ -27,15 +28,15 @@ function useRun() {
   return { run, busy };
 }
 
-function ContactPicker({ value, onChange, multiple, exclude = [] }) {
+function ContactPicker({ value, onChange, multiple, exclude = [], onlyRole = null, noPupils = false }) {
   const [q, setQ] = useState('');
   const contacts = useQuery({ queryKey: chatKeys.contacts(q.trim()), queryFn: () => api.get(`/api/chat/contacts${qs({ q: q.trim() || undefined })}`), staleTime: 20_000 });
-  const items = (contacts.data?.items ?? []).filter((c) => !exclude.includes(c.id));
+  const items = (contacts.data?.items ?? []).filter((c) => !exclude.includes(c.id) && (!onlyRole || c.role === onlyRole) && (!noPupils || c.role !== 'student'));
   return (
     <div className="chat-picker">
       <label className="chat-search">
         <Search size={16} aria-hidden />
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ism yoki @username" aria-label="Kontakt qidirish" />
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ism, login yoki @username" aria-label="Kontakt qidirish" />
       </label>
       <ul className="chat-picker-list">
         {items.map((c) => {
@@ -64,15 +65,15 @@ function ContactPicker({ value, onChange, multiple, exclude = [] }) {
   );
 }
 
-export function NewChatDialog({ onClose, onOpened, role }) {
-  const [mode, setMode] = useState('direct');
+export function NewChatDialog({ onClose, onOpened, role, initialMode = 'direct', onlyRole = null }) {
+  const [mode, setMode] = useState(initialMode);
   const [picked, setPicked] = useState([]);
   const [title, setTitle] = useState('');
   const [needsPermission, setNeedsPermission] = useState(false);
   const toast = useToast();
   const qc = useQueryClient();
   const { run, busy } = useRun();
-  const mine = useQuery({ queryKey: ['chat', 'group-requests'], queryFn: () => api.get('/api/chat/group-requests?status=all'), enabled: role === 'student' && mode === 'group' });
+  const mine = useQuery({ queryKey: ['chat', 'group-requests'], queryFn: () => api.get('/api/chat/group-requests?status=all'), enabled: role !== 'admin' && mode === 'group' });
   const start = async (ids) => {
     const r = await run(() => api.post('/api/chat/conversations', { userId: ids[0] }));
     if (r?.id) onOpened(r.id);
@@ -84,8 +85,8 @@ export function NewChatDialog({ onClose, onOpened, role }) {
       void qc.invalidateQueries({ queryKey: ['chat'] });
       onOpened(r.id);
     } catch (e) {
-      // A pupil's group with other classes: only with the administration's permission (a request).
-      if (e?.code === 'needs_permission') setNeedsPermission(true);
+      // Other classes (a pupil) or both age groups: only with the administration's permission (a request).
+      if (e?.code === 'needs_permission') setNeedsPermission(errorText(e));
       else toast(errorText(e), 'error');
     }
   };
@@ -95,7 +96,7 @@ export function NewChatDialog({ onClose, onOpened, role }) {
   };
   return (
     <Modal
-      title={mode === 'direct' ? 'Yangi suhbat' : 'Yangi guruh'}
+      title={mode === 'direct' ? (onlyRole === 'teacher' ? 'O‘qituvchi bilan suhbat' : onlyRole === 'parent' ? 'Ota-ona bilan aloqa' : 'Yangi suhbat') : 'Yangi guruh'}
       onClose={onClose}
       footer={
         mode === 'group' ? (
@@ -142,11 +143,12 @@ export function NewChatDialog({ onClose, onOpened, role }) {
       )}
       {needsPermission && mode === 'group' && (
         <p className="alert small" role="status">
-          Boshqa sinf o‘quvchilari bilan guruh faqat maktab ma’muriyati ruxsati bilan ochiladi. «Ruxsat so‘rash» — so‘rov direktorga boradi; ruxsat berilsa, guruh o‘zi ochiladi va sizga xabar keladi.
+          {needsPermission} Ruxsat berilsa, guruh o‘zi ochiladi va sizga xabar keladi.
         </p>
       )}
       <ContactPicker
         multiple={mode === 'group'}
+        onlyRole={mode === 'direct' ? onlyRole : null}
         value={picked}
         onChange={(ids) => {
           setNeedsPermission(false);
@@ -189,7 +191,7 @@ export function GroupInfoDialog({ conv, me, onClose, onOpenUser }) {
   return (
     <Modal title={conv.kind === 'class' ? 'Sinf chati' : 'Guruh ma’lumoti'} onClose={onClose}>
       <div className="chat-info-head">
-        <Avatar name={conv.title} seed={conv.id} size={64} />
+        <Avatar name={conv.title} seed={conv.id} fileId={conv.photoFileId} size={64} />
         {manage ? (
           <form
             className="chat-rename"
@@ -211,7 +213,8 @@ export function GroupInfoDialog({ conv, me, onClose, onOpenUser }) {
         )}
       </div>
       {conv.about && <p className="chat-bio small">{conv.about}</p>}
-      {manage && !adding && (
+      {conv.kind === 'group' && <GroupExtras conv={conv} manage={manage} />}
+      {(manage || conv.canAdd) && !adding && (
         <Button size="sm" icon={<UserPlus size={16} />} onClick={() => setAdding(true)}>
           A’zo qo‘shish
         </Button>
@@ -548,6 +551,17 @@ export function HiddenDialog({ state, onClose }) {
   const [account, setAccount] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // After the 3rd wrong password on this device: the open camera question (SecurityPhotoPrompt — never a hidden photo).
+  const [ask, setAsk] = useState(false);
+  const afterWrong = async (r) => {
+    if (r) return;
+    try {
+      const st = await api.get('/api/chat/hidden');
+      if (st?.photoQuestion) setAsk(true);
+    } catch {
+      // asked only when the server says so
+    }
+  };
   const call = async (fn, ok, after) => {
     setBusy(true);
     setError(null);
@@ -567,21 +581,23 @@ export function HiddenDialog({ state, onClose }) {
   const locked = state?.lockedUntil && new Date(state.lockedUntil).getTime() > Date.now();
   const title = { create: 'Maxfiy papka', unlock: 'Maxfiy papka', forgot: 'Parolni tiklash', open: 'Maxfiy papka', change: 'Parolni o‘zgartirish' }[mode];
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={ask ? 'Xavfsizlik' : title} onClose={onClose}>
+      {ask && <SecurityPhotoPrompt onDone={() => setAsk(false)} />}
       <form
         className="chat-pw"
+        hidden={ask}
         onSubmit={(e) => {
           e.preventDefault();
           if (busy) return;
           if (mode === 'create') void call(() => api.post('/api/chat/hidden/password', fresh), 'Parol yaratildi — maxfiy papka ochildi', onClose);
-          if (mode === 'unlock') void call(() => api.post('/api/chat/hidden/unlock', { password: pw }), 'Maxfiy papka ochildi', onClose);
-          if (mode === 'change') void call(() => api.post('/api/chat/hidden/password/change', { current, ...fresh }), 'Parol o‘zgartirildi', onClose);
+          if (mode === 'unlock') void call(() => api.post('/api/chat/hidden/unlock', { password: pw }), 'Maxfiy papka ochildi', onClose).then(afterWrong);
+          if (mode === 'change') void call(() => api.post('/api/chat/hidden/password/change', { current, ...fresh }), 'Parol o‘zgartirildi', onClose).then(afterWrong);
           if (mode === 'forgot')
             void call(
               () => api.post('/api/chat/hidden/reset', { ...(method === 'telegram' ? { code } : { accountPassword: account }), ...fresh }),
               'Yangi parol saqlandi — maxfiy papka ochildi',
               onClose,
-            );
+            ).then(afterWrong);
         }}
       >
         {locked && mode !== 'open' ? (
@@ -750,6 +766,21 @@ export function BlockedDialog({ onClose }) {
         ))}
         {list.data && list.data.items.length === 0 && <li className="muted small">Hech kim bloklanmagan.</li>}
       </ul>
+    </Modal>
+  );
+}
+
+/** «Yangi maxfiy chat» (folder open): a private conversation straight into the folder — never with a pupil. */
+export function HiddenNewDialog({ onClose, onOpened }) {
+  const { run } = useRun();
+  const start = async (ids) => {
+    const r = await run(() => api.post('/api/chat/hidden/new', { userId: ids[0] }), 'Maxfiy chat ochildi');
+    if (r?.id) onOpened(r.id);
+  };
+  return (
+    <Modal title="Yangi maxfiy chat" onClose={onClose}>
+      <p className="muted small">Suhbat oddiy ro‘yxatda ko‘rinmaydi — faqat maxfiy papka ochiq bo‘lganda. O‘quvchi bilan maxfiy chat bo‘lmaydi.</p>
+      <ContactPicker value={[]} onChange={(ids) => void start(ids)} noPupils />
     </Modal>
   );
 }

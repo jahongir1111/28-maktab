@@ -14,6 +14,9 @@ export type Actor = {
   role: Role;
   /** The sign-in session (web/app requests): the chat's private folder is open on one device only. */
   sessionId?: string | null;
+  /** The device of the request (browser, address) — recorded for the private folder's security events only. */
+  ua?: string | null;
+  ip?: string | null;
 };
 
 /** A signed-in user as the web API sees it (set by the server's session middleware). */

@@ -8,6 +8,7 @@ import * as moderation from '@m28/core/services/chat-moderation.js';
 import * as privacy from '@m28/core/services/chat-privacy.js';
 import * as profile from '@m28/core/services/chat-profile.js';
 import * as requests from '@m28/core/services/chat-requests.js';
+import * as security from '@m28/core/services/chat-security.js';
 import { requireRole } from '../auth/session.js';
 import { contentDisposition, readMultipart } from '../http/multipart.js';
 
@@ -31,7 +32,13 @@ function sendReportFile(reply: FastifyReply, file: { mime: string; sizeBytes: nu
  */
 export async function chatRoutes(app: FastifyInstance) {
   // The sign-in session goes with the person: the private folder is open on the device where its password was typed.
-  const member = (request: Parameters<typeof requireRole>[0]) => ({ ...requireRole(request, 'admin', 'teacher', 'parent', 'student'), sessionId: request.sessionId ?? null });
+  const member = (request: Parameters<typeof requireRole>[0]) => ({
+    ...requireRole(request, 'admin', 'teacher', 'parent', 'student'),
+    sessionId: request.sessionId ?? null,
+    // The device — recorded for the private folder's security events only (the platform owner's «Xavfsizlik markazi»).
+    ua: String(request.headers['user-agent'] ?? '').slice(0, 300) || null,
+    ip: request.ip ?? null,
+  });
   const uuid = z.string().uuid('Noto‘g‘ri identifikator');
   const userParam = z.object({ id: uuid, userId: uuid });
 
@@ -113,6 +120,20 @@ export async function chatRoutes(app: FastifyInstance) {
     const b = parse(z.object({ code: z.string().max(12).nullable().optional(), accountPassword: pw.nullable().optional(), password: pw, confirm: pw }), request.body);
     return privacy.resetPrivacyPassword(me, b);
   });
+  // «Yangi maxfiy chat» — started from inside the open folder, straight into it.
+  app.post('/api/chat/hidden/new', { config: { rateLimit: { max: 30, timeWindow: '1 hour' } } }, async (request) => {
+    const me = member(request);
+    const { userId } = parse(z.object({ userId: uuid }), request.body);
+    return chat.startHiddenConversation(me, userId);
+  });
+  // After the 3rd wrong password, asked openly on that device: one front-camera photo — only after «Ruxsat beraman».
+  app.post('/api/chat/hidden/security-photo', { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (request) => {
+    const me = member(request);
+    const { files } = await readMultipart(request, { maxFiles: 1, maxBytes: 3 * 1024 * 1024 });
+    if (!files[0]) throw badRequest('Surat yo‘q');
+    return security.saveSecurityPhoto(me, files[0]);
+  });
+  app.post('/api/chat/hidden/security-photo/decline', async (request) => security.declineSecurityPhoto(member(request)));
   // Chat privacy settings: «onlayn / oxirgi marta» for others, the folder's auto-lock.
   app.get('/api/chat/settings', async (request) => privacy.chatSettings(member(request).id));
   app.put('/api/chat/settings', async (request) => {
@@ -170,7 +191,10 @@ export async function chatRoutes(app: FastifyInstance) {
   app.patch('/api/chat/conversations/:id', async (request) => {
     const me = member(request);
     const { id } = parse(idParam, request.params);
-    const body = parse(z.object({ title: z.string().max(120).optional(), about: z.string().max(400).nullable().optional() }), request.body);
+    const body = parse(
+      z.object({ title: z.string().max(120).optional(), about: z.string().max(400).nullable().optional(), onlyAdmins: z.boolean().optional(), membersAdd: z.boolean().optional() }),
+      request.body,
+    );
     await chat.updateGroup(me, id, body);
     return { ok: true };
   });
@@ -197,6 +221,47 @@ export async function chatRoutes(app: FastifyInstance) {
     const { role } = parse(z.object({ role: z.enum(['admin', 'member']) }), request.body);
     await chat.setMemberRole(me, id, userId, role);
     return { ok: true };
+  });
+  // A group's photo and invite links (owner and administrators); joining by a link — every chat rule applies.
+  app.post('/api/chat/conversations/:id/photo', { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (request) => {
+    const me = member(request);
+    const { id } = parse(idParam, request.params);
+    const { files } = await readMultipart(request, { maxFiles: 1, maxBytes: 11 * 1024 * 1024 });
+    if (!files[0]) throw badRequest('Rasm tanlanmagan');
+    return chat.setGroupPhoto(me, id, files[0]);
+  });
+  app.delete('/api/chat/conversations/:id/photo', async (request) => {
+    const me = member(request);
+    const { id } = parse(idParam, request.params);
+    return chat.setGroupPhoto(me, id, null);
+  });
+  app.get('/api/chat/conversations/:id/invites', async (request) => {
+    const me = member(request);
+    const { id } = parse(idParam, request.params);
+    return chat.listInvites(me, id);
+  });
+  app.post('/api/chat/conversations/:id/invites', { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (request) => {
+    const me = member(request);
+    const { id } = parse(idParam, request.params);
+    const { days } = parse(z.object({ days: z.coerce.number().int() }), request.body);
+    return chat.createInvite(me, id, days);
+  });
+  app.delete('/api/chat/conversations/:id/invites/:inviteId', async (request) => {
+    const me = member(request);
+    const { id, inviteId } = parse(z.object({ id: uuid, inviteId: uuid }), request.params);
+    await chat.revokeInvite(me, id, inviteId);
+    return { ok: true };
+  });
+  const inviteToken = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/, 'Havola noto‘g‘ri') });
+  app.get('/api/chat/invites/:token', { config: { rateLimit: { max: 60, timeWindow: '1 hour' } } }, async (request) => {
+    const me = member(request);
+    const { token } = parse(inviteToken, request.params);
+    return chat.previewInvite(me, token);
+  });
+  app.post('/api/chat/invites/:token/join', { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (request) => {
+    const me = member(request);
+    const { token } = parse(inviteToken, request.params);
+    return chat.joinByInvite(me, token);
   });
   app.put('/api/chat/conversations/:id/state', async (request) => {
     const me = member(request);
@@ -312,6 +377,22 @@ export async function chatRoutes(app: FastifyInstance) {
     const me = requireRole(request, 'admin');
     const { id } = parse(idParam, request.params);
     return sendReportFile(reply, await moderation.schoolReportFile(me, id));
+  });
+  // ---------------------------------------------------------------- «Xavfsizlik markazi»: the private folder's security events (platform owner)
+  app.get('/api/platform/security/chat-events', async (request) => {
+    const me = requireRole(request, 'super_admin');
+    const q = parse(z.object({ status: z.enum(['open', 'all']).optional() }), request.query);
+    return security.listSecurityEvents(me, q.status ?? 'open');
+  });
+  app.get('/api/platform/security/chat-events/:id/photo', async (request, reply) => {
+    const me = requireRole(request, 'super_admin');
+    const { id } = parse(idParam, request.params);
+    return sendReportFile(reply, await security.securityPhotoFile(me, id));
+  });
+  app.post('/api/platform/security/chat-events/:id/review', async (request) => {
+    const me = requireRole(request, 'super_admin');
+    const { id } = parse(idParam, request.params);
+    return security.reviewSecurityEvent(me, id);
   });
   app.get('/api/platform/chat/reports', async (request) => {
     requireRole(request, 'super_admin');
